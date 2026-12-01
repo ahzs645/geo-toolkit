@@ -2,6 +2,11 @@
  * Draws hatch map tiles for `MapHatchLayer`: in a worker where the page can start one, otherwise on
  * the page's thread one tile a task. Areas are sent once by key and projected there; each tile is a
  * job that an abort cancels while it still waits. One renderer serves every hatch layer of a page.
+ *
+ * A worker that fails (an error it throws outside a job, a message it cannot read, a crash) would
+ * leave every tile it holds waiting for good. The renderer rejects those tiles at once, starts a new
+ * worker from the factory and sends it the areas again, up to `maxRestarts` times; past that it draws
+ * on the page's thread. Listeners hear each restart, so a layer can ask for its failed tiles again.
  */
 import {
   prepareHatchAreas,
@@ -33,38 +38,101 @@ export type HatchWorkerMessage =
 
 type Reply = { id: number; image?: HatchRgbaImage | null; error?: string }
 
+export interface HatchRendererEvent {
+  type: 'restart' | 'fallback'
+  /** Why the worker stopped, as it reported it. */
+  reason: string
+}
+
 export interface HatchTileRenderer {
   setAreas(key: string, areas: HatchTileAreas): void
   dropAreas(key: string): void
   render(job: Omit<HatchTileJob, 'type' | 'id'>, signal?: AbortSignal): Promise<HatchRgbaImage | null>
+  /** Hears a worker restart, or the fall back to the page's thread. Returns the unsubscribe. */
+  subscribe(listener: (event: HatchRendererEvent) => void): () => void
+  /** Where tiles are drawn now. */
+  readonly mode: 'worker' | 'page'
   dispose(): void
 }
 
+/** Workers started again after a failure before the renderer draws on the page's thread instead. */
+export const HATCH_WORKER_MAX_RESTARTS = 2
+
 const abortError = () => Object.assign(new Error('The hatch tile left the view.'), { name: 'AbortError' })
 
-/** A renderer posting to `worker`, or drawing on this thread when there is none. */
-export function createHatchTileRenderer(worker: Worker | null): HatchTileRenderer {
+/**
+ * A renderer posting to a worker, or drawing on this thread when there is none. Pass a factory to let
+ * it start a worker again after one fails; a plain worker (or `null`) is used as it is, and a failure
+ * then moves drawing to the page's thread.
+ */
+export function createHatchTileRenderer(
+  source: Worker | null | (() => Worker | null),
+  { maxRestarts = HATCH_WORKER_MAX_RESTARTS }: { maxRestarts?: number } = {},
+): HatchTileRenderer {
+  const factory = typeof source === 'function' ? source : null
+  let worker: Worker | null = factory ? safely(factory) : (source as Worker | null)
+  let restarts = 0
+  let disposed = false
   let nextId = 1
   const pending = new Map<number, { resolve: (image: HatchRgbaImage | null) => void; reject: (error: Error) => void }>()
+  /** Every area set, to send a new worker or to prepare here after a fall back. */
+  const sent = new Map<string, HatchTileAreas>()
   const local = new Map<string, PreparedHatchAreas>()
+  const listeners = new Set<(event: HatchRendererEvent) => void>()
 
-  if (worker)
-    worker.onmessage = (event: MessageEvent<Reply>) => {
+  const prepareHere = (key: string) => {
+    if (!local.has(key) && sent.has(key)) local.set(key, prepareHatchAreas(sent.get(key)!))
+    return local.get(key)
+  }
+
+  function attach(target: Worker) {
+    target.onmessage = (event: MessageEvent<Reply>) => {
       const reply = pending.get(event.data.id)
       if (!reply) return
       pending.delete(event.data.id)
       if (event.data.error) reply.reject(new Error(event.data.error))
       else reply.resolve(event.data.image ?? null)
     }
+    target.onerror = (event: ErrorEvent) => {
+      event.preventDefault?.()
+      fail(target, event.message || 'The hatch worker stopped.')
+    }
+    target.onmessageerror = () => fail(target, 'The hatch worker sent a message the page could not read.')
+  }
+
+  /** The worker failed: reject what it held, then start another or draw here. */
+  function fail(failed: Worker, reason: string) {
+    if (disposed || failed !== worker) return
+    failed.terminate()
+    const error = new Error(`The hatch worker stopped (${reason}); the tile will be drawn again.`)
+    for (const reply of pending.values()) reply.reject(error)
+    pending.clear()
+    worker = factory && restarts < maxRestarts ? safely(factory) : null
+    if (worker) {
+      restarts++
+      attach(worker)
+      for (const [key, areas] of sent) worker.postMessage({ type: 'areas', key, areas } satisfies HatchWorkerMessage)
+    }
+    const event: HatchRendererEvent = { type: worker ? 'restart' : 'fallback', reason }
+    for (const listener of listeners) listener(event)
+  }
+
+  if (worker) attach(worker)
 
   return {
+    get mode() {
+      return worker ? 'worker' : 'page'
+    },
     setAreas(key, areas) {
+      sent.set(key, areas)
+      local.delete(key)
       if (worker) worker.postMessage({ type: 'areas', key, areas } satisfies HatchWorkerMessage)
-      else local.set(key, prepareHatchAreas(areas))
+      else prepareHere(key)
     },
     dropAreas(key) {
+      sent.delete(key)
+      local.delete(key)
       if (worker) worker.postMessage({ type: 'drop', key } satisfies HatchWorkerMessage)
-      else local.delete(key)
     },
     render(job, signal) {
       if (signal?.aborted) return Promise.reject(abortError())
@@ -95,7 +163,7 @@ export function createHatchTileRenderer(worker: Worker | null): HatchTileRendere
         setTimeout(() => {
           if (!pending.delete(id)) return
           try {
-            const areas = local.get(job.areas)
+            const areas = prepareHere(job.areas)
             settle.resolve(
               areas
                 ? renderHatchTile(areas, job.recipe, job.anchor, job.z, job.x, job.y, {
@@ -110,11 +178,27 @@ export function createHatchTileRenderer(worker: Worker | null): HatchTileRendere
         }, 0)
       })
     },
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
     dispose() {
+      disposed = true
       worker?.terminate()
       for (const reply of pending.values()) reply.reject(abortError())
       pending.clear()
       local.clear()
+      sent.clear()
+      listeners.clear()
     },
+  }
+}
+
+/** A worker from the factory, or `null` when it cannot start one. */
+function safely(factory: () => Worker | null): Worker | null {
+  try {
+    return factory()
+  } catch {
+    return null
   }
 }

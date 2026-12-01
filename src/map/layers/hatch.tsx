@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import * as MapLibreGLRuntime from 'maplibre-gl'
 import type { HatchTileAreas } from '../../patterns/hatch-tiles.js'
 import type { OrganicHatchRecipe } from '../../patterns/recipe.js'
@@ -38,12 +38,28 @@ export type MapHatchLayerProps = {
   id?: string
   /** Crossfade of arriving tiles, ms (default 150). */
   fadeDuration?: number
+  /**
+   * Hears this layer's tile work: how many tiles are being drawn now, and the last failure (a tile
+   * that could not be drawn, the worker stopping and starting again). A host's "updating" note can
+   * follow the tiles themselves rather than its own settings.
+   */
+  onStatus?: (status: MapHatchStatus) => void
+}
+
+export interface MapHatchStatus {
+  /** Tiles asked for and not yet drawn. 0 once everything in view is drawn. */
+  drawing: number
+  /** The last failure, until a tile is drawn after it; `null` when none. */
+  error: string | null
+  /** Where tiles are drawn: in a worker, or on the page's thread after the worker failed for good. */
+  mode: 'worker' | 'page'
 }
 
 export const HATCH_TILE_PROTOCOL = 'pgmaps-hatch'
 
 type LayerEntry = {
   renderer: HatchTileRenderer
+  report: LayerReport
   areas: string
   recipe: OrganicHatchRecipe
   anchor: [number, number]
@@ -51,21 +67,20 @@ type LayerEntry = {
   pixelRatio: number
 }
 const layers = new Map<string, LayerEntry>()
+
+/** One layer's tile counts, kept across renders and reported to its `onStatus`. */
+type LayerReport = { drawing: number; error: string | null; notify: () => void }
 const TILE_PATH = new RegExp(`^${HATCH_TILE_PROTOCOL}://([^/]+)/[^/]+/(\\d+)/(\\d+)/(\\d+)$`)
 
 let shared: { renderer: HatchTileRenderer; users: number } | null = null
 function retainRenderer(): HatchTileRenderer {
   if (!shared) {
-    let worker: Worker | null = null
-    try {
-      worker =
-        typeof Worker === 'undefined'
-          ? null
-          : new Worker(new URL('./hatch-tiles.worker.js', import.meta.url), { type: 'module' })
-    } catch {
-      worker = null
-    }
-    shared = { renderer: createHatchTileRenderer(worker), users: 0 }
+    // A factory, so a worker that fails can be started again (`createHatchTileRenderer`).
+    const startWorker = () =>
+      typeof Worker === 'undefined'
+        ? null
+        : new Worker(new URL('./hatch-tiles.worker.js', import.meta.url), { type: 'module' })
+    shared = { renderer: createHatchTileRenderer(startWorker), users: 0 }
   }
   shared.users++
   return shared.renderer
@@ -82,19 +97,33 @@ async function loadTile(params: { url: string }, abort: AbortController): Promis
   const entry = layers.get(match[1])
   if (!entry) return { data: null }
   const [z, x, y] = match.slice(2).map(Number)
-  const image = await entry.renderer.render(
-    {
-      areas: entry.areas,
-      recipe: entry.recipe,
-      anchor: entry.anchor,
-      z,
-      x,
-      y,
-      tileSize: entry.tileSize,
-      pixelRatio: entry.pixelRatio,
-    },
-    abort.signal,
-  )
+  const { report } = entry
+  report.drawing++
+  report.notify()
+  let image: Awaited<ReturnType<HatchTileRenderer['render']>>
+  try {
+    image = await entry.renderer.render(
+      {
+        areas: entry.areas,
+        recipe: entry.recipe,
+        anchor: entry.anchor,
+        z,
+        x,
+        y,
+        tileSize: entry.tileSize,
+        pixelRatio: entry.pixelRatio,
+      },
+      abort.signal,
+    )
+    report.error = null
+  } catch (error) {
+    if ((error as { name?: string })?.name !== 'AbortError')
+      report.error = error instanceof Error ? error.message : String(error)
+    throw error
+  } finally {
+    report.drawing--
+    report.notify()
+  }
   if (!image) return { data: null }
   const pixels = new ImageData(image.data as Uint8ClampedArray<ArrayBuffer>, image.width, image.height)
   return { data: await createImageBitmap(pixels) }
@@ -180,6 +209,7 @@ export function MapHatchLayer({
   beforeId,
   id,
   fadeDuration = 150,
+  onStatus,
 }: MapHatchLayerProps) {
   const uid = useId().replace(/:/g, '')
   const layerKey = id ?? `hatch-${uid}`
@@ -187,25 +217,55 @@ export function MapHatchLayer({
   const key = areaKey(areas)
   const fieldAnchor = useMemo(() => anchor ?? hatchAnchor(areas), [anchor, areas])
   const bounds = useMemo(() => hatchBounds(areas), [areas])
-  const version = hash([key, recipe, fieldAnchor, tileSize, pixelRatio])
+  // Bumped when the worker restarts: MapLibre does not ask again for a tile that failed, so the
+  // tile URLs change and the view is drawn again, keeping what is already on screen meanwhile.
+  const [generation, setGeneration] = useState(0)
+  const version = hash([key, recipe, fieldAnchor, tileSize, pixelRatio, generation])
+  const onStatusRef = useRef(onStatus)
+  useEffect(() => {
+    onStatusRef.current = onStatus
+  })
+  const report = useMemo<LayerReport>(() => {
+    const value: LayerReport = {
+      drawing: 0,
+      error: null,
+      notify: () =>
+        onStatusRef.current?.({ drawing: value.drawing, error: value.error, mode: shared?.renderer.mode ?? 'worker' }),
+    }
+    return value
+  }, [])
 
   useEffect(() => {
     registerProtocol()
     const renderer = retainRenderer()
     renderer.setAreas(key, areas)
+    const unsubscribe = renderer.subscribe((event) => {
+      report.error = event.reason
+      report.notify()
+      setGeneration((n) => n + 1)
+    })
     return () => {
+      unsubscribe()
       renderer.dropAreas(key)
       releaseRenderer()
     }
-  }, [key, areas])
+  }, [key, areas, report])
 
   useEffect(() => {
     if (!shared) return
-    layers.set(layerKey, { renderer: shared.renderer, areas: key, recipe, anchor: fieldAnchor, tileSize, pixelRatio })
+    layers.set(layerKey, {
+      renderer: shared.renderer,
+      report,
+      areas: key,
+      recipe,
+      anchor: fieldAnchor,
+      tileSize,
+      pixelRatio,
+    })
     return () => {
       layers.delete(layerKey)
     }
-  }, [layerKey, key, recipe, fieldAnchor, tileSize, pixelRatio])
+  }, [layerKey, key, recipe, fieldAnchor, tileSize, pixelRatio, report])
 
   return (
     <MapRasterLayer

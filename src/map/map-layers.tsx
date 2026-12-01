@@ -34,4 +34,11 @@ export {
   type PieClusterPointProperties,
 } from './layers/pie-cluster.js'
 export { MapPmtilesFillLayer, type MapPmtilesFillLayerProps } from './layers/pmtiles-fill.js'
-export { MapHatchLayer, hatchAnchor, HATCH_TILE_PROTOCOL, type MapHatchLayerProps } from './layers/hatch.js'
+export {
+  MapHatchLayer,
+  hatchAnchor,
+  HATCH_TILE_PROTOCOL,
+  type MapHatchLayerProps,
+  type MapHatchStatus,
+} from './layers/hatch.js'
+export { HATCH_WORKER_MAX_RESTARTS } from './layers/hatch-tile-renderer.js'

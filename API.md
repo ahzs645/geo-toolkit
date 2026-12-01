@@ -722,6 +722,15 @@ zoom up to `maxFieldZoom`, past which the map enlarges the last level's tiles.
 `renderHatchTile` and `prepareHatchAreas` (from `/patterns`) are the pure
 tile maths.
 
+A worker that fails (an error outside a job, a message the page cannot read, a
+crash) does not leave tiles waiting: the renderer rejects the tiles it held,
+starts a new worker and sends it the areas again, up to
+`HATCH_WORKER_MAX_RESTARTS` times, then draws on the page's thread. The layer
+then asks for its tiles again (MapLibre does not retry a failed tile), keeping
+what is on screen meanwhile. `onStatus` reports the layer's tile work
+(`MapHatchStatus`: tiles being drawn, the last failure, worker or page), so a
+host's "updating" note can follow the tiles rather than its own settings.
+
 `MapFillLayer` takes `fillPattern` (a `MapStyleImage`: id, size, RGBA,
 `pixelRatio`) in place of `fillColor`. `retainMapImage` from `/map` is the lease
 it uses: it adds the image, re-adds it after `styleimagemissing` and removes it
