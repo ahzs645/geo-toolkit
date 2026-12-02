@@ -186,6 +186,9 @@
    no width; a thin thumb over the content fades in while scrolling or hovering. */
 .geo-overlay-scroll {
   scrollbar-width: none;
+  /* The thumb is the scroller's sibling: contain the content's own z-indices (a sticky step bar's z-10)
+     so none of them paints over it. */
+  isolation: isolate;
 }
 .geo-overlay-scroll::-webkit-scrollbar {
   display: none;
