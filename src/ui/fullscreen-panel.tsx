@@ -95,6 +95,8 @@ export function FullscreenPanel({
   loading = false,
   dialogOptions,
   detachable = false,
+  detachNote,
+  detachUnavailable,
   heading,
 }: {
   title: string
@@ -116,6 +118,13 @@ export function FullscreenPanel({
   dialogOptions?: Pick<DialogShellProps, 'theme' | 'onOpenEffect'>
   /** Offer live windows/tabs. Keep shared selection and edits above the panel. */
   detachable?: boolean
+  /** With `detachable`: what moving the panel costs, shown under the window and tab choices. */
+  detachNote?: string
+  /**
+   * With `detachable`: why the panel cannot move now, shown in place of working choices. A panel
+   * that is out when this is set returns to the workspace.
+   */
+  detachUnavailable?: string
   /**
    * Shown in place of the visible title, such as a picker whose value already names the view.
    * `title` stays the panel's accessible name and a visually hidden heading.
@@ -136,12 +145,16 @@ export function FullscreenPanel({
     detached: panelWindow.detached,
     focus: panelWindow.focus,
     restore: panelWindow.close,
-    open: detachable ? openSaved : undefined,
+    open: detachable && !detachUnavailable ? openSaved : undefined,
     mode: panelWindow.mode,
     snapshot: panelWindow.snapshot,
     error: panelWindow.error,
     place: panelWindow.place,
   })
+  const returnPanel = panelWindow.close
+  useEffect(() => {
+    if (detachUnavailable && panelWindow.detached) returnPanel()
+  }, [detachUnavailable, panelWindow.detached, returnPanel])
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -190,6 +203,8 @@ export function FullscreenPanel({
             ) : (
               <PanelWindowButton
                 title={title}
+                note={detachNote}
+                unavailable={detachUnavailable}
                 onOpen={(mode) => {
                   if (!ref.current) return
                   if (fullscreen) toggle()

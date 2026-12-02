@@ -852,6 +852,12 @@ still loads without React. Import `DashboardToolbar`, `RangeControls`,
   so keep state that must survive above the panel and use `ownerDocument` for
   custom DOM listeners and portals. The render child's expanded flag is true
   while detached, so a view fills its window and hides workspace resize grips.
+  `detachNote` says under the two choices what moving the panel costs (a map
+  rebuilt in the new document, say). `detachUnavailable` says why it cannot move
+  now: the choices stay listed, focusable and inert, with the reason under them,
+  the panel offers no saved-layout reopening, and a panel that is out when the
+  reason appears returns to the workspace. `PanelWindowButton` takes the same
+  two as `note` and `unavailable`.
   `/ui` also exports `usePanelWindow(title)` and `PanelWindowButton` for custom
   frames: call `open(mode, sourceElement)` synchronously from the user's click,
   render a portal into `container` while non-null, and use `close`/`focus` for

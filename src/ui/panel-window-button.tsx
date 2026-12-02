@@ -3,12 +3,27 @@ import { AppWindow, ExternalLink, PanelsTopLeft } from 'lucide-react'
 import { Button } from './button.js'
 import type { PanelWindowMode } from './panel-window.js'
 
-/** Shared panel-header chooser; opens synchronously so the browser retains user activation. */
-export function PanelWindowButton({ title, onOpen }: { title: string; onOpen: (mode: PanelWindowMode) => void }) {
+/**
+ * Shared panel-header chooser; opens synchronously so the browser retains user activation.
+ * `note` says what moving the panel costs, under the two choices. `unavailable` says why the panel
+ * cannot move now: the choices stay listed but do nothing, with the reason under them.
+ */
+export function PanelWindowButton({
+  title,
+  onOpen,
+  note,
+  unavailable,
+}: {
+  title: string
+  onOpen: (mode: PanelWindowMode) => void
+  note?: string
+  unavailable?: string
+}) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const id = useId()
+  const explanation = unavailable ?? note
   useEffect(() => {
     if (!open) return
     const doc = root.current!.ownerDocument
@@ -58,7 +73,7 @@ export function PanelWindowButton({ title, onOpen }: { title: string; onOpen: (m
           id={id}
           role="menu"
           aria-label={`Open ${title} separately`}
-          className="absolute right-0 top-full z-[1500] grid w-52 gap-1 rounded-md border bg-popover p-1 text-popover-foreground shadow-xl"
+          className={`absolute right-0 top-full z-[1500] grid ${explanation ? 'w-64' : 'w-52'} gap-1 rounded-md border bg-popover p-1 text-popover-foreground shadow-xl`}
           onKeyDown={(event) => {
             const options = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
             const index = options.indexOf(event.currentTarget.ownerDocument.activeElement as HTMLButtonElement)
@@ -80,8 +95,12 @@ export function PanelWindowButton({ title, onOpen }: { title: string; onOpen: (m
                 role="menuitem"
                 variant="ghost"
                 size="sm"
-                className="justify-start"
+                className="justify-start aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                // Focusable while unavailable, so the reason under it is read with it.
+                aria-disabled={unavailable ? true : undefined}
+                aria-describedby={explanation ? `${id}-why` : undefined}
                 onClick={() => {
+                  if (unavailable) return
                   setOpen(false)
                   onOpen(mode)
                 }}
@@ -91,6 +110,15 @@ export function PanelWindowButton({ title, onOpen }: { title: string; onOpen: (m
               </Button>
             )
           })}
+          {explanation && (
+            <p
+              id={`${id}-why`}
+              role="none"
+              className={`px-2 pb-1 pt-0.5 text-xs ${unavailable ? 'text-foreground' : 'text-muted-foreground'}`}
+            >
+              {explanation}
+            </p>
+          )}
         </div>
       )}
     </div>
