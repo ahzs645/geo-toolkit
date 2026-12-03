@@ -16,6 +16,7 @@
  * what is kept, so no ink falls on water either way. Pure arithmetic; no DOM or network access.
  */
 import { composeHatch, coverHatchStrokes, type HatchRgbaImage } from './raster.js'
+import type { OrganicHatchStroke } from './organic-hatch.js'
 import { recipeFieldStrokes, type OrganicHatchRecipe } from './recipe.js'
 
 /** Rings of `[longitude, latitude]` points. */
@@ -299,11 +300,7 @@ export function renderHatchTile(
   const [ax, ay] = mercatorUnit(anchor[0], anchor[1])
   const left = x * (tileSize / k) - ax * fieldWorld
   const top = y * (tileSize / k) - ay * fieldWorld
-  let strokes = recipeFieldStrokes(
-    recipe,
-    { x: left / s, y: top / s, width: tileSize / k / s, height: tileSize / k / s },
-    { maxStrokes: Infinity },
-  )
+  let strokes = fieldStrokesForTile(recipe, anchor, tileSize, k, x, y, left, top, fieldWorld, ax, ay)
   if (edge === 'whole') {
     const index = areaIndex(areas)
     // A stroke's middle on the ground, in the unit square: the same answer in every tile it meets.
@@ -322,6 +319,66 @@ export function renderHatchTile(
   const mask = new Uint16Array(side * side)
   coverHatchStrokes(mask, side, side, strokes, pixelRatio * s * k, -left * k * pixelRatio, -top * k * pixelRatio, false)
   return composeHatch(mask, side, side, recipe.color, recipe.opacity, undefined, clip)
+}
+
+/** The patch field's strokes of the last few field-zoom tiles, which their enlarged tiles share. */
+const PARENT_STROKES_KEPT = 8
+const parentStrokes = new Map<string, OrganicHatchStroke[]>()
+
+/**
+ * The field's strokes meeting a tile's window. An enlarged patch tile (k > 1) takes them from the
+ * field-zoom tile it lies in, made once and kept: the patch field draws the same strokes in any
+ * window (`patchHatchStrokes`), and a stroke drawn by a bitwise or does not depend on its order, so
+ * the tile is the same picture, while the margin each window reads round itself is paid once for
+ * the k × k tiles rather than for each.
+ */
+function fieldStrokesForTile(
+  recipe: OrganicHatchRecipe,
+  anchor: readonly [number, number],
+  tileSize: number,
+  k: number,
+  x: number,
+  y: number,
+  left: number,
+  top: number,
+  fieldWorld: number,
+  ax: number,
+  ay: number,
+): OrganicHatchStroke[] {
+  const s = recipe.scale
+  const window = { x: left / s, y: top / s, width: tileSize / k / s, height: tileSize / k / s }
+  if (k === 1 || recipe.style !== 'patch') return recipeFieldStrokes(recipe, window, { maxStrokes: Infinity })
+  const px = Math.floor(x / k)
+  const py = Math.floor(y / k)
+  const key = `${JSON.stringify(recipe)}|${anchor[0]},${anchor[1]}|${tileSize}|${fieldWorld}|${px},${py}`
+  let parent = parentStrokes.get(key)
+  if (parent) {
+    parentStrokes.delete(key)
+  } else {
+    const parentLeft = px * tileSize - ax * fieldWorld
+    const parentTop = py * tileSize - ay * fieldWorld
+    parent = recipeFieldStrokes(
+      recipe,
+      { x: parentLeft / s, y: parentTop / s, width: tileSize / s, height: tileSize / s },
+      { maxStrokes: Infinity },
+    )
+    if (parentStrokes.size >= PARENT_STROKES_KEPT) parentStrokes.delete(parentStrokes.keys().next().value!)
+  }
+  parentStrokes.set(key, parent)
+  return parent.filter((stroke) => strokeMeets(stroke, window))
+}
+
+/** Whether a stroke's box, widened by half its width, meets a window: the field's own test. */
+function strokeMeets(stroke: OrganicHatchStroke, window: { x: number; y: number; width: number; height: number }) {
+  const half = stroke.width / 2
+  const xs = [stroke.start.x, stroke.c1.x, stroke.c2.x, stroke.end.x]
+  const ys = [stroke.start.y, stroke.c1.y, stroke.c2.y, stroke.end.y]
+  return (
+    Math.max(...xs) + half >= window.x &&
+    Math.min(...xs) - half <= window.x + window.width &&
+    Math.max(...ys) + half >= window.y &&
+    Math.min(...ys) - half <= window.y + window.height
+  )
 }
 
 /** About how far a stroke reaches from its middle, in pattern units. */

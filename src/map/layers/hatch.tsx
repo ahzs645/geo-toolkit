@@ -2,7 +2,12 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import * as MapLibreGLRuntime from 'maplibre-gl'
 import type { HatchEdge, HatchTileAreas } from '../../patterns/hatch-tiles.js'
 import type { OrganicHatchRecipe } from '../../patterns/recipe.js'
-import { createHatchTileRenderer, type HatchTileRenderer } from './hatch-tile-renderer.js'
+import {
+  createHatchTileRenderer,
+  createHatchTileRendererPool,
+  hatchWorkerCount,
+  type HatchTileRenderer,
+} from './hatch-tile-renderer.js'
 import { MapRasterLayer } from './raster.js'
 
 export type MapHatchLayerProps = {
@@ -97,7 +102,10 @@ function retainRenderer(): HatchTileRenderer {
       typeof Worker === 'undefined'
         ? null
         : new Worker(new URL('./hatch-tiles.worker.js', import.meta.url), { type: 'module' })
-    shared = { renderer: createHatchTileRenderer(startWorker), users: 0 }
+    // Several workers, so a screen of new tiles (a zoom out, a style change) fills side by side.
+    const count = typeof Worker === 'undefined' ? 1 : hatchWorkerCount(globalThis.navigator?.hardwareConcurrency)
+    const members = Array.from({ length: count }, () => createHatchTileRenderer(startWorker))
+    shared = { renderer: createHatchTileRendererPool(members), users: 0 }
   }
   shared.users++
   return shared.renderer

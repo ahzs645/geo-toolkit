@@ -208,3 +208,54 @@ function safely(factory: () => Worker | null): Worker | null {
     return null
   }
 }
+
+/** At most this many hatch workers draw at once (`hatchWorkerCount`). */
+export const HATCH_WORKER_POOL_MAX = 3
+
+/** How many workers a page with `cores` logical cores draws hatch tiles in: one core left for the page. */
+export function hatchWorkerCount(cores: number | undefined): number {
+  const known = Number.isFinite(cores) && (cores as number) > 0 ? (cores as number) : 2
+  return Math.max(1, Math.min(HATCH_WORKER_POOL_MAX, Math.floor(known) - 1))
+}
+
+/**
+ * Several renderers drawing as one: every area set goes to each, and each tile to the one with the
+ * fewest tiles in hand, so a zoom out that asks for a screen of tiles fills them side by side rather
+ * than one after another. Each member keeps its own restarts and fall back.
+ */
+export function createHatchTileRendererPool(members: HatchTileRenderer[]): HatchTileRenderer {
+  if (members.length === 0) throw new Error('A hatch renderer pool needs at least one renderer.')
+  if (members.length === 1) return members[0]
+  const inHand = members.map(() => 0)
+  return {
+    get mode() {
+      return members.some((member) => member.mode === 'worker') ? 'worker' : 'page'
+    },
+    setAreas(key, areas) {
+      for (const member of members) member.setAreas(key, areas)
+    },
+    dropAreas(key) {
+      for (const member of members) member.dropAreas(key)
+    },
+    render(job, signal) {
+      let pick = 0
+      for (let k = 1; k < members.length; k++) if (inHand[k] < inHand[pick]) pick = k
+      inHand[pick]++
+      const done = () => {
+        inHand[pick]--
+      }
+      const drawn = members[pick].render(job, signal)
+      drawn.then(done, done)
+      return drawn
+    },
+    subscribe(listener) {
+      const stops = members.map((member) => member.subscribe(listener))
+      return () => {
+        for (const stop of stops) stop()
+      }
+    },
+    dispose() {
+      for (const member of members) member.dispose()
+    },
+  }
+}

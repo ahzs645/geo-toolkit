@@ -38,12 +38,13 @@ export type PatchHatchOptions = {
   /**
    * Where a seam cuts strokes, join each piece cut at its foot to the nearest piece cut at its head
    * on the other side, into one longer line: how far apart the two cut ends may be, in stroke
-   * spacings. 0 or absent (the default) leaves the pieces as they are cut.
+   * spacings. Absent, `PATCH_HATCH_DEFAULT_JOIN`; 0 leaves the pieces as they are cut. Strokes
+   * whose ends touch are drawn as one whatever this says.
    */
   join?: number
 }
 
-export const PATCH_HATCH_GENERATOR = 'patch-hatch-v1'
+export const PATCH_HATCH_GENERATOR = 'patch-hatch-v2'
 
 /** Fitted to the page 8 reference at its 1536 px width. */
 export const DEFAULT_PATCH_HATCH: Readonly<PatchHatchOptions> = Object.freeze({
@@ -71,6 +72,9 @@ export const PATCH_HATCH_LIMITS = Object.freeze({
 })
 
 /** How far apart, in stroke spacings, two cut ends may be joined (`PatchHatchOptions.join`). */
+/** The join reach when none is named (`PatchHatchOptions.join`), in stroke spacings. */
+export const PATCH_HATCH_DEFAULT_JOIN = 1.5
+
 export const PATCH_HATCH_JOIN_LIMITS = Object.freeze({ min: 0, max: 4 })
 
 /** Most strokes one `patchHatchStrokes` call makes before it refuses the window. */
@@ -87,9 +91,7 @@ export function readPatchHatchOptions(input: Partial<PatchHatchOptions> = {}): P
     out[key] = bounded(input[key], DEFAULT_PATCH_HATCH[key], min, max)
   }
   out.seed = Math.trunc(out.seed)
-  // Joining is left out unless asked for, so options and records without it read as before.
-  const join = bounded(input.join, 0, PATCH_HATCH_JOIN_LIMITS.min, PATCH_HATCH_JOIN_LIMITS.max)
-  if (join > 0) out.join = join
+  out.join = bounded(input.join, PATCH_HATCH_DEFAULT_JOIN, PATCH_HATCH_JOIN_LIMITS.min, PATCH_HATCH_JOIN_LIMITS.max)
   return out
 }
 
@@ -118,6 +120,9 @@ function makeField(options: PatchHatchOptions, period?: Period) {
   const wrapI = (i: number) => (period ? mod(i, period.columns) : i)
   const wrapJ = (j: number) => (period ? mod(j, period.rows) : j)
 
+  // The last lattice cell each noise channel read, with its four corners: neighbouring lookups
+  // mostly fall in the same cell, so its corners are hashed once (the values are the same).
+  const corners = new Map<number, { ix: number; iy: number; a: number; b: number; c: number; d: number }>()
   /** Smooth value noise on a lattice `size` across, wrapping with the period when there is one. */
   function noise(x: number, y: number, size: number, channel: number) {
     const gx = x / size
@@ -126,13 +131,22 @@ function makeField(options: PatchHatchOptions, period?: Period) {
     const iy = Math.floor(gy)
     const tx = smooth(gx - ix)
     const ty = smooth(gy - iy)
-    // With a period the lattice must divide it: the warp lattice is one patch cell.
-    const wx = (i: number) => (period ? mod(i, period.columns) : i)
-    const wy = (j: number) => (period ? mod(j, period.rows) : j)
-    const a = rand(wx(ix), wy(iy), channel)
-    const b = rand(wx(ix + 1), wy(iy), channel)
-    const c = rand(wx(ix), wy(iy + 1), channel)
-    const d = rand(wx(ix + 1), wy(iy + 1), channel)
+    let cell = corners.get(channel)
+    if (!cell || cell.ix !== ix || cell.iy !== iy) {
+      // With a period the lattice must divide it: the warp lattice is one patch cell.
+      const wx = (i: number) => (period ? mod(i, period.columns) : i)
+      const wy = (j: number) => (period ? mod(j, period.rows) : j)
+      cell = {
+        ix,
+        iy,
+        a: rand(wx(ix), wy(iy), channel),
+        b: rand(wx(ix + 1), wy(iy), channel),
+        c: rand(wx(ix), wy(iy + 1), channel),
+        d: rand(wx(ix + 1), wy(iy + 1), channel),
+      }
+      corners.set(channel, cell)
+    }
+    const { a, b, c, d } = cell
     return 2 * (a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty) - 1
   }
 
@@ -169,30 +183,64 @@ function makeField(options: PatchHatchOptions, period?: Period) {
    * The patch owning a point and how far the point is from that patch's seam, both measured in a
    * space squeezed so patches are as wide as tall.
    */
+  /**
+   * The sites of the 5 × 5 round a cell that can be the nearest or second nearest to some point in
+   * it, in the order they are searched. A site whose nearest approach to the cell is farther than
+   * two other sites ever are cannot be either, so leaving it out changes no answer (ties included:
+   * it is strictly farther).
+   */
+  function nearSites(ci: number, cj: number): Patch[] {
+    const all: Patch[] = []
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) all.push(site(ci + di, cj + dj))
+    const closest: number[] = []
+    const farthest: number[] = []
+    for (const p of all) {
+      const x = p.x / cellW
+      const y = p.y / cellH
+      const nx = Math.max(ci - x, 0, x - ci - 1)
+      const ny = Math.max(cj - y, 0, y - cj - 1)
+      const fx = Math.max(Math.abs(x - ci), Math.abs(x - ci - 1))
+      const fy = Math.max(Math.abs(y - cj), Math.abs(y - cj - 1))
+      closest.push(nx * nx + ny * ny)
+      farthest.push(fx * fx + fy * fy)
+    }
+    const sorted = [...farthest].sort((a, b) => a - b)
+    // A margin far above rounding keeps a site whose distances differ only in the last bits.
+    const limit = sorted[1] + 1e-6
+    return all.filter((_, k) => closest[k] <= limit)
+  }
+  // The sites round the last cell asked about: most lookups fall in the same cell as the one before.
+  let near: Patch[] = []
+  let nearI = NaN
+  let nearJ = NaN
   function owner(x: number, y: number): { patch: Patch; seam: number } {
     const [wx, wy] = warped(x, y)
     const ci = Math.floor(wx / cellW)
     const cj = Math.floor(wy / cellH)
+    if (ci !== nearI || cj !== nearJ) {
+      near = nearSites(ci, cj)
+      nearI = ci
+      nearJ = cj
+    }
     let best: Patch | null = null
     let second: Patch | null = null
     let d1 = Infinity
     let d2 = Infinity
-    for (let dj = -2; dj <= 2; dj++)
-      for (let di = -2; di <= 2; di++) {
-        const s = site(ci + di, cj + dj)
-        const dx = (wx - s.x) / cellW
-        const dy = (wy - s.y) / cellH
-        const d = dx * dx + dy * dy
-        if (d < d1) {
-          d2 = d1
-          second = best
-          d1 = d
-          best = s
-        } else if (d < d2) {
-          d2 = d
-          second = s
-        }
+    for (let k = 0; k < near.length; k++) {
+      const s = near[k]
+      const dx = (wx - s.x) / cellW
+      const dy = (wy - s.y) / cellH
+      const d = dx * dx + dy * dy
+      if (d < d1) {
+        d2 = d1
+        second = best
+        d1 = d
+        best = s
+      } else if (d < d2) {
+        d2 = d
+        second = s
       }
+    }
     // Distance to the bisector between the two nearest sites, back in point units.
     const sx = (second!.x - best!.x) / cellW
     const sy = (second!.y - best!.y) / cellH
@@ -235,6 +283,12 @@ function makeField(options: PatchHatchOptions, period?: Period) {
     // Slow down the stack, so a band never stretches or squeezes by more than about a fifth.
     const down = 120 * (0.8 + 0.5 * r(11)) * scale
     const lattice = (a: number, b: number) => rand(si * 977 + a, sj * 983 + b, 300)
+    let cellI = NaN,
+      cellJ = NaN,
+      ca = 0,
+      cb = 0,
+      cc = 0,
+      cd = 0
     const displacement = (pu: number, pv: number) => {
       const gx = pu / across + 64
       const gy = pv / down + 64
@@ -242,10 +296,19 @@ function makeField(options: PatchHatchOptions, period?: Period) {
       const iy = Math.floor(gy)
       const tx = smooth(gx - ix)
       const ty = smooth(gy - iy)
-      const a = lattice(ix, iy),
-        b = lattice(ix + 1, iy),
-        c = lattice(ix, iy + 1),
-        d = lattice(ix + 1, iy + 1)
+      // Neighbouring points mostly share the lattice cell before: hash its corners once.
+      if (ix !== cellI || iy !== cellJ) {
+        cellI = ix
+        cellJ = iy
+        ca = lattice(ix, iy)
+        cb = lattice(ix + 1, iy)
+        cc = lattice(ix, iy + 1)
+        cd = lattice(ix + 1, iy + 1)
+      }
+      const a = ca,
+        b = cb,
+        c = cc,
+        d = cd
       const wave = 2 * (a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty) - 1
       return amplitude * wave + sag * ((pu - centre) / half) ** 2
     }
@@ -314,7 +377,7 @@ function makeField(options: PatchHatchOptions, period?: Period) {
         const norm = Math.hypot(slope, 1)
         const top = band * (0.09 + 0.08 * rc(1))
         const bottom = band * (0.78 + 0.09 * rc(2))
-        const bend = (rc(3) - 0.5) * band * 0.12
+        const bend = (rc(3) - 0.5) * band * BEND
         // Down the band from one ribbon edge towards the next, stepping across against the
         // slope so the stroke stands square to the ribbon.
         const at = (t: number) => {
@@ -410,6 +473,10 @@ const CLIP_STEPS = 6
 const MIN_KEPT = 0.25
 /** The least share of a stroke kept when it joins a piece across the seam; alone, it is left out. */
 const MIN_JOINED = 0.1
+/** How much a stroke's middle may sway from straight, as a share of its band (`patch-hatch-v2`). */
+const BEND = 0.06
+/** Ends touch when their caps come this close, as a share of the two half widths. */
+const CONNECT_CONTACT = 1.15
 /** Joined pieces run on within this angle of each other, so a join never makes a hook. */
 const JOIN_MAX_TURN_COS = Math.cos((35 * Math.PI) / 180)
 /** How far to the side of each other two joined ends may lie, in stroke spacings. */
@@ -596,6 +663,75 @@ function subCubic(stroke: OrganicHatchStroke, t0: number, t1: number) {
   return { start: piece[0], c1: piece[1], c2: piece[2], end: piece[3] }
 }
 
+/**
+ * Strokes whose ends touch, drawn as one: two heads that touch make an arch (Λ), two feet a cup
+ * (V), a foot and a head a line that runs on, each fitted as one curve through both. Ends touch
+ * when their round caps overlap (`CONNECT_CONTACT` of the two widths). Each stroke joins at most
+ * one other, the one whose end is nearest its own, and only when that stroke's nearest is it in
+ * turn, so every decision reads only the ends within a stroke width of the two: a window draws the
+ * connections a larger window draws there.
+ */
+function connectTouching(strokes: readonly OrganicHatchStroke[]): OrganicHatchStroke[] {
+  const ends = strokes.flatMap((stroke, index) => [
+    { index, at: stroke.start, foot: false },
+    { index, at: stroke.end, foot: true },
+  ])
+  const widest = strokes.reduce((most, stroke) => Math.max(most, stroke.width), 0)
+  const cell = Math.max(widest * CONNECT_CONTACT, 1e-6)
+  const grid = new Map<string, number[]>()
+  const keyOf = (x: number, y: number) => `${Math.floor(x / cell)},${Math.floor(y / cell)}`
+  ends.forEach((end, k) => {
+    const key = keyOf(end.at.x, end.at.y)
+    const list = grid.get(key)
+    if (list) list.push(k)
+    else grid.set(key, [k])
+  })
+  // Each stroke's nearest touching end of another stroke, from either of its own ends.
+  const best = strokes.map(() => ({ distance: Infinity, own: -1, other: -1 }))
+  ends.forEach((end, k) => {
+    const cx = Math.floor(end.at.x / cell)
+    const cy = Math.floor(end.at.y / cell)
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++)
+        for (const m of grid.get(`${cx + dx},${cy + dy}`) ?? []) {
+          const near = ends[m]
+          if (near.index === end.index) continue
+          const distance = Math.hypot(near.at.x - end.at.x, near.at.y - end.at.y)
+          const contact = ((strokes[end.index].width + strokes[near.index].width) / 2) * CONNECT_CONTACT
+          if (distance > contact || distance >= best[end.index].distance) continue
+          best[end.index] = { distance, own: k, other: m }
+        }
+  })
+  const reversed = (stroke: OrganicHatchStroke): OrganicHatchStroke => ({
+    start: stroke.end,
+    c1: stroke.c2,
+    c2: stroke.c1,
+    end: stroke.start,
+    width: stroke.width,
+  })
+  const out: OrganicHatchStroke[] = []
+  strokes.forEach((stroke, index) => {
+    const mine = best[index]
+    if (mine.other < 0) {
+      out.push(stroke)
+      return
+    }
+    const partner = ends[mine.other].index
+    const theirs = best[partner]
+    if (theirs.other !== mine.own || theirs.own !== mine.other) {
+      out.push(stroke)
+      return
+    }
+    // A mutual pair: drawn once, by the stroke listed first.
+    if (partner < index) return
+    // This stroke runs into the touching end, the partner runs out of it.
+    const into = ends[mine.own].foot ? stroke : reversed(stroke)
+    const outOf = ends[mine.other].foot ? reversed(strokes[partner]) : strokes[partner]
+    out.push(joinedStroke([into, outOf]))
+  })
+  return out
+}
+
 const meets = (stroke: OrganicHatchStroke, x0: number, y0: number, x1: number, y1: number) => {
   const half = stroke.width / 2
   const xs = [stroke.start.x, stroke.c1.x, stroke.c2.x, stroke.end.x]
@@ -640,45 +776,39 @@ export function patchHatchStrokes(
   const i1 = Math.floor(x1 / field.cellW) + 2
   const j0 = Math.floor(y0 / field.cellH) - 2
   const j1 = Math.floor(y1 / field.cellH) + 2
-  const bounds = { x0, y0, x1, y1 }
-  if (options.join) {
-    // Joins read the cut ends round each piece, so the pieces are made past the window by twice
-    // the reach and a stroke's length, then joined, then kept where they meet the window.
-    const reach = options.join * options.spacing
-    const margin = 2 * reach + 2 * options.bandHeight
-    const wide = { x0: x0 - margin, y0: y0 - margin, x1: x1 + margin, y1: y1 + margin }
-    const pieces: Piece[] = []
-    for (let j = j0 - 1; j <= j1 + 1; j++)
-      for (let i = i0 - 1; i <= i1 + 1; i++) {
-        const patch = field.site(i, j)
-        field.patchStrokes(
-          patch,
-          (stroke) => {
-            if (!meets(stroke, wide.x0, wide.y0, wide.x1, wide.y1)) return
-            const kept = field.clippedPiece(patch, stroke, true)
-            if (kept) pieces.push(kept)
-          },
-          wide,
-        )
-      }
-    const joined = joinAcrossSeams(pieces, { reach, spacing: options.spacing, bandHeight: options.bandHeight })
-    for (const stroke of joined) if (meets(stroke, x0, y0, x1, y1)) strokes.push(stroke)
-    return { strokes, options }
-  }
-  for (let j = j0; j <= j1; j++)
-    for (let i = i0; i <= i1; i++) {
+  // Joins and touching ends read the strokes round each one, so the pieces are made past the
+  // window by twice the reach and two strokes' length, joined, connected, then kept where they
+  // meet the window.
+  const reach = (options.join ?? 0) * options.spacing
+  const margin = 2 * reach + 4 * options.bandHeight
+  const wide = { x0: x0 - margin, y0: y0 - margin, x1: x1 + margin, y1: y1 + margin }
+  const pieces: Piece[] = []
+  for (let j = j0 - 2; j <= j1 + 2; j++)
+    for (let i = i0 - 2; i <= i1 + 2; i++) {
       const patch = field.site(i, j)
       field.patchStrokes(
         patch,
         (stroke) => {
-          if (!meets(stroke, x0, y0, x1, y1)) return
-          const kept = field.clipped(patch, stroke)
-          if (kept) strokes.push(kept)
+          if (!meets(stroke, wide.x0, wide.y0, wide.x1, wide.y1)) return
+          const kept = field.clippedPiece(patch, stroke, reach > 0)
+          if (kept) pieces.push(kept)
         },
-        bounds,
+        wide,
       )
     }
+  for (const stroke of connectTouching(joinPieces(pieces, options)))
+    if (meets(stroke, x0, y0, x1, y1)) strokes.push(stroke)
   return { strokes, options }
+}
+
+/** The pieces joined across seams when `join` asks for it, else as they are. */
+function joinPieces(pieces: readonly Piece[], options: PatchHatchOptions): OrganicHatchStroke[] {
+  if (!options.join) return pieces.filter((piece) => !piece.short).map((piece) => piece.stroke)
+  return joinAcrossSeams(pieces, {
+    reach: options.join * options.spacing,
+    spacing: options.spacing,
+    bandHeight: options.bandHeight,
+  })
 }
 
 /**
@@ -704,34 +834,18 @@ export function patchHatchTileStrokes(
     const my = (stroke.start.y + stroke.end.y) / 2
     return mx >= 0 && mx < width && my >= 0 && my < height
   }
-  if (options.join) {
-    // Every piece round the tile is joined first, then each line listed by its own middle.
-    const pieces: Piece[] = []
-    for (let j = -1; j <= period.rows; j++)
-      for (let i = -1; i <= period.columns; i++) {
-        const patch = field.site(i, j)
-        field.patchStrokes(patch, (stroke) => {
-          const kept = field.clippedPiece(patch, stroke, true)
-          if (kept) pieces.push(kept)
-        })
-      }
-    const joined = joinAcrossSeams(pieces, {
-      reach: options.join * options.spacing,
-      spacing: options.spacing,
-      bandHeight: options.bandHeight,
-    })
-    for (const stroke of joined) if (listed(stroke)) strokes.push(stroke)
-    return { strokes, width, height }
-  }
-  for (let j = -1; j <= period.rows; j++)
-    for (let i = -1; i <= period.columns; i++) {
+  // Every piece round the tile is joined and connected first, then each line listed by its own
+  // middle.
+  const pieces: Piece[] = []
+  for (let j = -2; j <= period.rows + 1; j++)
+    for (let i = -2; i <= period.columns + 1; i++) {
       const patch = field.site(i, j)
       field.patchStrokes(patch, (stroke) => {
-        if (!listed(stroke)) return
-        const kept = field.clipped(patch, stroke)
-        if (kept) strokes.push(kept)
+        const kept = field.clippedPiece(patch, stroke, Boolean(options.join))
+        if (kept) pieces.push(kept)
       })
     }
+  for (const stroke of connectTouching(joinPieces(pieces, options))) if (listed(stroke)) strokes.push(stroke)
   return { strokes, width, height }
 }
 

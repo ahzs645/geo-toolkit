@@ -20,6 +20,10 @@ export interface HatchRgbaImage {
 export const MAX_HATCH_IMAGE_PX = 2048
 const SAMPLES = 4
 const SEGMENTS = 8
+/** How far a pixel's farthest sample lies from its centre: (1.5 / 4) × √2. */
+const SAMPLE_REACH = ((SAMPLES - 1) / 2 / SAMPLES) * Math.SQRT2
+/** A margin far past rounding, so only pixels plainly clear or covered are settled by the centre. */
+const SETTLED = 1e-6
 
 function rgb(color: string): [number, number, number] {
   const hex = color.replace('#', '')
@@ -66,49 +70,50 @@ export function coverHatchStrokes(
     : [[0, 0] as const]
   for (const stroke of strokes) {
     const half = (stroke.width * scale) / 2
+    const h2 = half * half
     for (const [sx, sy] of shifts) {
       const p = flatten(stroke, scale, dx + sx, dy + sy)
-      let minX = Infinity,
-        minY = Infinity,
-        maxX = -Infinity,
-        maxY = -Infinity
-      for (let i = 0; i < p.length; i += 2) {
-        minX = Math.min(minX, p[i])
-        maxX = Math.max(maxX, p[i])
-        minY = Math.min(minY, p[i + 1])
-        maxY = Math.max(maxY, p[i + 1])
-      }
-      const x0 = Math.max(0, Math.floor(minX - half)),
-        x1 = Math.min(width - 1, Math.ceil(maxX + half))
-      const y0 = Math.max(0, Math.floor(minY - half)),
-        y1 = Math.min(height - 1, Math.ceil(maxY + half))
-      if (x0 > x1 || y0 > y1) continue
-      const h2 = half * half
-      for (let py = y0; py <= y1; py++)
-        for (let px = x0; px <= x1; px++) {
-          let bits = mask[py * width + px]
-          if (bits === 0xffff) continue
-          for (let s = 0; s < SAMPLES * SAMPLES; s++) {
-            if (bits & (1 << s)) continue
-            const x = px + ((s % SAMPLES) + 0.5) / SAMPLES
-            const y = py + (Math.floor(s / SAMPLES) + 0.5) / SAMPLES
-            for (let i = 2; i < p.length; i += 2) {
-              const ax = p[i - 2],
-                ay = p[i - 1],
-                vx = p[i] - ax,
-                vy = p[i + 1] - ay
-              const length = vx * vx + vy * vy
+      // Each segment over its own pixels: a sample farther than `half` from a segment's box is
+      // farther from the segment, so the bits are the ones testing every segment at every pixel of
+      // the stroke's box sets, for far fewer tests.
+      for (let i = 2; i < p.length; i += 2) {
+        const ax = p[i - 2],
+          ay = p[i - 1],
+          vx = p[i] - ax,
+          vy = p[i + 1] - ay
+        const length = vx * vx + vy * vy
+        const x0 = Math.max(0, Math.floor(Math.min(ax, p[i]) - half)),
+          x1 = Math.min(width - 1, Math.ceil(Math.max(ax, p[i]) + half))
+        const y0 = Math.max(0, Math.floor(Math.min(ay, p[i + 1]) - half)),
+          y1 = Math.min(height - 1, Math.ceil(Math.max(ay, p[i + 1]) + half))
+        if (x0 > x1 || y0 > y1) continue
+        for (let py = y0; py <= y1; py++)
+          for (let px = x0; px <= x1; px++) {
+            let bits = mask[py * width + px]
+            if (bits === 0xffff) continue
+            // No sample lies farther than SAMPLE_REACH from the pixel's centre, so the centre
+            // settles a pixel clear of the stroke, or deep inside it, for all 16 at once.
+            const cx = px + 0.5 - ax,
+              cy = py + 0.5 - ay
+            const ct = length ? Math.max(0, Math.min(1, (cx * vx + cy * vy) / length)) : 0
+            const centre = Math.hypot(cx - vx * ct, cy - vy * ct)
+            if (centre > half + SAMPLE_REACH + SETTLED) continue
+            if (centre < half - SAMPLE_REACH - SETTLED) {
+              mask[py * width + px] = 0xffff
+              continue
+            }
+            for (let s = 0; s < SAMPLES * SAMPLES; s++) {
+              if (bits & (1 << s)) continue
+              const x = px + ((s % SAMPLES) + 0.5) / SAMPLES
+              const y = py + (Math.floor(s / SAMPLES) + 0.5) / SAMPLES
               const t = length ? Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / length)) : 0
               const ex = x - ax - vx * t,
                 ey = y - ay - vy * t
-              if (ex * ex + ey * ey <= h2) {
-                bits |= 1 << s
-                break
-              }
+              if (ex * ex + ey * ey <= h2) bits |= 1 << s
             }
+            mask[py * width + px] = bits
           }
-          mask[py * width + px] = bits
-        }
+      }
     }
   }
 }

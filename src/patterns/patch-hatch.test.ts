@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_PATCH_HATCH,
+  PATCH_HATCH_DEFAULT_JOIN,
   ORGANIC_HATCH_PRESETS,
   organicHatchChunk,
   organicHatchRecipe,
@@ -52,6 +53,7 @@ describe('patch hatch field', () => {
   it('clamps loose options to its limits', () => {
     expect(readPatchHatchOptions({ patchSize: 5, lean: 99, seed: 2.9 })).toEqual({
       ...DEFAULT_PATCH_HATCH,
+      join: PATCH_HATCH_DEFAULT_JOIN,
       patchSize: 20,
       lean: 60,
       seed: 2,
@@ -142,32 +144,56 @@ describe('keeping strokes whole by their middles', () => {
 describe('joining strokes across patch seams', () => {
   const box = { x: 0, y: 0, width: 700, height: 420 }
 
-  it('leaves the field as it was unless asked, and records no join', () => {
-    expect(readPatchHatchOptions({})).not.toHaveProperty('join')
-    expect(readPatchHatchOptions({ join: 0 })).not.toHaveProperty('join')
+  it('joins across seams unless told not to', () => {
+    expect(readPatchHatchOptions({}).join).toBe(PATCH_HATCH_DEFAULT_JOIN)
+    expect(readPatchHatchOptions({ join: 0 }).join).toBe(0)
     expect(readPatchHatchOptions({ join: 9 }).join).toBe(4)
-    const plain = patchHatchStrokes(box).strokes.map(key)
-    expect(patchHatchStrokes(box, { join: 0 }).strokes.map(key)).toEqual(plain)
+    expect(patchHatchStrokes(box).strokes.map(key)).toEqual(
+      patchHatchStrokes(box, { join: PATCH_HATCH_DEFAULT_JOIN }).strokes.map(key),
+    )
   })
 
-  it('joins cut pieces into fewer, longer lines with no hooks', () => {
-    const plain = patchHatchStrokes(box).strokes
-    const joined = patchHatchStrokes(box, { join: 1.5 }).strokes
-    expect(joined.length).toBeLessThan(plain.length)
-    const plainKeys = new Set(plain.map(key))
-    const added = joined.filter((stroke) => !plainKeys.has(key(stroke)))
+  it('joins cut pieces into fewer, longer lines', () => {
+    const cut = patchHatchStrokes(box, { join: 0 }).strokes
+    const joined = patchHatchStrokes(box).strokes
+    expect(joined.length).toBeLessThan(cut.length)
+    const cutKeys = new Set(cut.map(key))
+    const added = joined.filter((stroke) => !cutKeys.has(key(stroke)))
     expect(added.length).toBeGreaterThan(50)
-    for (const stroke of added) {
-      // A joined line is no longer than 1.2 bands and runs on one way: its controls lie ahead.
-      const chord = Math.hypot(stroke.end.x - stroke.start.x, stroke.end.y - stroke.start.y)
-      expect(chord).toBeLessThanOrEqual(1.2 * DEFAULT_PATCH_HATCH.bandHeight + 0.5)
-      const ux = (stroke.end.x - stroke.start.x) / chord
-      const uy = (stroke.end.y - stroke.start.y) / chord
-      const along = (p: { x: number; y: number }) => (p.x - stroke.start.x) * ux + (p.y - stroke.start.y) * uy
-      expect(along(stroke.c1)).toBeGreaterThan(-1)
-      expect(along(stroke.c2)).toBeLessThan(chord + 1)
-    }
+    // A joined line is no longer than 1.2 bands; one connected at touching ends, two strokes.
+    for (const stroke of added)
+      expect(Math.hypot(stroke.end.x - stroke.start.x, stroke.end.y - stroke.start.y)).toBeLessThanOrEqual(
+        2.4 * DEFAULT_PATCH_HATCH.bandHeight,
+      )
   })
+
+  it('draws strokes whose ends touch as one curve, and lets no two cross at their middles', () => {
+    for (const join of [0, PATCH_HATCH_DEFAULT_JOIN]) {
+      const strokes = patchHatchStrokes({ x: 0, y: 0, width: 400, height: 300 }, { join }).strokes
+      const sample = (stroke: OrganicHatchStroke, from: number, to: number) =>
+        Array.from({ length: 9 }, (_, k) => cubic(stroke, from + ((to - from) * k) / 8))
+      const ends = strokes.map((stroke) => [stroke.start, stroke.end])
+      const middles = strokes.map((stroke) => sample(stroke, 0.3, 0.7))
+      const near = nearPairs(strokes, 1.3 * DEFAULT_PATCH_HATCH.bandHeight)
+      let touchingEnds = 0
+      let crossingMiddles = 0
+      for (const [a, b] of near) {
+        const contact = (strokes[a].width + strokes[b].width) / 2
+        const closest = (p: Point[], q: Point[]) =>
+          Math.min(...p.flatMap((u) => q.map((v) => Math.hypot(u.x - v.x, u.y - v.y))))
+        if (closest(ends[a], ends[b]) < contact) touchingEnds++
+        if (closest(middles[a], middles[b]) < contact) crossingMiddles++
+      }
+      // A stroke that touches two others at one end joins only the nearer: a few are left.
+      expect(touchingEnds).toBeLessThan(strokes.length / 1000)
+      expect(crossingMiddles).toBeLessThan(strokes.length / 1000)
+      // The arches and cups are there: lines whose ends lie close beside each other.
+      const arches = strokes.filter(
+        (stroke) => Math.hypot(stroke.end.x - stroke.start.x, stroke.end.y - stroke.start.y) < 6,
+      )
+      expect(arches.length).toBeGreaterThan(5)
+    }
+  }, 30_000)
 
   it('draws the same joins in any window, anywhere', () => {
     for (const [x, width] of [
@@ -184,12 +210,44 @@ describe('joining strokes across patch seams', () => {
     }
   })
 
-  it('keeps a join in its recipe only when set', () => {
+  it('keeps a join in its recipe only when it is named', () => {
     const plain = organicHatchRecipe({ style: 'patch' })
     expect(plain.patch).not.toHaveProperty('join')
     expect(plain).not.toHaveProperty('join')
-    const joined = organicHatchRecipe({ style: 'patch', patch: { join: 1.5 } })
-    expect(parseOrganicHatchRecipe(JSON.parse(JSON.stringify(joined))).patch?.join).toBe(1.5)
     expect(parseOrganicHatchRecipe(JSON.parse(JSON.stringify(plain))).patch).not.toHaveProperty('join')
+    for (const join of [0, 1.5]) {
+      const recipe = organicHatchRecipe({ style: 'patch', patch: { join } })
+      expect(parseOrganicHatchRecipe(JSON.parse(JSON.stringify(recipe))).patch?.join).toBe(join)
+    }
   })
 })
+
+type Point = { x: number; y: number }
+function cubic(stroke: OrganicHatchStroke, t: number): Point {
+  const u = 1 - t
+  const [a, b, c, d] = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]
+  return {
+    x: a * stroke.start.x + b * stroke.c1.x + c * stroke.c2.x + d * stroke.end.x,
+    y: a * stroke.start.y + b * stroke.c1.y + c * stroke.c2.y + d * stroke.end.y,
+  }
+}
+/** Pairs of strokes whose middles lie within `distance`, each pair once. */
+function nearPairs(strokes: OrganicHatchStroke[], distance: number): [number, number][] {
+  const grid = new Map<string, number[]>()
+  const cell = (p: Point) => [Math.floor(p.x / distance), Math.floor(p.y / distance)]
+  strokes.forEach((stroke, index) => {
+    const [cx, cy] = cell(cubic(stroke, 0.5))
+    const k = `${cx},${cy}`
+    const list = grid.get(k)
+    if (list) list.push(index)
+    else grid.set(k, [index])
+  })
+  const pairs: [number, number][] = []
+  strokes.forEach((stroke, a) => {
+    const [cx, cy] = cell(cubic(stroke, 0.5))
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++)
+        for (const b of grid.get(`${cx + dx},${cy + dy}`) ?? []) if (b > a) pairs.push([a, b])
+  })
+  return pairs
+}

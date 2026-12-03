@@ -68,7 +68,7 @@ export function organicHatchRecipe(
   values: Partial<Omit<OrganicHatchRecipe, 'type' | 'version' | 'patch'>> & { patch?: Partial<PatchSettings> } = {},
 ): OrganicHatchRecipe {
   if (values.style === 'patch') {
-    // The defaults have no `join`: a recipe names it only when asked for, so others stay as they were.
+    // The defaults have no `join`: a recipe names it only when it differs, and absent reads as the default.
     const { patchSize, lean, leanBias, seam, ...rest } = DEFAULT_PATCH_HATCH
     return {
       type: 'organic-hatch',
@@ -138,9 +138,7 @@ export function parseOrganicHatchRecipe(value: unknown, label = 'Hatch pattern')
       lean: numberIn(settings, 'lean', label, P.lean),
       leanBias: numberIn(settings, 'leanBias', label, P.leanBias),
       seam: numberIn(settings, 'seam', label, P.seam),
-      ...(settings.join !== undefined && settings.join !== 0
-        ? { join: numberIn(settings, 'join', label, PATCH_HATCH_JOIN_LIMITS) }
-        : {}),
+      ...(settings.join !== undefined ? { join: numberIn(settings, 'join', label, PATCH_HATCH_JOIN_LIMITS) } : {}),
     }
   }
   const recipe = organicHatchRecipe({

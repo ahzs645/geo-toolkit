@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { organicHatchRecipe } from '../../patterns/recipe.js'
 import { mercatorUnit } from '../../patterns/hatch-tiles.js'
-import { createHatchTileRenderer } from './hatch-tile-renderer.js'
+import {
+  createHatchTileRenderer,
+  createHatchTileRendererPool,
+  hatchWorkerCount,
+  HATCH_WORKER_POOL_MAX,
+} from './hatch-tile-renderer.js'
 
 const land = [
   [
@@ -121,5 +126,48 @@ describe('hatch tile renderer with a worker that fails', () => {
     workers[0].crash()
     expect(workers).toHaveLength(2)
     renderer.dispose()
+  })
+})
+
+describe('hatch tile renderer pool', () => {
+  const job = {
+    areas: 'a',
+    recipe: organicHatchRecipe({ style: 'patch' }),
+    anchor: [-125, 55] as [number, number],
+    z: 6,
+    x: 0,
+    y: 0,
+    tileSize: 256,
+    pixelRatio: 1,
+  }
+
+  it('sends the areas to every worker and each tile to the one with the fewest in hand', async () => {
+    const workers = [new FakeWorker(), new FakeWorker(), new FakeWorker()]
+    const pool = createHatchTileRendererPool(
+      workers.map((worker) => createHatchTileRenderer(worker as unknown as Worker)),
+    )
+    pool.setAreas('a', { land })
+    for (const worker of workers) expect(worker.sent).toEqual([{ type: 'areas', key: 'a', areas: { land } }])
+    const tiles = [pool.render(job), pool.render(job), pool.render(job), pool.render(job)]
+    const ids = workers.map((worker) =>
+      worker.sent.filter((m) => (m as { type: string }).type === 'tile').map((m) => (m as { id: number }).id),
+    )
+    expect(ids.map((list) => list.length)).toEqual([2, 1, 1])
+    // The second and third workers finish; the next tile goes to whichever has none left.
+    workers[1].onmessage?.({ data: { id: ids[1][0], image: null } } as MessageEvent)
+    await tiles[1]
+    pool.render(job)
+    expect(workers[1].sent.filter((m) => (m as { type: string }).type === 'tile')).toHaveLength(2)
+    expect(pool.mode).toBe('worker')
+    pool.dispose()
+    expect(workers.every((worker) => worker.terminated)).toBe(true)
+    await Promise.allSettled(tiles)
+  })
+
+  it('leaves one core for the page and draws in at most a few workers', () => {
+    expect(hatchWorkerCount(undefined)).toBe(1)
+    expect(hatchWorkerCount(2)).toBe(1)
+    expect(hatchWorkerCount(4)).toBe(3)
+    expect(hatchWorkerCount(32)).toBe(HATCH_WORKER_POOL_MAX)
   })
 })
