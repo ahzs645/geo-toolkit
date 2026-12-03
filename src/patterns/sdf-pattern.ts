@@ -50,7 +50,14 @@ export interface SdfGrainOptions {
   pixelRatio?: number
 }
 
-const encode = (distance: number) => Math.round(255 * Math.max(0, Math.min(1, EDGE - distance / SDF_PATTERN_RADIUS_PX)))
+/**
+ * The alpha an SDF pattern pixel stores for its signed distance from the pattern's edge, device
+ * pixels (negative inside): 191 on the edge (MapLibre's 192/256), 255 from 1.5 px inside, 0 from `SDF_PATTERN_RADIUS_PX`
+ * outside. For tiles drawn elsewhere that MapLibre must read the same way.
+ */
+export const sdfPatternAlpha = (distance: number) =>
+  Math.round(255 * Math.max(0, Math.min(1, EDGE - distance / SDF_PATTERN_RADIUS_PX)))
+const encode = sdfPatternAlpha
 
 function tile(width: number, height: number, distanceAt: (x: number, y: number) => number) {
   const data = new Uint8ClampedArray(width * height * 4)

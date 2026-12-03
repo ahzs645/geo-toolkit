@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { SDF_PATTERN_RADIUS_PX, sdfGrainPattern, sdfHatchPattern, type SdfPatternImage } from './index.js'
+import {
+  SDF_PATTERN_RADIUS_PX,
+  sdfGrainPattern,
+  sdfHatchPattern,
+  sdfPatternAlpha,
+  type SdfPatternImage,
+} from './index.js'
 
 /** The share of a tile drawn: alpha at or past the edge (191.25, MapLibre's 0.75); a pixel on it is half drawn. */
 const inked = (image: SdfPatternImage) => {
@@ -69,5 +75,11 @@ describe('SDF grain pattern', () => {
       Math.max(...Array.from({ length: grain.height }, (_, y) => Math.abs(alpha(grain, x0, y) - alpha(grain, x1, y))))
     const inside = Math.max(...Array.from({ length: grain.width - 1 }, (_, x) => step(x, x + 1)))
     expect(step(grain.width - 1, 0)).toBeLessThanOrEqual(inside)
+  })
+
+  it('stores 192 on the edge, 255 well inside and 0 past the radius', () => {
+    expect(sdfPatternAlpha(0)).toBe(191)
+    expect(sdfPatternAlpha(-2)).toBe(255)
+    expect(sdfPatternAlpha(SDF_PATTERN_RADIUS_PX * 0.75)).toBe(0)
   })
 })
