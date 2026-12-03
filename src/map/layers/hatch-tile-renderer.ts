@@ -11,6 +11,7 @@
 import {
   prepareHatchAreas,
   renderHatchTile,
+  type HatchEdge,
   type HatchTileAreas,
   type PreparedHatchAreas,
 } from '../../patterns/hatch-tiles.js'
@@ -28,6 +29,9 @@ export interface HatchTileJob {
   y: number
   tileSize: number
   pixelRatio: number
+  /** The zoom the field is measured at; below `z`, the tile shows it enlarged (`renderHatchTile`). */
+  fieldZoom?: number
+  edge?: HatchEdge
 }
 
 export type HatchWorkerMessage =
@@ -169,6 +173,8 @@ export function createHatchTileRenderer(
                 ? renderHatchTile(areas, job.recipe, job.anchor, job.z, job.x, job.y, {
                     tileSize: job.tileSize,
                     pixelRatio: job.pixelRatio,
+                    fieldZoom: job.fieldZoom,
+                    edge: job.edge,
                   })
                 : null,
             )

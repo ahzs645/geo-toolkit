@@ -7,8 +7,13 @@
  * Where paint goes follows the recipe's rule: `land` (even-odd, so lakes are holes and islands
  * count) intersected with `coverage` (the chosen areas, a union: overlaps are inked once). The
  * field is anchored to the ground at `anchor` and drawn in CSS pixels of each tile's zoom, so its
- * strokes keep their size on screen at whole zooms; past `maxFieldZoom` the map enlarges the last
- * level's tiles, and the strokes grow with the ground. Pure arithmetic; no DOM or network access.
+ * strokes keep their size on screen at whole zooms. Past `fieldZoom` a tile shows that zoom's field
+ * enlarged, drawn at the tile's own resolution: the strokes grow with the ground and stay sharp.
+ *
+ * The edge is `cut` (each sample tested, as an SVG clip path draws it) or `whole`: a stroke is
+ * kept or left out whole by its middle point, so the coverage ends on whole strokes, ragged as a
+ * hand hatches it, and the land drops the strokes that lie mostly on water. The land still clips
+ * what is kept, so no ink falls on water either way. Pure arithmetic; no DOM or network access.
  */
 import { composeHatch, coverHatchStrokes, type HatchRgbaImage } from './raster.js'
 import { recipeFieldStrokes, type OrganicHatchRecipe } from './recipe.js'
@@ -28,12 +33,30 @@ export interface HatchTileAreas {
 
 type Edge = { x0: number; y0: number; x1: number; y1: number; minX: number; minY: number; maxY: number }
 
+/**
+ * Edges sorted into horizontal bands, so whether a point is inside (even-odd) is decided from the
+ * few edges of its band, not every edge of the coastline.
+ */
+export interface EdgeBands {
+  top: number
+  height: number
+  bands: Edge[][]
+}
+
 /** Areas projected once to Web Mercator's unit square (x east, y south), as edges. */
 export interface PreparedHatchAreas {
   land: Edge[]
   coverage: { edges: Edge[]; bounds: number[] }[] | null
   bounds: [number, number, number, number]
+  /** The land's own box, and the coverage's when there is one, before they are met. */
+  landBounds: [number, number, number, number]
+  coverageBounds: [number, number, number, number] | null
+  /** The land's and each coverage polygon's edges by band, built on the first `whole` tile. */
+  index?: { land: EdgeBands; coverage: { bands: EdgeBands; bounds: number[] }[] | null }
 }
+
+/** How a hatch ends at the edge of its areas. */
+export type HatchEdge = 'cut' | 'whole'
 
 const SAMPLES = 4
 
@@ -87,7 +110,72 @@ export function prepareHatchAreas(areas: HatchTileAreas): PreparedHatchAreas {
         Math.min(bounds[3], coverageBounds[3]),
       ]
     : bounds
-  return { land, coverage, bounds: box as [number, number, number, number] }
+  return {
+    land,
+    coverage,
+    bounds: box as [number, number, number, number],
+    landBounds: bounds as [number, number, number, number],
+    coverageBounds: coverage ? (coverageBounds as [number, number, number, number]) : null,
+  }
+}
+
+function edgeBands(all: Edge[]): EdgeBands {
+  let top = Infinity
+  let bottom = -Infinity
+  for (const e of all) {
+    top = Math.min(top, e.minY)
+    bottom = Math.max(bottom, e.maxY)
+  }
+  const count = Math.max(1, Math.min(4096, Math.ceil(all.length / 8)))
+  const height = all.length ? Math.max((bottom - top) / count, 1e-12) : 1
+  const bands: Edge[][] = Array.from({ length: count }, () => [])
+  for (const e of all) {
+    const first = Math.max(0, Math.floor((e.minY - top) / height))
+    const last = Math.min(count - 1, Math.floor((e.maxY - top) / height))
+    for (let b = first; b <= last; b++) bands[b].push(e)
+  }
+  return { top, height, bands }
+}
+
+/** Whether (x, y) is inside the rings, even-odd, by crossings to its left. */
+function inside({ top, height, bands }: EdgeBands, x: number, y: number): boolean {
+  const band = Math.floor((y - top) / height)
+  if (band < 0 || band >= bands.length) return false
+  let odd = false
+  for (const e of bands[band]) {
+    if (y < e.minY || y >= e.maxY || e.minX > x) continue
+    if (e.x0 + ((y - e.y0) / (e.y1 - e.y0)) * (e.x1 - e.x0) < x) odd = !odd
+  }
+  return odd
+}
+
+/**
+ * Whether a point is inside planar rings, even-odd, in the rings' own units: an artboard's, say.
+ * Rings are indexed once by band, so each test reads only the edges of its band.
+ */
+export function ringsContain(
+  rings: readonly (readonly (readonly [number, number])[])[],
+): (x: number, y: number) => boolean {
+  const all: Edge[] = []
+  for (const ring of rings) {
+    if (ring.length < 3) continue
+    for (let i = 0; i < ring.length; i++) {
+      const [x0, y0] = ring[i]
+      const [x1, y1] = ring[(i + 1) % ring.length]
+      if (y0 === y1) continue
+      all.push({ x0, y0, x1, y1, minX: Math.min(x0, x1), minY: Math.min(y0, y1), maxY: Math.max(y0, y1) })
+    }
+  }
+  const bands = edgeBands(all)
+  return (x, y) => inside(bands, x, y)
+}
+
+function areaIndex(areas: PreparedHatchAreas): NonNullable<PreparedHatchAreas['index']> {
+  areas.index ??= {
+    land: edgeBands(areas.land),
+    coverage: areas.coverage?.map(({ edges, bounds }) => ({ bands: edgeBands(edges), bounds })) ?? null,
+  }
+  return areas.index
 }
 
 /**
@@ -140,7 +228,32 @@ export interface HatchTileOptions {
   tileSize?: number
   /** Device pixels per CSS pixel. Default 1. */
   pixelRatio?: number
+  /**
+   * The zoom whose CSS pixels the field is measured in, when below the tile's: the tile then shows
+   * that zoom's field enlarged, drawn at the tile's own resolution, so the strokes grow with the
+   * ground and stay sharp. Default: the tile's zoom.
+   */
+  fieldZoom?: number
+  /** `cut` (default): clipped sample by sample. `whole`: kept or left out whole by the middle. */
+  edge?: HatchEdge
 }
+
+type Point = { x: number; y: number }
+/** Where a stroke's middle (its cubic at t = ½) lies: what a `whole` edge keeps or leaves out by. */
+export const hatchStrokeMiddle = ({
+  start: a,
+  c1: b,
+  c2: c,
+  end: d,
+}: {
+  start: Point
+  c1: Point
+  c2: Point
+  end: Point
+}): Point => ({
+  x: (a.x + 3 * b.x + 3 * c.x + d.x) / 8,
+  y: (a.y + 3 * b.y + 3 * c.y + d.y) / 8,
+})
 
 /**
  * Tile (z, x, y) of the hatch: `recipe` anchored at `anchor` (longitude, latitude), its pattern
@@ -153,17 +266,24 @@ export function renderHatchTile(
   z: number,
   x: number,
   y: number,
-  { tileSize = 512, pixelRatio = 1 }: HatchTileOptions = {},
+  { tileSize = 512, pixelRatio = 1, fieldZoom = z, edge = 'cut' }: HatchTileOptions = {},
 ): HatchRgbaImage | null {
   const tiles = 2 ** z
   const ox = x / tiles
   const oy = y / tiles
-  const [bx0, by0, bx1, by1] = areas.bounds
+  // The field's zoom, never above the tile's; k enlarges it to the tile.
+  const k = 2 ** Math.max(0, z - Math.min(z, fieldZoom))
+  const fieldWorld = (tiles / k) * tileSize // CSS pixels across the world at the field's zoom
+  const s = recipe.scale
+  // A whole stroke may reach past the coverage by most of its length; the land still bounds it.
+  const reach = edge === 'whole' ? (recipeReach(recipe) * s) / fieldWorld : 0
+  const [bx0, by0, bx1, by1] =
+    edge === 'whole' && areas.coverageBounds ? landAndCoverageBox(areas, reach) : areas.bounds
   if (ox > bx1 || oy > by1 || ox + 1 / tiles < bx0 || oy + 1 / tiles < by0) return null
   const side = Math.round(tileSize * pixelRatio)
   const scale = tiles * side // device pixels per unit-square unit
   const clip = areaMask(new Uint16Array(side * side), areas.land, side, side, ox, oy, scale)
-  if (areas.coverage) {
+  if (areas.coverage && edge === 'cut') {
     const chosen = new Uint16Array(side * side)
     const x1 = ox + 1 / tiles
     const y1 = oy + 1 / tiles
@@ -175,19 +295,48 @@ export function renderHatchTile(
     for (let i = 0; i < clip.length; i++) clip[i] &= chosen[i]
   }
   if (!clip.some((bits) => bits !== 0)) return null
-  // The field in CSS pixels of this zoom, origin at the anchor.
+  // The field in CSS pixels of its zoom, origin at the anchor.
   const [ax, ay] = mercatorUnit(anchor[0], anchor[1])
-  const world = tiles * tileSize
-  const left = x * tileSize - ax * world
-  const top = y * tileSize - ay * world
-  const s = recipe.scale
-  const strokes = recipeFieldStrokes(
+  const left = x * (tileSize / k) - ax * fieldWorld
+  const top = y * (tileSize / k) - ay * fieldWorld
+  let strokes = recipeFieldStrokes(
     recipe,
-    { x: left / s, y: top / s, width: tileSize / s, height: tileSize / s },
+    { x: left / s, y: top / s, width: tileSize / k / s, height: tileSize / k / s },
     { maxStrokes: Infinity },
   )
+  if (edge === 'whole') {
+    const index = areaIndex(areas)
+    // A stroke's middle on the ground, in the unit square: the same answer in every tile it meets.
+    strokes = strokes.filter((stroke) => {
+      const m = hatchStrokeMiddle(stroke)
+      const u = ax + (m.x * s) / fieldWorld
+      const v = ay + (m.y * s) / fieldWorld
+      if (!inside(index.land, u, v)) return false
+      if (!index.coverage) return true
+      return index.coverage.some(
+        ({ bands, bounds: [px0, py0, px1, py1] }) =>
+          u >= px0 && u <= px1 && v >= py0 && v <= py1 && inside(bands, u, v),
+      )
+    })
+  }
   const mask = new Uint16Array(side * side)
-  const unitPx = pixelRatio * s
-  coverHatchStrokes(mask, side, side, strokes, unitPx, -left * pixelRatio, -top * pixelRatio, false)
+  coverHatchStrokes(mask, side, side, strokes, pixelRatio * s * k, -left * k * pixelRatio, -top * k * pixelRatio, false)
   return composeHatch(mask, side, side, recipe.color, recipe.opacity, undefined, clip)
+}
+
+/** About how far a stroke reaches from its middle, in pattern units. */
+function recipeReach(recipe: OrganicHatchRecipe): number {
+  return recipe.bandHeight + recipe.strokeWidth
+}
+
+/** The land's box met with the coverage's grown by `reach`, for whole strokes. */
+function landAndCoverageBox(areas: PreparedHatchAreas, reach: number): [number, number, number, number] {
+  const [lx0, ly0, lx1, ly1] = areas.landBounds
+  const [cx0, cy0, cx1, cy1] = areas.coverageBounds!
+  return [
+    Math.max(lx0, cx0 - reach),
+    Math.max(ly0, cy0 - reach),
+    Math.min(lx1, cx1 + reach),
+    Math.min(ly1, cy1 + reach),
+  ]
 }

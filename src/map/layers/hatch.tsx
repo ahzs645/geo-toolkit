@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import * as MapLibreGLRuntime from 'maplibre-gl'
-import type { HatchTileAreas } from '../../patterns/hatch-tiles.js'
+import type { HatchEdge, HatchTileAreas } from '../../patterns/hatch-tiles.js'
 import type { OrganicHatchRecipe } from '../../patterns/recipe.js'
 import { createHatchTileRenderer, type HatchTileRenderer } from './hatch-tile-renderer.js'
 import { MapRasterLayer } from './raster.js'
@@ -21,11 +21,23 @@ export type MapHatchLayerProps = {
   anchor?: [number, number]
   /**
    * The last zoom drawn as its own field (default 13 for the patch style, 10 for contour). The
-   * strokes keep their size on screen up to it; past it the map enlarges that level's tiles and
-   * the strokes grow with the ground. The contour field walks from the anchor, so its cost grows
-   * with distance at high zooms; the patch field's does not.
+   * strokes keep their size on screen up to it; past it they grow with the ground. The contour
+   * field walks from the anchor, so its cost grows with distance at high zooms; the patch field's
+   * does not.
    */
   maxFieldZoom?: number
+  /**
+   * The last zoom with tiles of its own (default 20). Between `maxFieldZoom` and it, each tile is
+   * the last field enlarged but drawn at the tile's own resolution, so the strokes stay sharp; past
+   * it MapLibre enlarges the tiles. Set it to `maxFieldZoom` to let MapLibre enlarge from there.
+   */
+  maxZoom?: number
+  /**
+   * How the hatch ends at the edge of its areas: `cut` (default) clips every stroke at the line, as
+   * an SVG clip path does; `whole` keeps or leaves out each stroke whole by its middle, so the
+   * coverage ends on whole strokes and no specks are left along a coast. The land clips either way.
+   */
+  edge?: HatchEdge
   /** Least zoom at which the hatch shows (default 0). */
   minZoom?: number
   /** CSS pixels a side of a tile (default 512). */
@@ -57,6 +69,9 @@ export interface MapHatchStatus {
 
 export const HATCH_TILE_PROTOCOL = 'pgmaps-hatch'
 
+/** The last zoom with hatch tiles of their own unless a layer says otherwise. */
+export const DEFAULT_HATCH_MAX_ZOOM = 20
+
 type LayerEntry = {
   renderer: HatchTileRenderer
   report: LayerReport
@@ -65,6 +80,8 @@ type LayerEntry = {
   anchor: [number, number]
   tileSize: number
   pixelRatio: number
+  maxFieldZoom: number
+  edge: HatchEdge
 }
 const layers = new Map<string, LayerEntry>()
 
@@ -112,6 +129,8 @@ async function loadTile(params: { url: string }, abort: AbortController): Promis
         y,
         tileSize: entry.tileSize,
         pixelRatio: entry.pixelRatio,
+        fieldZoom: Math.min(z, entry.maxFieldZoom),
+        edge: entry.edge,
       },
       abort.signal,
     )
@@ -201,6 +220,8 @@ export function MapHatchLayer({
   areas,
   anchor,
   maxFieldZoom,
+  maxZoom = DEFAULT_HATCH_MAX_ZOOM,
+  edge = 'cut',
   minZoom = 0,
   tileSize = 512,
   opacity = 1,
@@ -215,12 +236,14 @@ export function MapHatchLayer({
   const layerKey = id ?? `hatch-${uid}`
   const pixelRatio = typeof window === 'undefined' ? 1 : Math.min(2, window.devicePixelRatio || 1)
   const key = areaKey(areas)
+  const fieldZoom = maxFieldZoom ?? (recipe.style === 'patch' ? 13 : 10)
+  const tileZoom = Math.max(fieldZoom, maxZoom)
   const fieldAnchor = useMemo(() => anchor ?? hatchAnchor(areas), [anchor, areas])
   const bounds = useMemo(() => hatchBounds(areas), [areas])
   // Bumped when the worker restarts: MapLibre does not ask again for a tile that failed, so the
   // tile URLs change and the view is drawn again, keeping what is already on screen meanwhile.
   const [generation, setGeneration] = useState(0)
-  const version = hash([key, recipe, fieldAnchor, tileSize, pixelRatio, generation])
+  const version = hash([key, recipe, fieldAnchor, tileSize, pixelRatio, fieldZoom, edge, generation])
   const onStatusRef = useRef(onStatus)
   useEffect(() => {
     onStatusRef.current = onStatus
@@ -261,11 +284,13 @@ export function MapHatchLayer({
       anchor: fieldAnchor,
       tileSize,
       pixelRatio,
+      maxFieldZoom: fieldZoom,
+      edge,
     })
     return () => {
       layers.delete(layerKey)
     }
-  }, [layerKey, key, recipe, fieldAnchor, tileSize, pixelRatio, report])
+  }, [layerKey, key, recipe, fieldAnchor, tileSize, pixelRatio, fieldZoom, edge, report])
 
   return (
     <MapRasterLayer
@@ -273,7 +298,7 @@ export function MapHatchLayer({
       tiles={[`${HATCH_TILE_PROTOCOL}://${layerKey}/${version}/{z}/{x}/{y}`]}
       tileSize={tileSize}
       minZoom={minZoom}
-      maxZoom={maxFieldZoom ?? (recipe.style === 'patch' ? 13 : 10)}
+      maxZoom={tileZoom}
       opacity={opacity}
       visible={visible}
       layerOrder={layerOrder}

@@ -38,6 +38,7 @@ export {
   MapHatchLayer,
   hatchAnchor,
   HATCH_TILE_PROTOCOL,
+  DEFAULT_HATCH_MAX_ZOOM,
   type MapHatchLayerProps,
   type MapHatchStatus,
 } from './layers/hatch.js'

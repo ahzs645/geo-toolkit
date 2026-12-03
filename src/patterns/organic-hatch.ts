@@ -440,7 +440,12 @@ export function organicHatchStrokePath({ start, c1, c2, end }: OrganicHatchStrok
  * the whole field, reported in `data-effective-spacing` and `data-budget-limited`, without
  * truncating the bottom rows. For predictable print density use `organicHatchStrokes` instead.
  */
-export function organicHatchSvgGroup(width: number, height: number, input: Partial<OrganicHatchOptions> = {}): string {
+export function organicHatchSvgGroup(
+  width: number,
+  height: number,
+  input: Partial<OrganicHatchOptions> = {},
+  { keep }: { keep?: (stroke: OrganicHatchStroke) => boolean } = {},
+): string {
   const options = readOrganicHatchOptions(input)
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
     return `<g data-generator="${ORGANIC_HATCH_GENERATOR}" data-stroke-count="0"/>`
@@ -453,6 +458,7 @@ export function organicHatchSvgGroup(width: number, height: number, input: Parti
   function draw(pitch: number): string[] {
     const paths: string[] = []
     walk(field, options, pitch, { x0: 0, y0: 0, x1: w, y1: h }, (stroke) => {
+      if (keep && !keep(stroke)) return true
       paths.push(`<path d="${organicHatchStrokePath(stroke)}" stroke-width="${formatHatchNumber(stroke.width)}"/>`)
       return paths.length <= MAX_SVG_STROKES
     })

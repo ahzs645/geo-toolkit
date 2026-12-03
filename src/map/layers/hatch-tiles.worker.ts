@@ -26,6 +26,8 @@ function pump() {
       ? renderHatchTile(areas, job.recipe, job.anchor, job.z, job.x, job.y, {
           tileSize: job.tileSize,
           pixelRatio: job.pixelRatio,
+          fieldZoom: job.fieldZoom,
+          edge: job.edge,
         })
       : null
     if (image) scope.postMessage({ id: job.id, image }, [image.data.buffer])

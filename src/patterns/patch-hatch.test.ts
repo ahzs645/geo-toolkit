@@ -7,10 +7,14 @@ import {
   organicHatchStrokePath,
   organicHatchTile,
   parseOrganicHatchRecipe,
+  hatchStrokeMiddle,
+  organicHatchSvgGroup,
   patchHatchStrokes,
+  patchHatchSvgGroup,
   patchHatchTileStrokes,
   readPatchHatchOptions,
   recipeStrokes,
+  ringsContain,
   type OrganicHatchStroke,
 } from './index.js'
 
@@ -100,5 +104,92 @@ describe('patch hatch recipes', () => {
     const tile = organicHatchTile(recipe, { pixelsPerUnit: 1, targetPx: 300 })
     expect(tile.width).toBe(tile.height * 2)
     expect(tile.width % 2).toBe(0)
+  })
+})
+
+describe('keeping strokes whole by their middles', () => {
+  it('tests points against rings even-odd, holes included', () => {
+    const square = (x0: number, y0: number, size: number) =>
+      [
+        [x0, y0],
+        [x0 + size, y0],
+        [x0 + size, y0 + size],
+        [x0, y0 + size],
+      ] as [number, number][]
+    const inside = ringsContain([square(0, 0, 100), square(40, 40, 20)])
+    expect(inside(10, 10)).toBe(true)
+    expect(inside(50, 50)).toBe(false)
+    expect(inside(150, 50)).toBe(false)
+    expect(inside(99.9, 0.1)).toBe(true)
+  })
+
+  it('filters an SVG field by a kept test and leaves it as it was without one', () => {
+    for (const build of [patchHatchSvgGroup, organicHatchSvgGroup] as const) {
+      const plain = build(300, 200, { seed: 4 })
+      expect(build(300, 200, { seed: 4 }, {})).toBe(plain)
+      expect(build(300, 200, { seed: 4 }, { keep: () => true })).toBe(plain)
+      const left = build(300, 200, { seed: 4 }, { keep: (stroke) => hatchStrokeMiddle(stroke).x < 150 })
+      const count = (svg: string) => Number(/data-stroke-count="(\d+)"/.exec(svg)![1])
+      expect(count(left)).toBeGreaterThan(count(plain) * 0.4)
+      expect(count(left)).toBeLessThan(count(plain) * 0.6)
+      // Every path kept is one the field drew, whole.
+      const paths = new Set(plain.match(/<path [^>]+>/g))
+      expect(left.match(/<path [^>]+>/g)!.every((path) => paths.has(path))).toBe(true)
+    }
+  })
+})
+
+describe('joining strokes across patch seams', () => {
+  const box = { x: 0, y: 0, width: 700, height: 420 }
+
+  it('leaves the field as it was unless asked, and records no join', () => {
+    expect(readPatchHatchOptions({})).not.toHaveProperty('join')
+    expect(readPatchHatchOptions({ join: 0 })).not.toHaveProperty('join')
+    expect(readPatchHatchOptions({ join: 9 }).join).toBe(4)
+    const plain = patchHatchStrokes(box).strokes.map(key)
+    expect(patchHatchStrokes(box, { join: 0 }).strokes.map(key)).toEqual(plain)
+  })
+
+  it('joins cut pieces into fewer, longer lines with no hooks', () => {
+    const plain = patchHatchStrokes(box).strokes
+    const joined = patchHatchStrokes(box, { join: 1.5 }).strokes
+    expect(joined.length).toBeLessThan(plain.length)
+    const plainKeys = new Set(plain.map(key))
+    const added = joined.filter((stroke) => !plainKeys.has(key(stroke)))
+    expect(added.length).toBeGreaterThan(50)
+    for (const stroke of added) {
+      // A joined line is no longer than 1.2 bands and runs on one way: its controls lie ahead.
+      const chord = Math.hypot(stroke.end.x - stroke.start.x, stroke.end.y - stroke.start.y)
+      expect(chord).toBeLessThanOrEqual(1.2 * DEFAULT_PATCH_HATCH.bandHeight + 0.5)
+      const ux = (stroke.end.x - stroke.start.x) / chord
+      const uy = (stroke.end.y - stroke.start.y) / chord
+      const along = (p: { x: number; y: number }) => (p.x - stroke.start.x) * ux + (p.y - stroke.start.y) * uy
+      expect(along(stroke.c1)).toBeGreaterThan(-1)
+      expect(along(stroke.c2)).toBeLessThan(chord + 1)
+    }
+  })
+
+  it('draws the same joins in any window, anywhere', () => {
+    for (const [x, width] of [
+      [0, 200],
+      [137, 91],
+      [1_000_000, 150],
+    ]) {
+      const larger = new Set(
+        patchHatchStrokes({ x: x - 100, y: -50, width: width + 300, height: 400 }, { join: 1.5 }).strokes.map(key),
+      )
+      const strokes = patchHatchStrokes({ x, y: 0, width, height: 300 }, { join: 1.5 }).strokes
+      expect(strokes.length).toBeGreaterThan(100)
+      expect(strokes.filter((stroke) => !larger.has(key(stroke)))).toEqual([])
+    }
+  })
+
+  it('keeps a join in its recipe only when set', () => {
+    const plain = organicHatchRecipe({ style: 'patch' })
+    expect(plain.patch).not.toHaveProperty('join')
+    expect(plain).not.toHaveProperty('join')
+    const joined = organicHatchRecipe({ style: 'patch', patch: { join: 1.5 } })
+    expect(parseOrganicHatchRecipe(JSON.parse(JSON.stringify(joined))).patch?.join).toBe(1.5)
+    expect(parseOrganicHatchRecipe(JSON.parse(JSON.stringify(plain))).patch).not.toHaveProperty('join')
   })
 })

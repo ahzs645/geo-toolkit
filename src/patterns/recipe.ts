@@ -18,14 +18,20 @@ import {
   type OrganicHatchOptions,
   type OrganicHatchStroke,
 } from './organic-hatch.js'
-import { DEFAULT_PATCH_HATCH, PATCH_HATCH_LIMITS, patchHatchStrokes, type PatchHatchOptions } from './patch-hatch.js'
+import {
+  DEFAULT_PATCH_HATCH,
+  PATCH_HATCH_JOIN_LIMITS,
+  PATCH_HATCH_LIMITS,
+  patchHatchStrokes,
+  type PatchHatchOptions,
+} from './patch-hatch.js'
 
 /** Version 1 recipes draw the contour field; version 2 names its `style`, and only it can say `patch`. */
 export const ORGANIC_HATCH_RECIPE_VERSION = 1
 export const PATCH_HATCH_RECIPE_VERSION = 2
 
 /** The patch field's own settings (`patch-hatch.ts`). */
-export type PatchSettings = Pick<PatchHatchOptions, 'patchSize' | 'lean' | 'leanBias' | 'seam'>
+export type PatchSettings = Pick<PatchHatchOptions, 'patchSize' | 'lean' | 'leanBias' | 'seam' | 'join'>
 
 export interface OrganicHatchRecipe extends OrganicHatchOptions {
   type: 'organic-hatch'
@@ -62,7 +68,8 @@ export function organicHatchRecipe(
   values: Partial<Omit<OrganicHatchRecipe, 'type' | 'version' | 'patch'>> & { patch?: Partial<PatchSettings> } = {},
 ): OrganicHatchRecipe {
   if (values.style === 'patch') {
-    const { patchSize, lean, leanBias, seam, ...rest } = DEFAULT_PATCH_HATCH
+    // `join` is written only when asked for, so recipes without it stay as they were.
+    const { patchSize, lean, leanBias, seam, join: _join, ...rest } = DEFAULT_PATCH_HATCH
     return {
       type: 'organic-hatch',
       version: PATCH_HATCH_RECIPE_VERSION,
@@ -131,6 +138,9 @@ export function parseOrganicHatchRecipe(value: unknown, label = 'Hatch pattern')
       lean: numberIn(settings, 'lean', label, P.lean),
       leanBias: numberIn(settings, 'leanBias', label, P.leanBias),
       seam: numberIn(settings, 'seam', label, P.seam),
+      ...(settings.join !== undefined && settings.join !== 0
+        ? { join: numberIn(settings, 'join', label, PATCH_HATCH_JOIN_LIMITS) }
+        : {}),
     }
   }
   const recipe = organicHatchRecipe({

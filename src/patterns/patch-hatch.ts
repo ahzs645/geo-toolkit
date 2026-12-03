@@ -35,6 +35,12 @@ export type PatchHatchOptions = {
   leanBias: number
   /** The white gap left between patches. */
   seam: number
+  /**
+   * Where a seam cuts strokes, join each piece cut at its foot to the nearest piece cut at its head
+   * on the other side, into one longer line: how far apart the two cut ends may be, in stroke
+   * spacings. 0 or absent (the default) leaves the pieces as they are cut.
+   */
+  join?: number
 }
 
 export const PATCH_HATCH_GENERATOR = 'patch-hatch-v1'
@@ -64,6 +70,9 @@ export const PATCH_HATCH_LIMITS = Object.freeze({
   seam: { min: 0, max: 6 },
 })
 
+/** How far apart, in stroke spacings, two cut ends may be joined (`PatchHatchOptions.join`). */
+export const PATCH_HATCH_JOIN_LIMITS = Object.freeze({ min: 0, max: 4 })
+
 /** Most strokes one `patchHatchStrokes` call makes before it refuses the window. */
 export const DEFAULT_MAX_PATCH_STROKES = 250_000
 
@@ -73,11 +82,14 @@ const bounded = (value: number | undefined, fallback: number, min: number, max: 
 /** Options with every value present and clamped into `PATCH_HATCH_LIMITS`. */
 export function readPatchHatchOptions(input: Partial<PatchHatchOptions> = {}): PatchHatchOptions {
   const out = {} as PatchHatchOptions
-  for (const key of Object.keys(PATCH_HATCH_LIMITS) as (keyof PatchHatchOptions)[]) {
+  for (const key of Object.keys(PATCH_HATCH_LIMITS) as (keyof typeof PATCH_HATCH_LIMITS)[]) {
     const { min, max } = PATCH_HATCH_LIMITS[key]
     out[key] = bounded(input[key], DEFAULT_PATCH_HATCH[key], min, max)
   }
   out.seed = Math.trunc(out.seed)
+  // Joining is left out unless asked for, so options and records without it read as before.
+  const join = bounded(input.join, 0, PATCH_HATCH_JOIN_LIMITS.min, PATCH_HATCH_JOIN_LIMITS.max)
+  if (join > 0) out.join = join
   return out
 }
 
@@ -335,6 +347,11 @@ function makeField(options: PatchHatchOptions, period?: Period) {
    * not dropped whole.
    */
   function clipped(patch: Patch, stroke: OrganicHatchStroke): OrganicHatchStroke | null {
+    return clippedPiece(patch, stroke)?.stroke ?? null
+  }
+  /** `clipped`, saying which of the kept piece's ends the seam cut. */
+  function clippedPiece(patch: Patch, stroke: OrganicHatchStroke, keepShort = false): Piece | null {
+    const whole = { stroke, patch, cutStart: false, cutEnd: false }
     const margin = options.seam > 0 ? options.seam / 2 + stroke.width / 2 : 0
     const inside = (t: number) => {
       const p = cubicAt(stroke, t)
@@ -348,7 +365,7 @@ function makeField(options: PatchHatchOptions, period?: Period) {
     })
     const length = Math.hypot(stroke.end.x - stroke.start.x, stroke.end.y - stroke.start.y)
     const mine = ends.map((found) => found.patch.i === patch.i && found.patch.j === patch.j)
-    if (mine.every(Boolean) && ends.every((found) => found.seam >= margin + length / 2)) return stroke
+    if (mine.every(Boolean) && ends.every((found) => found.seam >= margin + length / 2)) return whole
     if (!mine.some(Boolean) && ends.every((found) => found.seam > length)) return null
     // The longest run of samples inside the patch, wherever it falls: a seam across a band
     // leaves each patch the part of the stroke on its side.
@@ -365,11 +382,19 @@ function makeField(options: PatchHatchOptions, period?: Period) {
         }
       } else runStart = -1
     }
-    if (t1 - t0 < MIN_KEPT) return null
-    return t0 === 0 && t1 === 1 ? stroke : { ...subCubic(stroke, t0, t1), width: stroke.width }
+    const short = t1 - t0 < MIN_KEPT
+    if (short && (!keepShort || t1 - t0 < MIN_JOINED)) return null
+    if (t0 === 0 && t1 === 1) return whole
+    return {
+      stroke: { ...subCubic(stroke, t0, t1), width: stroke.width },
+      patch,
+      cutStart: t0 > 0,
+      cutEnd: t1 < 1,
+      ...(short ? { short } : {}),
+    }
   }
 
-  return { cellW, cellH, site, owner, patchStrokes, clipped }
+  return { cellW, cellH, site, owner, patchStrokes, clipped, clippedPiece }
 }
 
 /** About how many strokes a window holds. */
@@ -383,8 +408,169 @@ export function estimatePatchHatchStrokes(window: HatchWindow, input: Partial<Pa
 const CLIP_STEPS = 6
 /** The least share of a stroke worth keeping after clipping. */
 const MIN_KEPT = 0.25
+/** The least share of a stroke kept when it joins a piece across the seam; alone, it is left out. */
+const MIN_JOINED = 0.1
+/** Joined pieces run on within this angle of each other, so a join never makes a hook. */
+const JOIN_MAX_TURN_COS = Math.cos((35 * Math.PI) / 180)
+/** How far to the side of each other two joined ends may lie, in stroke spacings. */
+const JOIN_MAX_SIDESTEP = 0.6
+/** The longest line a join makes, in band heights: a stroke is about 0.75 of one. */
+const JOIN_MAX_LENGTH = 1.2
 
 type Point = { x: number; y: number }
+/** A stroke as a patch keeps it, and whether the seam cut its head (`start`) or foot (`end`). */
+type Piece = { stroke: OrganicHatchStroke; patch: Patch; cutStart: boolean; cutEnd: boolean; short?: boolean }
+
+/**
+ * The pieces with every foot cut at a seam joined to a head cut on the other side, into one line.
+ * A foot and a head are joined when each is the other's nearest within `reach` that it may join:
+ * in another patch, the two pieces running on within 35° of each other, their ends no more than
+ * `JOIN_MAX_SIDESTEP` spacings to the side, and the line no longer than `JOIN_MAX_LENGTH` bands.
+ * A piece cut at both ends can join at both, so a line may run through a narrow patch. A piece too
+ * short to keep alone (`short`) is drawn only when it joins. Each decision reads only the cut ends
+ * within `reach` of the two, so a window draws the joins a larger window draws there, given the
+ * pieces within twice the reach and a stroke's length of it.
+ */
+function joinAcrossSeams(
+  pieces: readonly Piece[],
+  { reach, spacing, bandHeight }: { reach: number; spacing: number; bandHeight: number },
+): OrganicHatchStroke[] {
+  type End = { piece: number; at: Point; far: Point; dir: Point; patch: Patch }
+  const unit = (x: number, y: number): Point => {
+    const length = Math.hypot(x, y) || 1
+    return { x: x / length, y: y / length }
+  }
+  const heads: End[] = []
+  const feet: End[] = []
+  pieces.forEach(({ stroke: s, patch, cutStart, cutEnd }, piece) => {
+    const along = unit(s.end.x - s.start.x, s.end.y - s.start.y)
+    if (cutStart) heads.push({ piece, at: s.start, far: s.end, dir: along, patch })
+    if (cutEnd) feet.push({ piece, at: s.end, far: s.start, dir: along, patch })
+  })
+  const cellKey = (x: number, y: number) => `${Math.floor(x / reach)},${Math.floor(y / reach)}`
+  const index = (ends: End[]) => {
+    const grid = new Map<string, number[]>()
+    ends.forEach((end, k) => {
+      const key = cellKey(end.at.x, end.at.y)
+      const list = grid.get(key)
+      if (list) list.push(k)
+      else grid.set(key, [k])
+    })
+    return grid
+  }
+  const nearest = (from: End, ends: End[], grid: Map<string, number[]>): number => {
+    const cx = Math.floor(from.at.x / reach)
+    const cy = Math.floor(from.at.y / reach)
+    let best = -1
+    let bestDistance = reach * reach
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++)
+        for (const k of grid.get(`${cx + dx},${cy + dy}`) ?? []) {
+          const end = ends[k]
+          if (end.patch.i === from.patch.i && end.patch.j === from.patch.j) continue
+          // The two pieces must run on nearly the same way, end to end, into one short line.
+          if (end.dir.x * from.dir.x + end.dir.y * from.dir.y < JOIN_MAX_TURN_COS) continue
+          if (Math.hypot(end.far.x - from.far.x, end.far.y - from.far.y) > JOIN_MAX_LENGTH * bandHeight) continue
+          const way = unit(end.dir.x + from.dir.x, end.dir.y + from.dir.y)
+          const gx = end.at.x - from.at.x
+          const gy = end.at.y - from.at.y
+          if (Math.abs(gx * way.y - gy * way.x) > JOIN_MAX_SIDESTEP * spacing) continue
+          const d = gx * gx + gy * gy
+          if (d < bestDistance || (d === bestDistance && best >= 0 && k < best)) {
+            bestDistance = d
+            best = k
+          }
+        }
+    return best
+  }
+  const headGrid = index(heads)
+  const footGrid = index(feet)
+  const next = new Map<number, number>()
+  const previous = new Set<number>()
+  feet.forEach((foot) => {
+    const h = nearest(foot, heads, headGrid)
+    if (h < 0) return
+    const back = nearest(heads[h], feet, footGrid)
+    if (back < 0 || feet[back] !== foot) return
+    next.set(foot.piece, heads[h].piece)
+    previous.add(heads[h].piece)
+  })
+  const out: OrganicHatchStroke[] = []
+  const done = new Set<number>()
+  const follow = (first: number) => {
+    const chain = [first]
+    done.add(first)
+    const head = pieces[first].stroke.start
+    // A line through a narrow patch stops where it would pass the longest join; the rest starts its own.
+    for (let at = next.get(first); at !== undefined && !done.has(at); at = next.get(at)) {
+      const { end } = pieces[at].stroke
+      if (Math.hypot(end.x - head.x, end.y - head.y) > JOIN_MAX_LENGTH * bandHeight) break
+      chain.push(at)
+      done.add(at)
+    }
+    if (chain.length > 1) out.push(joinedStroke(chain.map((k) => pieces[k].stroke)))
+    else if (!pieces[first].short) out.push(pieces[first].stroke)
+  }
+  pieces.forEach((_, k) => {
+    if (!previous.has(k)) follow(k)
+  })
+  // A loop has no first piece; none can form, as every piece runs down its band, but never drop one.
+  pieces.forEach((_, k) => {
+    if (!done.has(k)) follow(k)
+  })
+  return out
+}
+
+/** Pieces joined end to end as one cubic: through their line, each join at the cut ends' middle. */
+function joinedStroke(chain: readonly OrganicHatchStroke[]): OrganicHatchStroke {
+  const points: Point[] = []
+  chain.forEach((piece, k) => {
+    for (let step = 0; step <= 4; step++) {
+      const t = step / 4
+      if (k > 0 && step === 0) {
+        const last = points[points.length - 1]
+        points[points.length - 1] = { x: (last.x + piece.start.x) / 2, y: (last.y + piece.start.y) / 2 }
+        continue
+      }
+      points.push(cubicAt(piece, t))
+    }
+  })
+  const lengths = [0]
+  for (let k = 1; k < points.length; k++)
+    lengths.push(lengths[k - 1] + Math.hypot(points[k].x - points[k - 1].x, points[k].y - points[k - 1].y))
+  const total = lengths[lengths.length - 1]
+  const at = (share: number): Point => {
+    const target = share * total
+    let k = 1
+    while (k < lengths.length - 1 && lengths[k] < target) k++
+    const span = lengths[k] - lengths[k - 1] || 1
+    const t = (target - lengths[k - 1]) / span
+    return {
+      x: points[k - 1].x + (points[k].x - points[k - 1].x) * t,
+      y: points[k - 1].y + (points[k].y - points[k - 1].y) * t,
+    }
+  }
+  const start = points[0]
+  const end = points[points.length - 1]
+  const p1 = at(1 / 3)
+  const p2 = at(2 / 3)
+  // The widest piece's width, so a line never thins where it is joined.
+  const width = Math.max(...chain.map((piece) => piece.width))
+  return {
+    start,
+    c1: {
+      x: (54 * p1.x - 27 * p2.x - 15 * start.x + 6 * end.x) / 18,
+      y: (54 * p1.y - 27 * p2.y - 15 * start.y + 6 * end.y) / 18,
+    },
+    c2: {
+      x: (54 * p2.x - 27 * p1.x + 6 * start.x - 15 * end.x) / 18,
+      y: (54 * p2.y - 27 * p1.y + 6 * start.y - 15 * end.y) / 18,
+    },
+    end,
+    width,
+  }
+}
+
 function cubicAt({ start: a, c1: b, c2: c, end: d }: OrganicHatchStroke, t: number): Point {
   const u = 1 - t
   const w0 = u * u * u,
@@ -455,6 +641,30 @@ export function patchHatchStrokes(
   const j0 = Math.floor(y0 / field.cellH) - 2
   const j1 = Math.floor(y1 / field.cellH) + 2
   const bounds = { x0, y0, x1, y1 }
+  if (options.join) {
+    // Joins read the cut ends round each piece, so the pieces are made past the window by twice
+    // the reach and a stroke's length, then joined, then kept where they meet the window.
+    const reach = options.join * options.spacing
+    const margin = 2 * reach + 2 * options.bandHeight
+    const wide = { x0: x0 - margin, y0: y0 - margin, x1: x1 + margin, y1: y1 + margin }
+    const pieces: Piece[] = []
+    for (let j = j0 - 1; j <= j1 + 1; j++)
+      for (let i = i0 - 1; i <= i1 + 1; i++) {
+        const patch = field.site(i, j)
+        field.patchStrokes(
+          patch,
+          (stroke) => {
+            if (!meets(stroke, wide.x0, wide.y0, wide.x1, wide.y1)) return
+            const kept = field.clippedPiece(patch, stroke, true)
+            if (kept) pieces.push(kept)
+          },
+          wide,
+        )
+      }
+    const joined = joinAcrossSeams(pieces, { reach, spacing: options.spacing, bandHeight: options.bandHeight })
+    for (const stroke of joined) if (meets(stroke, x0, y0, x1, y1)) strokes.push(stroke)
+    return { strokes, options }
+  }
   for (let j = j0; j <= j1; j++)
     for (let i = i0; i <= i1; i++) {
       const patch = field.site(i, j)
@@ -489,13 +699,35 @@ export function patchHatchTileStrokes(
   const width = period.columns * field.cellW
   const height = period.rows * field.cellH
   const strokes: OrganicHatchStroke[] = []
+  const listed = (stroke: OrganicHatchStroke) => {
+    const mx = (stroke.start.x + stroke.end.x) / 2
+    const my = (stroke.start.y + stroke.end.y) / 2
+    return mx >= 0 && mx < width && my >= 0 && my < height
+  }
+  if (options.join) {
+    // Every piece round the tile is joined first, then each line listed by its own middle.
+    const pieces: Piece[] = []
+    for (let j = -1; j <= period.rows; j++)
+      for (let i = -1; i <= period.columns; i++) {
+        const patch = field.site(i, j)
+        field.patchStrokes(patch, (stroke) => {
+          const kept = field.clippedPiece(patch, stroke, true)
+          if (kept) pieces.push(kept)
+        })
+      }
+    const joined = joinAcrossSeams(pieces, {
+      reach: options.join * options.spacing,
+      spacing: options.spacing,
+      bandHeight: options.bandHeight,
+    })
+    for (const stroke of joined) if (listed(stroke)) strokes.push(stroke)
+    return { strokes, width, height }
+  }
   for (let j = -1; j <= period.rows; j++)
     for (let i = -1; i <= period.columns; i++) {
       const patch = field.site(i, j)
       field.patchStrokes(patch, (stroke) => {
-        const mx = (stroke.start.x + stroke.end.x) / 2
-        const my = (stroke.start.y + stroke.end.y) / 2
-        if (mx < 0 || mx >= width || my < 0 || my >= height) return
+        if (!listed(stroke)) return
         const kept = field.clipped(patch, stroke)
         if (kept) strokes.push(kept)
       })
@@ -512,12 +744,13 @@ export function patchHatchSvgGroup(
   width: number,
   height: number,
   input: Partial<PatchHatchOptions> = {},
-  limits?: { maxStrokes?: number },
+  { keep, ...limits }: { maxStrokes?: number; keep?: (stroke: OrganicHatchStroke) => boolean } = {},
 ): string {
   const options = readPatchHatchOptions(input)
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0)
     return `<g data-generator="${PATCH_HATCH_GENERATOR}" data-stroke-count="0"/>`
-  const { strokes } = patchHatchStrokes({ x: 0, y: 0, width, height }, options, limits)
+  const all = patchHatchStrokes({ x: 0, y: 0, width, height }, options, limits).strokes
+  const strokes = keep ? all.filter(keep) : all
   const n = formatHatchNumber
   const paths = strokes.map(
     (stroke) => `<path d="${organicHatchStrokePath(stroke)}" stroke-width="${n(stroke.width)}"/>`,
