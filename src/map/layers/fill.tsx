@@ -46,7 +46,7 @@ export type MapFillLayerProps = {
    * An image repeated across every shape in place of `fillColor` (MapLibre's `fill-pattern`), such as a hatch tile
    * from `@pgmaps/geo-toolkit/patterns`. The layer adds it to the style, keeps it through style reloads and removes
    * it when no layer uses it. Its `id` must change when its pixels do. `fillOpacity` still applies; the selection
-   * fill keeps `fillColor`.
+   * fill keeps `fillColor`. An SDF image (`sdf: true`) is drawn in `fillColor`.
    */
   fillPattern?: MapStyleImage | null
   /** Border line color — static string or MapLibre expression (default: '#0f172a') */

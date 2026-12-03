@@ -10,6 +10,11 @@ export interface MapStyleImage {
   data: Uint8ClampedArray | Uint8Array
   /** Device pixels per CSS pixel the image was drawn at (default 1). */
   pixelRatio?: number
+  /**
+   * A signed distance field in alpha (as `sdfHatchPattern` makes), drawn sharp at any size in the
+   * layer's own colour. Part of the drawing: an image changing it must change its `id` too.
+   */
+  sdf?: boolean
 }
 
 /** The parts of a MapLibre map an image lease uses. */
@@ -23,7 +28,7 @@ function add(map: MapImageHost, image: MapStyleImage) {
   map.addImage(
     image.id,
     { width: image.width, height: image.height, data: image.data as Uint8Array },
-    { pixelRatio: image.pixelRatio ?? 1 },
+    { pixelRatio: image.pixelRatio ?? 1, ...(image.sdf ? { sdf: true } : {}) },
   )
 }
 

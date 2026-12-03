@@ -41,4 +41,19 @@ describe('retainMapImage', () => {
     expect(images.has('hatch-a')).toBe(true)
     release()
   })
+
+  it('adds an SDF image as one, and a plain image without the flag', () => {
+    const options: Record<string, unknown> = {}
+    const map = {
+      hasImage: () => false,
+      addImage: (id: string, _image: unknown, given: unknown) => void (options[id] = given),
+      removeImage: () => {},
+      on: () => {},
+      off: () => {},
+    } as unknown as MapImageHost
+    retainMapImage(map, tile)
+    retainMapImage(map, { ...tile, id: 'hatch-sdf', sdf: true })
+    expect(options['hatch-a']).toEqual({ pixelRatio: 2 })
+    expect(options['hatch-sdf']).toEqual({ pixelRatio: 2, sdf: true })
+  })
 })
