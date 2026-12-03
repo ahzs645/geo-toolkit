@@ -68,8 +68,8 @@ export function organicHatchRecipe(
   values: Partial<Omit<OrganicHatchRecipe, 'type' | 'version' | 'patch'>> & { patch?: Partial<PatchSettings> } = {},
 ): OrganicHatchRecipe {
   if (values.style === 'patch') {
-    // `join` is written only when asked for, so recipes without it stay as they were.
-    const { patchSize, lean, leanBias, seam, join: _join, ...rest } = DEFAULT_PATCH_HATCH
+    // The defaults have no `join`: a recipe names it only when asked for, so others stay as they were.
+    const { patchSize, lean, leanBias, seam, ...rest } = DEFAULT_PATCH_HATCH
     return {
       type: 'organic-hatch',
       version: PATCH_HATCH_RECIPE_VERSION,
