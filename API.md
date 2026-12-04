@@ -640,6 +640,16 @@ Native editorial JSON can be validated outside React using
 `/stories/model/validate.mjs`.
 `parseEditorialDocument` throws for invalid content;
 `validateEditorialDocument` returns `string[]` errors (empty means valid).
+Story layer contracts include GeoJSON line geometry and provider-rendered
+`format: 'raster'` tile templates. Raster options specify tile size (256/512),
+zoom range (0–22), and optional geographic bounds. Hosts own tile transport;
+the validator rejects raster feature categories/joins and point PMTiles.
+`MapPmtilesFillLayer` accepts `geometry: 'line'` for streamed linear networks;
+its default polygon mode is unchanged. Line mode attaches hover and picking to
+the stroke and supports expression-driven stroke opacity without replacing the
+vector source when styles change.
+`resolveLayer` supplies category-aware line strokes and optional
+`lineFeatureOpacity` for highlighted lines without changing polygon outlines.
 
 `EditorialDocumentRenderer` provides native editorial content, actions,
 category selection, tours and chapter presentation around host-supplied

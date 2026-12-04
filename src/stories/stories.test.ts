@@ -82,6 +82,68 @@ describe('portable story authoring', () => {
     ).toEqual([{ key: 'locations-0', label: 'Host scale', color: '#112233', layerId: 'locations' }])
     expect(paneZoomOffset({ width: 500, height: 700 })).toBe(-1)
   })
+
+  it('supports line category strokes and dims unmatched lines without changing polygon outlines', () => {
+    const layer = { ...document().maps.access.layers[0], geometry: 'line' as const, lineOpacity: 0.9 }
+    layer.category = { property: 'access', colors: { Open: '#008866' }, fallback: '#888888' }
+    const resolved = resolveLayer(layer, 'Routes', undefined, '#008866')
+    expect(resolved.lineColor).toEqual(['match', ['get', 'access'], 'Open', '#008866', '#888888'])
+    const scene = {
+      label: 'Open',
+      title: 'Open routes',
+      text: 'Routes',
+      focus: 'Routes',
+      visibleLayerIds: ['locations'],
+      highlights: [{ layerId: 'locations', property: 'access', values: ['Open'], dimOpacity: 0.1 }],
+    }
+    const emphasized = resolveLayer(layer, 'Routes', scene, '#ff0000')
+    expect(emphasized.lineFeatureOpacity).toEqual(['case', ['in', ['get', 'access'], ['literal', ['Open']]], 0.9, 0.1])
+    expect(emphasized.lineColor).toEqual([
+      'case',
+      ['in', ['get', 'access'], ['literal', ['Open']]],
+      '#ff0000',
+      resolved.lineColor,
+    ])
+    expect(
+      resolveLayer({ ...layer, geometry: 'polygon' }, 'Areas', scene, '#ff0000').lineFeatureOpacity,
+    ).toBeUndefined()
+    expect(
+      validateEditorialDocument({ ...document(), maps: { access: { attribution: 'Survey', layers: [layer] } } }),
+    ).toEqual([])
+    const tiled = { ...layer, format: 'pmtiles', sourceLayer: 'routes', data: '/routes.pmtiles' }
+    expect(
+      validateEditorialDocument({ ...document(), maps: { access: { attribution: 'Survey', layers: [tiled] } } }),
+    ).toEqual([])
+    expect(
+      validateEditorialDocument({
+        ...document(),
+        maps: { access: { attribution: 'Survey', layers: [{ ...tiled, geometry: 'point' }] } },
+      }).join(' '),
+    ).toContain('polygon or line')
+  })
+
+  it('validates tiled raster extents and keeps pixel layers out of feature operations', () => {
+    const authored = document()
+    const layer = authored.maps.access.layers[0]
+    layer.format = 'raster'
+    layer.data = 'https://example.org/export?bbox={bbox-epsg-3857}'
+    layer.raster = { minZoom: 0, maxZoom: 18, bounds: [-139, 48, -114, 60] }
+    expect(validateEditorialDocument(authored)).toEqual([])
+    const scene = {
+      label: 'Context',
+      title: 'Context',
+      text: '',
+      focus: '',
+      visibleLayerIds: ['locations'],
+      highlights: [{ layerId: 'locations', property: 'access', values: ['Open'], dimOpacity: 0 }],
+    }
+    expect(resolveLayer(layer, 'Raster', scene, '#008866').fillOpacity).toBe(1)
+    layer.raster.bounds = [-114, 48, -139, 60]
+    expect(validateEditorialDocument(authored).join(' ')).toContain('raster.bounds')
+    layer.raster.bounds = [-139, 48, -114, 60]
+    layer.category = { property: 'access', colors: { Open: '#008866' }, fallback: '#888888' }
+    expect(validateEditorialDocument(authored).join(' ')).toContain('raster pixels do not support')
+  })
 })
 
 describe('portable story diagrams', () => {
