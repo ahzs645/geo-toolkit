@@ -52,6 +52,8 @@ export type ResolvedLayer = {
   lineColor: string | unknown[]
   lineWidth: number | unknown[]
   lineOpacity: number
+  /** Line highlights may dim unmatched features without changing polygon outlines. */
+  lineFeatureOpacity?: number | unknown[]
   category?: ProjectStoryCategoryDef
   /** Restricts rendering (and hover hit-testing) to matching features. */
   filter?: unknown[]
@@ -87,21 +89,21 @@ export function resolveLayer(
   const fillOpacity = override?.fillOpacity ?? layer.fillOpacity
   const lineOpacity = override?.lineOpacity ?? layer.lineOpacity
   const lineWidth = override?.lineWidth ?? layer.lineWidth
-  const category = override?.category ?? layer.category
+  const category = layer.format === 'raster' ? undefined : (override?.category ?? layer.category)
 
   const resolved: ResolvedLayer = {
     layer,
     label,
     fillColor: baseFillColor(layer, category),
     fillOpacity,
-    lineColor: layer.lineColor,
+    lineColor: layer.geometry === 'line' && category ? baseFillColor(layer, category) : layer.lineColor,
     lineWidth,
     lineOpacity,
     category,
   }
 
   const highlight = scene?.highlights?.find((entry) => entry.layerId === layer.id)
-  if (!highlight || highlight.values.length === 0) return resolved
+  if (layer.format === 'raster' || !highlight || highlight.values.length === 0) return resolved
 
   const matched = ['in', ['get', highlight.property], ['literal', highlight.values]]
   const dim = highlight.dimOpacity ?? Math.min(fillOpacity, 0.08)
@@ -111,8 +113,11 @@ export function resolveLayer(
     // would otherwise still catch hover tooltips.
     filter: dim === 0 ? matched : undefined,
     fillOpacity: ['case', matched, fillOpacity, dim],
-    lineColor: ['case', matched, highlight.color ?? accent, layer.lineColor],
+    lineColor: ['case', matched, highlight.color ?? accent, resolved.lineColor],
     lineWidth: ['case', matched, Math.max(lineWidth * 2, 2.4), lineWidth],
+    ...(layer.geometry === 'line'
+      ? { lineFeatureOpacity: ['case', matched, lineOpacity, Math.min(dim, lineOpacity)] }
+      : {}),
   }
 }
 
@@ -166,7 +171,7 @@ export function buildLegend(
         key: resolved.layer.id,
         label: resolved.label,
         // The fill reads as the layer's identity; outlines are often near-black.
-        color: resolved.layer.fillColor,
+        color: resolved.layer.geometry === 'line' ? resolved.layer.lineColor : resolved.layer.fillColor,
         layerId: resolved.layer.id,
       })
     }

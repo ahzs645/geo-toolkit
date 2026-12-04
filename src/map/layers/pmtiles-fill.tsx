@@ -23,6 +23,8 @@ import type * as MapLibreGL from 'maplibre-gl'
 export type MapPmtilesFillLayerProps = {
   url: string
   sourceLayer: string
+  /** Line mode streams road/utility networks and attaches picking to their stroke. */
+  geometry?: 'polygon' | 'line'
   layerOrder?: number
   /**
    * Where this layer overlaps others that answer the pointer, the higher priority shows its hover card and takes the
@@ -35,7 +37,7 @@ export type MapPmtilesFillLayerProps = {
   fillOpacity?: MapStyleValue<number>
   lineColor?: MapStyleValue<string>
   lineWidth?: MapStyleValue<number>
-  lineOpacity?: number
+  lineOpacity?: MapStyleValue<number>
   idProperty?: string
   /** Read the vector tile feature ID instead of an attribute for selection. */
   idSource?: 'property' | 'feature'
@@ -60,6 +62,7 @@ export function MapPmtilesFillLayer({
   pickPriority = 0,
   url,
   sourceLayer,
+  geometry = 'polygon',
   fillColor,
   fillOpacity = 0.72,
   lineColor = BORDER_COLOR,
@@ -82,6 +85,7 @@ export function MapPmtilesFillLayer({
   const sourceId = `pmtiles-src-${uid}`
   const fillLayerId = `pmtiles-fill-${uid}`
   const lineLayerId = `pmtiles-line-${uid}`
+  const hitLayerId = geometry === 'line' ? lineLayerId : fillLayerId
   const selectedLayerId = `pmtiles-sel-${uid}`
   const onClickRef = useRef(onFeatureClick)
   const pickPriorityRef = useRef(pickPriority)
@@ -121,7 +125,7 @@ export function MapPmtilesFillLayer({
   // expression identities; live updates flow through the effects below.
   const styleRef = useRef({
     fillColor,
-    fillOpacity,
+    fillOpacity: geometry === 'line' ? 0 : fillOpacity,
     lineColor,
     lineWidth,
     lineOpacity,
@@ -132,7 +136,7 @@ export function MapPmtilesFillLayer({
   useEffect(() => {
     styleRef.current = {
       fillColor,
-      fillOpacity,
+      fillOpacity: geometry === 'line' ? 0 : fillOpacity,
       lineColor,
       lineWidth,
       lineOpacity,
@@ -176,7 +180,7 @@ export function MapPmtilesFillLayer({
       paint: {
         'line-color': style.lineColor as never,
         'line-width': style.lineWidth as never,
-        'line-opacity': style.lineOpacity,
+        'line-opacity': style.lineOpacity as never,
       },
       layout: {
         visibility: style.visible ? 'visible' : 'none',
@@ -199,13 +203,13 @@ export function MapPmtilesFillLayer({
       },
     })
 
-    const unregisterHoverLayer = registerPmtilesHoverLayer(map, fillLayerId, {
+    const unregisterHoverLayer = registerPmtilesHoverLayer(map, hitLayerId, {
       clickable: () => !!onClickRef.current,
       priority: () => pickPriorityRef.current,
     })
 
     const removeTooltip = () => {
-      removePmtilesTooltip(map, fillLayerId)
+      removePmtilesTooltip(map, hitLayerId)
     }
 
     const handleClick = (event: unknown) => {
@@ -221,7 +225,7 @@ export function MapPmtilesFillLayer({
         preventDefault?: () => void
         point?: MapLibreGL.PointLike
       }
-      if (isPmtilesClickOutranked(map, e.point, fillLayerId)) return
+      if (isPmtilesClickOutranked(map, e.point, hitLayerId)) return
       const feature = e.features?.[0]
       const properties = feature?.properties
       const id = idSourceRef.current === 'feature' ? feature?.id : properties?.[idPropRef.current]
@@ -262,7 +266,7 @@ export function MapPmtilesFillLayer({
         lngLat?: MapLibreGL.LngLatLike
         point?: MapLibreGL.PointLike
       }
-      if (e.point && !isTopPmtilesHoverLayer(map, e.point, fillLayerId)) {
+      if (e.point && !isTopPmtilesHoverLayer(map, e.point, hitLayerId)) {
         removeTooltip()
         return
       }
@@ -272,7 +276,7 @@ export function MapPmtilesFillLayer({
         removeTooltip()
         return
       }
-      showPmtilesTooltip(map, fillLayerId, e.lngLat, html)
+      showPmtilesTooltip(map, hitLayerId, e.lngLat, html)
     }
 
     const handleMouseLeave = () => {
@@ -288,20 +292,20 @@ export function MapPmtilesFillLayer({
       removeTooltip()
     }
 
-    map.on('click', fillLayerId, handleClick as never)
-    map.on('mouseenter', fillLayerId, handleMouseEnter)
-    map.on('mousemove', fillLayerId, handleMouseMove as never)
-    map.on('mouseleave', fillLayerId, handleMouseLeave)
+    map.on('click', hitLayerId, handleClick as never)
+    map.on('mouseenter', hitLayerId, handleMouseEnter)
+    map.on('mousemove', hitLayerId, handleMouseMove as never)
+    map.on('mouseleave', hitLayerId, handleMouseLeave)
 
     const releaseOrder = registerMapLayerOrder(map, [fillLayerId, lineLayerId, selectedLayerId], layerOrder)
 
     return () => {
       releaseOrder()
       try {
-        map.off('click', fillLayerId, handleClick as never)
-        map.off('mouseenter', fillLayerId, handleMouseEnter)
-        map.off('mousemove', fillLayerId, handleMouseMove as never)
-        map.off('mouseleave', fillLayerId, handleMouseLeave)
+        map.off('click', hitLayerId, handleClick as never)
+        map.off('mouseenter', hitLayerId, handleMouseEnter)
+        map.off('mousemove', hitLayerId, handleMouseMove as never)
+        map.off('mouseleave', hitLayerId, handleMouseLeave)
         if (boxZoomWasEnabledRef.current) {
           map.boxZoom.enable()
           boxZoomWasEnabledRef.current = false
@@ -320,7 +324,7 @@ export function MapPmtilesFillLayer({
         // Map already destroyed during unmount
       }
     }
-  }, [fillLayerId, isLoaded, layerOrder, lineLayerId, map, selectedLayerId, sourceId, sourceLayer, url])
+  }, [fillLayerId, hitLayerId, isLoaded, layerOrder, lineLayerId, map, selectedLayerId, sourceId, sourceLayer, url])
 
   useEffect(() => {
     if (!isLoaded || !map) return
@@ -334,12 +338,12 @@ export function MapPmtilesFillLayer({
     if (!isLoaded || !map) return
     if (map.getLayer(fillLayerId)) {
       map.setPaintProperty(fillLayerId, 'fill-color', fillColor as never)
-      map.setPaintProperty(fillLayerId, 'fill-opacity', fillOpacity as never)
+      map.setPaintProperty(fillLayerId, 'fill-opacity', (geometry === 'line' ? 0 : fillOpacity) as never)
     }
     if (map.getLayer(lineLayerId)) {
       map.setPaintProperty(lineLayerId, 'line-color', lineColor as never)
       map.setPaintProperty(lineLayerId, 'line-width', lineWidth as never)
-      map.setPaintProperty(lineLayerId, 'line-opacity', lineOpacity)
+      map.setPaintProperty(lineLayerId, 'line-opacity', lineOpacity as never)
     }
     if (map.getLayer(selectedLayerId)) {
       map.setPaintProperty(selectedLayerId, 'line-color', selectionColor)
@@ -349,6 +353,7 @@ export function MapPmtilesFillLayer({
     fillColor,
     fillLayerId,
     fillOpacity,
+    geometry,
     isLoaded,
     lineColor,
     lineLayerId,

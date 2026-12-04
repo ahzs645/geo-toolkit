@@ -109,7 +109,15 @@ export interface ProjectStoryLayerDef {
   id: string
   data: string
   /** Source transport. GeoJSON is the default; PMTiles requires sourceLayer. */
-  format?: 'geojson' | 'pmtiles' | 'climate-grid'
+  format?: 'geojson' | 'pmtiles' | 'climate-grid' | 'raster'
+  /** For raster transport, data is an XYZ or {bbox-epsg-3857} tile template. */
+  raster?: {
+    tileSize?: 256 | 512
+    minZoom?: number
+    maxZoom?: number
+    /** Limits tile requests to [west, south, east, north]. */
+    bounds?: [number, number, number, number]
+  }
   /** `data` points to a BCDataMapper native-grid-v1 manifest, not embedded cells. */
   climate?: ProjectStoryClimateDef
   /** Vector layer name inside a PMTiles archive. */
@@ -123,7 +131,7 @@ export interface ProjectStoryLayerDef {
     recordsProperty?: string
   }
   /** Geometry renderer. Omitted polygon remains the v1 default. */
-  geometry?: 'polygon' | 'point'
+  geometry?: 'polygon' | 'point' | 'line'
   idProperty: string
   labelProperty: string
   selectionTitleProperty?: string

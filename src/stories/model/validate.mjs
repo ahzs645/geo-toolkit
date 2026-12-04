@@ -68,12 +68,36 @@ function validateDocument(doc) {
       if (!str(l.id) || seen.has(l.id)) fail(q + '.id', 'requires unique layer id')
       seen.add(l.id)
       if (!url(l.data)) fail(q + '.data', 'requires local path or HTTPS URL')
-      if (l.format !== undefined && !['geojson', 'pmtiles'].includes(l.format))
-        fail(q + '.format', 'native editorial supports geojson or pmtiles')
+      if (l.format !== undefined && !['geojson', 'pmtiles', 'raster'].includes(l.format))
+        fail(q + '.format', 'native editorial supports geojson, pmtiles or raster')
       if (l.format === 'pmtiles' && (!str(l.sourceLayer) || l.geometry === 'point'))
-        fail(q, 'PMTiles requires polygon sourceLayer')
-      if (l.geometry !== undefined && !['point', 'polygon'].includes(l.geometry))
+        fail(q, 'PMTiles requires polygon or line sourceLayer')
+      if (l.geometry !== undefined && !['point', 'polygon', 'line'].includes(l.geometry))
         fail(q + '.geometry', 'unsupported geometry')
+      if (l.format === 'raster' && l.raster !== undefined) {
+        const r = l.raster
+        if (!object(r)) fail(q + '.raster', 'expected raster options')
+        else {
+          if (r.tileSize !== undefined && ![256, 512].includes(r.tileSize))
+            fail(q + '.raster.tileSize', 'requires 256 or 512')
+          if (!finite(r.minZoom ?? 0, 0, 22) || !finite(r.maxZoom ?? 22, r.minZoom ?? 0, 22))
+            fail(q + '.raster', 'requires increasing zoom range within 0–22')
+          if (
+            r.bounds !== undefined &&
+            (!Array.isArray(r.bounds) ||
+              r.bounds.length !== 4 ||
+              !finite(r.bounds[0], -180, 180) ||
+              !finite(r.bounds[2], -180, 180) ||
+              r.bounds[0] >= r.bounds[2] ||
+              !finite(r.bounds[1], -90, 90) ||
+              !finite(r.bounds[3], -90, 90) ||
+              r.bounds[1] >= r.bounds[3])
+          )
+            fail(q + '.raster.bounds', 'requires west, south, east, north extent')
+        }
+      }
+      if (l.format === 'raster' && (l.category || l.attributes))
+        fail(q, 'raster pixels do not support feature categories or attribute joins')
       for (const field of ['idProperty', 'labelProperty']) if (!str(l[field])) fail(q + '.' + field, 'required')
       for (const field of ['fillColor', 'lineColor']) if (!color(l[field])) fail(q + '.' + field, 'requires hex color')
       for (const field of ['fillOpacity', 'lineOpacity'])
