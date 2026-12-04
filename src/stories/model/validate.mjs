@@ -133,6 +133,7 @@ function validateDocument(doc) {
     if (v.legend)
       list(v.legend, p + '.legend').forEach((x) => {
         if (!str(x?.label) || !color(x?.color)) fail(p + '.legend', 'invalid entry')
+        else if (x.layerId !== undefined && !layerIds.has(x.layerId)) fail(p + '.legend', 'unknown layer ' + x.layerId)
       })
   }
   for (const [key, d] of Object.entries(diagrams)) {

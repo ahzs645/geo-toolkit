@@ -59,6 +59,14 @@ describe('portable story authoring', () => {
     expect(() => parseEditorialDocument(authored)).toThrow(/unknown reference unknown/)
   })
 
+  it('accepts a view legend entry tied to one of its layers and rejects one tied to an unknown layer', () => {
+    const authored = document()
+    authored.views.overview.legend = [{ label: 'Gardens', color: '#008866', layerId: 'locations' }]
+    expect(validateEditorialDocument(authored)).toEqual([])
+    authored.views.overview.legend = [{ label: 'Gardens', color: '#008866', layerId: 'parks' }]
+    expect(validateEditorialDocument(authored).join(' ')).toContain('unknown layer parks')
+  })
+
   it('rejects executable URLs and malformed nested values', () => {
     const authored = document()
     authored.chapters[0].blocks.push({ id: 'unsafe', type: 'image', src: 'javascript:alert(1)', alt: 'Image' })
@@ -80,6 +88,21 @@ describe('portable story authoring', () => {
         { label: 'Host scale', color: '#112233' },
       ]),
     ).toEqual([{ key: 'locations-0', label: 'Host scale', color: '#112233', layerId: 'locations' }])
+    const scene = {
+      label: 'Access',
+      title: 'Access',
+      text: '',
+      focus: '',
+      visibleLayerIds: ['locations'],
+      legend: [
+        { label: 'Public gardens', color: '#008866', layerId: 'locations' },
+        { label: 'Study area', color: '#222222' },
+      ],
+    }
+    expect(buildLegend(scene, [resolved], new Set(['locations']), '#008866')).toEqual([
+      { key: 'scene-0-Public gardens', label: 'Public gardens', color: '#008866', layerId: 'locations' },
+      { key: 'scene-1-Study area', label: 'Study area', color: '#222222' },
+    ])
     expect(paneZoomOffset({ width: 500, height: 700 })).toBe(-1)
   })
 })

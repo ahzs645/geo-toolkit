@@ -78,8 +78,12 @@ export interface ProjectSceneDef {
   placeIds?: string[]
   highlights?: ProjectSceneHighlightDef[]
   layerOverrides?: Record<string, ProjectSceneLayerOverrideDef>
-  /** Replaces the auto-derived legend while this scene is active. */
-  legend?: Array<{ label: string; color: string }>
+  /**
+   * Replaces the auto-derived legend while this scene is active. An entry that
+   * names a `layerId` belongs to that layer: it is listed under the layer and
+   * dims with it. One without stands for the scene as a whole.
+   */
+  legend?: Array<{ label: string; color: string; layerId?: string }>
   /** Short pull-quote or statistic rendered beside the card body. */
   callout?: { label: string; value: string; detail?: string }
 }
