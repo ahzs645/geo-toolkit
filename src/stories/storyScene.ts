@@ -138,6 +138,9 @@ export function buildLegend(
       key: `scene-${index}-${entry.label}`,
       label: entry.label,
       color: entry.color,
+      // An authored entry keeps its layer, so a host can list it under that
+      // layer and dim it with the layer rather than leave it unattached.
+      ...(entry.layerId ? { layerId: entry.layerId } : {}),
     }))
   }
 
