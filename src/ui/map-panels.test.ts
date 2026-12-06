@@ -1,7 +1,14 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { MapOverlay, MapSidebarShell, SidebarSection, type MapOverlayPosition } from './map-panels.js'
+import {
+  LegendItem,
+  MapLegendPanel,
+  MapOverlay,
+  MapSidebarShell,
+  SidebarSection,
+  type MapOverlayPosition,
+} from './map-panels.js'
 
 const classOf = (html: string) => /class="([^"]*)"/.exec(html)?.[1] ?? ''
 
@@ -51,6 +58,16 @@ describe('map overlay', () => {
       createElement(MapOverlay, { position: 'bottom-left', clearChrome: true, className: 'bottom-6' }),
     )
     expect(classOf(html)).toMatch(/ bottom-6$/)
+  })
+})
+
+describe('map legend panel', () => {
+  it('sets legend text at the legend size, so rows placed straight in the panel match a section', () => {
+    const html = renderToStaticMarkup(
+      createElement(MapLegendPanel, { title: 'Cases' }, createElement(LegendItem, { color: '#000', label: 'Open' })),
+    )
+    const content = /<div class="([^"]*overflow-y-auto[^"]*)"/.exec(html)?.[1] ?? ''
+    expect(content.split(' ')).toContain('text-xs')
   })
 })
 

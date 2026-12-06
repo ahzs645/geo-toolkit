@@ -1281,7 +1281,11 @@ export function MapLegendPanel({
       {!isCollapsed ? (
         // Long legends scroll here, under a fixed header. The -m/p pair keeps
         // rows' focus rings inside the scroll port without moving the rows.
-        <div className={cn('-m-1 min-h-0 overflow-y-auto overscroll-contain p-1', contentClassName)}>{children}</div>
+        // Legend text is `text-xs` like its title, so rows placed straight in
+        // the panel (not in a `MapLegendSection`) do not take the page's size.
+        <div className={cn('-m-1 min-h-0 overflow-y-auto overscroll-contain p-1 text-xs', contentClassName)}>
+          {children}
+        </div>
       ) : null}
     </div>
   )
