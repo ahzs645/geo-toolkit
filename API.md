@@ -646,6 +646,45 @@ previous/next and a scrubber, for time-lapse maps.
 
 ## Offline maps and site framing
 
+`@pgmaps/geo-toolkit/map/raster-snapshot` exports `layoutRasterTileSnapshot` (pure)
+and `renderRasterTileSnapshot` (browser Canvas2D). This separate entry imports no
+React or MapLibre and does not need WebGL. The caller supplies XYZ tile URLs and
+owns their access and attribution; there is no default tile provider.
+
+```ts
+import { renderRasterTileSnapshot } from '@pgmaps/geo-toolkit/map/raster-snapshot'
+
+const picture = await renderRasterTileSnapshot(points, {
+  width: 580,
+  height: 220,
+  scale: 2,
+  minZoom: 3,
+  maxZoom: 15,
+  paddingRatio: { x: 0.72, y: 0.68 },
+  tileUrl: ({ x, y, z }) => rasterProviderUrl(x, y, z),
+  timeoutMs: 8000,
+  signal,
+})
+const { x, y } = picture.project([longitude, latitude])
+```
+
+The returned PNG data URL has `width × scale` by `height × scale` output pixels,
+rounded up. `project` returns logical pixels for host-owned SVG labels and
+markers. The result also includes `zoom`, `tileCount`, `loadedTileCount`, and
+`failedTileCount`. Missing or timed-out tiles leave the background fill visible;
+report the partial result or retain an analytical figure when every tile fails.
+An aborted signal rejects with `AbortError` and cancels outstanding image loads.
+Raster providers must allow anonymous cross-origin image use for canvas export.
+
+The layout helper takes the same dimensions and framing options without a tile
+provider. It returns tile placements and projection coordinates without touching
+the DOM. It ignores invalid coordinates, requires at least one valid point,
+clamps valid polar latitudes to Web Mercator, and frames dateline-crossing points
+using their shortest longitude interval. Defaults are scale 1, zoom 0–18, and
+point occupancy 0.8 on each axis. `minZoom` is a hard lower bound and can clip a
+larger network. Output is limited to 8192 pixels per axis, 16,777,216 pixels total,
+scale 4, and 128 tile placements; tile deadlines are limited to 60 seconds.
+
 `geojsonBasemapStyle({ land, water, landColor, borderColor, graticule })`
 returns a complete MapLibre style built from one GeoJSON land layer, with no
 tile server, glyphs or sprites. Pass it as both `styles.light` and

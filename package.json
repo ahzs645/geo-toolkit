@@ -39,6 +39,10 @@
       "types": "./dist/map/index.d.ts",
       "default": "./dist/map/index.js"
     },
+    "./map/raster-snapshot": {
+      "types": "./dist/map/raster-snapshot.d.ts",
+      "default": "./dist/map/raster-snapshot.js"
+    },
     "./workspace": {
       "types": "./dist/workspace/index.d.ts",
       "default": "./dist/workspace/index.js"
