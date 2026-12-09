@@ -1,4 +1,5 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useRef } from 'react'
+import type { DomRef } from './dom-ref.js'
 
 const HIDE_AFTER = 900 // ms of stillness before the thumb fades out
 const MIN_THUMB = 32
@@ -12,7 +13,7 @@ const MIN_THUMB = 32
  * fades in while scrolling or while a mouse is over the container, and can be dragged with mouse,
  * pen or touch. Everything is updated through refs, so scrolling never re-renders React.
  */
-export function useOverlayScrollbar(scrollRef: RefObject<HTMLElement>, enabled = true) {
+export function useOverlayScrollbar(scrollRef: DomRef<HTMLElement>, enabled = true) {
   const track = useRef<HTMLDivElement>(null)
   const thumb = useRef<HTMLDivElement>(null)
 

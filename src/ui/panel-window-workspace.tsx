@@ -48,7 +48,7 @@ const WindowSlot = createContext<string | null>(null)
 export function PanelWindowProvider({ children }: { children: ReactNode }) {
   const [frames, setFrames] = useState<readonly PanelFrame[]>([])
   const [planned, setPlanned] = useState<readonly PanelWindowLayout[]>([])
-  const appliedLayout = useRef<string>()
+  const appliedLayout = useRef<string | undefined>(undefined)
   const register = useCallback((panel: PanelFrame) => {
     setFrames((previous) => [...previous.filter((item) => item.id !== panel.id), panel])
     if (panel.detached) setPlanned((previous) => previous.filter((item) => item.slot !== panel.slot))

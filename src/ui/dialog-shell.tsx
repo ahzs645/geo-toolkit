@@ -4,6 +4,7 @@ import { cn } from '../utils.js'
 import { useWorkspace } from '../workspace/workspace-context.js'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from './dialog.js'
 import { useMotionPresence } from './motion.js'
+import { inertProps } from './inert-props.js'
 
 const sizeClasses = {
   md: 'workspace-sm:max-w-2xl',
@@ -158,7 +159,7 @@ export function DialogShell({
         // The fill is CSS (`styles.css`): it must beat the host's own height classes at every width.
         data-dialog-expanded={filled ? 'true' : undefined}
         aria-hidden={!effectiveOpen || undefined}
-        {...(!effectiveOpen ? { inert: '' } : {})}
+        {...inertProps(!effectiveOpen)}
         onOpenAutoFocus={(event) => {
           const document = (event.target as HTMLElement).ownerDocument
           const active = document.activeElement

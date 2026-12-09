@@ -1487,6 +1487,16 @@ recent colours; `useEyeDropper(onPick)` returns a pick callback or `null`;
 `usePointerDrag(onMove, onEnd)` reports a captured drag as 0–1 fractions of the
 element's box.
 
+The package supports React 18 and React 19, whose types and DOM handling differ
+in two places a component sees. A ref the toolkit reads but never assigns is
+typed `DomRef<T>` (`{ readonly current: T | null }`), which takes what
+`useRef<T>(null)` returns under either version and still passes as a JSX `ref`;
+`RefObject<T | null>` would not, because React 18's types reject it as a `ref`.
+`inertProps(on)` returns the props that make an element inert under the
+installed React: React 18 writes `inert` only as a string and React 19 only as a
+boolean, dropping the other form with nothing but a console warning. Setting the
+DOM property (`node.inert = …`) works the same in both.
+
 `Popover`, `PopoverTrigger`, `PopoverAnchor`, `PopoverClose` and
 `PopoverContent` are Radix Popover with the toolkit's surface: the content
 flips and shifts to stay on screen, works inside a modal `Dialog` and inside

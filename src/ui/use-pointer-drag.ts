@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState, type PointerEvent, type RefObject } from 'react'
+import { useCallback, useRef, useState, type PointerEvent } from 'react'
+import type { DomRef } from './dom-ref.js'
 
 const fraction = (value: number) => Math.min(Math.max(value, 0), 1)
 
@@ -19,7 +20,7 @@ export interface PointerDragHandlers {
 export function usePointerDrag<T extends Element>(
   onMove: (x: number, y: number) => void,
   onEnd?: () => void,
-): [RefObject<T>, boolean, PointerDragHandlers] {
+): [DomRef<T>, boolean, PointerDragHandlers] {
   const ref = useRef<T>(null)
   const active = useRef(false)
   const [dragging, setDragging] = useState(false)
