@@ -40,6 +40,10 @@
       "types": "./dist/eye-level/index.d.ts",
       "default": "./dist/eye-level/index.js"
     },
+    "./eye-level/react": {
+      "types": "./dist/eye-level/react/index.d.ts",
+      "default": "./dist/eye-level/react/index.js"
+    },
     "./visualizations": {
       "types": "./dist/visualizations/index.d.ts",
       "default": "./dist/visualizations/index.js"

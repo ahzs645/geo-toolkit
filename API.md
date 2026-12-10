@@ -22,6 +22,8 @@ not a promise that every historical module is stable.
 | `/grids`                             | `decodePngPixels`, `reconstructImageClassGrid`, `rasterGridCellRing`, grid constants and data types                                                                                                                                                                                                                                                                                                                            | None                                                           |
 | `/grids/map-raster-grid`             | `createRasterGridLayer`, `RasterGridPick`                                                                                                                                                                                                                                                                                                                                                                                      | `@deck.gl/core`, `@deck.gl/geo-layers`, `@deck.gl/layers`      |
 | `/terrain`                           | Terrarium DEM tiles: `ElevationGrid` (bilinear, `NaN` for missing ground), `loadElevationGrid` with an injectable decoder and `createTerrainTileStore`, `createTerrainTileCache`, tile ranges, Web Mercator and pixel conversions, `ElevationSource`, `CanopySource`                                                                                                                                                           | None                                                           |
+| `/eye-level`                         | An eye-level camera standing on a line over terrain: `EyeLevelController` on a structural `EyeLevelMap`, its options, pose and status types; the geometry (`pathFromCoordinates`, `placeAlongPath`, `distanceAlongPath`, `lookAheadOnPath`, `viewRotation`, `fixedLookRotation`, `horizonSafePitch`, `walkStep`, `offsetPosition`, `haversineMeters`, `bearingDegrees`)                                                        | None                                                           |
+| `/eye-level/react`                   | `EyeLevelTerrain` (3D terrain from the application's elevation tiles) and `EYE_LEVEL_SKY`                                                                                                                                                                                                                                                                                                                                      | React, React DOM, MapLibre                                     |
 | `/map`                               | `Map`, markers/popups, `MapDonutMarker`, controls, routes, layer components, `MapStory` composition, camera/scale helpers (`pointBounds`, `fitMapToPoints`), `resizeMap`, `ensureRtlTextPlugin`, settled viewport observation, view windows (`useViewWindow`), tile-layer hand-off (`MapRasterHandoff`) and screen-point clustering, `captureMapImage`, offline `geojsonBasemapStyle`/`graticuleLines` and shared map style constants                                                                    | React, React DOM, MapLibre                                     |
 | `/map/persistent-map`                | `PersistentMapProvider`, `PersistentMapHost`, `SharedMap`, `usePersistentMap`, `useMapBasemap`                                                                                                                                                                                                                                                                                                                                 | React, React DOM, MapLibre                                     |
 | `/map/map-deck`                      | Shared deck.gl overlay integration                                                                                                                                                                                                                                                                                                                                                                                             | React, React DOM, MapLibre, `@deck.gl/core`, `@deck.gl/mapbox` |
@@ -1556,6 +1558,54 @@ Björn Ottosson's published method (MIT; see `NOTICE-OKHSV.md`).
 ```
 
 Pass `size="lg"` on a hub page that lists tools.
+
+## Eye-level view
+
+`/eye-level` stands a camera at a point on a line (a road, a trail, one spot) and looks along it, at a target or on a
+fixed bearing and pitch, over 3D terrain. `EyeLevelController` takes a structural map (`EyeLevelMap`; a MapLibre
+`Map` satisfies it), the line (`pathFromCoordinates`), optional stations whose nearest index the pose reports, and an
+`ElevationSource` (`/terrain`). `start(distance)` takes over the map (gestures off, max pitch 110°, the centre
+unclamped from the ground) and `stop()` gives it back as it was; call `tick(now, options)` every frame. The ground
+comes from the `ElevationSource` when one is given, so give it the same tiles the map draws, decoded with
+`loadElevationGrid`: MapLibre's own `queryTerrainElevation` follows the rendered level of detail and returns 0 for an
+unloaded tile. With no ground the status is `waiting-for-terrain` and the camera holds; it never stands at sea level.
+`eyeElevationAt` lets the application stand the eye at an elevation of its own (a surveyed eye) where it has one.
+
+```ts
+const controller = new EyeLevelController(map, pathFromCoordinates(line), [], grid)
+controller.start(0)
+const frame = (now: number) => {
+  controller.tick(now, { playing, speedMetersPerSecond: 10, eyeHeightMeters: 1.6, lookAt: null, spotBearing: 0, yaw: 0, tilt: 0, onPosition })
+  requestAnimationFrame(frame)
+}
+```
+
+These rules fail silently when broken, with no error anywhere:
+
+- Every pitch handed to the map goes through `horizonSafePitch`. A map pitch of exactly 90° with 3D terrain on crashes
+  MapLibre's GPU process and the page only shows "target crashed".
+- `roll` is always passed to `jumpTo`, 0 when there is none. An omitted roll reaches `jumpTo` as `undefined` and leaves
+  the transform's projection matrices null from then on.
+- The camera is placed again after a resize or a change of vertical field of view. MapLibre keeps zoom and centre
+  through both, which stands an eye-level camera metres behind its station (29 m after going fullscreen) and draws
+  what stands behind it in front. The controller keys its pose on `getCanvas()`'s size and
+  `getVerticalFieldOfView()`, so keep both on the map you hand it.
+- The camera's ground position is the pose's `lng`/`lat` (or `controller.placed`), the station, never
+  `map.getCenter()`: pitched at the horizon from eye level the map's centre is kilometres away on the skyline.
+- A frame loop that sleeps while nothing moves must be woken by whatever moves the camera (a prop, a key, the map's
+  `data` or `resize`), or the camera stays where it was. `onPosition` reports at most every 100 ms; round the pose
+  before it reaches React state, never a raw per-frame pose.
+- MapLibre's map target is kept 40 m ahead of the eye: a target near the horizon puts the near clip plane hundreds of
+  metres out and clips everything beside the line.
+
+`/eye-level/react`'s `EyeLevelTerrain` raises the eye map on elevation tiles the application supplies (`dem`, as
+`MapTerrain`'s), under `EYE_LEVEL_SKY` unless given another `sky`; `terrain` defaults to on.
+
+```tsx
+<Map>
+  <EyeLevelTerrain id="site" dem={{ tiles: [url], encoding: 'terrarium', maxZoom: 15 }} />
+</Map>
+```
 
 ## DEM terrain
 
