@@ -1,6 +1,7 @@
 import './maplibreWorker'
 import { ChartExperience } from './ChartExperience'
 import { ControlExperience } from './ControlExperience'
+import { EyeLevelExperience } from './EyeLevelExperience'
 import { TimelineExperience } from './TimelineExperience'
 import { StrictMode, useCallback, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -407,6 +408,8 @@ createRoot(document.getElementById('root')!).render(
       <ChartExperience />
     ) : window.location.pathname === '/timeline' ? (
       <TimelineExperience />
+    ) : window.location.pathname === '/eye-level' ? (
+      <EyeLevelExperience />
     ) : (
       <App />
     )}

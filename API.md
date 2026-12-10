@@ -22,8 +22,8 @@ not a promise that every historical module is stable.
 | `/grids`                             | `decodePngPixels`, `reconstructImageClassGrid`, `rasterGridCellRing`, grid constants and data types                                                                                                                                                                                                                                                                                                                            | None                                                           |
 | `/grids/map-raster-grid`             | `createRasterGridLayer`, `RasterGridPick`                                                                                                                                                                                                                                                                                                                                                                                      | `@deck.gl/core`, `@deck.gl/geo-layers`, `@deck.gl/layers`      |
 | `/terrain`                           | Terrarium DEM tiles: `ElevationGrid` (bilinear, `NaN` for missing ground), `loadElevationGrid` with an injectable decoder and `createTerrainTileStore`, `createTerrainTileCache`, tile ranges, Web Mercator and pixel conversions, `ElevationSource`, `CanopySource`                                                                                                                                                           | None                                                           |
-| `/eye-level`                         | An eye-level camera standing on a line over terrain: `EyeLevelController` on a structural `EyeLevelMap`, its options, pose and status types; the geometry (`pathFromCoordinates`, `placeAlongPath`, `distanceAlongPath`, `lookAheadOnPath`, `viewRotation`, `fixedLookRotation`, `horizonSafePitch`, `walkStep`, `offsetPosition`, `haversineMeters`, `bearingDegrees`)                                                        | None                                                           |
-| `/eye-level/react`                   | `EyeLevelTerrain` (3D terrain from the application's elevation tiles) and `EYE_LEVEL_SKY`                                                                                                                                                                                                                                                                                                                                      | React, React DOM, MapLibre                                     |
+| `/eye-level`                         | An eye-level camera standing on a line over terrain: `EyeLevelController` on a structural `EyeLevelMap`, its options, pose and status types; the geometry (`pathFromCoordinates`, `placeAlongPath`, `distanceAlongPath`, `lookAheadOnPath`, `viewRotation`, `fixedLookRotation`, `horizonSafePitch`, `walkStep`, `offsetPosition`, `haversineMeters`, `bearingDegrees`); the frame loop (`startEyeLevelFrameLoop`, `EYE_LEVEL_AWAKE_MS`); a viewer on a plan (`viewerConeFeatures`, `viewerArcPoint`, `viewerBearingTo`, `horizontalFov`, `headingPoint`, `MapViewer`)                                                        | None                                                           |
+| `/eye-level/react`                   | `EyeLevelTerrain` (3D terrain from the application's elevation tiles) and `EYE_LEVEL_SKY`; the camera (`useEyeLevelCamera`, `EyeLevelCamera`) and its pose kept for React (`useEyeLevelPose`, `roundPose`); the plan side (`EyeLevelPlanViewer`, `MapViewerCone`, `EyeLevelPlanClickToMove`, `MapHeadingIndicator`)                                                                                                                                                                                                                                                                                                                                      | React, React DOM, MapLibre                                     |
 | `/map`                               | `Map`, markers/popups, `MapDonutMarker`, controls, routes, layer components, `MapStory` composition, camera/scale helpers (`pointBounds`, `fitMapToPoints`), `resizeMap`, `ensureRtlTextPlugin`, settled viewport observation, view windows (`useViewWindow`), tile-layer hand-off (`MapRasterHandoff`) and screen-point clustering, `captureMapImage`, offline `geojsonBasemapStyle`/`graticuleLines` and shared map style constants                                                                    | React, React DOM, MapLibre                                     |
 | `/map/persistent-map`                | `PersistentMapProvider`, `PersistentMapHost`, `SharedMap`, `usePersistentMap`, `useMapBasemap`                                                                                                                                                                                                                                                                                                                                 | React, React DOM, MapLibre                                     |
 | `/map/map-deck`                      | Shared deck.gl overlay integration                                                                                                                                                                                                                                                                                                                                                                                             | React, React DOM, MapLibre, `@deck.gl/core`, `@deck.gl/mapbox` |
@@ -1574,11 +1574,26 @@ unloaded tile. With no ground the status is `waiting-for-terrain` and the camera
 ```ts
 const controller = new EyeLevelController(map, pathFromCoordinates(line), [], grid)
 controller.start(0)
-const frame = (now: number) => {
-  controller.tick(now, { playing, speedMetersPerSecond: 10, eyeHeightMeters: 1.6, lookAt: null, spotBearing: 0, yaw: 0, tilt: 0, onPosition })
-  requestAnimationFrame(frame)
-}
+const loop = startEyeLevelFrameLoop({
+  map,
+  scheduler: window,
+  status: () => controller.currentStatus,
+  frame: ({ time }) => {
+    controller.tick(time, { playing, speedMetersPerSecond: 10, eyeHeightMeters: 1.6, lookAt: null, spotBearing: 0, yaw: 0, tilt: 0, onPosition })
+    return playing
+  },
+})
+// On anything that moves the camera besides the map's own data and resize: loop.wake(). When done:
+loop.dispose()
+controller.stop()
 ```
+
+`startEyeLevelFrameLoop` runs `frame` every animation frame only while something can move the camera: `frame`
+returns true (playing, a key held), the camera is not yet placed (`status()` is not `'ready'`), or it is within
+`awakeMs` (`EYE_LEVEL_AWAKE_MS`, 1 s) of a wake. A still view then asks for no frames. It wakes itself on the map's
+`data` and `resize`; `frame` gets `dt` (seconds, at most 0.5, and 0 on the first frame after a sleep, so a walker does
+not leap the time it slept) and `gapMs` (null after a sleep, which is not a slow frame). Pass the window the map is
+in as `scheduler`: a map opened in another window or tab draws on that window's frames.
 
 These rules fail silently when broken, with no error anywhere:
 
@@ -1606,6 +1621,57 @@ These rules fail silently when broken, with no error anywhere:
   <EyeLevelTerrain id="site" dem={{ tiles: [url], encoding: 'terrarium', maxZoom: 15 }} />
 </Map>
 ```
+
+`useEyeLevelCamera({ map, active, path, stations, elevation, startDistance, createController, frame, awakeMs })`
+runs the controller and the frame loop while `active` and the map is loaded (pass `null` before), and stops both
+when it goes inactive, unmounts, or the line, stations or elevation change. `frame` is always the latest one passed
+and gets the controller and the map's window (`view`) besides the loop's fields; it calls `controller.tick` itself,
+so the application keeps its own controls (keys, pointer look, walking) and builds the options each frame.
+`createController` makes a subclass; `startDistance` and `createController` are read when the camera starts. It
+returns `controllerRef` (`controllerRef.current?.seek(metres)`) and a stable `wake`: call it whenever a prop or a
+control moves the camera.
+
+`EyeLevelCamera` is the same for the map it is mounted in, with `tick`'s options as props (`playing`,
+`speedMetersPerSecond`, `eyeHeightMeters`, `lookAt`, `yaw`, `tilt`, `fixedLook`, `walk`, `onPosition`, …) and generic
+defaults (paused, 1.6 m eye, 10 m/s). It wakes on every render, so a changed prop moves the camera; `startDistance`
+is read at start and again whenever `seekKey` changes; `dem` mounts `EyeLevelTerrain` too. Its line is keyed by the
+coordinates' values, so a new array of the same points keeps the camera standing.
+
+`useEyeLevelPose()` keeps the pose for React: pass its `onPosition` to the camera, render its `pose` (position to 4
+decimals, about 10 m; bearing held until it turns 5°; distance to 10 m; the same object until one of those changes),
+and read the raw last report from `poseRef` where it must be exact. `roundPose` is the same rule outside React.
+
+On the plan map, `EyeLevelPlanViewer` draws the camera's wedge and eye (`MapViewerCone`, layer ids starting
+`viewer-cone-fill-` and `viewer-cone-eye-`, kept above the plan's other layers and taking no clicks) at the pose's
+ground position facing its bearing; give it the eye map's horizontal field (`horizontalFov` of its vertical field
+and canvas shape). `EyeLevelPlanClickToMove` is opt-in: mounted while the eye-level view is open, a plain click on
+the plan calls `onMove` with the point, and the application decides where on its line it lands
+(`distanceAlongPath`, then a seek). Pass `onMove={null}` while a drawing or a pick holds the plan's clicks, and an
+`ignore` predicate for features whose clicks are their own (a viewpoint that opens a card): every plan layer that
+takes clicks must choose. `MapHeadingIndicator` is a flat needle for the eye map that turns with the bearing only
+and is never tilted with the pitch; it is not a button, because resetting north would turn the camera off its line.
+
+```tsx
+const { pose, onPosition } = useEyeLevelPose()
+const [seek, setSeek] = useState({ distance: 0, key: 0 })
+<Map>{/* plan */}
+  <EyeLevelPlanViewer pose={pose} fovDegrees={fov} />
+  <EyeLevelPlanClickToMove
+    onMove={(point) => {
+      const distance = distanceAlongPath(path, point)
+      if (distance !== null) setSeek((s) => ({ distance, key: s.key + 1 }))
+    }}
+  />
+</Map>
+<Map>{/* eye */}
+  <EyeLevelCamera coordinates={line} elevation={grid} dem={dem} onPosition={onPosition}
+    startDistance={seek.distance} seekKey={seek.key} />
+  <MapHeadingIndicator />
+</Map>
+```
+
+The example's `/eye-level` route (`examples/toolkit-consumer/src/EyeLevelExperience.tsx`) pairs the two maps over
+terrain made in the browser, and `tests/eye-level.spec.ts` checks them in a browser.
 
 ## DEM terrain
 
