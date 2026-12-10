@@ -36,6 +36,10 @@
       "types": "./dist/terrain/index.d.ts",
       "default": "./dist/terrain/index.js"
     },
+    "./eye-level": {
+      "types": "./dist/eye-level/index.d.ts",
+      "default": "./dist/eye-level/index.js"
+    },
     "./visualizations": {
       "types": "./dist/visualizations/index.d.ts",
       "default": "./dist/visualizations/index.js"
