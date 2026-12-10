@@ -3,3 +3,4 @@
 export * from './geometry.js'
 export * from './controller.js'
 export * from './frameLoop.js'
+export * from './viewer.js'
