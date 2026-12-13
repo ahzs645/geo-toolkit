@@ -361,8 +361,9 @@ function MapSectionLayoutInner({
               {showMobileSheetChevron && (
                 <button
                   type="button"
-                  // Its own tap, not the start of a handle drag: the handle's
-                  // pointer capture otherwise swallowed the click.
+                  // Let the button own both pointer and touch taps. Otherwise the
+                  // handle cycles on touchend and the click toggles straight back.
+                  data-map-mobile-sheet-peek-action="true"
                   onPointerDown={(event) => event.stopPropagation()}
                   onClick={(event) => {
                     event.stopPropagation()
