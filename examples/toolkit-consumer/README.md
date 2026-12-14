@@ -54,3 +54,26 @@ the slider or Globe and Map buttons to unfold it. Open the sliders icon
 next to the title to adjust line animation, marker style, labels and lighting.
 The routes are illustrative. Distances use `haversineKm` and approximate airport
 coordinates. No live schedules, map tiles or external credentials are needed.
+
+
+## City poster studio
+
+Open `/projects/city-poster` or follow the link on the atlas home page. Frame a
+city, pick one of eleven themes, set the title, subtitle and coordinates, a
+layout (full bleed with nine title positions, gallery mat, minimal fade or fine
+art) and a frame preview, then export a PNG at an exact print, wallpaper or
+social size. Phone wallpapers show the lock screen's clock area. The **6 layers**
+view pulls the same map apart into topography, hydrology, green canopy, urban
+zones, building mass and streets & rail, as a 3D stack, a cascade or unfolded
+side by side; drag to turn and tilt, scroll to zoom, switch layers off and
+export the stack as a poster.
+
+Willow Bay is generated in the browser and needs no network. The real cities
+read OpenStreetMap vector tiles from [OpenFreeMap](https://openfreemap.org) (no
+key) and relief from the public Terrarium elevation tiles; their exports carry
+an OpenStreetMap credit. Street detail draws the map at one or two zoom levels
+more in a larger box scaled down, so city-wide views keep their minor streets.
+Exports use `renderMapCanvas` from `/map` and `paintPoster` and
+`paintLayerStack` from `/poster`; the preview paints the same sheet over a live
+map, so what is exported is what is framed. Start the URL with
+`?city=vancouver&theme=noir-gold&size=a3` to open a given city, theme and size.

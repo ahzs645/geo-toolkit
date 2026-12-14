@@ -88,6 +88,10 @@
       "types": "./dist/patterns/index.d.ts",
       "default": "./dist/patterns/index.js"
     },
+    "./poster": {
+      "types": "./dist/poster/index.d.ts",
+      "default": "./dist/poster/index.js"
+    },
     "./styles.css": "./dist/styles.css",
     "./*.css": "./dist/*.css",
     "./*.mjs": {

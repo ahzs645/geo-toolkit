@@ -380,6 +380,7 @@ function AtlasStory() {
 }
 
 const FlightProject = lazy(() => import('./FlightProject'))
+const PosterStudio = lazy(() => import('./PosterStudio'))
 
 function App() {
   return (
@@ -394,6 +395,9 @@ function App() {
       </header>
       <a className="project-link" href="/projects/flight-paths">
         Explore Flight paths · Interactive globe ↗
+      </a>{' '}
+      <a className="project-link" href="/projects/city-poster">
+        Make a city poster · Prints, wallpapers and 6 layers ↗
       </a>
       <IndexWorkspace />
       <HabitatWorkspace />
@@ -410,6 +414,10 @@ createRoot(document.getElementById('root')!).render(
     {window.location.pathname.replace(/\/$/, '') === '/projects/flight-paths' ? (
       <Suspense fallback={<p>Loading Flight paths…</p>}>
         <FlightProject />
+      </Suspense>
+    ) : window.location.pathname.replace(/\/$/, '') === '/projects/city-poster' ? (
+      <Suspense fallback={<p>Loading the poster studio…</p>}>
+        <PosterStudio />
       </Suspense>
     ) : window.location.pathname === '/controls' ? (
       <ControlExperience />

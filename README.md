@@ -77,6 +77,7 @@ provider automatically. Host a persistent map above the views that share it.
 | `/ui` | Sidebars, legends, dialogs, lists, tooltips, tabs and supporting controls |
 | `/projects` | Serializable scene/layer contracts, validated JSON import/export and injectable repositories/share/export ports |
 | `/projects/react` | Scene story rendering through supplied layer, map and host adapters |
+| `/poster` | Print, wallpaper and social size presets, poster frames and titles painted on a canvas, and an exploded map-layer stack (stack, cascade, unfold) shared by CSS previews and canvas exports |
 | `/export` | CSV serialization with spreadsheet-formula guarding, and browser file downloads |
 | `/format` | Pinned-locale number, unit, currency, date, size and area formatters |
 | `/stories` | Complete native editorial presentation through supplied map/comparison adapters, reusable components and diagrams |
