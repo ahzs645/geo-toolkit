@@ -55,7 +55,7 @@ export function posterFrame(width: number, height: number, layout: PosterLayoutI
     const side = Math.round(short * 0.075)
     const header = Math.round(short * 0.14)
     const footer = Math.round(short * 0.19)
-    const footerTop = height - Math.round(side * 0.5) - footer
+    const footerTop = height - Math.round(side * 0.8) - footer
     const map = {
       x: side,
       y: side + header,

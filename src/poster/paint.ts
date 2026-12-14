@@ -366,7 +366,11 @@ export function paintPoster(context: Context, options: PaintPosterOptions): Post
     const background = layout === 'full-bleed'
     context.fillStyle = withAlpha(background ? colors.text : (colors.muted ?? colors.text), background ? 0.75 : 0.7)
     const inset = sheet ? frame.map.x : short * 0.025
-    context.fillText(signature, width - inset, height - Math.max(size * 0.8, inset * 0.35))
+    const bottom =
+      layout === 'holiday-card' && frame.footer
+        ? frame.footer.y + frame.footer.height
+        : height - Math.max(size * 0.8, inset * 0.35)
+    context.fillText(signature, width - inset, bottom)
   }
   context.restore()
   return frame

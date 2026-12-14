@@ -23,9 +23,13 @@ export interface RenderMapCanvasOptions {
   /**
    * Draw over the map before it's returned, such as a route or a pin, with `project` turning a
    * [lng, lat] into this output's pixels (the rendered map's own projection, so tilt and
-   * bearing are honoured).
+   * bearing are honoured). It may return a promise: the hidden map stays alive until it settles,
+   * so an animation can draw many frames from one render.
    */
-  overlay?: (context: CanvasRenderingContext2D, project: (lngLat: [number, number]) => [number, number]) => void
+  overlay?: (
+    context: CanvasRenderingContext2D,
+    project: (lngLat: [number, number]) => [number, number],
+  ) => void | Promise<void>
 }
 
 export interface RenderMapCanvasResult {
@@ -136,7 +140,7 @@ export async function renderMapCanvas(
     context.drawImage(source, 0, 0, width, height)
     if (options.overlay) {
       const scale = width / cssWidth
-      options.overlay(context, (lngLat) => {
+      await options.overlay(context, (lngLat) => {
         const point = rendered.project(lngLat)
         return [point.x * scale, point.y * scale]
       })
