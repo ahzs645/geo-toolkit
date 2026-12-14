@@ -34,6 +34,7 @@ not a promise that every historical module is stable.
 | `/export`                            | `toCsv`, `csvRows`, `csvCell`, `downloadBlob`, `downloadText`; `CsvColumn`, `CsvOptions`                                                                                                                                                                                                                                                                                                                                       | None; downloads need a browser DOM                             |
 | `/format`                            | `formatMeasure`, `formatNumber`, `formatPercent`, currency/date/byte/length/area formatters                                                                                                                                                                                                                                                                                                                                    | None                                                           |
 | `/patterns`                         | Organic hatch fields (`organicHatchStrokes`, `organicHatchTileStrokes`, `organicHatchSvgGroup`; patch style `patchHatchStrokes`, `patchHatchTileStrokes`, `patchHatchSvgGroup`), saved recipes (`OrganicHatchRecipe`, `parseOrganicHatchRecipe`, `recipeStrokes`, `ORGANIC_HATCH_PRESETS`), clipped SVG layers (`organicHatchSvgLayer`) and RGBA tiles or chunks (`organicHatchTile`, `organicHatchChunk`)                                                                                                                                        | None                                                           |
+| `/radar`                            | Weather radar, DOM-free: `.pal` colour tables (`parseColourTable`, `colourAt`, `sampleColourTable`), `bunzip2`, NEXRAD Level 3 (`readLevel3`, `level3Value`, `LEVEL3_PRODUCTS`, bucket keys), sweeps on Web Mercator (`rasterizeSweep`, `sweepBox`, `boxCorners`, `colourCodes`), code colours (`codeColours`, `tableCodeColours`, `defaultRadarTable`, `hydrometeorColours`) |
 | `/stories/model/types`               | Native editorial document types                                                                                                                                                                                                                                                                                                                                                                                                | None; type-only                                                |
 | `/stories/model/validate.mjs`        | `parseEditorialDocument`, `validateEditorialDocument`                                                                                                                                                                                                                                                                                                                                                                          | None                                                           |
 | `/stories` and `/stories/components` | `EditorialDocumentRenderer`, `SceneStoryRenderer`, editorial components and diagrams                                                                                                                                                                                                                                                                                                                                           | React, React DOM                                               |
@@ -1868,3 +1869,63 @@ Pass the returned template in the `tiles` prop of `MapRasterLayer`. Existing XYZ
 templates pass through. A missing zoom, column or row placeholder raises an error.
 Supply a Web Mercator matrix set with numeric zoom levels and a northern row
 origin. The caller chooses the matrix set, tile size, zoom limits and attribution.
+
+## Weather radar
+
+`/radar` reads what a radar viewer needs and draws nothing itself. Every module in it is DOM-free,
+so it runs in a worker, in Node and in React Native.
+
+- **Colour tables.** `parseColourTable(text)` reads the plain-text `.pal` format radar viewers
+  share (GR2Analyst's, the files wxtools.org lists): `Product:`, `Units:`, `Step:` and `Color:`,
+  `Color4:`, `SolidColor:` and `SolidColor4:` stops, in either order. `colourAt(table, value)` is
+  null below the first stop. wxtools.org states no licence for its files: a host fetches the one a
+  person picks at run time and credits it, rather than bundling any.
+- **NEXRAD Level 3.** `readLevel3(bytes)` reads the 8-bit base products of the US radars, as NOAA
+  sends them and the public `unidata-nexrad-level3` bucket keeps them (`ATX_N0B_2026_12_14_18_49_21`;
+  `level3KeyPrefix` and `level3KeyTime` name and read the keys): super-resolution reflectivity (153),
+  velocity (154), differential reflectivity (159), correlation coefficient (161), specific
+  differential phase (163) and hydrometeor class (165). It returns the site, scan time, tilt, the
+  code scale and the radials. `level3Value(scale, code)` is a code's value; codes 0 and 1 are no
+  data and range folding (`isRangeFolded`). Other products throw `Level3Error`.
+- **bzip2.** `bunzip2(bytes, sizeHint?)` decodes one stream or several in a row and checks every
+  CRC. The super-resolution products are bzip2-compressed; 1.3 MB of reflectivity takes about 60 ms.
+- **On a map.** `rasterizeSweep(sweep, site, box, width, height)` puts the gate under each pixel's
+  centre on a Web Mercator grid (`sweepBox(site, sweepRangeKm(sweep))`), so the picture's corners
+  (`boxCorners`) fit an image source exactly. Ground range is taken as slant range (under 0.5% off
+  at the lowest tilts). Colour the codes with a 256-entry lookup (`colourCodes`): build one from a
+  table (`tableCodeColours(scale, table)`), from a function (`codeColours`), or for the classes
+  (`hydrometeorColours`, with a legend). `defaultRadarTable(kind)` is this toolkit's own table for
+  each kind; change only the lookup when only the colours change.
+
+```ts
+const product = readLevel3(new Uint8Array(await response.arrayBuffer()))
+const site = { latitude: product.latitude, longitude: product.longitude }
+const box = sweepBox(site, sweepRangeKm(product.sweep))
+const codes = rasterizeSweep(product.sweep, site, box, 1024, 1024)
+const pixels = colourCodes(codes, tableCodeColours(product.scale, defaultRadarTable('reflectivity')))
+// new ImageData(pixels, 1024, 1024) → MapImageLayer with coordinates={boxCorners(box)}
+```
+
+### WMS time dimensions
+
+`/map` reads a WMS layer's times from its capabilities text: `parseTimeDimension(capabilities,
+layer)` gives every time (instants and `start/end/step` ranges, at most `MAX_TIMES` from the end of
+a range) and the declared default. `timeAtOrBefore(times, at)` picks a layer's own time for a shared
+timeline, for servers that answer only times they list.
+
+### Warming a timeline's next frame
+
+`useTilePrefetch(map, { templates })` loads the tiles `templates` would need for the current view
+once the map has been still for `delayMs` (300), a few at a time, nearest the middle first, and
+aborts them when the view or the templates change. It never touches the map's sources, so it pairs
+with `MapRasterHandoff`: pass the next frame's template, and when the timeline moves the hand-off
+finds its tiles in the HTTP cache. For a custom protocol pass `load`, the protocol's own loader,
+so its cache fills instead. The DOM-free pieces are `tilesCovering`, `rasterTileZoom`, `tileUrl`
+(`{z}`, `{x}`, `{y}` and `{bbox-epsg-3857}`) and `prefetchUrls`.
+
+- A prefetched URL is reused only if it is the map's to the character. `tileBbox3857` writes the
+  bounds as MapLibre 5 and later do, at full float precision; a rounded bbox never matched (PG Maps'
+  weather page measured no cache hits until it was fixed). Check a new MapLibre against a real
+  request before trusting it.
+- Prefetch helps only where the host lets the browser cache tiles (`Cache-Control`). Keep the count
+  small (`maxTiles`, `concurrency`): the host is shared with the map's own requests.
