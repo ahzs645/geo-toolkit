@@ -15,6 +15,7 @@ import {
   POSTER_COORDINATE_STACK,
   type PosterFontId,
 } from './text.js'
+import { paintOrnament, type PosterOrnament } from './overlay.js'
 
 export interface PosterColors {
   /** Sheet, mat and footer colour. */
@@ -23,6 +24,8 @@ export interface PosterColors {
   text: string
   /** Subtitle, coordinates and rules; defaults to `text`. */
   muted?: string
+  /** A holiday card's greeting, ornament and border; defaults to `text`. */
+  accent?: string
 }
 
 export interface PosterContent {
@@ -32,6 +35,8 @@ export interface PosterContent {
   coordinates?: string
   /** Small mark in the corner, such as a credit or attribution. */
   signature?: string
+  /** A holiday card's greeting line, such as "Merry Christmas". */
+  greeting?: string
 }
 
 export interface PaintPosterOptions {
@@ -47,6 +52,8 @@ export interface PaintPosterOptions {
   backdrop?: number
   /** Upper-case the title (default true). */
   uppercase?: boolean
+  /** A holiday card's ornament, hung over the top of the map window (default 'bauble'). */
+  ornament?: PosterOrnament
   /**
    * The map, drawn into the frame's map rectangle. Leave it out to keep that rectangle
    * transparent, so the same painting can sit over a live map as its preview.
@@ -155,6 +162,63 @@ function drawLines(
   })
 }
 
+/** A holiday card's border, greeting and ornament. */
+function paintHolidayCard(context: Context, options: PaintPosterOptions, frame: PosterFrame) {
+  const { width, height, colors } = options
+  const short = Math.min(width, height)
+  const accent = colors.accent ?? colors.text
+  const side = frame.map.x
+  context.save()
+  // A double rule round the card.
+  context.strokeStyle = withAlpha(accent, 0.8)
+  context.lineWidth = Math.max(1, short * 0.003)
+  const outer = side * 0.42
+  context.strokeRect(outer, outer, width - 2 * outer, height - 2 * outer)
+  context.lineWidth = Math.max(1, short * 0.0012)
+  context.setLineDash([Math.max(1, short * 0.004), Math.max(2, short * 0.008)])
+  const inner = side * 0.6
+  context.strokeRect(inner, inner, width - 2 * inner, height - 2 * inner)
+  context.setLineDash([])
+  // A thin edge round the map window.
+  roundedRect(context, frame.map, frame.radius)
+  context.strokeStyle = withAlpha(accent, 0.55)
+  context.lineWidth = Math.max(1, short * 0.002)
+  context.stroke()
+  context.restore()
+
+  const header = frame.header
+  const greeting = options.content.greeting?.trim()
+  const ornamentSize = short * 0.085
+  if (header && greeting) {
+    const size = fitTrackedText(
+      context,
+      greeting,
+      { stack: '"Playfair Display", "Iowan Old Style", Georgia, serif', weight: 500, tracking: 0.01, italic: true },
+      header.height * 0.5,
+      header.width * 0.86,
+    )
+    context.fillStyle = accent
+    context.textBaseline = 'middle'
+    fillTrackedText(
+      context,
+      greeting,
+      header.x + header.width / 2,
+      header.y + header.height * 0.42,
+      size * 0.01,
+      'center',
+    )
+  }
+  paintOrnament(
+    context,
+    options.ornament ?? 'bauble',
+    frame.map.x + frame.map.width / 2,
+    frame.map.y,
+    ornamentSize,
+    accent,
+    colors.paper,
+  )
+}
+
 /** Paint the sheet and return its frame, so a caller can place a live map at `frame.map`. */
 export function paintPoster(context: Context, options: PaintPosterOptions): PosterFrame {
   const { width, height, layout, colors } = options
@@ -163,12 +227,29 @@ export function paintPoster(context: Context, options: PaintPosterOptions): Post
   const portrait = width / height < 0.9
   context.save()
   context.clearRect(0, 0, width, height)
-  if (layout === 'gallery-mat' || layout === 'fine-art') {
+  const sheet = layout === 'gallery-mat' || layout === 'fine-art' || layout === 'holiday-card'
+  if (sheet) {
     context.fillStyle = colors.paper
     context.fillRect(0, 0, width, height)
   }
-  if (options.map) context.drawImage(options.map, frame.map.x, frame.map.y, frame.map.width, frame.map.height)
+  if (frame.radius > 0) {
+    roundedRect(context, frame.map, frame.radius)
+    if (options.map) {
+      context.save()
+      context.clip()
+      context.drawImage(options.map, frame.map.x, frame.map.y, frame.map.width, frame.map.height)
+      context.restore()
+    } else {
+      // A transparent window for a live map underneath.
+      context.save()
+      context.globalCompositeOperation = 'destination-out'
+      context.fill()
+      context.restore()
+    }
+  } else if (options.map) context.drawImage(options.map, frame.map.x, frame.map.y, frame.map.width, frame.map.height)
   else context.clearRect(frame.map.x, frame.map.y, frame.map.width, frame.map.height)
+
+  if (layout === 'holiday-card') paintHolidayCard(context, options, frame)
 
   if (layout === 'minimal-fade' && frame.footer) {
     const solid = Math.round(frame.footer.y + frame.footer.height * 0.22)
@@ -209,7 +290,10 @@ export function paintPoster(context: Context, options: PaintPosterOptions): Post
       }
     } else {
       const total = blockHeight(lines)
-      const top = footer.y + (footer.height - total) / 2 + (layout === 'minimal-fade' ? footer.height * 0.06 : 0)
+      const top =
+        footer.y +
+        (footer.height - total) / 2 +
+        (layout === 'minimal-fade' ? footer.height * 0.06 : layout === 'holiday-card' ? -footer.height * 0.04 : 0)
       drawLines(context, lines, footer.x + footer.width / 2, top, 'center', footer.width * 0.86)
       if (layout === 'minimal-fade' && lines.length > 1) {
         // Rules either side of the subtitle line.
@@ -281,7 +365,7 @@ export function paintPoster(context: Context, options: PaintPosterOptions): Post
     context.textAlign = 'right'
     const background = layout === 'full-bleed'
     context.fillStyle = withAlpha(background ? colors.text : (colors.muted ?? colors.text), background ? 0.75 : 0.7)
-    const inset = layout === 'gallery-mat' || layout === 'fine-art' ? frame.map.x : short * 0.025
+    const inset = sheet ? frame.map.x : short * 0.025
     context.fillText(signature, width - inset, height - Math.max(size * 0.8, inset * 0.35))
   }
   context.restore()

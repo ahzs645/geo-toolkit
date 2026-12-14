@@ -14,6 +14,8 @@ import {
   unfoldGrid,
   measureTrackedText,
   POSTER_SIZE_PRESETS,
+  atmosphereLight,
+  seasonalWeather,
 } from './index.js'
 
 describe('poster presets', () => {
@@ -41,6 +43,8 @@ describe('poster layout', () => {
       map: { x: 0, y: 0, width: 1000, height: 1500 },
       footer: null,
       fade: 0,
+      header: null,
+      radius: 0,
     })
     const mat = posterFrame(1000, 1500, 'gallery-mat')
     expect(mat.map).toEqual({ x: 62, y: 62, width: 876, height: 1500 - 62 - 230 })
@@ -49,6 +53,11 @@ describe('poster layout', () => {
     expect(fade.map.height).toBe(1500)
     expect(fade.footer!.height).toBe(360)
     expect(fade.fade).toBeGreaterThan(0)
+    const card = posterFrame(1000, 1500, 'holiday-card')
+    expect(card.radius).toBeGreaterThan(0)
+    expect(card.header!.y + card.header!.height).toBe(card.map.y)
+    expect(card.map.y + card.map.height).toBe(card.footer!.y)
+    expect(card.footer!.y + card.footer!.height).toBeLessThan(1500)
   })
   it('anchors titles in nine positions', () => {
     const area = { x: 0, y: 0, width: 100, height: 200 }
@@ -115,5 +124,25 @@ describe('layer stack', () => {
     expect(top).toBeGreaterThanOrEqual(area.y - 1e-6)
     expect(left + bounds.width * fit.scale).toBeLessThanOrEqual(area.x + area.width + 1e-6)
     expect(top + bounds.height * fit.scale).toBeLessThanOrEqual(area.y + area.height + 1e-6)
+  })
+})
+
+describe('poster atmosphere', () => {
+  it('tints warm near the horizon and dark at night, nothing at noon', () => {
+    expect(atmosphereLight(45).tintAlpha).toBe(0)
+    const golden = atmosphereLight(1)
+    expect(golden.glow).toBeGreaterThan(0.3)
+    expect(golden.tint[0]).toBeGreaterThan(golden.tint[2])
+    const night = atmosphereLight(-30)
+    expect(night.glow).toBe(0)
+    expect(night.tint[2]).toBeGreaterThan(night.tint[0])
+    expect(night.tintAlpha).toBeGreaterThan(0.6)
+  })
+  it('picks seasonal weather by hemisphere', () => {
+    expect(seasonalWeather(60, 1).weather).toBe('snow')
+    expect(seasonalWeather(-60, 7).weather).toBe('snow')
+    expect(seasonalWeather(-60, 1).weather).not.toBe('snow')
+    expect(seasonalWeather(10, 7).weather).toBe('rain')
+    expect(() => seasonalWeather(0, 13)).toThrow(RangeError)
   })
 })
