@@ -40,6 +40,8 @@ test('the offline sample frames, styles and exports a poster at the preset size'
   const ratio = await sheet.evaluate((el) => Number(el.dataset.width) / Number(el.dataset.height))
   expect(ratio).toBeCloseTo(3508 / 4961, 2)
   await expect(page.locator('.poster-map canvas.maplibregl-canvas')).toHaveCount(1)
+  // The sheet is the print: no zoom buttons, compass or attribution box drawn on it.
+  await expect(sheet.locator('.maplibregl-ctrl, button')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Noir & gold' }).click()
   await page.getByRole('button', { name: /3\. Layout/ }).click()
