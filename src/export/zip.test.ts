@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { crc32, createZip, zipBlob } from './zip.js'
+import { zipBlob } from './download.js'
+import { crc32, createZip } from './zip.js'
 
 /** Read the central directory back: names, sizes and contents. */
 function readZip(bytes: Uint8Array) {

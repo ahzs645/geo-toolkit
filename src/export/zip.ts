@@ -1,6 +1,7 @@
 /**
  * A ZIP archive of files, stored without compression: right for PNG, JPEG and video, which are
- * compressed already, and small enough to need no dependency. Pure; `zipBlob` needs `Blob`.
+ * compressed already, and small enough to need no dependency. Pure, with no browser API: the
+ * browser's `zipBlob` is in `download.ts`.
  */
 
 export interface ZipEntry {
@@ -97,18 +98,4 @@ export function createZip(entries: readonly ZipEntry[]): Uint8Array {
   view.setUint32(offset + 12, offset - centralStart, true)
   view.setUint32(offset + 16, centralStart, true)
   return out
-}
-
-/** A ZIP `Blob` from blobs, bytes or text (for downloads with `downloadBlob`). */
-export async function zipBlob(
-  entries: readonly { name: string; data: Blob | Uint8Array | string; date?: Date }[],
-): Promise<Blob> {
-  const resolved = await Promise.all(
-    entries.map(async (entry) => ({
-      ...entry,
-      data: entry.data instanceof Blob ? new Uint8Array(await entry.data.arrayBuffer()) : entry.data,
-    })),
-  )
-  const bytes = createZip(resolved)
-  return new Blob([bytes.buffer as ArrayBuffer], { type: 'application/zip' })
 }
