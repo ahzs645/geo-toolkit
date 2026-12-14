@@ -24,6 +24,7 @@ not a promise that every historical module is stable.
 | `/terrain`                           | Terrarium DEM tiles: `ElevationGrid` (bilinear, `NaN` for missing ground), `loadElevationGrid` with an injectable decoder and `createTerrainTileStore`, `createTerrainTileCache`, tile ranges, Web Mercator and pixel conversions, `ElevationSource`, `CanopySource`                                                                                                                                                           | None                                                           |
 | `/eye-level`                         | An eye-level camera standing on a line over terrain: `EyeLevelController` on a structural `EyeLevelMap`, its options, pose and status types; the geometry (`pathFromCoordinates`, `placeAlongPath`, `distanceAlongPath`, `lookAheadOnPath`, `viewRotation`, `fixedLookRotation`, `horizonSafePitch`, `walkStep`, `offsetPosition`, `haversineMeters`, `bearingDegrees`); the frame loop (`startEyeLevelFrameLoop`, `EYE_LEVEL_AWAKE_MS`); a viewer on a plan (`viewerConeFeatures`, `viewerArcPoint`, `viewerBearingTo`, `horizontalFov`, `headingPoint`, `MapViewer`)                                                        | None                                                           |
 | `/eye-level/react`                   | `EyeLevelTerrain` (3D terrain from the application's elevation tiles) and `EYE_LEVEL_SKY`; the camera (`useEyeLevelCamera`, `EyeLevelCamera`) and its pose kept for React (`useEyeLevelPose`, `roundPose`); the plan side (`EyeLevelPlanViewer`, `MapViewerCone`, `EyeLevelPlanClickToMove`, `MapHeadingIndicator`)                                                                                                                                                                                                                                                                                                                                      | React, React DOM, MapLibre                                     |
+| `/globe` | `GlobeMap`, `GlobeMapProps`, `GlobeMarker`, `GlobeArc`, `globeAnchorStyle` | React and a WebGL browser |
 | `/map`                               | `Map`, markers/popups, `MapDonutMarker`, controls, routes, layer components, `MapStory` composition, camera/scale helpers (`pointBounds`, `fitMapToPoints`), `resizeMap`, `ensureRtlTextPlugin`, settled viewport observation, view windows (`useViewWindow`), tile-layer hand-off (`MapRasterHandoff`) and screen-point clustering, `captureMapImage`, offline `geojsonBasemapStyle`/`graticuleLines` and shared map style constants                                                                    | React, React DOM, MapLibre                                     |
 | `/map/persistent-map`                | `PersistentMapProvider`, `PersistentMapHost`, `SharedMap`, `usePersistentMap`, `useMapBasemap`                                                                                                                                                                                                                                                                                                                                 | React, React DOM, MapLibre                                     |
 | `/map/map-deck`                      | Shared deck.gl overlay integration                                                                                                                                                                                                                                                                                                                                                                                             | React, React DOM, MapLibre, `@deck.gl/core`, `@deck.gl/mapbox` |
@@ -257,6 +258,57 @@ It fetches 256×256 XYZ source tiles and retains tile/cell metadata when picked.
 Preserved source RGBA takes precedence over restyling; disable source-pixel
 preservation explicitly when classification colors should be rendered. Styling
 or zooming never creates additional source detail.
+
+## Animate a globe and its routes
+
+Import `@pgmaps/geo-toolkit/globe` independently of MapLibre. The component wraps
+[COBE v2](https://github.com/shuding/cobe) and accepts its drawing options.
+COBE coordinates are **[latitude, longitude]** in degrees. Reverse GeoJSON
+positions before passing them in. Colors use RGB components from 0 to 1.
+
+```tsx
+import { GlobeMap, globeAnchorStyle, type GlobeArc } from '@pgmaps/geo-toolkit/globe'
+
+const route: GlobeArc = { from: [51.47, -0.45], to: [40.64, -73.78], id: 'demo-route' }
+
+export function Crossing({ flatten = 0 }) {
+  return (
+    <GlobeMap
+      label="London to New York"
+      flatten={flatten}
+      phi={-1}
+      theta={0.5}
+      markers={[
+        { location: route.from, size: 0.025, id: 'demo-origin' },
+        { location: route.to, size: 0.025 },
+      ]}
+      onFrame={seconds => ({ arcs: [{ ...route, progress: (seconds / 4) % 1 }] })}
+    >
+      <span style={{ ...globeAnchorStyle('demo-origin'), pointerEvents: 'none' }}>LHR</span>
+    </GlobeMap>
+  )
+}
+```
+
+- Bind `flatten` to a slider or story progress from 0 (sphere) to 1 (flat).
+  Set `style` for the viewport size. A resize observer manages the canvas and
+  the default pixel ratio is capped at 2. `fallback` supplies content if WebGL fails.
+- Drag or use the arrow keys to rotate. Set `interactive={false}` for a fixed view.
+  Changing `phi` or `theta` resets the corresponding angle in radians. `autoRotate`
+  takes a boolean or radians per second and slows to a stop as the map flattens.
+- Pass `arcs` for static routes. Set an arc's `progress` to a fraction for a
+  growing line or a pair of fractions for a moving segment. `onFrame` returns
+  partial COBE updates using elapsed seconds. `paused` freezes that clock.
+  Rotation is independent. Animation stops offscreen.
+- Use `arcColor`, `arcWidth`, `arcHeight`, `markerElevation`, `markerSurface`
+  and individual marker or arc colors to style connections. The theme supplies
+  defaults. Explicit COBE options override them.
+- For HTML overlays use `globeAnchorStyle(id)` or `globeAnchorStyle(id, 'arc')`
+  on children. Use trusted, document-wide unique CSS-safe IDs. COBE uses
+  document-level visibility variables. Overlays require CSS anchor positioning.
+  Keep important information available separately on unsupported browsers.
+
+See `/projects/flight-paths` in the standalone example for a working project.
 
 ## Embed a responsive workspace
 

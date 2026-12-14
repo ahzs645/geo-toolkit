@@ -174,3 +174,12 @@ footer {
     padding: 16px;
   }
 }
+.project-link {
+  display: inline-block;
+  margin-bottom: 32px;
+  background: #123c46;
+  color: white;
+  padding: 12px 20px;
+  border-radius: 10px;
+  text-decoration: none;
+}

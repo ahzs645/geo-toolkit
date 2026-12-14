@@ -121,8 +121,8 @@ use a modern browser with `@scope` support. See API.md for responsive options.
 ## Development and integration
 
 The package source and tests are at the repository root. The standalone Vite
-consumer lives in `examples/toolkit-consumer`; its `/charts` route exercises the
-chart toolkit. CI checks source boundaries, unit tests, builds, watch recovery,
+consumer lives in `examples/toolkit-consumer`. Run `npm run example` and open
+`/projects/flight-paths` for the interactive globe or `/charts` for the chart toolkit. CI checks source boundaries, unit tests, builds, watch recovery,
 browser interactions and a packed consumer outside this repository.
 
 The toolkit's original package history was extracted from PG Maps, preserving

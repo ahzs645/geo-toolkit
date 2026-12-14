@@ -2,7 +2,7 @@
 
 This small React website imports only the public `@pgmaps/geo-toolkit` package.
 It has no PG Maps source aliases, routes, datasets, theme provider, or data-build
-steps. All observations and places are fictional. Basemaps use local background
+steps. The Willow Bay atlas is fictional. Basemaps use local background
 styles so no external map services or credentials are needed.
 
 From the toolkit's root, standalone or as the `packages/geo-toolkit` submodule in PG Maps:
@@ -44,3 +44,13 @@ them. In an environment with system Chromium, set
 This example belongs to the toolkit repository and links its root package.
 The packed-consumer check replaces that link with a tarball and builds outside
 this repository. No source imports need to change.
+
+
+## Flight paths
+
+Open `/projects/flight-paths` or follow the link on the atlas home page.
+Pick a departure airport, isolate a destination and drag the globe. Use
+the slider or Globe and Map buttons to unfold it. Open the sliders icon
+next to the title to adjust line animation, marker style, labels and lighting.
+The routes are illustrative. Distances use `haversineKm` and approximate airport
+coordinates. No live schedules, map tiles or external credentials are needed.

@@ -48,6 +48,10 @@
       "types": "./dist/visualizations/index.d.ts",
       "default": "./dist/visualizations/index.js"
     },
+    "./globe": {
+      "types": "./dist/globe.d.ts",
+      "default": "./dist/globe.js"
+    },
     "./map": {
       "types": "./dist/map/index.d.ts",
       "default": "./dist/map/index.js"
@@ -130,6 +134,7 @@
   "dependencies": {
     "@types/geojson": "^7946.0.16",
     "clsx": "^2.1.0",
+    "cobe": "^2.2.0",
     "d3": "^7.9.0",
     "fast-png": "^6.4.0",
     "lucide-react": "^0.562.0",
