@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import {
   LegendItem,
+  MapGradientLegendItem,
   MapLegendPanel,
   MapOverlay,
   MapSidebarShell,
@@ -58,6 +59,49 @@ describe('map overlay', () => {
       createElement(MapOverlay, { position: 'bottom-left', clearChrome: true, className: 'bottom-6' }),
     )
     expect(classOf(html)).toMatch(/ bottom-6$/)
+  })
+})
+
+describe('map gradient legend', () => {
+  const colors = ['#172554', '#14b8a6', '#fef08a']
+  const endpoints = { colors, minLabel: '0%', maxLabel: '90%' }
+
+  it('leaves the existing panel layout and bar style overrides intact', () => {
+    const html = renderToStaticMarkup(createElement(MapGradientLegendItem, { ...endpoints, style: { height: 9 } }))
+    expect(classOf(html)).toBe('min-w-24 space-y-1')
+    expect(html).toContain('height:9px')
+    expect(html.indexOf('linear-gradient')).toBeLessThan(html.indexOf('0%'))
+    expect(html).toContain('90%')
+  })
+
+  it.each(['sm', 'md', 'lg'] as const)('places endpoints on either side of a passive %s overlay', (overlaySize) => {
+    const html = renderToStaticMarkup(
+      createElement(MapGradientLegendItem, {
+        ...endpoints,
+        variant: 'overlay',
+        overlaySize,
+        role: 'img',
+        'aria-label': 'Coverage from zero to ninety percent',
+      }),
+    )
+    expect(classOf(html)).toContain('pointer-events-none')
+    expect(html).toContain('aria-label="Coverage from zero to ninety percent"')
+    expect(html).toContain('linear-gradient(to right, #172554, #14b8a6, #fef08a)')
+    expect(html).toMatch(/0%<\/span>.*linear-gradient.*90%<\/span>/)
+  })
+
+  it('keeps intermediate ticks below the overlay without duplicating endpoints', () => {
+    const html = renderToStaticMarkup(
+      createElement(MapGradientLegendItem, { ...endpoints, variant: 'overlay', ticks: ['Low', 'Mid', 'High'] }),
+    )
+    expect(html).toMatch(/linear-gradient.*Low.*Mid.*High/)
+    expect(html).not.toContain('90%')
+  })
+
+  it('uses the same colour order for a bar without label markup', () => {
+    const html = renderToStaticMarkup(createElement(MapGradientLegendItem, { ...endpoints, variant: 'bar' }))
+    expect(html).toContain('linear-gradient(to right, #172554, #14b8a6, #fef08a)')
+    expect(html).not.toContain('<span')
   })
 })
 

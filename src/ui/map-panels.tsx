@@ -308,6 +308,10 @@ export function MapLegendItem({
 
 type MapGradientLegendItemProps = ComponentPropsWithoutRef<'div'> & {
   colors: readonly string[]
+  /** Use overlay for a compact key over a map, or bar for a preview labelled by its row. */
+  variant?: 'stacked' | 'overlay' | 'bar'
+  /** Choose from the space in this map, independently of the window width. */
+  overlaySize?: 'sm' | 'md' | 'lg'
   minLabel?: ReactNode
   maxLabel?: ReactNode
   /** Evenly spaced labels under the ramp, in place of `minLabel` / `maxLabel`. */
@@ -318,6 +322,8 @@ type MapGradientLegendItemProps = ComponentPropsWithoutRef<'div'> & {
 
 export function MapGradientLegendItem({
   colors,
+  variant = 'stacked',
+  overlaySize = 'md',
   minLabel,
   maxLabel,
   ticks,
@@ -328,20 +334,61 @@ export function MapGradientLegendItem({
   ...props
 }: MapGradientLegendItemProps) {
   const labels = ticks ?? [minLabel, maxLabel]
+  const paint = { background: `linear-gradient(to right, ${colors.join(', ')})`, ...style }
+  if (variant === 'bar') {
+    return <div className={cn('h-2 rounded-sm', barClassName, className)} style={paint} {...props} />
+  }
+  const overlay = variant === 'overlay'
+  // Only two labels can flank the bar. Keep intermediate ticks below the ramp.
+  const inline = overlay && labels.length === 2
+  const bar = (
+    <div
+      aria-hidden="true"
+      className={cn(
+        'rounded-sm',
+        overlay ? 'h-1.5' : 'h-2 border',
+        overlay && overlaySize === 'lg' && 'h-2',
+        inline && 'min-w-4 shrink',
+        inline && { sm: 'w-9', md: 'w-20', lg: 'w-32' }[overlaySize],
+        barClassName,
+      )}
+      style={paint}
+    />
+  )
   return (
-    <div className={cn('min-w-24 space-y-1', className)} {...props}>
-      <div
-        className={cn('h-2 rounded-sm border', barClassName)}
-        style={{
-          background: `linear-gradient(to right, ${colors.join(', ')})`,
-          ...style,
-        }}
-      />
-      <div className={cn('flex items-center justify-between gap-3 text-xs text-muted-foreground', labelClassName)}>
-        {labels.map((label, index) => (
-          <span key={index}>{label}</span>
-        ))}
-      </div>
+    <div
+      className={cn(
+        overlay
+          ? 'pointer-events-none w-fit max-w-full rounded-md bg-slate-950/85 px-2 py-1 font-semibold tabular-nums text-white'
+          : 'min-w-24',
+        overlay && { sm: 'text-3xs', md: 'text-2xs', lg: 'text-xs' }[overlaySize],
+        inline ? 'flex items-center gap-1.5 whitespace-nowrap' : 'space-y-1',
+        className,
+      )}
+      {...props}
+    >
+      {inline ? (
+        <>
+          <span className={labelClassName}>{labels[0]}</span>
+          {bar}
+          <span className={labelClassName}>{labels[1]}</span>
+        </>
+      ) : (
+        <>
+          {bar}
+          <div
+            className={cn(
+              'flex items-center justify-between gap-3',
+              !overlay && 'text-xs text-muted-foreground',
+              labelClassName,
+            )}
+          >
+            {labels.map((label, index) => (
+              <span key={index}>{label}</span>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   )
 }

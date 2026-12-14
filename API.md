@@ -1479,9 +1479,29 @@ value on one row (a distribution across bins); `"stacked"` puts the bars under t
 label, for comparing series. `StackedShareBar` splits one bar into coloured
 `segments` of a `total`, e.g. a recorded mixture.
 
-`MapGradientLegendItem` takes `ticks` for evenly spaced labels in place of
-`minLabel` / `maxLabel`, plus `barClassName` and `labelClassName` for a denser
-legend strip.
+`MapGradientLegendItem` uses the layer's ordered `colors`. The default
+`variant="stacked"` puts `minLabel` and `maxLabel` under the ramp. Supply
+`ticks` to replace them with evenly spaced labels. Use `barClassName`
+and `labelClassName` to style the bar and text.
+
+For several maps side by side, place an `overlay` inside each map. Its dark
+surface keeps the labels legible over light and dark fills. It lets gestures
+pass through to the map. Two labels flank the bar. Additional ticks go below
+it. Pick `overlaySize` from the individual map's width or focus state
+(`sm`, `md` by default, or `lg`). The parent positions the legend. Use
+`variant="bar"` for a colour preview in a row that already names the scale.
+
+```tsx
+<MapGradientLegendItem
+  variant="overlay"
+  overlaySize="sm"
+  colors={ramp}
+  minLabel="0%"
+  maxLabel="90%"
+  role="img"
+  aria-label="Coverage from 0% to 90%"
+/>
+```
 
 ## Local files and tool pages
 
