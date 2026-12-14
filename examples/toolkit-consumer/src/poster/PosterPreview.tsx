@@ -3,6 +3,7 @@ import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl'
 import { Map } from '@pgmaps/geo-toolkit/map'
 import { paintPoster, posterFrame, type PosterSizePreset } from '@pgmaps/geo-toolkit/poster'
 import { paintGrain, type PaintSettings } from './posterExport'
+import { paintMarks, type MarkSettings } from './marks'
 
 export type Mockup = 'unframed' | 'black' | 'oak' | 'wall'
 
@@ -30,6 +31,8 @@ interface PosterPreviewProps {
   onMap: (map: MapLibreMap | null) => void
   onMapSize: (size: { width: number; height: number }) => void
   onMoveEnd: (center: [number, number], zoom: number) => void
+  /** Pins, journeys, light and weather over the map. */
+  marks: MarkSettings
   children?: ReactNode
 }
 
@@ -37,6 +40,8 @@ interface PosterPreviewProps {
 export function PosterPreview(props: PosterPreviewProps) {
   const stage = useRef<HTMLDivElement>(null)
   const overlay = useRef<HTMLCanvasElement>(null)
+  const marksCanvas = useRef<HTMLCanvasElement>(null)
+  const [liveMap, setLiveMap] = useState<MapLibreMap | null>(null)
   const [room, setRoom] = useState({ width: 0, height: 0 })
   const { preset, settings, mockup, onMapSize } = props
 
@@ -92,6 +97,49 @@ export function PosterPreview(props: PosterPreviewProps) {
     }
   }, [settings, width, height, props.grain])
 
+  // The marks follow the live map as it moves.
+  const { marks } = props
+  const mapWidth = Math.round(frame.map.width)
+  const mapHeight = Math.round(frame.map.height)
+  useEffect(() => {
+    const canvas = marksCanvas.current
+    if (!canvas || !liveMap || mapWidth < 2) return
+    const ratio = Math.min(window.devicePixelRatio || 1, 2)
+    canvas.width = Math.round(mapWidth * ratio)
+    canvas.height = Math.round(mapHeight * ratio)
+    const context = canvas.getContext('2d')
+    if (!context) return
+    let pending = 0
+    const paint = () => {
+      pending = 0
+      context.setTransform(1, 0, 0, 1, 0, 0)
+      context.clearRect(0, 0, canvas.width, canvas.height)
+      context.setTransform(ratio, 0, 0, ratio, 0, 0)
+      const container = liveMap.getContainer()
+      const scale = mapWidth / Math.max(1, container.clientWidth)
+      paintMarks(context, marks, {
+        rect: { x: 0, y: 0, width: mapWidth, height: mapHeight },
+        project: (lngLat) => {
+          const point = liveMap.project(lngLat)
+          return [point.x * scale, point.y * scale]
+        },
+        scale: 1,
+        bearing: liveMap.getBearing(),
+      })
+    }
+    const schedule = () => {
+      if (!pending) pending = requestAnimationFrame(paint)
+    }
+    paint()
+    liveMap.on('move', schedule)
+    liveMap.on('resize', schedule)
+    return () => {
+      cancelAnimationFrame(pending)
+      liveMap.off('move', schedule)
+      liveMap.off('resize', schedule)
+    }
+  }, [liveMap, marks, mapWidth, mapHeight])
+
   return (
     <div ref={stage} className={`poster-stage mockup-${mockup}`} data-hidden={props.hidden || undefined}>
       <div
@@ -122,12 +170,23 @@ export function PosterPreview(props: PosterPreviewProps) {
               attributionControl={false}
               onMapCreate={(map) => {
                 props.onMap(map)
-                return () => props.onMap(null)
+                setLiveMap(map)
+                return () => {
+                  props.onMap(null)
+                  setLiveMap(null)
+                }
               }}
               onMoveEnd={(view) => props.onMoveEnd(view.center, view.zoom)}
               containerProps={{ 'aria-label': 'Poster map: drag to choose the area' }}
             />
           </div>
+          <canvas
+            ref={marksCanvas}
+            className="poster-marks"
+            style={{ left: frame.map.x, top: frame.map.y, width: mapWidth, height: mapHeight }}
+            data-testid="poster-marks"
+            aria-hidden
+          />
           <canvas ref={overlay} className="poster-overlay" style={{ width, height }} aria-hidden />
           {props.showWallpaperGuides && (
             <div className="wallpaper-guides" aria-label="Lock screen safe area guides">

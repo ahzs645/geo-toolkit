@@ -77,3 +77,33 @@ Exports use `renderMapCanvas` from `/map` and `paintPoster` and
 `paintLayerStack` from `/poster`; the preview paints the same sheet over a live
 map, so what is exported is what is framed. Start the URL with
 `?city=vancouver&theme=noir-gold&size=a3` to open a given city, theme and size.
+
+More on the poster:
+
+- **Any city.** Search for a place by name ([Photon](https://photon.komoot.io),
+  no key), and switch place, road and point-of-interest labels on or off;
+  *Clean wall art* hides them all. Tilt and turn the map, and raise 3D
+  buildings (the map data has them from street level, so switching them on
+  zooms in).
+- **Pins and journeys.** Drop a pin (pin, heart, star, dot or ring, with a label
+  and colour) at the map's centre or where you are. Import a GPX, TCX or FIT
+  file from a watch or app (read in the browser with `parseTrackFile` from
+  `/calculations`; nothing is uploaded), plan a route between two places on
+  foot, by bike or by car (the FOSSGIS OSRM servers), or record one with the
+  phone's GPS. Activities are kept on the device (IndexedDB); up to four show
+  at once, solid, glowing, dashed or dotted. Replay one along its own time and
+  export the replay as a WebM or MP4 clip (poster, square or story shape).
+- **Sun, moon and weather.** Sunrise, sunset, golden and blue hour and the
+  moon's phase for the city's date and time zone (`solarEvents`, `moonPhase`);
+  tint the poster with the sun's light at that time and add clouds, rain, snow
+  or fog, or the weather the season usually brings.
+- **Holiday card.** A layout with a greeting, an ornament and a rounded map
+  window; *Roll a surprise city* picks one of sixteen cities.
+- **Packs and sharing.** The HD pack ZIP holds a 4096 px master and six social
+  and wallpaper sizes; in the 6 layers view the ZIP holds each layer as its own
+  PNG plus two composition posters (`zipBlob` from `/export`). *Share link*
+  puts the whole design in the URL (`?s=`); *Save to My maps* keeps it in this
+  browser with a thumbnail.
+
+Not recreated: accounts and payments, cloud sync, live race tracking, the city
+guides, QR share cards and animated GIFs.

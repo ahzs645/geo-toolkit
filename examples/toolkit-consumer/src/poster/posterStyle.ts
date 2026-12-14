@@ -39,6 +39,10 @@ export interface PosterStyleOptions {
   placeLabels: boolean
   roadLabels: boolean
   relief: boolean
+  /** Points of interest: shops, sights, stations (real cities only). */
+  poiLabels?: boolean
+  /** Buildings raised by their height; seen when the map is tilted. */
+  buildings3d?: boolean
 }
 
 const OPENFREEMAP = 'https://tiles.openfreemap.org/planet'
@@ -204,6 +208,30 @@ export function buildPosterStyle(options: PosterStyleOptions): StyleSpecificatio
         ],
       },
     } as LayerSpecification,
+    ...(options.buildings3d
+      ? [
+          {
+            id: 'buildings:extrusion',
+            type: 'fill-extrusion',
+            ...from('building'),
+            minzoom: 13,
+            paint: {
+              'fill-extrusion-color': [
+                'interpolate',
+                ['linear'],
+                ['coalesce', ['get', 'render_height'], 8],
+                0,
+                theme.buildingLow,
+                90,
+                theme.buildingHigh,
+              ],
+              'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8],
+              'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+              'fill-extrusion-opacity': 0.92,
+            },
+          } as LayerSpecification,
+        ]
+      : []),
     {
       id: 'mobility:runways',
       type: 'line',
@@ -308,6 +336,40 @@ export function buildPosterStyle(options: PosterStyleOptions): StyleSpecificatio
       },
       paint: { 'text-color': theme.labelInk, 'text-halo-color': theme.labelHalo, 'text-halo-width': 1.4 },
     })
+  if (real && options.poiLabels)
+    layers.push(
+      {
+        id: 'labels:poi-dots',
+        type: 'circle',
+        source: 'omt',
+        'source-layer': 'poi',
+        minzoom: 13,
+        filter: ['<=', ['get', 'rank'], 12] as FilterSpecification,
+        paint: {
+          'circle-radius': 2.2,
+          'circle-color': theme.labelInk,
+          'circle-stroke-color': theme.labelHalo,
+          'circle-stroke-width': 1,
+        },
+      },
+      {
+        id: 'labels:poi',
+        type: 'symbol',
+        source: 'omt',
+        'source-layer': 'poi',
+        minzoom: 14,
+        filter: ['<=', ['get', 'rank'], 12] as FilterSpecification,
+        layout: {
+          'text-field': ['coalesce', ['get', 'name:latin'], ['get', 'name']],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': 9.5,
+          'text-anchor': 'top',
+          'text-offset': [0, 0.5],
+          'text-max-width': 7,
+        },
+        paint: { 'text-color': theme.labelInk, 'text-halo-color': theme.labelHalo, 'text-halo-width': 1.2 },
+      },
+    )
   return {
     version: 8,
     name: `Poster · ${theme.label}`,

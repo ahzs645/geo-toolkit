@@ -12,6 +12,7 @@ import {
 } from '@pgmaps/geo-toolkit/poster'
 import { sliceStyle, type PosterSlice } from './posterStyle'
 import type { PosterTheme } from './themes'
+import { hasMarks, paintMarks, type MarkSettings } from './marks'
 
 let grainTile: HTMLCanvasElement | null = null
 
@@ -66,25 +67,46 @@ export function canvasBlob(canvas: HTMLCanvasElement) {
 
 export type PaintSettings = Omit<PaintPosterOptions, 'width' | 'height' | 'map'>
 
+export interface RenderPosterOptions {
+  grain: number
+  /** Width of the live map's container (street detail makes it larger than the frame). */
+  previewMapWidth: number
+  /** Width of the preview sheet's map frame, in CSS pixels: marks are drawn relative to it. */
+  previewFrameWidth: number
+  marks?: MarkSettings
+  /** The map's bearing, for the low sun's glow. */
+  bearing?: number
+  signal?: AbortSignal
+}
+
 /** The finished poster at the preset's exact pixel size. */
 export async function renderPoster(
   map: MapLibreMap,
-  preset: PosterSizePreset,
+  preset: { width: number; height: number },
   settings: PaintSettings,
-  grain: number,
-  previewMapWidth: number,
-  signal?: AbortSignal,
+  options: RenderPosterOptions,
 ) {
   const frame = posterFrame(preset.width, preset.height, settings.layout)
+  const marks = options.marks
   const rendered = await renderMapCanvas(map, {
     width: Math.round(frame.map.width),
     height: Math.round(frame.map.height),
-    referenceWidth: previewMapWidth,
-    signal,
+    referenceWidth: options.previewMapWidth,
+    signal: options.signal,
+    overlay:
+      marks && hasMarks(marks)
+        ? (context, project) =>
+            paintMarks(context, marks, {
+              rect: { x: 0, y: 0, width: context.canvas.width, height: context.canvas.height },
+              project,
+              scale: frame.map.width / options.previewFrameWidth,
+              bearing: options.bearing ?? 0,
+            })
+        : undefined,
   })
   const { canvas, context } = canvasOf(preset.width, preset.height)
   paintPoster(context, { ...settings, width: preset.width, height: preset.height, map: rendered.canvas })
-  paintGrain(context, preset.width, preset.height, grain, Math.max(1, preset.width / 1400))
+  paintGrain(context, preset.width, preset.height, options.grain, Math.max(1, preset.width / 1400))
   return { canvas, complete: rendered.complete }
 }
 
