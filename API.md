@@ -999,6 +999,11 @@ plain HTML popup at the click, pass `clickHtml` instead; it mirrors `hoverHtml`
 and, like it, inserts the returned string as HTML, so escape interpolated data
 (`escapeHtml` or `mapTooltipHtml` from `/ui`).
 
+`onFeatureHover` on `MapFillLayer` is called when the feature under the pointer
+changes, with its `idProperty` value and properties, and with `null` when the
+pointer leaves the layer: once per change, not on every move. Pair it with
+`featureState` to recolour the map relative to the hovered feature.
+
 A click that does something (`clickHtml` or `onFeatureClick`) takes the layer's
 hover card down. Where interactive layers overlap, the topmost one under the
 pointer shows its hover card and every layer receives the click. `pickPriority`

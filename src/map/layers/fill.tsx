@@ -81,6 +81,12 @@ export type MapFillLayerProps = {
   onFeatureClick?: MapFeatureClickHandler
   /** Optional HTML tooltip for hoverable feature properties. Return null to hide. */
   hoverHtml?: (properties: Record<string, unknown>) => string | null
+  /**
+   * Called when the feature under the pointer changes: its `idProperty` value and properties, or
+   * null when the pointer leaves the layer. Fires once per change, not on every move, so a page can
+   * recolour the map relative to what is hovered.
+   */
+  onFeatureHover?: (id: string | null, properties: Record<string, unknown> | null) => void
   /** Popup HTML opened at the clicked position. Escape any data you interpolate. */
   clickHtml?: MapFeatureHtml
   /**
@@ -130,6 +136,7 @@ export function MapFillLayer({
   fadeMs,
   onFeatureClick,
   hoverHtml,
+  onFeatureHover,
   clickHtml,
   hoverFillOpacity,
   filter,
@@ -148,6 +155,9 @@ export function MapFillLayer({
   onClickRef.current = onFeatureClick
   const hoverHtmlRef = useRef(hoverHtml)
   hoverHtmlRef.current = hoverHtml
+  const onHoverRef = useRef(onFeatureHover)
+  onHoverRef.current = onFeatureHover
+  const reportedHoverRef = useRef<string | null>(null)
   const pickPriorityRef = useRef(pickPriority)
   pickPriorityRef.current = pickPriority
   const clickHtmlRef = useRef(clickHtml)
@@ -281,6 +291,14 @@ export function MapFillLayer({
         point?: MapLibreGL.PointLike
       }
 
+      const hoveredProperties = e.features?.[0]?.properties ?? null
+      const hoveredKey = hoveredProperties?.[idPropRef.current]
+      const reportedId = hoveredKey == null ? null : String(hoveredKey)
+      if (reportedId !== reportedHoverRef.current) {
+        reportedHoverRef.current = reportedId
+        onHoverRef.current?.(reportedId, hoveredProperties)
+      }
+
       if (hoverEnabled) {
         const nextId = e.features?.[0]?.id ?? null
         if (nextId !== hoveredIdRef.current) {
@@ -328,6 +346,10 @@ export function MapFillLayer({
       }
       clearHoverState()
       removeTooltip()
+      if (reportedHoverRef.current !== null) {
+        reportedHoverRef.current = null
+        onHoverRef.current?.(null, null)
+      }
     }
 
     if (interactive) {
