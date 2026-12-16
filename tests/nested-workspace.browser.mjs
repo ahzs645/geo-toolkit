@@ -64,6 +64,27 @@ try {
   )
   assert.equal(await handle.isVisible(), false, 'resized desktop workspace hides its mobile handle')
   assert.equal(await page.getByRole('button', { name: 'Hide sidebar', exact: true }).isVisible(), true)
+  // The fold tab rides the sidebar's edge. Both are transitions, so hold them part-way and measure.
+  for (const name of ['Hide sidebar', 'Show sidebar']) {
+    await page.getByRole('button', { name, exact: true }).click()
+    const gaps = await page.locator('[data-map-layout-root="true"]').evaluate((root) => {
+      const sidebar = root.querySelector('.geo-map-layout-left')
+      const tab = root.querySelector('.geo-map-layout-toggle')
+      const moving = [...sidebar.getAnimations(), ...tab.getAnimations()]
+      const measured = [60, 120, 180, 240].map((time) => {
+        for (const animation of moving) {
+          animation.pause()
+          animation.currentTime = time
+        }
+        return Math.abs(tab.getBoundingClientRect().left - sidebar.getBoundingClientRect().right)
+      })
+      const properties = moving.map((animation) => animation.transitionProperty)
+      for (const animation of moving) animation.finish()
+      return { measured, properties }
+    })
+    assert.ok(gaps.properties.includes('width') && gaps.properties.includes('left'), `${name}: both edges animate`)
+    assert.ok(Math.max(...gaps.measured) <= 1, `${name}: the tab stays on the sidebar's edge (${gaps.measured})`)
+  }
   await page.locator('[data-compact-fixture="true"]').evaluate((element) => {
     element.style.width = '420px'
   })

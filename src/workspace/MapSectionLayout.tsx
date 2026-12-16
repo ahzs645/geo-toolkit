@@ -20,6 +20,16 @@ export { DESKTOP_SIDEBAR_MIN_WIDTH, DESKTOP_SIDEBAR_MAX_WIDTH } from './SidebarR
 export const MAP_SIDEBAR_CLASS =
   'h-full w-full border-0 shadow-none workspace-desktop:border-r workspace-desktop:shadow-xl'
 
+/**
+ * A fold tab moves on the edge of the sidebar it folds, so it takes the duration and the easing
+ * `.geo-map-layout-left` and `-right` animate their width with (`styles.css`). The utility
+ * `transition-[left,…]` brings Tailwind's own easing, which left the tab over the map mid-fold.
+ */
+const TOGGLE_MOTION: CSSProperties = {
+  transitionDuration: 'var(--map-layout-motion-duration)',
+  transitionTimingFunction: 'var(--geo-motion-easing, ease-out)',
+}
+
 export interface MapSectionLayoutProps {
   sidebar: ReactNode
   /**
@@ -431,7 +441,7 @@ function MapSectionLayoutInner({
                 ? `${desktopSidebarWidth}px`
                 : `clamp(17.5rem, 34vw, ${desktopSidebarWidth}px)`
               : 0,
-            transitionDuration: 'var(--map-layout-motion-duration)',
+            ...TOGGLE_MOTION,
           }}
           className="geo-map-layout-toggle absolute top-1/2 z-20 hidden h-16 w-8 -translate-y-1/2 items-center justify-center rounded-r-xl border border-l-0 border-slate-300/80 bg-background/95 text-slate-600 shadow-sm backdrop-blur transition-[left,background-color,color,border-color] hover:bg-muted dark:border-slate-700 dark:text-slate-200 workspace-desktop:flex"
         >
@@ -479,7 +489,7 @@ function MapSectionLayoutInner({
               aria-label={showDesktopRightSidebar ? 'Hide right sidebar' : 'Show right sidebar'}
               style={{
                 right: showDesktopRightSidebar ? desktopRightSidebarWidth : 0,
-                transitionDuration: 'var(--map-layout-motion-duration)',
+                ...TOGGLE_MOTION,
               }}
               className="geo-map-layout-toggle absolute top-1/2 z-20 hidden h-16 w-8 -translate-y-1/2 items-center justify-center rounded-l-xl border border-r-0 border-slate-300/80 bg-background/95 text-slate-600 shadow-sm backdrop-blur transition-[right,background-color,color,border-color] hover:bg-muted dark:border-slate-700 dark:text-slate-200 workspace-desktop:flex"
             >
