@@ -1,4 +1,5 @@
 import './maplibreWorker'
+import { DashboardExperience } from './DashboardExperience'
 import { ChartExperience } from './ChartExperience'
 import { ControlExperience } from './ControlExperience'
 import { EyeLevelExperience } from './EyeLevelExperience'
@@ -421,6 +422,8 @@ createRoot(document.getElementById('root')!).render(
       </Suspense>
     ) : window.location.pathname === '/controls' ? (
       <ControlExperience />
+    ) : window.location.pathname === '/dashboard' ? (
+      <DashboardExperience />
     ) : window.location.pathname === '/charts' ? (
       <ChartExperience />
     ) : window.location.pathname === '/timeline' ? (

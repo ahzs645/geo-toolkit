@@ -994,6 +994,67 @@ non-water data. Its `/charts` browser suite verifies linked ranges, a missing
 line segment, zero-point tooltip metadata, stable colors, canvas rendering,
 fullscreen/zoom preservation, container resizing and independent workspace state.
 
+## Linked dashboard controls
+
+`SelectableBarChart` from `/visualizations/react` takes an accessible `label`, ordered
+`items` (`CategoricalBar`), `selectedId` and `onSelectionChange`. Give each category
+a stable string `id`, `label`, `color`, numeric or null `value` and optional
+`detail`, `ariaLabel` and `tooltip`. Signed values share a zero baseline.
+`formatValue` formats finite numbers. Null and nonfinite values show
+`missingLabel` (default —). Even a missing category can select records.
+Activate a bar by click, Enter or Space, then activate it again to emit null.
+Pass the same selection to sibling charts. Keep the input categories intact and
+apply the filter to the map, list or export in the host.
+
+`SearchableSelectField` from `/ui` takes a `label`, `allLabel`, nullable string
+`value`, `onValueChange` and an ordered array of `SearchableOption` records.
+Search matches the ID, label and optional detail. Enter accepts the first match.
+Down moves into the virtual list where arrows, Home and End navigate.
+The all-items row emits null. A parent selection can scope the options and reset
+its dependent values together. Replacing options alone never clears a value.
+Use `disabled` while loading and `dialogOptions` for the host's theme, portal
+container or open effect.
+
+```tsx
+const [district, setDistrict] = useState<string | null>(null)
+const [park, setPark] = useState<string | null>(null)
+const changeDistrict = (id: string | null) => {
+  setDistrict(id)
+  setPark(null)
+}
+const choices = parks.filter(p => district == null || p.district === district)
+return <>
+  <SelectableBarChart label="Visits" items={districts} selectedId={district}
+    onSelectionChange={changeDistrict} />
+  <SearchableSelectField label="Park" allLabel="All parks" options={choices}
+    value={park} onValueChange={setPark} />
+</>
+```
+
+### Zoom limits and polygon labels
+
+`MapFillLayer`, `MapLineLayer`, `MapCircleLayer` and `MapGeoJsonLayer` accept
+`minZoom` (inclusive) and `maxZoom` (exclusive). The renderer applies the same
+limits to outlines, selections and feature picking. These are display limits.
+They do not change source resolution. Use `inLayerZoomRange(zoom, range)` for
+matching controls.
+
+`MapPolygonLabels` from `/map` accepts the same limits and `visible`. It places
+click-through HTML markers on settled views, including on raster styles without
+glyphs. Supply filtered `items` in priority order and return an interior point
+from `getAnchor`. A null anchor or label skips the record. Earlier labels win
+collisions. Use `className`, `labelWidth(text)` and `labelHeight` to tune the
+style and estimated footprint in pixels.
+
+```tsx
+<MapCircleLayer data={dots} color="teal" maxZoom={9} />
+<MapFillLayer data={polygons} fillColor="teal" minZoom={9} />
+<MapPolygonLabels items={shown} minZoom={9} getId={p => p.id}
+  getAnchor={p => p.anchor} getLabel={p => p.label} />
+```
+
+See the independent consumer's `/dashboard` route for a working example.
+
 ## Clicks, draw order and host-painted rasters
 
 `onFeatureClick` on `MapFillLayer`, `MapCircleLayer` and `MapLineLayer`

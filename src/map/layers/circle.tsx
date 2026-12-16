@@ -1,3 +1,4 @@
+import { syncLayerZoomRange, type MapLayerZoomRange } from './zoom.js'
 import { useEffect, useId, useRef } from 'react'
 import { useMap, dispatchMobileMapFeatureClick } from '../map-context.js'
 import { registerMapLayerOrder } from '../map-layer-order.js'
@@ -16,7 +17,7 @@ import {
 import type * as MapLibreGL from 'maplibre-gl'
 import * as MapLibreGLRuntime from 'maplibre-gl'
 
-export type MapCircleLayerProps = {
+export type MapCircleLayerProps = MapLayerZoomRange & {
   data: GeoJSON.FeatureCollection | string | { pmtilesUrl: string; sourceLayer: string }
   /** Opt-in sharing for GeoJSON layers with identical data and feature identity. */
   sourceKey?: string
@@ -60,6 +61,8 @@ export function MapCircleLayer({
   idProperty = 'id',
   selectedId = null,
   selectionColor: selectionColorProp,
+  minZoom,
+  maxZoom,
   visible = true,
   onFeatureClick,
   hoverHtml,
@@ -231,6 +234,10 @@ export function MapCircleLayer({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoaded, map, sourceId, layerOrder, url, sourceLayer])
+
+  useEffect(() => {
+    if (isLoaded && map) syncLayerZoomRange(map, [layerId, selectedLayerId], { minZoom, maxZoom })
+  }, [isLoaded, map, sourceId, layerOrder, url, sourceLayer, layerId, selectedLayerId, minZoom, maxZoom])
 
   useEffect(() => {
     if (!isLoaded || !map || (typeof data === 'object' && 'pmtilesUrl' in data)) return
