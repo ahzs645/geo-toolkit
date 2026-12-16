@@ -42,6 +42,8 @@ export type MapLineLayerProps = {
   color: MapStyleValue<string>
   /** Line width (default: 2.2) — number or MapLibre expression (e.g. zoom interpolation) */
   width?: MapStyleValue<number>
+  /** Blur radius in pixels (default: 0). */
+  blur?: MapStyleValue<number>
   /** Line offset in pixels, useful for parallel route lines (default: 0) */
   offset?: MapStyleValue<number>
   /** Line opacity (default: 0.75) — number or MapLibre expression */
@@ -78,6 +80,7 @@ export function MapLineLayer({
   filter,
   color,
   width = 2.2,
+  blur = 0,
   offset = 0,
   opacity = 0.75,
   dashArray,
@@ -131,6 +134,7 @@ export function MapLineLayer({
       paint: {
         'line-color': color as never,
         'line-width': width as never,
+        'line-blur': blur as never,
         'line-offset': offset as never,
         'line-opacity': opacity as never,
         ...(dashArray && { 'line-dasharray': dashArray }),
@@ -264,8 +268,9 @@ export function MapLineLayer({
     if (!isLoaded || !map || !map.getLayer(layerId)) return
     map.setPaintProperty(layerId, 'line-color', color as never)
     map.setPaintProperty(layerId, 'line-width', width as never)
+    map.setPaintProperty(layerId, 'line-blur', blur as never)
     map.setPaintProperty(layerId, 'line-opacity', opacity as never)
-  }, [color, isLoaded, layerId, map, opacity, width])
+  }, [blur, color, isLoaded, layerId, map, opacity, width])
 
   // The highlight follows the host theme, which can change while the layer is mounted.
   useEffect(() => {
