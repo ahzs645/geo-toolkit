@@ -1878,3 +1878,37 @@ Pass the returned template in the `tiles` prop of `MapRasterLayer`. Existing XYZ
 templates pass through. A missing zoom, column or row placeholder raises an error.
 Supply a Web Mercator matrix set with numeric zoom levels and a northern row
 origin. The caller chooses the matrix set, tile size, zoom limits and attribution.
+
+## Travel time on a network
+
+`isochroneLines(edges, budget)` from `/calculations` returns a GeoJSON
+MultiLineString. Supply one `IsochroneEdge` per physical path with its
+`coordinates` in [longitude, latitude] order, traversal `duration`, and shortest
+arrival times `fromStart` and/or `fromEnd` for the permitted directions. Use
+one unit throughout. Omitted or infinite arrival times exclude that direction.
+The caller supplies the routing data, access rules and cost model. Costs are
+uniform along each path. Split paths where travel speed changes.
+
+`isochroneContour(lines, cellMeters = 30)` draws an approximate MultiPolygon
+around the clipped paths. It smooths a local grid capped at 512 cells along
+the longest span. Use city-scale data away from the poles and antimeridian.
+Filter destinations by their network arrival times, since smoothing can cover
+nearby water or other inaccessible land.
+
+`MapTimeDrag` from `/map` renders a stationary slider at `origin` inside a
+`Map`. Supply the visible marker as children. Dragging previews whole minutes
+up to `maxMinutes` (60 by default). Optional `distance` sets the maximum travel
+in CSS pixels. A tap keeps the previous limit. Escape or pointer cancellation
+discards the preview. Arrow keys, Page Up/Down, Home and End commit directly.
+The host can style the floating readout with `renderLabel` and use
+`MapLineLayer`'s `blur` (pixels, default 0) for a soft glow behind a sharp line.
+
+```tsx
+<MapTimeDrag origin={origin} label="Walking time" minutes={limit}
+  onPreview={setPreview} onCommit={setLimit}>
+  <span className="location-dot" />
+</MapTimeDrag>
+```
+
+Pass `preview ?? limit` to the calculation when non-null. Clear the filter by
+setting `limit` to null. Both release and cancellation send a null preview.
