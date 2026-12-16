@@ -591,6 +591,10 @@ typed selection callbacks. `selectedIds` accepts readonly lists; `filter={null}`
 clears a layer filter. Focused supported layer subpaths under `/map/layers/`
 are `fill`, `circle`, `line`, `geojson`, `canvas`, `raster`, `heatmap`, `pie-cluster` and `pmtiles-fill`.
 Use `PieClusterPointProperties` to describe category counts in point GeoJSON.
+For point tiles, pass `data={{ pmtilesUrl: absoluteUrl, sourceLayer: 'points' }}`
+to `MapCircleLayer`. Both circles and the selected ring use that vector layer.
+Include the ID and popup properties in the tiles. `sourceKey` applies to GeoJSON only.
+
 `MapCircleLayer` accepts `hoverEnabled={false}` to dismiss hover cards during
 external interactions such as marker dragging; cards also dismiss while the
 map moves or a pointer button is held.

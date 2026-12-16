@@ -4,6 +4,7 @@ import { registerMapLayerOrder } from '../map-layer-order.js'
 import { retainGeoJsonSource, updateGeoJsonSource, releaseGeoJsonSource } from '../map-shared-source.js'
 import { attachPointerDismiss } from '../map-pointer.js'
 import { useSelectionColor } from '../selection-color.js'
+import { ensurePmtilesProtocol } from './pmtiles-runtime.js'
 import { isClickOutranked, isTopHoverLayer, registerHoverLayer } from './hover-arbiter.js'
 import { createClickPopup, featureClickEvent } from './feature-click.js'
 import {
@@ -16,8 +17,8 @@ import type * as MapLibreGL from 'maplibre-gl'
 import * as MapLibreGLRuntime from 'maplibre-gl'
 
 export type MapCircleLayerProps = {
-  data: GeoJSON.FeatureCollection | string
-  /** Opt-in sharing for layers with identical data and feature identity. */
+  data: GeoJSON.FeatureCollection | string | { pmtilesUrl: string; sourceLayer: string }
+  /** Opt-in sharing for GeoJSON layers with identical data and feature identity. */
   sourceKey?: string
   layerOrder?: number
   /**
@@ -69,7 +70,10 @@ export function MapCircleLayer({
   const { map, isLoaded } = useMap()
   const selectionColor = useSelectionColor(selectionColorProp)
   const uid = useId().replace(/:/g, '')
-  const sourceId = sourceKey ? `circle-shared-${sourceKey}` : `circle-src-${uid}`
+  const archive = typeof data === 'object' && 'pmtilesUrl' in data ? data : undefined
+  const url = archive?.pmtilesUrl
+  const sourceLayer = archive?.sourceLayer
+  const sourceId = url ? `circle-vector-${uid}` : sourceKey ? `circle-shared-${sourceKey}` : `circle-src-${uid}`
   const layerId = `circle-layer-${uid}`
   const selectedLayerId = `circle-sel-${uid}`
   const onClickRef = useRef(onFeatureClick)
@@ -95,11 +99,16 @@ export function MapCircleLayer({
 
   useEffect(() => {
     if (!isLoaded || !map) return
-    retainGeoJsonSource(map, sourceId)
+    if (url) {
+      ensurePmtilesProtocol()
+      map.addSource(sourceId, { type: 'vector', url: 'pmtiles://' + url })
+    } else retainGeoJsonSource(map, sourceId)
+    const vector = sourceLayer ? { 'source-layer': sourceLayer } : {}
     map.addLayer({
       id: layerId,
       type: 'circle',
       source: sourceId,
+      ...vector,
       ...(filterRef.current && { filter: filterRef.current as never }),
       paint: {
         'circle-color': color as never,
@@ -113,6 +122,7 @@ export function MapCircleLayer({
       id: selectedLayerId,
       type: 'circle',
       source: sourceId,
+      ...vector,
       filter: ['==', ['get', idPropRef.current], ''] as never,
       paint: {
         'circle-color': 'rgba(0,0,0,0)',
@@ -212,16 +222,18 @@ export function MapCircleLayer({
         if (!map.getStyle()) return
         if (map.getLayer(selectedLayerId)) map.removeLayer(selectedLayerId)
         if (map.getLayer(layerId)) map.removeLayer(layerId)
-        releaseGeoJsonSource(map, sourceId)
+        if (url) {
+          if (map.getSource(sourceId)) map.removeSource(sourceId)
+        } else releaseGeoJsonSource(map, sourceId)
       } catch {
         // Map already destroyed during unmount.
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoaded, map, sourceId, layerOrder])
+  }, [isLoaded, map, sourceId, layerOrder, url, sourceLayer])
 
   useEffect(() => {
-    if (!isLoaded || !map) return
+    if (!isLoaded || !map || (typeof data === 'object' && 'pmtilesUrl' in data)) return
     updateGeoJsonSource(map, sourceId, data)
     // A layerOrder change rebuilds the source, which then needs the data again.
   }, [data, isLoaded, map, sourceId, layerOrder])
