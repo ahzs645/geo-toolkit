@@ -43,3 +43,5 @@ export {
   type MapHatchStatus,
 } from './layers/hatch.js'
 export { HATCH_WORKER_MAX_RESTARTS } from './layers/hatch-tile-renderer.js'
+export { MapPolygonLabels, type MapPolygonLabelsProps } from './layers/polygon-labels.js'
+export { inLayerZoomRange, type MapLayerZoomRange } from './layers/zoom.js'

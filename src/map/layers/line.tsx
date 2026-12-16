@@ -1,3 +1,4 @@
+import { syncLayerZoomRange, type MapLayerZoomRange } from './zoom.js'
 import { useEffect, useId, useRef } from 'react'
 import { useMap, dispatchMobileMapFeatureClick } from '../map-context.js'
 import { registerMapLayerOrder } from '../map-layer-order.js'
@@ -15,7 +16,7 @@ import {
 import type * as MapLibreGL from 'maplibre-gl'
 import * as MapLibreGLRuntime from 'maplibre-gl'
 
-export type MapLineLayerProps = {
+export type MapLineLayerProps = MapLayerZoomRange & {
   /** Disable feature hit testing for lines used only as visual context. */
   interactive?: boolean
   /** GeoJSON FeatureCollection data or a URL MapLibre can fetch */
@@ -90,6 +91,8 @@ export function MapLineLayer({
   selectedId = null,
   selectionColor: selectionColorProp,
   selectionWidth,
+  minZoom,
+  maxZoom,
   visible = true,
   onFeatureClick,
 }: MapLineLayerProps) {
@@ -249,6 +252,10 @@ export function MapLineLayer({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoaded, map, interactive, sourceId, layerOrder])
+
+  useEffect(() => {
+    if (isLoaded && map) syncLayerZoomRange(map, [layerId, selectedLayerId], { minZoom, maxZoom })
+  }, [isLoaded, map, interactive, sourceId, layerOrder, layerId, selectedLayerId, minZoom, maxZoom])
 
   // Update source data
   useEffect(() => {

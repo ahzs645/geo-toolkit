@@ -1,3 +1,4 @@
+import { syncLayerZoomRange, type MapLayerZoomRange } from './zoom.js'
 import { useEffect, useId, useRef } from 'react'
 import { useMap, dispatchMobileMapFeatureClick } from '../map-context.js'
 import { registerMapLayerOrder } from '../map-layer-order.js'
@@ -20,7 +21,7 @@ import {
 import type * as MapLibreGL from 'maplibre-gl'
 import * as MapLibreGLRuntime from 'maplibre-gl'
 
-export type MapFillLayerProps = {
+export type MapFillLayerProps = MapLayerZoomRange & {
   /**
    * GeoJSON FeatureCollection data or a URL MapLibre can fetch. A new object
    * re-sends and re-tiles every shape, so keep it the same object (or pass a
@@ -132,6 +133,8 @@ export function MapFillLayer({
   selectionWidth = SELECTION_WIDTH,
   selectionStyle = 'line',
   selectionFillOpacity = 0.5,
+  minZoom,
+  maxZoom,
   visible = true,
   fadeMs,
   onFeatureClick,
@@ -402,6 +405,10 @@ export function MapFillLayer({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoaded, map, sourceId, layerOrder])
+
+  useEffect(() => {
+    if (isLoaded && map) syncLayerZoomRange(map, [fillLayerId, lineLayerId, selectedLayerId], { minZoom, maxZoom })
+  }, [isLoaded, map, sourceId, layerOrder, fillLayerId, lineLayerId, selectedLayerId, minZoom, maxZoom])
 
   // Update source data
   useEffect(() => {

@@ -18,3 +18,4 @@ export type {
 } from './charts/types.js'
 export { DonutRingMap } from './charts/DonutRingMap.js'
 export type { DonutRingItem, DonutRingMapProps } from './charts/DonutRingMap.js'
+export { SelectableBarChart, type CategoricalBar, type SelectableBarChartProps } from './charts/SelectableBarChart.js'

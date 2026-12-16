@@ -1,3 +1,4 @@
+import type { MapLayerZoomRange } from './zoom.js'
 import { MapCircleLayer } from './circle.js'
 import { MapFillLayer } from './fill.js'
 import { MapLineLayer } from './line.js'
@@ -7,7 +8,7 @@ const POLYGONS: MapStyleExpression = ['in', ['geometry-type'], ['literal', ['Pol
 const LINES: MapStyleExpression = ['in', ['geometry-type'], ['literal', ['LineString', 'MultiLineString']]]
 const POINTS: MapStyleExpression = ['in', ['geometry-type'], ['literal', ['Point', 'MultiPoint']]]
 
-export type MapGeoJsonLayerProps = {
+export type MapGeoJsonLayerProps = MapLayerZoomRange & {
   /** Any mix of points, lines and polygons, as data or a URL MapLibre can fetch. */
   data: GeoJSON.FeatureCollection | string
   /** One colour for every geometry, or an expression such as ['get', 'color']. */
@@ -54,12 +55,14 @@ export function MapGeoJsonLayer({
   layerOrder,
   pickPriority,
   idProperty,
+  minZoom,
+  maxZoom,
   visible = true,
   hoverHtml,
   clickHtml,
   onFeatureClick,
 }: MapGeoJsonLayerProps) {
-  const shared = { data, idProperty, visible, hoverHtml, clickHtml, onFeatureClick, layerOrder, pickPriority }
+  const shared = { data, idProperty, minZoom, maxZoom, visible, hoverHtml, clickHtml, onFeatureClick, layerOrder, pickPriority }
   return (
     <>
       <MapFillLayer

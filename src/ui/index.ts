@@ -87,3 +87,4 @@ export type {
   MapTimelineSpeed,
   MapTimelineDensity,
 } from './map-timeline.js'
+export * from './searchable-select-field.js'
