@@ -37,6 +37,7 @@ export function SearchableSelectField({
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const results = useRef<HTMLDivElement>(null)
+  if (disabled && open) setOpen(false)
   const current = options.find((item) => item.id === value)?.label ?? value ?? allLabel
   const query = search.trim().toLowerCase()
   const matches = useMemo(
@@ -57,7 +58,7 @@ export function SearchableSelectField({
         {...dialogOptions}
         size="md"
         title={label}
-        open={open && !disabled}
+        open={open}
         onOpenChange={(next) => {
           if (next) setSearch('')
           setOpen(next)
@@ -67,8 +68,8 @@ export function SearchableSelectField({
             type="button"
             disabled={disabled}
             variant="outline"
-            size="sm"
-            className="h-8 w-full justify-between gap-1 px-2 font-normal text-foreground"
+            size="field"
+            className="w-full justify-between gap-1 px-2 font-normal text-foreground"
             aria-label={label + ', ' + current}
           >
             <span className="truncate">{current}</span>
@@ -81,6 +82,7 @@ export function SearchableSelectField({
             aria-label={'Search ' + label}
             placeholder={'Search ' + options.length + ' options…'}
             icon
+            autoFocus
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             onClear={() => setSearch('')}
@@ -105,7 +107,13 @@ export function SearchableSelectField({
           data-map-sidebar-scroll="true"
         >
           <ListState empty={!matches.length} emptyLabel="No matches.">
-            <VirtualResultList items={matches} getKey={(item) => item.id} estimateSize={56} label={label}>
+            <VirtualResultList
+              revealKey={query ? null : value}
+              items={matches}
+              getKey={(item) => item.id}
+              estimateSize={56}
+              label={label}
+            >
               {(item) => (
                 <ResultRow
                   title={item.label}

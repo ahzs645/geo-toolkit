@@ -62,7 +62,18 @@ export function MapGeoJsonLayer({
   clickHtml,
   onFeatureClick,
 }: MapGeoJsonLayerProps) {
-  const shared = { data, idProperty, minZoom, maxZoom, visible, hoverHtml, clickHtml, onFeatureClick, layerOrder, pickPriority }
+  const shared = {
+    data,
+    idProperty,
+    minZoom,
+    maxZoom,
+    visible,
+    hoverHtml,
+    clickHtml,
+    onFeatureClick,
+    layerOrder,
+    pickPriority,
+  }
   return (
     <>
       <MapFillLayer
