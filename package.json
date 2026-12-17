@@ -10,7 +10,9 @@
     "API.md",
     "RELEASING.md",
     "LICENSE",
-    "NOTICE-OKHSV.md"
+    "NOTICE-OKHSV.md",
+    "NOTICE-OpenIndoorMaps.md",
+    "LICENSE-OpenIndoorMaps.txt"
   ],
   "sideEffects": [
     "**/*.css"
@@ -117,6 +119,18 @@
     "./visualizations/react": {
       "types": "./dist/visualizations/react.d.ts",
       "default": "./dist/visualizations/react.js"
+    },
+    "./indoor": {
+      "types": "./dist/indoor/index.d.ts",
+      "default": "./dist/indoor/index.js"
+    },
+    "./indoor/rendering": {
+      "types": "./dist/indoor/rendering.d.ts",
+      "default": "./dist/indoor/rendering.js"
+    },
+    "./local-scene": {
+      "types": "./dist/local-scene.d.ts",
+      "default": "./dist/local-scene.js"
     }
   },
   "scripts": {
@@ -161,7 +175,9 @@
     "@deck.gl/core": "^9.3.4",
     "@deck.gl/geo-layers": "^9.3.4",
     "@deck.gl/layers": "^9.3.4",
-    "@deck.gl/mapbox": "^9.3.4"
+    "@deck.gl/mapbox": "^9.3.4",
+    "three": "^0.185.0 || ^0.186.0",
+    "@types/three": "^0.185.0 || ^0.186.0"
   },
   "peerDependenciesMeta": {
     "react": {
@@ -183,6 +199,12 @@
       "optional": true
     },
     "@deck.gl/mapbox": {
+      "optional": true
+    },
+    "three": {
+      "optional": true
+    },
+    "@types/three": {
       "optional": true
     }
   },
@@ -210,7 +232,9 @@
     "@playwright/test": "^1.56.1",
     "@types/node": "^20.11.0",
     "@vitejs/plugin-react": "^6.0.1",
-    "vite": "^8.0.3"
+    "vite": "^8.0.3",
+    "three": "0.186.1",
+    "@types/three": "0.186.0"
   },
   "license": "MIT",
   "engines": {

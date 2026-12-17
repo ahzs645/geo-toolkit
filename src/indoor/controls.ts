@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: Apache-2.0
+// Adapted from the OpenIndoorMaps visitor. Uses an injected directory,
+// drawing source and abortable routing service for any string floor IDs.
+import type { IndoorProfile } from './accessibility.js'
+import type { IndoorDirectory, IndoorPlace } from './directory.js'
+import type { IndoorDrawing } from './geometry.js'
+import { indoorOverview, type IndoorProjection, type IndoorRouteShape } from './floors.js'
+import type { IndoorSceneStatus, createIndoorScene } from './rendering.js'
+import { selectIndoorJourney } from './journey.js'
+
+export interface IndoorDirections {
+  path: IndoorRouteShape
+  warnings: string[]
+  instructions: { levelId: number; message: string; pointsFeet: number[][] }[]
+  metres: number
+}
+export interface IndoorVisitorOptions<F extends string> {
+  directory: IndoorDirectory<IndoorPlace<F>>
+  initial: F
+  floors: readonly F[]
+  projection: IndoorProjection<F>
+  label: (place: IndoorPlace<F>) => string
+  buildingFloor?: (building: string, current: F) => F
+  createView: (
+    host: HTMLElement,
+    initial: F,
+    notify: (status: IndoorSceneStatus) => void,
+    select: (number: string) => void,
+    onBuilding: (id: string) => void,
+    layout: 'docked',
+    onOutline?: (drawing: IndoorDrawing) => void,
+  ) => ReturnType<typeof createIndoorScene<F>>
+  directions: (from: string, to: string, mode: IndoorProfile, signal: AbortSignal) => Promise<IndoorDirections>
+  /** Trusted stylesheet provided by the embedding application. */
+  style?: string
+}
+
+export function createIndoorVisitor<F extends string>(options: IndoorVisitorOptions<F>) {
+  const { directory, projection, floors } = options
+  if (!floors.includes(options.initial)) throw new Error('Unknown initial floor')
+  function place(key: string) {
+    const p = directory.get(key)
+    if (!p) throw new Error('Unknown indoor destination.')
+    return p
+  }
+  return {
+    version: 2 as const,
+    directory,
+    floors,
+    selectIndoorJourney,
+    mount(
+      host: HTMLElement,
+      notify: (status: IndoorSceneStatus) => void,
+      select: (place: IndoorPlace<F>) => void,
+      onFloor: (floor: F) => void,
+      onOutline?: (drawing: IndoorDrawing) => void,
+    ) {
+      let floor = options.initial
+      function visitBuilding(id: string) {
+        if (options.buildingFloor) setFloor(options.buildingFloor(id, floor))
+      }
+      const view = options.createView(
+        host,
+        floor,
+        notify,
+        (number) => {
+          const selected = directory.pick(number, floor)
+          if (selected) select(selected)
+        },
+        visitBuilding,
+        'docked',
+        onOutline,
+      )
+      const style = document.createElement('style')
+      if (options.style) {
+        style.textContent = options.style
+        host.append(style)
+      }
+      host.classList.add('scene-viewport')
+      function setFloor(next: F) {
+        if (next === floor) return
+        if (!floors.includes(next)) throw new Error('Unknown floor')
+        view.setFloor(next)
+        floor = next
+        onFloor(next)
+      }
+      return {
+        setFloor,
+        setPlan: view.setPlan,
+        setSteps: view.setSteps,
+        zoom: view.zoom,
+        tilt: view.tilt,
+        fit: view.fit,
+        retry: view.retry,
+        focusBuilding(id: string) {
+          visitBuilding(id)
+          view.focusBuilding(id)
+        },
+        focus(key: string) {
+          const p = place(key)
+          setFloor(p.floor)
+          view.focusPlace(options.label(p), p.local)
+        },
+        clearRoute() {
+          view.setRoute(undefined)
+        },
+        async directions(from: string, to: string, profile: IndoorProfile, signal: AbortSignal) {
+          signal.throwIfAborted()
+          const { path, warnings, instructions, metres } = await options.directions(
+            place(from).key,
+            place(to).key,
+            profile,
+            signal,
+          )
+          signal.throwIfAborted()
+          return {
+            line: indoorOverview(path, projection),
+            metres,
+            warnings,
+            steps: instructions.map((s) => ({ floor: projection.floorOf(s.levelId), message: s.message })),
+            show(index?: number) {
+              const step = index === undefined ? undefined : instructions[index]
+              setFloor(projection.floorOf(step?.levelId ?? path.nodes[0].levelId))
+              view.setRoute(path)
+              if (step) view.focusStep(step)
+            },
+          }
+        },
+        dispose() {
+          view.dispose()
+          style.remove()
+          host.classList.remove('scene-viewport')
+        },
+      }
+    },
+  }
+}

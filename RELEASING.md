@@ -1,7 +1,8 @@
 # Versioning and releases
 
 The toolkit is maintained in the public `ahzs645/geo-toolkit` repository under
-the MIT license. The package keeps `private: true` until registry publication
+the MIT license with Apache 2.0 modules identified in [NOTICE-OpenIndoorMaps.md](NOTICE-OpenIndoorMaps.md).
+The package keeps `private: true` until registry publication
 is configured. CI verifies artifacts without publishing them.
 
 ## Supported surface
@@ -37,6 +38,8 @@ scraper data. The packed consumer resolves real compiled exports outside the
 repository, rather than relying on application aliases.
 
 Keep the existing MIT license and contributor attribution in each artifact.
+Include `NOTICE-OpenIndoorMaps.md` and `LICENSE-OpenIndoorMaps.txt` with the
+adapted indoor modules.
 Third-party datasets, services, attribution and permissions remain the host's
 responsibility; the toolkit license does not relicense them.
 

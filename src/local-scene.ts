@@ -1,0 +1,195 @@
+/** A Y-up drawing in local units, independent of geographic coordinates and tiles. */
+import * as THREE from 'three'
+import { MapControls } from 'three/examples/jsm/controls/MapControls.js'
+
+export interface LocalMeshData {
+  positions: Float32Array
+  /** Three display RGB bytes per vertex, with no lighting or transfer function applied. */
+  colors: Uint8Array
+  indices: Uint16Array | Uint32Array
+}
+
+export function createLocalMesh({ positions, colors, indices }: LocalMeshData) {
+  if (
+    !positions.length ||
+    positions.length % 3 ||
+    colors.length !== positions.length ||
+    !indices.length ||
+    indices.length % 3
+  )
+    throw new RangeError('Expected XYZ and RGB triples and indexed triangles')
+  for (const index of indices) if (index >= positions.length / 3) throw new RangeError('Vertex index out of range')
+  for (const coordinate of positions) if (!Number.isFinite(coordinate)) throw new RangeError('Non-finite vertex')
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3, true))
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1))
+  geometry.computeBoundingBox()
+  const material = new THREE.ShaderMaterial({
+    vertexColors: true,
+    side: THREE.DoubleSide,
+    vertexShader: `varying vec3 rgb;
+      void main() {
+        rgb = color;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: 'varying vec3 rgb; void main() { gl_FragColor = vec4(rgb, 1.0); }',
+  })
+  // The material array lets the host show alternative sets of triangles via groups.
+  geometry.addGroup(0, indices.length, 0)
+  const object = new THREE.Mesh(geometry, [material])
+  return {
+    object,
+    dispose() {
+      object.removeFromParent()
+      geometry.dispose()
+      material.dispose()
+    },
+  }
+}
+
+export interface LocalFrame {
+  /** Dimensions of the usable area, in CSS pixels. */
+  width: number
+  height: number
+  /** Direction from the target to the camera, including distance in local units. */
+  offset: THREE.Vector3
+}
+
+/** Fit actual projected vertices. An oblique building can occupy much less than its axis-aligned box. */
+export function localFitZoom(
+  geometry: THREE.BufferGeometry,
+  camera: THREE.OrthographicCamera,
+  frame: Pick<LocalFrame, 'width' | 'height'>,
+) {
+  const vertices = geometry.getAttribute('position')
+  const point = new THREE.Vector3()
+  const bounds = new THREE.Box3()
+  camera.updateMatrixWorld()
+  for (let i = 0; i < vertices.count; i++) {
+    point.fromBufferAttribute(vertices, i).applyMatrix4(camera.matrixWorldInverse)
+    bounds.expandByPoint(point)
+  }
+  const size = bounds.getSize(point)
+  const zoom = Math.min(frame.width / size.x, frame.height / size.y)
+  return Number.isFinite(zoom) && zoom > 0 ? zoom : 1
+}
+
+export interface LocalSceneOptions {
+  label: string
+  onChange: () => void
+  near?: number
+  far?: number
+  minTilt?: number
+  maxTilt?: number
+}
+
+/** The host schedules renders and owns the meshes. One canvas serves both plan and oblique views. */
+export function createLocalScene({
+  label,
+  onChange,
+  near = 0.1,
+  far = 10000,
+  minTilt = 0.01,
+  maxTilt = Math.PI / 2,
+}: LocalSceneOptions) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+  const canvas = renderer.domElement
+  canvas.setAttribute('aria-label', label)
+  const scene = new THREE.Scene()
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, near, far)
+  const controls = new MapControls(camera, canvas)
+  controls.zoomToCursor = true
+  controls.minPolarAngle = minTilt
+  controls.maxPolarAngle = maxTilt
+  controls.enableDamping = false
+  controls.addEventListener('change', onChange)
+  const ray = new THREE.Raycaster()
+  let width = 1,
+    height = 1
+
+  function focus(target: THREE.Vector3, zoom: number) {
+    camera.position.add(target.clone().sub(controls.target))
+    controls.target.copy(target)
+    camera.zoom = THREE.MathUtils.clamp(zoom, controls.minZoom, controls.maxZoom)
+    camera.updateProjectionMatrix()
+    controls.update()
+    onChange()
+  }
+  function tilt(radians: number) {
+    const offset = camera.position.clone().sub(controls.target)
+    const orbit = new THREE.Spherical().setFromVector3(offset)
+    orbit.phi = THREE.MathUtils.clamp(radians, controls.minPolarAngle, controls.maxPolarAngle)
+    camera.position.copy(controls.target).add(offset.setFromSpherical(orbit))
+    controls.update()
+    onChange()
+  }
+  return {
+    canvas,
+    scene,
+    camera,
+    controls,
+    focus,
+    resize(w: number, h: number, pixelRatio = 1) {
+      if (!(w > 0 && h > 0 && pixelRatio > 0)) return
+      width = w
+      height = h
+      renderer.setPixelRatio(pixelRatio)
+      renderer.setSize(w, h, false)
+      camera.left = -w / 2
+      camera.right = w / 2
+      camera.top = h / 2
+      camera.bottom = -h / 2
+      camera.clearViewOffset()
+      camera.updateProjectionMatrix()
+    },
+    /** Set the pose and return the fit scale so the host can apply its own zoom limits. */
+    frame(geometry: THREE.BufferGeometry, { offset, width, height }: LocalFrame) {
+      if (!geometry.boundingBox) geometry.computeBoundingBox()
+      geometry.boundingBox!.getCenter(controls.target)
+      camera.position.copy(controls.target).add(offset)
+      controls.update()
+      camera.lookAt(controls.target)
+      return localFitZoom(geometry, camera, { width, height })
+    },
+    setPlan(plan: boolean, obliqueTilt = Math.PI / 4) {
+      controls.enableRotate = !plan
+      // OrbitControls keeps a small angle at its pole.
+      controls.minPolarAngle = plan ? 1e-6 : minTilt
+      controls.maxPolarAngle = plan ? 1e-6 : maxTilt
+      tilt(plan ? 1e-6 : obliqueTilt)
+    },
+    tiltBy(delta: number) {
+      tilt(controls.getPolarAngle() + delta)
+    },
+    project(point: readonly [number, number, number]): [number, number] {
+      const ndc = new THREE.Vector3(...point).project(camera)
+      return [((1 + ndc.x) * width) / 2, ((1 - ndc.y) * height) / 2]
+    },
+    pick(object: THREE.Object3D, x: number, y: number): THREE.Vector3 | undefined {
+      ray.setFromCamera(new THREE.Vector2((2 * x) / width - 1, 1 - (2 * y) / height), camera)
+      return ray.intersectObject(object, true)[0]?.point
+    },
+    render() {
+      renderer.render(scene, camera)
+    },
+    /** Upload a new mesh before the first visible frame. */
+    warm() {
+      const previous = renderer.getRenderTarget()
+      const target = new THREE.WebGLRenderTarget(1, 1)
+      try {
+        renderer.setRenderTarget(target)
+        renderer.render(scene, camera)
+      } finally {
+        renderer.setRenderTarget(previous)
+        target.dispose()
+      }
+    },
+    dispose() {
+      controls.removeEventListener('change', onChange)
+      controls.dispose()
+      renderer.dispose()
+      canvas.remove()
+    },
+  }
+}

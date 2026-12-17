@@ -22,6 +22,9 @@ not a promise that every historical module is stable.
 | `/grids`                             | `decodePngPixels`, `reconstructImageClassGrid`, `rasterGridCellRing`, grid constants and data types                                                                                                                                                                                                                                                                                                                            | None                                                           |
 | `/grids/map-raster-grid`             | `createRasterGridLayer`, `RasterGridPick`                                                                                                                                                                                                                                                                                                                                                                                      | `@deck.gl/core`, `@deck.gl/geo-layers`, `@deck.gl/layers`      |
 | `/terrain`                           | Terrarium DEM tiles: `ElevationGrid` (bilinear, `NaN` for missing ground), `loadElevationGrid` with an injectable decoder and `createTerrainTileStore`, `createTerrainTileCache`, tile ranges, Web Mercator and pixel conversions, `ElevationSource`, `CanopySource`                                                                                                                                                           | None                                                           |
+| `/indoor` | `createIndoorDirectory`, `openIndoorMapsDirectory`, `createIndoorRouter`, `indoorLinkFilter`, `floorJourney`, `indoorOverview`, `selectIndoorJourney`, `decodeOpenIndoorDrawing`, `projectOpenIndoorPoint` | None |
+| `/indoor/rendering` | `createIndoorScene`, `createIndoorVisitor`, `IndoorSceneOptions`, `IndoorVisitorOptions`, `IndoorDirections` | `three` |
+| `/local-scene`                       | `createLocalScene`, `createLocalMesh`, `localFitZoom`, `LocalFrame`, `LocalMeshData`, `LocalSceneOptions` for Y-up scenes in local units | `three` |
 | `/eye-level`                         | An eye-level camera standing on a line over terrain: `EyeLevelController` on a structural `EyeLevelMap`, its options, pose and status types; the geometry (`pathFromCoordinates`, `placeAlongPath`, `distanceAlongPath`, `lookAheadOnPath`, `viewRotation`, `fixedLookRotation`, `horizonSafePitch`, `walkStep`, `offsetPosition`, `haversineMeters`, `bearingDegrees`); the frame loop (`startEyeLevelFrameLoop`, `EYE_LEVEL_AWAKE_MS`); a viewer on a plan (`viewerConeFeatures`, `viewerArcPoint`, `viewerBearingTo`, `horizontalFov`, `headingPoint`, `MapViewer`)                                                        | None                                                           |
 | `/eye-level/react`                   | `EyeLevelTerrain` (3D terrain from the application's elevation tiles) and `EYE_LEVEL_SKY`; the camera (`useEyeLevelCamera`, `EyeLevelCamera`) and its pose kept for React (`useEyeLevelPose`, `roundPose`); the plan side (`EyeLevelPlanViewer`, `MapViewerCone`, `EyeLevelPlanClickToMove`, `MapHeadingIndicator`)                                                                                                                                                                                                                                                                                                                                      | React, React DOM, MapLibre                                     |
 | `/globe` | `GlobeMap`, `GlobeMapProps`, `GlobeMarker`, `GlobeArc`, `globeAnchorStyle` | React and a WebGL browser |
@@ -855,7 +858,8 @@ even when a TypeScript build succeeds. Other websites receive improvements when
 they upgrade their dependency and rebuild.
 
 The package carries the repository's existing MIT license with its contributor
-notice. Dataset, tile-provider, imagery and third-party dependency licenses
+notice. Modules adapted from [OpenIndoorMaps](NOTICE-OpenIndoorMaps.md) retain
+their Apache 2.0 license. Dataset, tile-provider, imagery and third-party dependency licenses
 remain those of their respective sources; package licensing does not grant
 rights to external data.
 
@@ -1701,6 +1705,206 @@ Björn Ottosson's published method (MIT; see `NOTICE-OKHSV.md`).
 ```
 
 Pass `size="lg"` on a hub page that lists tools.
+
+## Indoor maps and directions
+
+### Venue data and workers
+
+Use an `IndoorRevision` with a stable venue ID and a release identifier
+shared by all adapters. `IndoorManifest` version 1 declares local metres
+with Y up, SHA-256 of the encoded outline, floor IDs and hashes, and each
+building's available floors and starting floor. IDs can be non-numeric.
+Keep the manifest separate from client URLs, permission checks and worker
+constructors.
+
+`createIndoorDrawingProvider(expected, manifest, source)` validates the
+revision, identifiers, hashes and building floors. Use its `buildingFloor`
+and `loadDrawing` callbacks in the visitor and scene. The host implements
+`source.read(floor, sha256, signal)` to load the outline (null) or a floor,
+verify the encoded bytes before decoding and return an `IndoorDrawing`.
+Use `runIndoorWorker(makeWorker, input, signal)` for a one-response worker.
+It terminates on completion, failure or cancellation.
+
+`createIndoorNetworkRouter(expected, source, policy)` checks the source
+identity before calling its synchronous `read()` to obtain an `IndoorNetwork`.
+The source adapter validates the underlying graph and translates only
+permitted links. This keeps the routing worker independent of drawing files.
+Revision matching alone does not authenticate a dataset.
+
+### Outdoor paths
+
+```ts
+import { createOutdoorRouter } from '@pgmaps/geo-toolkit/indoor'
+
+const trail = { id: 'walk', from: 'shelter', to: 'gate', lengthMetres: 40 }
+const walk = createOutdoorRouter([trail], () => 'public')
+const point = { node: 'tap', split: { edge: trail, t: 0.75 } }
+walk(point, { node: 'gate' })?.metres // 10
+walk(point, { node: 'gate' }, { closed: new Set(['walk']) }) // null
+```
+
+Supply bidirectional edges with positive costs in metres. The host declares
+each edge public, closed or provisional. Only public edges are usable by
+default. Preview callers may opt into `includeProvisional`. The optional
+`allowSegment(edge, low, high)` receives increasing fractional positions
+along the source edge, even for a reverse walk. It can exclude a portion
+between taps. Vertex IDs alone define connectivity. A tap inside an edge
+uses a fresh ID and a fraction strictly between zero and one. The result
+contains the ordered original edges and traversed distances. Use null as
+an unavailable walk. Access classification does not establish step-free
+passage. Check the requested profile before using outdoor transfers.
+
+### Indoor routes
+
+Use `@pgmaps/geo-toolkit/indoor` in a worker, a browser or Node. The venue
+supplies the public network, drawings, place records, floor mapping and
+access policy. An example with a six-metre corridor and one closable door
+uses illustrative clearance limits.
+
+```ts
+import { createIndoorRouter } from '@pgmaps/geo-toolkit/indoor'
+
+const route = createIndoorRouter(
+  {
+    vertices: [[0, 0], [6, 0]],
+    links: [{ from: 0, to: 1, kind: 'walk', access: 'public', metres: 6 }],
+    stops: [
+      { key: 'lobby', entries: [{ vertex: 0 }] },
+      { key: 'desk', entries: [{ vertex: 1, door: 'east' }] },
+    ],
+  },
+  { strictExclusions: [], maxGradePercent: 8, maxGapMm: 2, minWidthMetres: 1 },
+)
+route('lobby', 'desk', { mode: 'nosteps' }) // 6 m
+route('lobby', 'desk', { mode: 'walk', closed: ['east'] }) // null
+```
+
+Use stable place keys and explicit entries. Multiple entrances are alternate
+endpoints. They never create a passage through a room. Links are bidirectional
+and require positive distances in metres. Only declare public access after
+the source has validated the permission and review state. Attach closure
+tags at both ends of a door and identify every change in height. Keep the
+network and policy immutable while using a router because filtered graphs
+are cached. Construct a new router for a new revision.
+
+- `walk` can use stairs. Links marked `measuredOnly` also require `measured: true`.
+- `nosteps` excludes stairs, escalators, local steps and sill links. Set
+  `avoidSills` to exclude other links with raised thresholds.
+- `strict` also applies the venue's exclusion tags and disallows unconfirmed
+  connectors, raised thresholds and ramps without adequate grade, gap and
+  width evidence. These filters cannot establish real-world accessibility.
+
+The result contains vertex and link indices, metres and any connection
+uncertainty. A route may use an uncertain connector (`usesUncertainConnector`).
+With a site `reference` vertex, a confirmed route may still depend on one to
+reach that section from the reference (`referenceViaUncertainConnector`).
+`local` flags a disconnected section. Return value `null` means no route
+is available for these keys and filters.
+
+**Directory and drawings** — `createIndoorDirectory` supplies `get(key)`,
+`search(query, limit)` and `pick(label, floor)`. Resolve duplicate labels
+with explicit `targets`. A provider can supply its own ranking function.
+`openIndoorMapsDirectory`, `decodeOpenIndoorDrawing` and
+`projectOpenIndoorPoint` adapt the OpenIndoorMaps directory, binary mesh
+and source coordinates. Other sources can implement `IndoorDirectory`,
+`IndoorDrawing` and `IndoorProjection` directly. Mesh positions are local
+metres with Y up. Place coordinates use X/Z. Labels and annotations use
+millimetres. The projection maps source levels to floor IDs and converts
+route points to the local frame. `floorJourney` separates visits to the
+same floor. `indoorOverview` returns a continuous X/Z line for the basemap.
+
+**View and interaction** — Import `createIndoorScene` and `createIndoorVisitor`
+from `@pgmaps/geo-toolkit/indoor/rendering` with the optional `three` peer
+and matching `@types/three` for TypeScript. The scene requests a shell
+with `loadDrawing(null, signal)`, then loads specific floors as needed.
+Supply the visitor with the directory, projection, scene factory, trusted
+styles and an abortable directions service. Mount it in a sized host and
+call `dispose()` on teardown. The visitor handles plan and 3D camera
+controls, floor switching, selection, highlighting and step focus. The host
+owns the search fields, instructions and presentation of warnings.
+
+**Combined trips** — Pass the feasible start and end approaches to
+`selectIndoorJourney`. Each contains a stop, metres including any transfer
+distance, and an optional entrance ID and indoor leg. The host callback
+returns an outdoor walk, metres and priority, or `null` for an impossible
+pair. Identical entrance IDs are skipped. Lower priority numbers win, then
+shorter total distance. No matching pair returns `undefined`. The host
+must supply the actual entrances, outdoor network and permitted profiles.
+
+### Printable guides
+
+`renderIndoorGuide(sheet, options)` from `/indoor` returns a standalone SVG
+string. An `IndoorGuide` contains a sheet size in points (72 per inch), paths
+with named paint roles, plain text captions, keyed building and destination
+entries, symbols and an optional empty legend. The origin is at the upper
+left. Each entry has a unique ID, a drawing point and a printed list position.
+Use the same building ID on multiple paths to highlight its wings together.
+
+```ts
+import { renderIndoorGuide, type IndoorGuide } from '@pgmaps/geo-toolkit/indoor'
+
+function draw(sheet: IndoorGuide, selected: string) {
+  return {
+    print: renderIndoorGuide(sheet),
+    preview: renderIndoorGuide(sheet, { interactive: true, selected }),
+  }
+}
+```
+
+An interactive guide exposes `data-guide-id` groups and focusable keys for
+the host's click and keyboard handlers. Pass `frame: [x, y, width, height]`
+to show only the diagram within that crop, and `portrait: true` to rotate
+the crop and keep the keys upright. Generate the print version separately
+to omit interaction state. The venue owns source import and any mapping of
+guide IDs to directory keys. Never use a printed marker as a routing vertex.
+
+## Local 3D scenes
+
+Use `@pgmaps/geo-toolkit/local-scene` for a drawing in local coordinates.
+Install the optional `three` peer and matching `@types/three` for TypeScript.
+The host supplies a sized container, a WebGL-capable browser and data. Each
+vertex has a float32 XYZ position (Y up) and three display RGB bytes. Each
+triangle uses three unsigned 16- or 32-bit indices.
+
+```ts
+import { Vector3 } from 'three'
+import { createLocalMesh, createLocalScene, type LocalMeshData } from '@pgmaps/geo-toolkit/local-scene'
+
+function mount(host: HTMLElement, data: LocalMeshData) {
+  let pending = 0
+  function schedule() {
+    if (pending) return
+    pending = requestAnimationFrame(() => {
+      pending = 0
+      view.render()
+    })
+  }
+  const mesh = createLocalMesh(data)
+  const view = createLocalScene({ label: 'Floor plan', onChange: schedule })
+  view.scene.add(mesh.object)
+  host.append(view.canvas)
+  Object.assign(view.canvas.style, { width: '100%', height: '100%' })
+  const observer = new ResizeObserver(() => {
+    const { clientWidth: width, clientHeight: height } = host
+    if (!width || !height) return
+    view.resize(width, height, window.devicePixelRatio)
+    const zoom = view.frame(mesh.object.geometry, { width, height, offset: new Vector3(0, 100, 100) })
+    view.focus(view.controls.target, zoom * 0.9)
+  })
+  observer.observe(host)
+  return () => {
+    observer.disconnect()
+    cancelAnimationFrame(pending)
+    mesh.dispose()
+    view.dispose()
+  }
+}
+```
+
+`frame` aims the camera and returns the projected fit scale. `focus` applies
+the desired zoom. `setPlan(true)` switches to an overhead view on the same
+canvas. `project` and `pick` use CSS pixels relative to the canvas. The host
+owns mesh lifetimes, labels, floor selection and routing.
 
 ## Eye-level view
 
