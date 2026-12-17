@@ -1066,7 +1066,11 @@ receives the feature id, a `MapFeatureClickEvent` (modifier keys plus the
 clicked `lngLat`, null for synthetic clicks) and the feature's properties. For a
 plain HTML popup at the click, pass `clickHtml` instead; it mirrors `hoverHtml`
 and, like it, inserts the returned string as HTML, so escape interpolated data
-(`escapeHtml` or `mapTooltipHtml` from `/ui`).
+(`escapeHtml` from `/ui`). The click card draws its own frame and close button, so
+give it unframed markup: `mapPopupHtml` from `/ui` takes the same title and rows as
+`mapTooltipHtml`, which is the framed hover card. The button, Escape or a click
+elsewhere on the map closes it, and while it is open the layer shows no hover card
+for the same feature.
 
 `onFeatureHover` on `MapFillLayer` is called when the feature under the pointer
 changes, with its `idProperty` value and properties, and with `null` when the

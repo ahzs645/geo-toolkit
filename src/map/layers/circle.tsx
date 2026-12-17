@@ -41,7 +41,7 @@ export type MapCircleLayerProps = MapLayerZoomRange & {
   /** Receives the feature id, modifier keys with the clicked `lngLat`, and its properties. */
   onFeatureClick?: MapFeatureClickHandler
   hoverHtml?: (properties: Record<string, unknown>) => string | null
-  /** Popup HTML opened at the clicked position. Escape any data you interpolate. */
+  /** Popup HTML opened at the clicked position, inside a framed card with a close button. Escape any data you interpolate. */
   clickHtml?: MapFeatureHtml
   /** Disable and dismiss hover cards while an external interaction is active. */
   hoverEnabled?: boolean
@@ -136,7 +136,11 @@ export function MapCircleLayer({
     })
 
     const removeTooltip = () => tooltipRef.current?.remove()
-    const clickPopup = createClickPopup(map, () => clickHtmlRef.current)
+    const clickPopup = createClickPopup(
+      map,
+      () => clickHtmlRef.current,
+      () => idPropRef.current,
+    )
     const handleClick = (event: unknown) => {
       const e = event as Parameters<typeof featureClickEvent>[0] & {
         preventDefault?: () => void
@@ -176,7 +180,7 @@ export function MapCircleLayer({
         return
       }
       const properties = e.features?.[0]?.properties
-      const html = properties ? hoverHtmlRef.current?.(properties) : null
+      const html = properties && !clickPopup.shows(properties) ? hoverHtmlRef.current?.(properties) : null
       if (!html || !e.lngLat) {
         removeTooltip()
         return

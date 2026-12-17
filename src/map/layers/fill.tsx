@@ -88,7 +88,7 @@ export type MapFillLayerProps = MapLayerZoomRange & {
    * recolour the map relative to what is hovered.
    */
   onFeatureHover?: (id: string | null, properties: Record<string, unknown> | null) => void
-  /** Popup HTML opened at the clicked position. Escape any data you interpolate. */
+  /** Popup HTML opened at the clicked position, inside a framed card with a close button. Escape any data you interpolate. */
   clickHtml?: MapFeatureHtml
   /**
    * Fill opacity applied to the feature under the pointer. Off by default;
@@ -248,7 +248,11 @@ export function MapFillLayer({
       })
     }
 
-    const clickPopup = createClickPopup(map, () => clickHtmlRef.current)
+    const clickPopup = createClickPopup(
+      map,
+      () => clickHtmlRef.current,
+      () => idPropRef.current,
+    )
     const handleClick = (event: unknown) => {
       const e = event as Parameters<typeof featureClickEvent>[0] & {
         preventDefault?: () => void
@@ -321,7 +325,7 @@ export function MapFillLayer({
         return
       }
       const properties = e.features?.[0]?.properties
-      const html = properties ? formatter(properties) : null
+      const html = properties && !clickPopup.shows(properties) ? formatter(properties) : null
       if (!html || !e.lngLat) {
         removeTooltip()
         return

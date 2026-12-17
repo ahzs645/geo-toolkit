@@ -26,7 +26,7 @@ export type MapLineLayerProps = MapLayerZoomRange & {
   /** Optional GeoJSON tiling simplification tolerance; 0 preserves source vertices. */
   sourceTolerance?: number
   hoverHtml?: (properties: Record<string, unknown>) => string | null
-  /** Popup HTML opened at the clicked position. Escape any data you interpolate. */
+  /** Popup HTML opened at the clicked position, inside a framed card with a close button. Escape any data you interpolate. */
   clickHtml?: MapFeatureHtml
   /** Draw-order slot shared with the other vector layers; higher draws on top. */
   layerOrder?: number
@@ -162,7 +162,11 @@ export function MapLineLayer({
       },
     })
 
-    const clickPopup = createClickPopup(map, () => clickHtmlRef.current)
+    const clickPopup = createClickPopup(
+      map,
+      () => clickHtmlRef.current,
+      () => idPropRef.current,
+    )
     const handleClick = (event: unknown) => {
       const e = event as Parameters<typeof featureClickEvent>[0] & {
         preventDefault?: () => void
@@ -206,7 +210,8 @@ export function MapLineLayer({
         popup.remove()
         return
       }
-      const html = hoverHtmlRef.current?.(event.features[0].properties ?? {})
+      const properties = event.features[0].properties ?? {}
+      const html = clickPopup.shows(properties) ? null : hoverHtmlRef.current?.(properties)
       if (!html) {
         popup.remove()
         return
