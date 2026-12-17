@@ -1017,3 +1017,24 @@ and each place's slot, chosen by `assignRing` so leaders keep the places'
 angular order and do not cross. Values are drawn counter-clockwise from the
 top in legend order; pass `emphasized` for legend hover and `itemProps` for
 host tooltips and data attributes.
+
+## Power lines and airborne LiDAR
+
+These pure entry points have no runtime peers. Hosts own data, source attribution, terrain, rendering, styling and animation.
+
+```ts
+import { powerRoute, powerGeometry, spanView } from '@pgmaps/geo-toolkit/calculations/power-lines'
+
+const route = powerRoute([
+  {point: [1, 48], design: 'delta', height: 30, attachments: [[-10,24],[0,24],[10,24]], sag: [7,7,7]},
+  {point: [1.004, 48], design: 'delta', height: 31, attachments: [[-10,25],[0,25],[10,25]]},
+])
+const segments = powerGeometry(route, [120, 125])
+const camera = spanView(route, 0, 0.5, true)
+```
+
+Supply an ordered, connected path of distinct, local longitude/latitude points. Split branches, long data gaps and antimeridian crossings before calling. The route retains support order, cumulative spherical distance in metres, a tangent for orienting each frame, and outgoing bearing. For flight targets, vary the span index and fraction or request the perpendicular view. Terrain and all dimensions are in metres. Null heights suppress adjacent spans. The three procedural designs are a V-shaped delta frame, tapered lattice and pole. Keep attachment pairs (right of path, above base) in consistent wire order. Omit outgoing sag to break a connection. Nonnegative sag is drop below the straight chord at midspan. The approximation uses a vertical parabola. Feed the returned segment endpoints to a 3D line renderer, colour by part or zero-based support/span index, and use band for wire picking. Enlarging the optional display scale also scales sag.
+
+`@pgmaps/geo-toolkit/calculations/power-scan` works on one short, straight strip at a time. Reproject and crop off the UI thread. Use local metres for x along the line and y to the right, with z and ground in the same datum. `detectSupports` finds dense four-metre windows of elevated points, ranks by return count and suppresses adjacent peaks. Inspect the results against imagery or another flight. Set height, width, minimum separation and counts for the line design, trees and point density. `fitWireBands` takes two ordered supports, expected offsets, search radius, minimum height and end buffer. It fits a quadratic using median returns in 30 bins and rejects outlying bins. It returns null when a band lacks support or a credible fit. Review the fit before using it.
+
+`vegetationProfile` accepts externally tagged vegetation returns and returns the smallest signed vertical difference from any fitted band within the chosen lateral radius in each distance bin. Missing samples stay null. Report sampling thresholds, dates, and the uncertainty of the vegetation labels. The results are screening estimates. They cannot establish safe operating clearances or account for load, weather or conductor motion.
