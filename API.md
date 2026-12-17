@@ -2177,3 +2177,36 @@ The host can style the floating readout with `renderLabel` and use
 
 Pass `preview ?? limit` to the calculation when non-null. Clear the filter by
 setting `limit` to null. Both release and cancellation send a null preview.
+
+## Power lines and airborne LiDAR
+
+These pure entry points have no runtime peers. Hosts own data, source attribution, terrain, rendering, styling and animation.
+
+```ts
+import { powerRoute, powerGeometry, spanView } from '@pgmaps/geo-toolkit/calculations/power-lines'
+
+const route = powerRoute([
+  {point: [1, 48], design: 'delta', height: 30, attachments: [[-10,24],[0,24],[10,24]], sag: [7,7,7]},
+  {point: [1.004, 48], design: 'delta', height: 31, attachments: [[-10,25],[0,25],[10,25]]},
+])
+const segments = powerGeometry(route, [120, 125])
+const camera = spanView(route, 0, 0.5, true)
+```
+
+Supply an ordered, connected path of distinct, local longitude/latitude points. Split branches, long data gaps and antimeridian crossings before calling. The route retains support order, cumulative spherical distance in metres, a tangent for orienting each frame, and outgoing bearing. For flight targets, vary the span index and fraction or request the perpendicular view. Terrain and all dimensions are in metres. Null heights suppress adjacent spans. The three procedural designs are a V-shaped delta frame, tapered lattice and pole. Keep attachment pairs (right of path, above base) in consistent wire order. Omit outgoing sag to break a connection. Nonnegative sag is drop below the straight chord at midspan. The approximation uses a vertical parabola. Feed the returned segment endpoints to a 3D line renderer, colour by part or zero-based support/span index, and use band for wire picking. Enlarging the optional display scale also scales sag.
+
+`@pgmaps/geo-toolkit/calculations/power-scan` works on one short, straight strip at a time. Reproject and crop off the UI thread. Use local metres for x along the line and y to the right, with z and ground in the same datum. `detectSupports` finds dense four-metre windows of elevated points, ranks by return count and suppresses adjacent peaks. Inspect the results against imagery or another flight. Set height, width, minimum separation and counts for the line design, trees and point density. `fitWireBands` takes two ordered supports, expected offsets, search radius, minimum height and end buffer. It fits a quadratic using median returns in 30 bins and rejects outlying bins. It returns null when a band lacks support or a credible fit. Review the fit before using it.
+
+`vegetationProfile` accepts externally tagged vegetation returns and returns the smallest signed vertical difference from any fitted band within the chosen lateral radius in each distance bin. Missing samples stay null. Report sampling thresholds, dates, and the uncertainty of the vegetation labels. The results are screening estimates. They cannot establish safe operating clearances or account for load, weather or conductor motion.
+
+### Local 3D assemblies
+
+Import `powerAssembly` from `@pgmaps/geo-toolkit/calculations/power-assembly`. For a single support call `powerAssembly(route, index, { start: 480 })`. Include `end` in the same elevation datum to generate the connected outgoing span. The optional fourth parameter sets wire subdivisions, default 48. A missing end elevation, terminal support or break produces a tower only. The returned origin is longitude, latitude and base elevation. Local coordinates are right-handed metres, +X to the right of the outgoing bearing, +Y up and −Z along the span. The plan preserves the bisectors at bends and the rise between bases.
+
+Use `stages` for reversible part visibility, `sockets` for attachment locations ordered by support and wire band, and `pieces` for solid or line rendering. Each piece has an ID, route index, role, shape and two local endpoints. A disc's endpoints describe its diameter and its centre lies on a vertical string. Pads extend down from each frame leg for illustration. Piece counts include subdivisions and schematic hardware. They are unsuitable for procurement. The renderer owns material, thickness, animation, mesh disposal and export. For other projections, pass `project(index, right, forward)` to `powerGeometry` to position members in a custom frame. The callback returns horizontal coordinates. The offsets already include display scaling. Z remains elevation above the common datum.
+
+### Route cameras and canopy geometry
+
+Use `routeCamera(route, turnMetres)` from `@pgmaps/geo-toolkit/calculations/route-camera` with a `powerRoute` or local stations containing `point` (longitude, latitude), cumulative `metres` starting at zero and outgoing `bearing` in degrees clockwise from north. Split at discontinuities or the antimeridian. The returned sampler takes a distance in metres and gives a clamped segment index, fraction, centre and smoothed bearing. Turn radii never exceed half either adjacent segment. For continuous motion pass elapsed seconds multiplied by metres per second. Use `blendCamera(from, to, fraction)` for eased local position, zoom, pitch and short-arc heading transitions. For an orbit add a time-based bearing offset to a fixed target. `terrainPitch(pitch, run, behind, target)` compensates for rising foreground when both elevations are known in a common metric datum. It cannot guarantee obstacle clearance. The host owns playback, padding, terrain queries and interruption.
+
+Import `canopySamples` and `coniferMesh` from `@pgmaps/geo-toolkit/calculations/canopy`. Pass an iterable of local metric `LineReturn` values with explicit vegetation evidence, a grid `cell` size and `minHeight` in metres, and a positive integer `minReturns`. Each supported cell returns the observed point at the lower 95th percentile of relative height and its cell count. Empty cells stay empty. Sort or tile large scans off the UI thread. A representative canopy point is unsuitable for tree counts or clearance analysis. `coniferMesh(sides, tiers)` produces unindexed triangle attributes for positions, normals and RGB colour multipliers with +Z up. Instance at terrain elevation and scale by crown radius, radius and height.
