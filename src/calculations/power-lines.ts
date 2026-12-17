@@ -18,6 +18,8 @@ export interface PowerSegment {
   /** Support index or the first support of a span. */
   index: number
   part: 'structure' | 'brace' | 'insulator' | 'wire'
+  /** Additional detail for solid models. Part and band retain their map semantics. */
+  detail?: 'arm' | 'disc'
   band?: number
 }
 
@@ -84,7 +86,13 @@ export function wireElevation(start: number, end: number, sag: number, t: number
 export function powerGeometry(
   route: PowerRoute,
   ground: readonly (number | null)[],
-  options: { scale?: number; detailed?: boolean; sections?: number } = {},
+  options: {
+    scale?: number
+    detailed?: boolean
+    sections?: number
+    /** Map scaled offsets (metres) to horizontal coordinates. Elevation stays on Z. */
+    project?: (index: number, right: number, forward: number) => LinePosition
+  } = {},
 ) {
   const { scale = 1, detailed = true, sections = 24 } = options
   if (!(scale > 0) || !Number.isFinite(scale) || !Number.isInteger(sections) || sections < 2 || sections > 1024)
@@ -99,14 +107,24 @@ export function powerGeometry(
     }
     const cos = Math.cos(axis),
       sin = Math.sin(axis)
-    const pos = (x: number, y: number, z: number): LineVertex => [
-      lon + ((cos * x + sin * y) * scale) / (111195 * Math.cos(lat * rad)),
-      lat + ((-sin * x + cos * y) * scale) / 111195,
-      z0 + z * scale,
-    ]
-    function add(a: LineVertex, b: LineVertex, part: PowerSegment['part'] = 'structure') {
-      lines.push({ a, b, index, part })
+    const pos = (x: number, y: number, z: number): LineVertex =>
+      options.project
+        ? [...options.project(index, x * scale, y * scale), z0 + z * scale]
+        : [
+            lon + ((cos * x + sin * y) * scale) / (111195 * Math.cos(lat * rad)),
+            lat + ((-sin * x + cos * y) * scale) / 111195,
+            z0 + z * scale,
+          ]
+    function add(
+      a: LineVertex,
+      b: LineVertex,
+      part: PowerSegment['part'] = 'structure',
+      detail?: PowerSegment['detail'],
+    ) {
+      lines.push({ a, b, index, part, detail })
     }
+    const armMember = (a: LineVertex, b: LineVertex, part: 'structure' | 'brace' = 'structure') =>
+      add(a, b, part, 'arm')
     const reach = Math.max(...attachments.map(([x]) => Math.abs(x)), h * 0.04)
     // A square truss between two arbitrary levels. Each leg has four faces.
     function truss(x0: number, z0: number, r0: number, x1: number, z1: number, r1: number, bays: number) {
@@ -136,19 +154,19 @@ export function powerGeometry(
       for (const sign of [-1, 1]) {
         truss(sign * h * 0.018, 0, h * 0.014, sign * reach * 0.56, top, h * 0.029, 9)
         const peak = pos(sign * reach * 0.6, 0, h)
-        add(pos(sign * reach, 0, top), peak)
-        add(peak, pos(0, 0, top + h * 0.04))
-        if (detailed) add(pos(sign * reach * 0.55, 0, top), peak, 'brace')
+        armMember(pos(sign * reach, 0, top), peak)
+        armMember(peak, pos(0, 0, top + h * 0.04))
+        if (detailed) armMember(pos(sign * reach * 0.55, 0, top), peak, 'brace')
       }
       for (const side of [-1, 1]) {
         const arm = (x: number, z: number) => pos(x, side * h * 0.018, z)
-        add(arm(-reach, top), arm(reach, top))
-        add(arm(-reach, top + h * 0.04), arm(reach, top + h * 0.04))
+        armMember(arm(-reach, top), arm(reach, top))
+        armMember(arm(-reach, top + h * 0.04), arm(reach, top + h * 0.04))
         if (detailed)
           for (let j = 0; j < 16; j++) {
             const x = (j / 8 - 1) * reach
-            add(arm(x, top), arm(x + reach / 8, top + h * 0.04), 'brace')
-            add(arm(x, top), arm(x, top + h * 0.04), 'brace')
+            armMember(arm(x, top), arm(x + reach / 8, top + h * 0.04), 'brace')
+            armMember(arm(x, top), arm(x, top + h * 0.04), 'brace')
           }
       }
     } else if (design === 'pole') {
@@ -162,17 +180,18 @@ export function powerGeometry(
       const level = design === 'delta' ? Math.max(z, h * 0.93) : Math.min(h, z + (design === 'pole' ? 0 : h * 0.068))
       const joint = pos(x, 0, level)
       if (design === 'delta') {
-        add(pos(x, -h * 0.018, level), pos(x, h * 0.018, level))
+        armMember(pos(x, -h * 0.018, level), pos(x, h * 0.018, level))
       } else if (x !== 0) {
-        add(pos(0, 0, Math.min(level, h * 0.95)), joint)
-        if (design === 'lattice') for (const s of [-1, 1]) add(pos(0, s * h * 0.02, level - h * 0.086), joint, 'brace')
+        armMember(pos(0, 0, Math.min(level, h * 0.95)), joint)
+        if (design === 'lattice')
+          for (const s of [-1, 1]) armMember(pos(0, s * h * 0.02, level - h * 0.086), joint, 'brace')
       }
       if (level > z) {
         add(joint, tip, 'insulator')
         if (detailed)
           for (let n = 1; n <= 6; n++) {
             const y = z + ((level - z) * n) / 7
-            add(pos(x - 0.32, 0, y), pos(x + 0.32, 0, y), 'insulator')
+            add(pos(x - 0.32, 0, y), pos(x + 0.32, 0, y), 'insulator', 'disc')
           }
       }
       return tip
