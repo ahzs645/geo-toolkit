@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react'
-import { Brush, CartesianGrid, Line, LineChart, ReferenceArea, Tooltip, XAxis, YAxis } from 'recharts'
+import { Brush, CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts'
 import { SizedChart } from './XYPlot.js'
 import { rangeIndices, type NumericRange } from './geometry.js'
 import { axisStyle, tooltipStyle, tooltipWrapperStyle, numberLabel } from './axes.js'
-import type { ChartAxis, ChartSeries, TimelineRow } from './types.js'
+import type { ChartAxis, ChartBand, ChartReference, ChartSeries, TimelineRow } from './types.js'
 
 /** Room the x-axis label adds under the ticks, and its gap above the navigator, in pixels. */
 const X_LABEL_BAND = 24
@@ -24,6 +24,8 @@ export function TimeSeriesChart({
   formatTooltipX,
   formatNavigatorX,
   showPoints = false,
+  references = [],
+  bands = [],
   empty = 'No observations.',
 }: {
   rows: TimelineRow[]
@@ -41,6 +43,10 @@ export function TimeSeriesChart({
   formatNavigatorX?: (value: number) => string
   /** Show observation markers, useful for sparse or aggregated series. */
   showPoints?: boolean
+  /** Opt-in threshold lines, drawn where the Y scale reaches them (see `ChartReference.extendScale`). */
+  references?: readonly ChartReference[]
+  /** Opt-in class bands behind the lines. They never change the Y scale. */
+  bands?: readonly ChartBand[]
   empty?: ReactNode
 }) {
   const [drag, setDrag] = useState<[number, number] | null>(null)
@@ -118,6 +124,38 @@ export function TimeSeriesChart({
               labelFormatter={(value) => (formatTooltipX ?? xAxis.format ?? numberLabel)(Number(value))}
               formatter={(value, name) => [value == null ? 'Missing' : formatValue(Number(value)), name]}
             />
+            {bands.map((band) => (
+              <ReferenceArea
+                key={`band-${band.id}`}
+                y1={band.from ?? undefined}
+                y2={band.to ?? undefined}
+                fill={band.color}
+                fillOpacity={band.opacity ?? 0.14}
+                stroke="none"
+                ifOverflow="hidden"
+                label={
+                  band.label
+                    ? { value: band.label, position: 'insideRight', fill: axisStyle.stroke, fontSize: 10 }
+                    : undefined
+                }
+              />
+            ))}
+            {references.map((reference) => (
+              <ReferenceLine
+                key={`reference-${reference.id}`}
+                y={reference.value}
+                stroke={reference.color ?? 'hsl(var(--muted-foreground))'}
+                strokeDasharray={reference.dashed === false ? undefined : '5 4'}
+                strokeWidth={1.25}
+                ifOverflow={reference.extendScale ? 'extendDomain' : 'hidden'}
+                label={{
+                  value: reference.label,
+                  position: 'insideTopLeft',
+                  fill: reference.color ?? axisStyle.stroke,
+                  fontSize: 10,
+                }}
+              />
+            ))}
             {series.map((item) => (
               <Line
                 key={item.id}

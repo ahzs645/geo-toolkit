@@ -20,6 +20,11 @@ export interface SelectableBarChartProps {
   formatValue?: (value: number) => string
   missingLabel?: string
   className?: string
+  /**
+   * Opt-in `horizontal`: one row per category, label then bar then value, for many categories or a
+   * narrow panel. Values must not be negative; the bars share a zero baseline at the left.
+   */
+  orientation?: 'vertical' | 'horizontal'
 }
 
 /** Display the whole comparison set. The caller decides which other views to filter. */
@@ -31,7 +36,20 @@ export function SelectableBarChart({
   formatValue = String,
   missingLabel = '—',
   className,
+  orientation = 'vertical',
 }: SelectableBarChartProps) {
+  if (orientation === 'horizontal')
+    return (
+      <HorizontalBars
+        label={label}
+        items={items}
+        selectedId={selectedId}
+        onSelectionChange={onSelectionChange}
+        formatValue={formatValue}
+        missingLabel={missingLabel}
+        className={className}
+      />
+    )
   let min = 0
   let max = 0
   for (const { value } of items) {
@@ -99,6 +117,61 @@ export function SelectableBarChart({
           )
         })}
       </div>
+    </div>
+  )
+}
+
+function HorizontalBars({
+  label,
+  items,
+  selectedId,
+  onSelectionChange,
+  formatValue,
+  missingLabel,
+  className,
+}: Required<Pick<SelectableBarChartProps, 'formatValue' | 'missingLabel'>> &
+  Omit<SelectableBarChartProps, 'formatValue' | 'missingLabel' | 'orientation'>) {
+  let max = 0
+  for (const { value } of items) if (value != null && Number.isFinite(value)) max = Math.max(max, value)
+  return (
+    <div role="group" aria-label={label} className={cn('flex min-h-0 flex-col gap-0.5 overflow-y-auto', className)}>
+      {items.map((item) => {
+        const value = item.value != null && Number.isFinite(item.value) ? item.value : null
+        const active = selectedId === item.id
+        const name =
+          item.ariaLabel ?? [item.label, item.detail, value ?? 'No data'].filter((v) => v != null).join(' · ')
+        const width = max > 0 && value != null ? (Math.max(value, 0) / max) * 100 : 0
+        return (
+          <button
+            key={item.id}
+            type="button"
+            aria-label={name}
+            title={item.tooltip ?? name}
+            aria-pressed={active}
+            onClick={() => onSelectionChange(active ? null : item.id)}
+            className="grid min-h-7 grid-cols-[minmax(4.5rem,40%)_1fr_auto] items-center gap-2 rounded-md px-1.5 text-left text-xs hover:bg-muted/50 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-ring aria-pressed:bg-accent"
+          >
+            <span className="min-w-0">
+              <span className="block truncate font-medium">{item.label}</span>
+              {item.detail && <span className="block truncate text-[11px] text-muted-foreground">{item.detail}</span>}
+            </span>
+            <span className="relative h-3.5 min-w-0 rounded-sm bg-muted/60">
+              <span
+                className="absolute inset-y-0 left-0 rounded-sm transition-opacity"
+                style={{
+                  width: width + '%',
+                  minWidth: value ? 2 : 0,
+                  backgroundColor: item.color,
+                  opacity: selectedId != null && !active ? 0.35 : 1,
+                }}
+              />
+            </span>
+            <span className="min-w-6 text-right font-semibold tabular-nums">
+              {value == null ? missingLabel : formatValue(value)}
+            </span>
+          </button>
+        )
+      })}
     </div>
   )
 }

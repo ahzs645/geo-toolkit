@@ -2,6 +2,7 @@ export { ChartViewport } from './charts/ChartViewport.js'
 export { captureChartSvg, rasterizeChart } from './charts/export.js'
 export { SizedChart, XYPlot } from './charts/XYPlot.js'
 export { TimeSeriesChart } from './charts/TimeSeriesChart.js'
+export { TimelineColumnChart, regularColumns, type TimelineColumn } from './charts/TimelineColumnChart.js'
 export { LineBandChart } from './charts/LineBandChart.js'
 export { ScatterPlot } from './charts/ScatterPlot.js'
 export { ScatterPoints } from './charts/ScatterPoints.js'
@@ -10,6 +11,8 @@ export type { XYDomain, XYSelection, NumericRange, PlotInsets } from './charts/g
 export type { ScatterPoint, ScatterSeries } from './charts/ScatterPoints.js'
 export type {
   ChartAxis,
+  ChartBand,
+  ChartReference,
   ChartSeries,
   TimelineRow,
   LineBandPoint,
