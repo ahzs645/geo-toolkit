@@ -5,8 +5,12 @@ import type { IndoorProfile } from './accessibility.js'
 import type { IndoorDirectory, IndoorPlace } from './directory.js'
 import type { IndoorDrawing } from './geometry.js'
 import { indoorOverview, type IndoorProjection, type IndoorRouteShape } from './floors.js'
-import type { IndoorRoomLabels, IndoorSceneStatus, createIndoorScene } from './rendering.js'
+import type { IndoorGuide, IndoorRoomLabels, IndoorSceneStatus, createIndoorScene } from './rendering.js'
 import { selectIndoorJourney } from './journey.js'
+
+/** Metres across the ground along a step. */
+const walked = (points: number[][]) =>
+  points.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot(x - points[i][0], y - points[i][1]), 0) * 0.3048
 
 export interface IndoorDirections {
   path: IndoorRouteShape
@@ -105,6 +109,7 @@ export function createIndoorVisitor<F extends string>(options: IndoorVisitorOpti
           view.focusPlace(options.label(p), p.local)
         },
         clearRoute() {
+          view.follow(undefined)
           view.setRoute(undefined)
         },
         async directions(from: string, to: string, profile: IndoorProfile, signal: AbortSignal) {
@@ -120,12 +125,18 @@ export function createIndoorVisitor<F extends string>(options: IndoorVisitorOpti
             line: indoorOverview(path, projection),
             metres,
             warnings,
-            steps: instructions.map((s) => ({ floor: projection.floorOf(s.levelId), message: s.message })),
-            show(index?: number) {
+            steps: instructions.map((s) => ({
+              floor: projection.floorOf(s.levelId),
+              message: s.message,
+              metres: walked(s.pointsFeet),
+            })),
+            /** With a guide the camera travels to the step, facing the way it goes. */
+            show(index?: number, guide?: IndoorGuide<F>) {
               const step = index === undefined ? undefined : instructions[index]
-              setFloor(projection.floorOf(step?.levelId ?? path.nodes[0].levelId))
+              view.follow(step && guide)
               view.setRoute(path)
-              if (step) view.focusStep(step)
+              setFloor((step && guide?.floor) ?? projection.floorOf(step?.levelId ?? path.nodes[0].levelId))
+              if (step) view.focusStep(step, guide)
             },
           }
         },

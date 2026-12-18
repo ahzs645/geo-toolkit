@@ -84,6 +84,19 @@ export interface LocalSceneOptions {
   maxTilt?: number
 }
 
+/** Where the camera looks, and from which side. */
+export interface LocalPose {
+  target: THREE.Vector3
+  zoom: number
+  /** Radians from straight above. */
+  tilt: number
+  /** The camera's side of the target about Y, in radians from +Z. Kept when left out. */
+  azimuth?: number
+}
+
+/** The azimuth that puts a direction across the ground at the top of the screen. */
+export const facing = (x: number, z: number) => Math.atan2(-x, -z)
+
 /** The host schedules renders and owns the meshes. One canvas serves both plan and oblique views. */
 export function createLocalScene({
   label,
@@ -108,7 +121,64 @@ export function createLocalScene({
   let width = 1,
     height = 1
 
+  let moving = 0
+  function still() {
+    cancelAnimationFrame(moving)
+    moving = 0
+  }
+  function pose({ target, zoom, tilt, azimuth = 0 }: LocalPose) {
+    const orbit = new THREE.Spherical(camera.position.distanceTo(controls.target), Math.max(1e-6, tilt), azimuth)
+    controls.minPolarAngle = 1e-6
+    controls.maxPolarAngle = maxTilt
+    controls.target.copy(target)
+    camera.position.copy(target).add(new THREE.Vector3().setFromSpherical(orbit))
+    camera.zoom = THREE.MathUtils.clamp(zoom, controls.minZoom, controls.maxZoom)
+    camera.updateProjectionMatrix()
+    controls.update()
+    onChange()
+  }
+  const current = (): Required<LocalPose> => {
+    const { theta, phi } = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target))
+    return { target: controls.target.clone(), zoom: camera.zoom, tilt: phi, azimuth: theta }
+  }
+  /** Moves there over `ms`, the short way round. A touch, or any other camera call, takes over. */
+  function move(to: LocalPose, ms: number) {
+    still()
+    const from = current()
+    const tilt = THREE.MathUtils.clamp(to.tilt, 1e-6, maxTilt)
+    const turn = THREE.MathUtils.euclideanModulo((to.azimuth ?? from.azimuth) - from.azimuth + Math.PI, 2 * Math.PI)
+    const azimuth = from.azimuth + turn - Math.PI
+    const settle = () => {
+      pose({ ...to, tilt, azimuth })
+      const plan = tilt < minTilt
+      controls.enableRotate = !plan
+      controls.minPolarAngle = plan ? 1e-6 : minTilt
+      controls.maxPolarAngle = plan ? 1e-6 : maxTilt
+    }
+    if (!(ms > 0)) return settle()
+    let began: number | undefined
+    const step = (now: number) => {
+      began ??= now
+      const t = Math.min(1, (now - began) / ms)
+      const k = t * t * (3 - 2 * t)
+      if (t === 1) {
+        moving = 0
+        return settle()
+      }
+      moving = requestAnimationFrame(step)
+      pose({
+        target: from.target.clone().lerp(to.target, k),
+        zoom: from.zoom * (to.zoom / from.zoom) ** k,
+        tilt: from.tilt + (tilt - from.tilt) * k,
+        azimuth: from.azimuth + (azimuth - from.azimuth) * k,
+      })
+    }
+    moving = requestAnimationFrame(step)
+  }
+  controls.addEventListener('start', still)
+
   function focus(target: THREE.Vector3, zoom: number) {
+    still()
     camera.position.add(target.clone().sub(controls.target))
     controls.target.copy(target)
     camera.zoom = THREE.MathUtils.clamp(zoom, controls.minZoom, controls.maxZoom)
@@ -117,6 +187,7 @@ export function createLocalScene({
     onChange()
   }
   function tilt(radians: number) {
+    still()
     const offset = camera.position.clone().sub(controls.target)
     const orbit = new THREE.Spherical().setFromVector3(offset)
     orbit.phi = THREE.MathUtils.clamp(radians, controls.minPolarAngle, controls.maxPolarAngle)
@@ -130,6 +201,7 @@ export function createLocalScene({
     camera,
     controls,
     focus,
+    move,
     resize(w: number, h: number, pixelRatio = 1) {
       if (!(w > 0 && h > 0 && pixelRatio > 0)) return
       width = w
@@ -186,6 +258,8 @@ export function createLocalScene({
       }
     },
     dispose() {
+      still()
+      controls.removeEventListener('start', still)
       controls.removeEventListener('change', onChange)
       controls.dispose()
       renderer.dispose()
