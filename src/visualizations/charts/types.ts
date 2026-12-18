@@ -40,3 +40,30 @@ export interface XYChartProps {
   onZoom?: (domain: XYDomain | null) => void
   empty?: ReactNode
 }
+
+/** A horizontal line at a published threshold, such as an objective or a standard. */
+export interface ChartReference {
+  id: string
+  value: number
+  label: string
+  color?: string
+  /** Dashed by default; `false` draws a solid line. */
+  dashed?: boolean
+  /**
+   * Widen an automatic Y scale to keep the line in view. Off by default: a threshold far above the
+   * readings would flatten them, so the line is drawn only where the scale already reaches it.
+   */
+  extendScale?: boolean
+}
+/**
+ * A horizontal band behind the plot for a published class (an index category, a management level).
+ * `from` and `to` are data values; an open end runs to the edge of the plot.
+ */
+export interface ChartBand {
+  id: string
+  from: number | null
+  to: number | null
+  color: string
+  label?: string
+  opacity?: number
+}

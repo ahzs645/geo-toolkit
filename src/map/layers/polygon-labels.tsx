@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { cn } from '../../utils.js'
 import { useMap } from '../map-context.js'
 import { MapMarker, MarkerContent } from '../map-markers.js'
@@ -13,6 +14,9 @@ export interface MapPolygonLabelsProps<T> extends MapLayerZoomRange {
   getAnchor: (item: T) => readonly [number, number] | null
   visible?: boolean
   className?: string
+  /** Opt-in per-label look, such as a value badge in its class colour. Applied after `className`. */
+  getClassName?: (item: T) => string | undefined
+  getStyle?: (item: T) => CSSProperties | undefined
   /** Estimated width in screen pixels, including spacing. */
   labelWidth?: (label: string) => number
   labelHeight?: number
@@ -30,6 +34,8 @@ export function MapPolygonLabels<T>({
   minZoom,
   maxZoom,
   className,
+  getClassName,
+  getStyle,
   labelWidth = defaultWidth,
   labelHeight = 30,
 }: MapPolygonLabelsProps<T>) {
@@ -57,7 +63,9 @@ export function MapPolygonLabels<T>({
           className={cn(
             'pointer-events-none whitespace-nowrap rounded bg-background/80 px-1 text-[10px] font-semibold tracking-wide text-foreground',
             className,
+            getClassName?.(item),
           )}
+          style={getStyle?.(item)}
         >
           {label}
         </MarkerContent>

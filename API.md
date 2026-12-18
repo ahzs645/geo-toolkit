@@ -885,6 +885,22 @@ still loads without React. Import `DashboardToolbar`, `RangeControls`,
   `showPoints` adds colored markers to the plot and navigator for sparse or
   aggregated observations. Tooltips retain each descriptor's label and units.
   Chart tooltip cards wrap long content and stay within the measured chart slot.
+- `TimeSeriesChart` also takes opt-in `references` (`{ id, value, label, color?,
+  dashed?, extendScale? }`: horizontal threshold lines such as an objective) and
+  `bands` (`{ id, from, to, color, label?, opacity? }`: published classes drawn
+  behind the lines; a `null` end runs to the plot edge). Bands never change the
+  scale. A reference is drawn only where the automatic scale already reaches it,
+  unless `extendScale` widens the scale to keep it in view: a threshold far above
+  the readings would otherwise flatten them.
+- `TimelineColumnChart` draws a regular series (one row per step, `{ x, y }`)
+  as columns in host-supplied class colours (`colorFor(value)`), with a step
+  that has no observation drawn as a full-height hatched column, so a missing
+  hour never reads as a low value. It takes the same controlled `range` /
+  `onRange`, drag and navigator as `TimeSeriesChart`, plus a fixed `yDomain`
+  for an index. `regularColumns(observations, step)` builds the rows: every step
+  from the first to the last, `null` where nothing was published, and an
+  observation off the step grid dropped rather than moved. Neither classifies,
+  aggregates nor interpolates.
 - `ScatterPlot` takes colored point arrays `{ x, y, ...metadata }`.
   It draws all visible finite points on one high-DPI canvas; a nearest-point
   tooltip receives the original typed point. Radius, opacity, hit radius and
@@ -1011,6 +1027,26 @@ Activate a bar by click, Enter or Space, then activate it again to emit null.
 Pass the same selection to sibling charts. Keep the input categories intact and
 apply the filter to the map, list or export in the host.
 
+`orientation="horizontal"` draws one row per category (label, bar, value)
+against the largest value, for many categories or a narrow side panel; values
+there must not be negative.
+
+`PeriodStrip` from `/ui` is a row of periods, each a value tile in its class
+colour: an observation and the forecasts after it, the years of a series, a set
+of averaging windows. Items are `{ id, label, value, color?, detail?,
+ariaLabel? }`; a `null` value shows `missingLabel` on a neutral tile, never a
+guessed colour, and text on a tile follows `readableTextColor`. Without
+`onSelect` it is a read-only list; with `selectedId` and `onSelect` it is a
+radio group a map or chart can follow. The host supplies the published values
+and labels; the strip never classifies, rounds or reorders them.
+
+`ScaleLegend` takes opt-in `binLabel(bin, index)` to name a class (a published
+category such as "Moderate risk") in place of its numeric range, and `marker`
+(`{ value, label? }`) to point at one observation on the bar, placed by the same
+numeric positions as the bins and clamped to the ends; a missing value draws no
+pointer. `scaleLegendPosition(legend, value)` returns that position from 0 to 1
+for a host's own marks.
+
 `SearchableSelectField` from `/ui` takes a `label`, `allLabel`, nullable string
 `value`, `onValueChange` and an ordered array of `SearchableOption` records.
 Search matches the ID, label and optional detail. Enter accepts the first match.
@@ -1049,7 +1085,8 @@ click-through HTML markers on settled views, including on raster styles without
 glyphs. Supply filtered `items` in priority order and return an interior point
 from `getAnchor`. A null anchor or label skips the record. Earlier labels win
 collisions. Use `className`, `labelWidth(text)` and `labelHeight` to tune the
-style and estimated footprint in pixels.
+style and estimated footprint in pixels. Opt-in `getClassName(item)` and `getStyle(item)` style
+one label, such as a value badge whose text follows its class colour.
 
 ```tsx
 <MapCircleLayer data={dots} color="teal" maxZoom={9} />
