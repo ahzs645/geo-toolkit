@@ -94,6 +94,10 @@
       "types": "./dist/poster/index.d.ts",
       "default": "./dist/poster/index.js"
     },
+    "./radar": {
+      "types": "./dist/radar/index.d.ts",
+      "default": "./dist/radar/index.js"
+    },
     "./styles.css": "./dist/styles.css",
     "./*.css": "./dist/*.css",
     "./*.mjs": {
