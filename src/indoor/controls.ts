@@ -5,7 +5,7 @@ import type { IndoorProfile } from './accessibility.js'
 import type { IndoorDirectory, IndoorPlace } from './directory.js'
 import type { IndoorDrawing } from './geometry.js'
 import { indoorOverview, type IndoorProjection, type IndoorRouteShape } from './floors.js'
-import type { IndoorSceneStatus, createIndoorScene } from './rendering.js'
+import type { IndoorRoomLabels, IndoorSceneStatus, createIndoorScene } from './rendering.js'
 import { selectIndoorJourney } from './journey.js'
 
 export interface IndoorDirections {
@@ -29,6 +29,7 @@ export interface IndoorVisitorOptions<F extends string> {
     onBuilding: (id: string) => void,
     layout: 'docked',
     onOutline?: (drawing: IndoorDrawing) => void,
+    roomLabels?: IndoorRoomLabels<F>,
   ) => ReturnType<typeof createIndoorScene<F>>
   directions: (from: string, to: string, mode: IndoorProfile, signal: AbortSignal) => Promise<IndoorDirections>
   /** Trusted stylesheet provided by the embedding application. */
@@ -54,6 +55,7 @@ export function createIndoorVisitor<F extends string>(options: IndoorVisitorOpti
       select: (place: IndoorPlace<F>) => void,
       onFloor: (floor: F) => void,
       onOutline?: (drawing: IndoorDrawing) => void,
+      roomLabels?: IndoorRoomLabels<F>,
     ) {
       let floor = options.initial
       function visitBuilding(id: string) {
@@ -70,6 +72,7 @@ export function createIndoorVisitor<F extends string>(options: IndoorVisitorOpti
         visitBuilding,
         'docked',
         onOutline,
+        roomLabels,
       )
       const style = document.createElement('style')
       if (options.style) {

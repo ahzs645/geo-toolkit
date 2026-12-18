@@ -29,6 +29,21 @@ export function floorJourney<F extends string>(
   })
   return { segments, stops }
 }
+/** Metres on plan from a point to the walk shown on a floor, or undefined when none of it is there. */
+export function distanceFromJourney(
+  { segments, stops }: Pick<ReturnType<typeof floorJourney>, 'segments' | 'stops'>,
+  [x, , z]: Readonly<IndoorPoint>,
+) {
+  let near: number | undefined
+  for (const line of [...segments, ...stops.map((s) => [s.point])])
+    line.forEach(([bx, , bz], i) => {
+      const [ax, , az] = line[Math.max(0, i - 1)]
+      const [dx, dz] = [bx - ax, bz - az]
+      const along = dx || dz ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))) : 0
+      near = Math.min(near ?? Infinity, Math.hypot(x - ax - along * dx, z - az - along * dz))
+    })
+  return near
+}
 export function indoorOverview<F extends string>(
   path: IndoorRouteShape,
   { floorOf, project }: IndoorProjection<F>,

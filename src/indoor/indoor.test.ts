@@ -5,6 +5,7 @@ import {
   openIndoorMapsDirectory,
   indoorOverview,
   floorJourney,
+  distanceFromJourney,
   selectIndoorJourney,
   type IndoorPlace,
   type IndoorLink,
@@ -173,6 +174,21 @@ describe('alternate directory, levels and entrance connections', () => {
     expect(floor.segments).toHaveLength(2)
     expect(floor.stops.map((s) => s.label)).toEqual(['A', 'To Loft', 'From Loft', 'B'])
     expect(indoorOverview(path, projection)).toHaveLength(9)
+  })
+  it('measures on plan how far a room is from the walk on its floor', () => {
+    const walk = {
+      segments: [
+        [
+          [0, 0, 0],
+          [10, 0, 0],
+          [10, 5, 10],
+        ] as [number, number, number][],
+      ],
+      stops: [{ label: 'A', point: [0, 0, 0] as [number, number, number] }],
+    }
+    expect(distanceFromJourney(walk, [5, 40, 3])).toBeCloseTo(3)
+    expect(distanceFromJourney(walk, [14, 0, 13])).toBeCloseTo(5)
+    expect(distanceFromJourney({ segments: [], stops: [] }, [0, 0, 0])).toBeUndefined()
   })
   it('chooses distinct entrances by review priority and combined cost', () => {
     const starts = [

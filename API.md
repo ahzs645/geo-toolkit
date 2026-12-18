@@ -22,8 +22,8 @@ not a promise that every historical module is stable.
 | `/grids`                             | `decodePngPixels`, `reconstructImageClassGrid`, `rasterGridCellRing`, grid constants and data types                                                                                                                                                                                                                                                                                                                            | None                                                           |
 | `/grids/map-raster-grid`             | `createRasterGridLayer`, `RasterGridPick`                                                                                                                                                                                                                                                                                                                                                                                      | `@deck.gl/core`, `@deck.gl/geo-layers`, `@deck.gl/layers`      |
 | `/terrain`                           | Terrarium DEM tiles: `ElevationGrid` (bilinear, `NaN` for missing ground), `loadElevationGrid` with an injectable decoder and `createTerrainTileStore`, `createTerrainTileCache`, tile ranges, Web Mercator and pixel conversions, `ElevationSource`, `CanopySource`                                                                                                                                                           | None                                                           |
-| `/indoor` | `createIndoorDirectory`, `openIndoorMapsDirectory`, `createIndoorRouter`, `indoorLinkFilter`, `floorJourney`, `indoorOverview`, `selectIndoorJourney`, `decodeOpenIndoorDrawing`, `projectOpenIndoorPoint` | None |
-| `/indoor/rendering` | `createIndoorScene`, `createIndoorVisitor`, `IndoorSceneOptions`, `IndoorVisitorOptions`, `IndoorDirections` | `three` |
+| `/indoor` | `createIndoorDirectory`, `openIndoorMapsDirectory`, `createIndoorRouter`, `indoorLinkFilter`, `floorJourney`, `distanceFromJourney`, `indoorOverview`, `selectIndoorJourney`, `decodeOpenIndoorDrawing`, `projectOpenIndoorPoint` | None |
+| `/indoor/rendering` | `createIndoorScene`, `createIndoorVisitor`, `IndoorSceneOptions`, `IndoorRoomLabels`, `IndoorVisitorOptions`, `IndoorDirections` | `three` |
 | `/local-scene`                       | `createLocalScene`, `createLocalMesh`, `localFitZoom`, `LocalFrame`, `LocalMeshData`, `LocalSceneOptions` for Y-up scenes in local units | `three` |
 | `/eye-level`                         | An eye-level camera standing on a line over terrain: `EyeLevelController` on a structural `EyeLevelMap`, its options, pose and status types; the geometry (`pathFromCoordinates`, `placeAlongPath`, `distanceAlongPath`, `lookAheadOnPath`, `viewRotation`, `fixedLookRotation`, `horizonSafePitch`, `walkStep`, `offsetPosition`, `haversineMeters`, `bearingDegrees`); the frame loop (`startEyeLevelFrameLoop`, `EYE_LEVEL_AWAKE_MS`); a viewer on a plan (`viewerConeFeatures`, `viewerArcPoint`, `viewerBearingTo`, `horizontalFov`, `headingPoint`, `MapViewer`)                                                        | None                                                           |
 | `/eye-level/react`                   | `EyeLevelTerrain` (3D terrain from the application's elevation tiles) and `EYE_LEVEL_SKY`; the camera (`useEyeLevelCamera`, `EyeLevelCamera`) and its pose kept for React (`useEyeLevelPose`, `roundPose`); the plan side (`EyeLevelPlanViewer`, `MapViewerCone`, `EyeLevelPlanClickToMove`, `MapHeadingIndicator`)                                                                                                                                                                                                                                                                                                                                      | React, React DOM, MapLibre                                     |
@@ -1826,6 +1826,16 @@ styles and an abortable directions service. Mount it in a sized host and
 call `dispose()` on teardown. The visitor handles plan and 3D camera
 controls, floor switching, selection, highlighting and step focus. The host
 owns the search fields, instructions and presentation of warnings.
+
+Room numbers are drawn wherever they fit. To name rooms and choose among them,
+pass `IndoorRoomLabels` as the scene's `roomLabels` option, or as the last
+argument of the visitor's `mount`. `name(floor, id)` gives a label's words and
+size, or nothing for a room that should not be labelled or selected.
+`choose(labels, scale, taken)` returns the positions to draw from the labels in
+view, the pixels to a metre and the boxes in use. Each candidate carries whether
+it was on the last frame and its distance from the walk on show
+(`distanceFromJourney` in `/indoor`). Labels fade in and out, and a named room
+can be selected near its middle without its label.
 
 **Combined trips** — Pass the feasible start and end approaches to
 `selectIndoorJourney`. Each contains a stop, metres including any transfer

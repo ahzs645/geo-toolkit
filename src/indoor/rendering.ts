@@ -3,11 +3,47 @@
 // identity and projection are supplied by the host. See NOTICE-OpenIndoorMaps.md.
 import * as THREE from 'three'
 import { createLocalMesh, createLocalScene } from '../local-scene.js'
-import { floorJourney, type IndoorProjection, type IndoorRouteShape } from './floors.js'
+import { distanceFromJourney, floorJourney, type IndoorProjection, type IndoorRouteShape } from './floors.js'
 import type { IndoorDrawing } from './geometry.js'
 
 export type IndoorSceneStatus = 'outline' | 'loading' | 'ready' | 'failed' | 'unavailable'
 type Marker = { x: number; y: number; z: number }
+/** What a room's label says, and how it is written. */
+export interface IndoorRoomName {
+  /** One line, or more split at a line break. */
+  text: string
+  /** CSS pixels, 11 unless given. */
+  size?: number
+  weight?: number
+}
+export interface IndoorBox {
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+}
+/** A room label on screen: its middle and its size, in CSS pixels. */
+export type IndoorLabelCandidate<T extends IndoorRoomName = IndoorRoomName> = T & {
+  id: string
+  x: number
+  y: number
+  width: number
+  height: number
+  /** It was on the last frame. */
+  shown: boolean
+  /** Metres from the walk on this floor, while there is one. */
+  fromRoute?: number
+}
+/** A host's own names for rooms, and its choice of which to show. */
+export interface IndoorRoomLabels<F extends string, T extends IndoorRoomName = IndoorRoomName> {
+  /** Undefined leaves a room without a label, and not selectable on the map. */
+  name(floor: F, id: string): T | undefined
+  /**
+   * Positions in `labels` to draw, given the pixels a metre takes and the boxes already in use.
+   * It runs on every frame. The chosen room is drawn regardless.
+   */
+  choose(labels: readonly IndoorLabelCandidate<T>[], scale: number, taken: readonly IndoorBox[]): readonly number[]
+}
 export interface IndoorSceneOptions<F extends string> {
   initial: F
   /** Null requests the shell. Positions of annotations and labels use millimetres. */
@@ -25,12 +61,17 @@ export interface IndoorSceneOptions<F extends string> {
   onBuilding: (id: string) => void
   onOutline?: (drawing: IndoorDrawing) => void
   labelColor?: (floor: F, label: string) => string | undefined
+  /** Without these, every room number that fits is drawn once the map is close enough. */
+  roomLabels?: IndoorRoomLabels<F>
   layout?: 'overlay' | 'docked'
   labels?: { plan: string; scene: string }
   bearing?: { landscape: number; portrait: number }
 }
 type Step = { pointsFeet: number[][] }
 type Point = [number, number, number]
+const FADE = 160
+/** A named room can be selected near its middle, label or not, from this many pixels to a metre. */
+const ROOMS_FROM = 5
 
 function createMesh(data: IndoorDrawing) {
   const mesh = createLocalMesh(data)
@@ -96,7 +137,11 @@ export function createIndoorScene<F extends string>(host: HTMLElement, options: 
     return label ? ([label[1] / 1000, label[2] / 1000, label[3] / 1000] as Point) : selected?.anchor
   }
   const cache = new Map<F, Drawing>()
-  let hits: { x: number; y: number; text: string; point: Point }[] = []
+  let hits: { x: number; y: number; text: string; point: Point; reach?: [number, number]; middle?: true }[] = []
+  const names = new Map<string, (IndoorRoomName & { width: number; height: number }) | undefined>()
+  let alphas = new Map<string, number>()
+  let painted = 0
+  let distances = new Map<string, number | undefined>()
   let reveal = false
   let plan = false
   let fitScale = 1
@@ -112,6 +157,90 @@ export function createIndoorScene<F extends string>(host: HTMLElement, options: 
     ctx.textBaseline = 'middle'
     ctx.fillStyle = '#203f49'
     ctx.fillText(text, x, y)
+  }
+  /** The host's name for a room on this floor, measured once. */
+  function named(rooms: IndoorRoomLabels<F>, id: string) {
+    const key = level + '/' + id
+    if (!names.has(key)) {
+      const name = rooms.name(level, id)
+      if (name) {
+        ctx.font = roomFont(name)
+        const lines = name.text.split('\n')
+        names.set(key, {
+          ...name,
+          width: Math.max(...lines.map((line) => ctx.measureText(line).width)) + 12,
+          height: lines.length * ((name.size ?? 11) + 2) + 6,
+        })
+      } else names.set(key, undefined)
+    }
+    return names.get(key)
+  }
+  const roomFont = ({ weight = 600, size = 11 }: IndoorRoomName) => `${weight} ${size}px system-ui`
+  /** Draws the rooms the host chose, fading each in and out. */
+  function drawRooms(rooms: IndoorRoomLabels<F>, drawing: Drawing, lifts: number[][]) {
+    const now = performance.now()
+    const step = Math.min(48, now - painted) / FADE
+    painted = now
+    const before = alphas
+    alphas = new Map()
+    const taken: IndoorBox[] = lifts.map(([x, y]) => ({ x0: x - 14, y0: y - 14, x1: x + 14, y1: y + 14 }))
+    for (const { label, point } of journey?.stops ?? []) {
+      const [x, y] = project(point)
+      const reach = label.length > 1 ? 34 : 13
+      taken.push({ x0: x - reach, y0: y - 13, x1: x + reach, y1: y + 13 })
+    }
+    if (selected) {
+      const [x, y] = project(anchor()!)
+      taken.push({ x0: x - 36, y0: y - 14, x1: x + 36, y1: y + 14 })
+    }
+    const seen: (IndoorLabelCandidate & { point: Point })[] = []
+    for (const [id, px, py, pz] of drawing.labels) {
+      if (id === selected?.number) continue
+      const name = named(rooms, id)
+      if (!name) continue
+      const point: Point = [px / 1000, py / 1000, pz / 1000]
+      const [x, y] = project(point)
+      if (x < 15 || x > w - 15 || y < 8 || y > h - 8) continue
+      if (journey && !distances.has(id)) distances.set(id, distanceFromJourney(journey, point))
+      seen.push({ ...name, id, x, y, point, shown: before.has(level + '/' + id), fromRoute: distances.get(id) })
+    }
+    const kept = new Set(rooms.choose(seen, camera.zoom, taken))
+    let fading = false
+    seen.forEach((label, i) => {
+      const { id, x, y, width, height, point } = label
+      const key = level + '/' + id
+      const alpha = Math.max(0, Math.min(1, (before.get(key) ?? 0) + (kept.has(i) ? step : -step)))
+      if (alpha !== (kept.has(i) ? 1 : 0)) fading = true
+      if (kept.has(i)) hits.push({ x, y, text: id, point, reach: [width / 2 + 4, height / 2 + 4] })
+      if (!alpha) return
+      alphas.set(key, alpha)
+      ctx.globalAlpha = alpha
+      ctx.fillStyle = options.labelColor?.(level, id) ?? 'rgba(255,255,255,.88)'
+      ctx.beginPath()
+      ctx.roundRect(x - width / 2, y - height / 2, width, height, 6)
+      ctx.fill()
+      ctx.font = roomFont(label)
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillStyle = '#203f49'
+      const lines = label.text.split('\n')
+      lines.forEach((line, n) => ctx.fillText(line, x, y + (n - (lines.length - 1) / 2) * ((label.size ?? 11) + 2)))
+    })
+    ctx.globalAlpha = 1
+    if (camera.zoom >= ROOMS_FROM) {
+      const reach = Math.min(44, 2.2 * camera.zoom)
+      for (const { id, x, y, point } of seen) hits.push({ x, y, text: id, point, reach: [reach, reach], middle: true })
+    }
+    if (fading) change()
+  }
+  /** A label under the pointer, or else the room whose middle is nearest to it. */
+  function hitAt(x: number, y: number) {
+    const near = hits.filter((t) => {
+      const [across, down] = t.reach ?? [shown ? 32 : 45, 14]
+      return Math.abs(t.x - x) < across && Math.abs(t.y - y) < down
+    })
+    const away = (t: (typeof hits)[number]) => Math.hypot(t.x - x, t.y - y)
+    return near.find((t) => !t.middle) ?? near.sort((a, b) => away(a) - away(b))[0]
   }
   function liftButtons(floor: F) {
     liftLayer.replaceChildren()
@@ -167,7 +296,8 @@ export function createIndoorScene<F extends string>(host: HTMLElement, options: 
       button.classList.toggle('below', b < 60)
       liftPositions.push([a, b])
     }
-    if (!shown || camera.zoom >= Math.min(7, Math.min(w, h) / 80)) {
+    if (shown && active && options.roomLabels) drawRooms(options.roomLabels, active, liftPositions)
+    else if (!shown || camera.zoom >= Math.min(7, Math.min(w, h) / 80)) {
       for (const [n, x, y, z] of current.labels) {
         const point: Point = [x / 1000, y / 1000, z / 1000]
         const [a, b] = project(point)
@@ -339,6 +469,7 @@ export function createIndoorScene<F extends string>(host: HTMLElement, options: 
   }
   function focusJourney() {
     journey = route ? floorJourney(route, level, projection) : undefined
+    distances = new Map()
     if (!shell || !journey) {
       change()
       return
@@ -466,7 +597,7 @@ export function createIndoorScene<F extends string>(host: HTMLElement, options: 
   }
   function click(e: MouseEvent) {
     if (Math.hypot(down[0] - e.clientX, down[1] - e.clientY) > 5) return
-    const hit = hits.find((t) => Math.abs(t.x - e.offsetX) < (shown ? 32 : 45) && Math.abs(t.y - e.offsetY) < 14)
+    const hit = hitAt(e.offsetX, e.offsetY)
     if (hit && shown) select(hit.text)
     if (shown) return
     const point = hit ? new THREE.Vector3(...hit.point) : shell && viewport.pick(shell.object, e.offsetX, e.offsetY)
@@ -478,7 +609,7 @@ export function createIndoorScene<F extends string>(host: HTMLElement, options: 
     }
   }
   function pointer(e: PointerEvent) {
-    const on = hits.some((t) => Math.abs(t.x - e.offsetX) < (shown ? 32 : 45) && Math.abs(t.y - e.offsetY) < 14)
+    const on = !!hitAt(e.offsetX, e.offsetY)
     if (on !== hovered) {
       canvas.style.cursor = on ? 'pointer' : 'grab'
       hovered = on
