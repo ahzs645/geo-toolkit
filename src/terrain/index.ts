@@ -2,3 +2,4 @@
 export * from './terrain.js'
 export * from './terrainTileCache.js'
 export * from './demLoader.js'
+export * from './analysis.js'

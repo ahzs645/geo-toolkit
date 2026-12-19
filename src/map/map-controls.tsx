@@ -6,7 +6,7 @@ import * as MapLibreGL from 'maplibre-gl'
 import { Minus, Plus, Locate, LocateFixed, Maximize, Loader2 } from 'lucide-react'
 
 import { cn } from '../utils.js'
-import { MAP_OVERLAY_Z } from '../ui/map-overlay.js'
+import { MAP_CONTROLS_OPEN_Z, MAP_OVERLAY_Z } from '../ui/map-overlay.js'
 import { useMap } from './map-context.js'
 import { greatCircleMeters, scaleBarFor, type ScaleBar } from './map-scale.js'
 import { MapControlsSideContext } from './map-layers-control.js'
@@ -232,6 +232,8 @@ function MapControls({
         className={cn(
           'absolute flex flex-col gap-1.5',
           MAP_OVERLAY_Z.controls,
+          // An open panel in the stack (the Layers panel) comes over the legend.
+          MAP_CONTROLS_OPEN_Z,
           positionClasses[mobilePosition ?? position],
           mobilePosition ? desktopPositionClasses[position] : null,
           (mobilePosition ?? position) in mobilePanelAwarePositionClasses

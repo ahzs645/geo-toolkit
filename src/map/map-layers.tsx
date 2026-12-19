@@ -45,3 +45,23 @@ export {
 export { HATCH_WORKER_MAX_RESTARTS } from './layers/hatch-tile-renderer.js'
 export { MapPolygonLabels, type MapPolygonLabelsProps } from './layers/polygon-labels.js'
 export { inLayerZoomRange, type MapLayerZoomRange } from './layers/zoom.js'
+export {
+  MapTerrainAnalysis,
+  TerrainAnalysisLegend,
+  DEFAULT_TERRAIN_ANALYSIS_MIN_ZOOM,
+  TERRAIN_ANALYSIS_OVERZOOM,
+  TERRAIN_SHADE_NOW_STEP_MS,
+  type MapTerrainAnalysisProps,
+  type TerrainAnalysisLegendProps,
+} from './layers/terrain-analysis.js'
+export {
+  TERRAIN_ANALYSIS_PROTOCOL,
+  TERRAIN_ANALYSIS_KINDS,
+  TERRAIN_ANALYSIS_SHADE_MARGIN_TILES,
+  terrainAnalysisTileUrl,
+  parseTerrainAnalysisTileUrl,
+  terrainAnalysisTilePlan,
+  terrainAnalysisMargins,
+  type TerrainAnalysisDem,
+  type TerrainAnalysisTileParams,
+} from './layers/terrain-analysis-tiles.js'

@@ -13,7 +13,7 @@ not a promise that every historical module is stable.
 
 | Entry point                          | Supported capability                                                                                                                                                                                                                                                                                                                                                                                                           | Additional runtime peers                                       |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
-| `/calculations`                      | `scoreRecords`, `normalizeValues`, coverage, drivers, sensitivity, geographic (`haversineKm`, `greatCircleArc`, `geometryBounds`, `featureCollectionBounds`), timeline and join helpers (`crosswalkResolver`, `groupByJoin`, `groupValue`, `joinDiagnostics`, `canEncodeAsArea`); sun and moon (`sunPosition`, `solarEvents`, `skyLightAt`, `moonPhase`, `moonPosition`, `moonTimes`, `zonedTime`, `zonedClock`); GPS tracks (`parseTrackFile`, `parseGpx`, `parseTcx`, `parseFit`, `trackStats`, `trackProgress`, `simplifyTrack`, `trackToGpx`); their configuration/result types                                                                                                             | None                                                           |
+| `/calculations`                      | `scoreRecords`, `normalizeValues`, coverage, drivers, sensitivity, geographic (`haversineKm`, `greatCircleArc`, `geometryBounds`, `featureCollectionBounds`), timeline and join helpers (`crosswalkResolver`, `groupByJoin`, `groupValue`, `joinDiagnostics`, `canEncodeAsArea`); sun and moon (`sunPosition`, `solarEvents`, `skyLightAt`, `moonPhase`, `moonPosition`, `moonTimes`, `zonedTime`, `zonedClock`); GPS tracks (`parseTrackFile`, `parseGpx`, `parseTcx`, `parseFit`, `trackStats`, `trackProgress`, `simplifyTrack`, `trackToGpx`); magnetic declination (`magneticField`, `magneticDeclination`), bearings (`normalizeBearing`, `trueToMagnetic`, `magneticToTrue`, `bearingInReference`, `formatBearing`, `cardinalDirection`) and Munter travel times (`munterHours`, `profileTravelTime`, `calibrateMunterRate`, `formatDuration`); their configuration/result types                                                                                                             | None                                                           |
 | `/index-lab`                         | Index Lab state/results, normalization/coverage and spatial/derived recipes; their types                                                                                                                                                                                                                                                                                                                                       | None                                                           |
 | `/index-lab/react`                   | `IndexLab`, `useIndexLabController`, controls, result lists/cards and metric library components                                                                                                                                                                                                                                                                                                                                | React, React DOM                                               |
 | `/scales`                            | `resolvePaletteScale`, `samplePalette`, `paletteInterpolator`, `paletteContrast`, color helpers, `createScaleLegend`, `areaRadiusScale`, `cohortRows`; their options and legend types                                                                                                                                                                                                                                          | None                                                           |
@@ -21,7 +21,7 @@ not a promise that every historical module is stable.
 | `/visualizations/react`              | `TimeSeriesChart`, `LineBandChart`, `ScatterPlot`, `ChartViewport`, `XYPlot`, `SizedChart`, `DonutRingMap`, canvas points and typed series/axis contracts                                                                                                                                                                                                                                                                      | React, React DOM                                               |
 | `/grids`                             | `decodePngPixels`, `reconstructImageClassGrid`, `rasterGridCellRing`, grid constants and data types                                                                                                                                                                                                                                                                                                                            | None                                                           |
 | `/grids/map-raster-grid`             | `createRasterGridLayer`, `RasterGridPick`                                                                                                                                                                                                                                                                                                                                                                                      | `@deck.gl/core`, `@deck.gl/geo-layers`, `@deck.gl/layers`      |
-| `/terrain`                           | Terrarium DEM tiles: `ElevationGrid` (bilinear, `NaN` for missing ground), `loadElevationGrid` with an injectable decoder and `createTerrainTileStore`, `createTerrainTileCache`, tile ranges, Web Mercator and pixel conversions, `ElevationSource`, `CanopySource`                                                                                                                                                           | None                                                           |
+| `/terrain`                           | Terrarium DEM tiles: `ElevationGrid` (bilinear, `NaN` for missing ground), `loadElevationGrid` with an injectable decoder and `createTerrainTileStore`, `createTerrainTileCache`, tile ranges, Web Mercator and pixel conversions, `ElevationSource`, `CanopySource`; DOM-free terrain analysis (`slopeAspectGrid`, `aspectSector`, `shadeGrid`, `sunAngleAt`, `terrainAnalysisRgba`, `terrainAnalysisLegend`, `tileCellSizeMeters`, slope-class and aspect colours)                                                                                                                                                           | None                                                           |
 | `/indoor` | `createIndoorDirectory`, `openIndoorMapsDirectory`, `createIndoorRouter`, `indoorLinkFilter`, `floorJourney`, `distanceFromJourney`, `indoorOverview`, `selectIndoorJourney`, `decodeOpenIndoorDrawing`, `projectOpenIndoorPoint` | None |
 | `/indoor/rendering` | `createIndoorScene`, `createIndoorVisitor`, `IndoorSceneOptions`, `IndoorRoomLabels`, `IndoorVisitorOptions`, `IndoorDirections` | `three` |
 | `/local-scene`                       | `createLocalScene`, `createLocalMesh`, `localFitZoom`, `LocalFrame`, `LocalMeshData`, `LocalSceneOptions` for Y-up scenes in local units | `three` |
@@ -1176,6 +1176,9 @@ viewer. `onMapCreate` runs once on construction and may return a release functio
 `onCreateError` receives a constructor failure instead of it throwing; `containerProps`
 sets attributes on the map's element. Pass one object as both `styles`, so a theme change
 cannot replace the style. `draggableCompass` on `MapControls` turns and tilts by dragging.
+While a panel in a `MapControls` stack is open (a `MapLayersControl` sets `data-state="open"`),
+the stack takes `MAP_CONTROLS_OPEN_Z` (`/ui/map-overlay`): over the legend and MapLibre's
+popups, under the overlays, so a long Layers panel is never drawn under the legend.
 
 `reliefOnly` on `MapTerrain` draws just the hillshade and leaves terrain and sky to whatever
 owns them, and `beforeId` places it under a host's data. `captureMapImage` takes `overlays`,
@@ -2084,6 +2087,95 @@ reader. Validated PNGs persist in Cache Storage through `store`: pass
 `createTerrainTileStore('your-app-terrain-v1')` to keep your tiles apart from
 another app's on the same origin.
 
+### Terrain analysis
+
+`/terrain` also turns a grid of elevations into slope, aspect, sun and the
+overlays drawn from them. The module (`terrain/analysis.ts`) is pure maths over
+typed arrays, with no DOM, MapLibre or Node API, so it runs in a worker or a
+MapLibre protocol that renders raster tiles, and in a phone app. A
+`TerrainRaster` is `{ width, height, elevations, cellSizeMeters }`: row-major,
+row 0 on the north edge, metres, `NaN` for missing ground; the cell size is a
+number or `[x, y]`. `tileCellSizeMeters(z, tileY, tileSize)` gives the size for
+a Web Mercator tile (pass the tile's own pixel width, not its buffer).
+
+Angles are degrees. Azimuths and aspects run clockwise from true north. The
+toolkit's `sunPosition` already reports its azimuth that way (the almanac's
+south-based angle plus 180°); `sunAngleAt(date, lat, lng)` returns it as a
+`SunAngle { azimuthDegrees, altitudeDegrees }`.
+
+- `slopeAspectGrid(raster)` gives slope (0..90) and aspect, the direction the
+  slope faces downhill (0..360), as `Float32Array`s. Edges and cells next to a
+  hole use one-sided differences; aspect is `NaN` under 0.5° of slope
+  (`FLAT_ASPECT_SLOPE_DEGREES`). `aspectSector(degrees)` names the 45° sector
+  centred on each of `ASPECT_SECTORS` (a boundary belongs to the sector
+  clockwise of it; `NaN` is `null`).
+- `shadeGrid(raster, sun, { castShadows, zFactor })` gives illumination 0..1,
+  the Lambert cosine between the sun and the surface normal, 0 with the sun
+  below the horizon, `NaN` where the ground is missing. Cast shadows sweep the
+  grid once from the sun's side carrying the grazing-ray height, so they cost
+  O(n), not a ray march per cell. Their horizon is the raster: terrain outside
+  it casts nothing, so pad a tile on the sun's side when shadows from beyond its
+  edge matter.
+- `terrainAnalysisRgba(kind, raster, options)` returns straight-alpha RGBA,
+  transparent where nothing is highlighted or the ground is missing, for
+  `slope` (`SLOPE_ANGLE_CLASSES`: 27–30, 30–35, 35–40, 40–45 and 45°+, under 27°
+  clear; or your `slopeClasses`, `min <= slope < max`), `aspect`
+  (`ASPECT_COLORS`, only `filter.aspects` when passed), `elevation`
+  (`ELEVATION_RAMP` across the band, clear outside it), `flat` (slope at or
+  under `flatMaxSlope`), `custom` (elevation, slope and aspect sector all in the
+  filter) and `shade` (black, alpha `(1 − light) × SHADE_MAX_ALPHA`, cast
+  shadows on; needs `sun`). `opacity` multiplies every alpha. Filter values not
+  passed come from `DEFAULT_TERRAIN_ANALYSIS_FILTER` (500–2000 m, 35–45°, N, NE
+  and E, flat under 5°). `terrainAnalysisLegend(kind, options)` lists the
+  matching `{ color, label }` entries.
+
+### Terrain analysis on a map
+
+`MapTerrainAnalysis` (from `/map`, inside a `<Map>`) draws one of those kinds as
+raster tiles computed in the browser from a DEM: `dem` is `{ tiles, encoding
+('terrarium' | 'mapbox'), tileSize, maxZoom, minZoom?, attribution? }`, as
+`MapTerrain` takes it. Other props: `kind`, `filter`, `slopeClasses`,
+`shadeTime` (ms or a `Date`; `null`, the default, follows now in steps of
+`TERRAIN_SHADE_NOW_STEP_MS`, five minutes), `opacity` (default 0.7, changed in
+place), `visible`, `beforeId`, `minZoom` (default
+`DEFAULT_TERRAIN_ANALYSIS_MIN_ZOOM`, 10), `maxZoom` (default the DEM's plus
+`TERRAIN_ANALYSIS_OVERZOOM`, 3), `tileSize` (512), `id` (default
+`terrain-analysis`), `fadeDuration` (150) and `handoffNote` (`false` for none).
+
+- Each tile is computed in a worker (`terrain-analysis.worker.ts`), or on the
+  page's thread where there is none or it fails, from the DEM tiles at
+  `min(z + log2(tileSize / dem.tileSize), dem.maxZoom)`; past the DEM's last
+  zoom the tile is cut from it and resampled bilinearly. It is padded with its
+  neighbours' cells (none for `elevation`, one cell for the gradient kinds, and
+  for `shade` with the sun up `TERRAIN_ANALYSIS_SHADE_MARGIN_TILES` tiles toward
+  the sun), so tiles meet without a seam. Terrain beyond that margin casts no
+  shadow into the tile: about 5.6 km at zoom 12 and 0.7 km at zoom 15 at 54° N.
+  The sun is taken at each tile's centre.
+- The worker keeps decoded DEM tiles in an LRU
+  (`TERRAIN_ANALYSIS_DEM_CACHE_TILES`, 40), shares one read between the tiles
+  that want it, aborts it once every one of them is aborted (MapLibre aborts a
+  tile that leaves the view), and keeps at most
+  `TERRAIN_ANALYSIS_MAX_DEM_REQUESTS` (6) reads in flight. A DEM tile under the
+  analysis tile that fails fails the tile; a neighbour that fails only loses its
+  padding. A tile with nothing drawn is returned empty.
+- What a tile shows is all in its URL,
+  `pgmaps-terrain-analysis://tile/<size>/{z}/{x}/{y}?k=<kind>…&d=<dem>`
+  (`terrainAnalysisTileUrl`, `parseTerrainAnalysisTileUrl`), holding only what
+  the kind reads: a change to the elevation band does not reload a slope layer.
+  A change that does is a new source handed over with `MapRasterHandoff`
+  between `id` and `${id}-handoff`, so the previous analysis stays drawn until
+  the next has its tiles, with `MapHandoffNote` saying so after 400 ms. The
+  protocol is registered once a page; it and the worker are released
+  `TERRAIN_ANALYSIS_RELEASE_MS` (10 s) after the last layer goes.
+- `TerrainAnalysisLegend` takes the same `kind`, `filter` and `slopeClasses`
+  and draws the key from `terrainAnalysisLegend`: a `MapGradientLegendItem` for
+  the elevation band, `LegendItem` swatches otherwise. Put it in a
+  `MapLegendPanel`.
+
+The tile maths is pure and exported for tests and other hosts:
+`terrainAnalysisMargins(kind, sun, size)`, `terrainAnalysisTilePlan(z, x, y,
+size, dem, margins)` and `TERRAIN_ANALYSIS_KINDS`.
+
 ## Measured sizes and folds
 
 A component that draws at an element's size, or changes its layout by it, keeps
@@ -2229,6 +2321,54 @@ The host can style the floating readout with `renderLabel` and use
 
 Pass `preview ?? limit` to the calculation when non-null. Clear the filter by
 setting `limit` to null. Both release and cancellation send a null preview.
+
+## Magnetic declination, bearings and travel times
+
+These `/calculations` entry points are pure maths with no runtime peers, so a phone app can use them too.
+
+`magneticField(lat, lng, date, altitudeKm = 0)` evaluates the World Magnetic
+Model 2025 (NOAA NCEI and BGS, public domain; coefficients embedded from the
+official `WMM.COF`). Give geodetic WGS84 degrees, a `Date` or `{ decimalYear }` (a bare number,
+which could be epoch milliseconds, throws),
+and the height above the ellipsoid in kilometres. It returns `declination` and
+`inclination` in degrees and `north`, `east`, `down`, `horizontalIntensity`
+and `totalIntensity` in nanotesla. `magneticDeclination` returns only the
+declination, east positive. The model is valid from `WMM_EPOCH` (2025.0) to
+`WMM_VALID_UNTIL` (2030.0); outside that range it extrapolates. Compare
+`decimalYear(date)` with these constants to warn. Results match NCEI's
+published test values to 0.01°.
+
+Bearings are degrees clockwise from north. A magnetic bearing equals the true
+bearing minus the declination. `normalizeBearing` folds an angle into
+0 ≤ x < 360. `trueToMagnetic`, `magneticToTrue` and
+`bearingInReference(trueBearing, 'true' | 'magnetic', declination)` convert
+between true and magnetic bearings. `formatBearing(degrees, { reference, style,
+points })` writes `"047° T"`, `"NE"` or `"047° M (NE)"`. It writes the bearing
+as given, so convert it first. `cardinalDirection(degrees, 4 | 8 | 16)` names
+the nearest compass point. For the bearing between two points, use
+`bearingDegrees` from `/eye-level`.
+
+The Munter method estimates hours as (horizontal km + ascent / 100 m + descent
+/ 200 m) / rate. `MUNTER_RATES` holds the published rates in units per hour:
+`hike` 4, `ski-tour` 4, `ski-descent` 10, `snowshoe` 4 and `difficult` 2.
+`munterHours(leg, activity, { rate })` gives the time for one leg.
+`calibrateMunterRate(actualHours, leg)` returns a personal rate to pass back as
+`rate`. `profileTravelTime(points, activity, { rate, elevationNoiseMeters })`
+takes cumulative distance and elevation points, such as a DEM profile. It counts
+ascent and descent with a hysteresis (3 m by default), so noise does not inflate
+the climb. `activity` may be a function of each segment's gradient (rise over
+run), so a ski route can use `'ski-descent'` downhill. `rate` may be one number or
+rates by activity. `formatDuration(hours)` writes `"2 h 15 min"` or `"45 min"`.
+Hosts own route drawing, wording and presets.
+
+```ts
+const declination = magneticDeclination(lat, lng, new Date())
+const label = formatBearing(bearingInReference(bearing, 'magnetic', declination), {
+  reference: 'magnetic',
+  style: 'both',
+})
+const { hours } = profileTravelTime(profile, (g) => (g < -0.05 ? 'ski-descent' : 'ski-tour'))
+```
 
 ## Power lines and airborne LiDAR
 
