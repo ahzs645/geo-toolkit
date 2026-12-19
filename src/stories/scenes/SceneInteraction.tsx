@@ -1,3 +1,4 @@
+import { useStoryLanguage } from '../StoryLanguageProvider.js'
 import { useWorkspace } from '../../workspace/workspace-context.js'
 import type { ProjectSceneInteractionDef } from '../../projects/storyTypes.js'
 import { Button } from '../../ui/button.js'
@@ -17,7 +18,10 @@ export function SceneInteraction({
   onNavigate: (index: number) => void
 }) {
   const workspace = useWorkspace()
-  const items = block.items.filter((item) => sceneLabels.includes(item.sceneLabel))
+  const { messages, percent } = useStoryLanguage()
+  const items = block.items
+    .map((item) => ({ ...item, target: item.sceneId ?? item.sceneLabel }))
+    .filter((item) => sceneLabels.includes(item.target))
   const select = (label: string) => {
     const index = sceneLabels.indexOf(label)
     if (index >= 0) {
@@ -31,7 +35,7 @@ export function SceneInteraction({
       })
     }
   }
-  const groups = [...new Set(items.map((item) => item.group ?? 'Path'))]
+  const groups = [...new Set(items.map((item) => item.group ?? messages.path))]
   return (
     <div className="mt-4 space-y-2 text-left" data-story-interaction={block.type}>
       <h3 className="text-sm font-semibold">{block.title}</h3>
@@ -40,7 +44,7 @@ export function SceneInteraction({
         <SegmentedControl
           label={block.title}
           value={activeLabel}
-          options={items.map((item) => ({ value: item.sceneLabel, label: item.label }))}
+          options={items.map((item) => ({ value: item.target, label: item.label }))}
           onChange={select}
           className="flex-wrap"
         />
@@ -49,18 +53,18 @@ export function SceneInteraction({
         <div className="space-y-2">
           {items.map((item) => (
             <button
-              key={item.sceneLabel}
+              key={item.target}
               type="button"
-              aria-pressed={item.sceneLabel === activeLabel}
-              onClick={() => select(item.sceneLabel)}
+              aria-pressed={item.target === activeLabel}
+              onClick={() => select(item.target)}
               className={cn(
                 'block min-h-11 w-full rounded-md border p-2 text-left hover:bg-muted',
-                item.sceneLabel === activeLabel && 'border-primary bg-primary/5',
+                item.target === activeLabel && 'border-primary bg-primary/5',
               )}
             >
               <span className="flex justify-between gap-2 text-xs font-medium">
                 <span>{item.label}</span>
-                <span>{((item.share ?? 0) * 100).toFixed(1)}%</span>
+                <span>{percent.format(item.share ?? 0)}</span>
               </span>
               <span aria-hidden="true" className="my-1 block h-2 overflow-hidden rounded bg-muted">
                 <span className="block h-full bg-primary" style={{ width: `${(item.share ?? 0) * 100}%` }} />
@@ -77,19 +81,19 @@ export function SceneInteraction({
               <h4 className="mb-2 text-xs font-semibold text-muted-foreground">{group}</h4>
               <ol className="space-y-1">
                 {items
-                  .filter((item) => (item.group ?? 'Path') === group)
+                  .filter((item) => (item.group ?? messages.path) === group)
                   .map((item, index) => (
-                    <li key={item.sceneLabel}>
+                    <li key={item.target}>
                       {index > 0 && (
                         <div aria-hidden="true" className="text-center text-muted-foreground">
                           ↓
                         </div>
                       )}
                       <Button
-                        variant={item.sceneLabel === activeLabel ? 'default' : 'outline'}
+                        variant={item.target === activeLabel ? 'default' : 'outline'}
                         className="h-auto min-h-11 w-full whitespace-normal text-xs"
-                        aria-pressed={item.sceneLabel === activeLabel}
-                        onClick={() => select(item.sceneLabel)}
+                        aria-pressed={item.target === activeLabel}
+                        onClick={() => select(item.target)}
                       >
                         {item.label}
                       </Button>

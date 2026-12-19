@@ -2462,3 +2462,13 @@ so its cache fills instead. The DOM-free pieces are `tilesCovering`, `rasterTile
   request before trusting it.
 - Prefetch helps only where the host lets the browser cache tiles (`Cache-Control`). Keep the count
   small (`maxTiles`, `concurrency`): the host is shared with the map's own requests.
+
+### Local vegetation and renderer choice
+
+Use `/vegetation` to prepare measured peaks and lower foliage separately in Y-up local metres. Pass the surface sampler, variant count, seeded random function, lighting and cover width. Reuse the resulting positions, widths and sprite indices for static drawings and `/vegetationLayer`’s instanced WebGL meshes. The host owns its cropped texture atlas and disposes it after the layers. `createLocalScene().renderComparison(percent, prepare)` draws two scissored passes on one camera. The callback selects visible groups for each pass.
+
+`/rendererPreference` validates stored choices and resolves engine order. `/ui/renderer-choice` provides the shared preference hook and field, with a host field adapter. Hosts supply available IDs and labels, capability checks, fallback reasons and storage keys. `/map/ScaleMark` draws the distance label and straight end ticks.
+
+### Translated scene stories
+
+Use `/stories/storyLanguage` to assign stable scene IDs with `identifyScenes` before translating. A legacy interaction is resolved once by its original label. `storyText` lists the eligible paths. `readStoryLanguages` checks dictionaries against those paths. `localizeStory` resolves a view, leaving the original package for export. Hosts supply a locale, direction and optional messages to `SceneStoryRenderer` or `StoryLanguageProvider`. Keep the same storyId when changing languages. Hosts own storage and reading links.

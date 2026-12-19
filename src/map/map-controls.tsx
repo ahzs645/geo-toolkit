@@ -8,6 +8,7 @@ import { Minus, Plus, Locate, LocateFixed, Maximize, Loader2 } from 'lucide-reac
 import { cn } from '../utils.js'
 import { MAP_CONTROLS_OPEN_Z, MAP_OVERLAY_Z } from '../ui/map-overlay.js'
 import { useMap } from './map-context.js'
+import { ScaleMark } from './ScaleMark.js'
 import { greatCircleMeters, scaleBarFor, type ScaleBar } from './map-scale.js'
 import { MapControlsSideContext } from './map-layers-control.js'
 
@@ -444,11 +445,7 @@ function MapScaleBar({ position = 'bottom-left', maxWidth = 100, hideAbovePitch 
       aria-label={`Scale: ${bar.label}`}
       data-map-scale={bar.meters}
     >
-      <span className="block tabular-nums">{bar.label}</span>
-      <span
-        className="mt-0.5 block h-1.5 border-x-2 border-b-2 border-foreground"
-        style={{ width: `${bar.pixels}px` }}
-      />
+      <ScaleMark bar={bar} />
     </div>
   )
 }
