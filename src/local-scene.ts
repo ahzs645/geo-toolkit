@@ -245,6 +245,25 @@ export function createLocalScene({
     render() {
       renderer.render(scene, camera)
     },
+    /** Two passes with identical framing. Scissoring only affects the pixels drawn. */
+    renderComparison(percent: number, prepare: (side: 'left' | 'right') => void) {
+      const split = Math.round((width * THREE.MathUtils.clamp(percent, 0, 100)) / 100)
+      renderer.setScissorTest(true)
+      try {
+        if (split > 0) {
+          prepare('left')
+          renderer.setScissor(0, 0, split, height)
+          renderer.render(scene, camera)
+        }
+        if (split < width) {
+          prepare('right')
+          renderer.setScissor(split, 0, width - split, height)
+          renderer.render(scene, camera)
+        }
+      } finally {
+        renderer.setScissorTest(false)
+      }
+    },
     /** Upload a new mesh before the first visible frame. */
     warm() {
       const previous = renderer.getRenderTarget()

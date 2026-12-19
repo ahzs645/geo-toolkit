@@ -1,3 +1,5 @@
+import { StoryLanguageProvider, useStoryLanguage, type StoryLanguageOptions } from './StoryLanguageProvider.js'
+import { sceneKey } from './storyLanguage.js'
 import { WorkspaceProvider, useWorkspace } from '../workspace/workspace-context.js'
 import { SidecarStory } from './scenes/SidecarStory.js'
 import { DEFAULT_STORY_OPTIONS } from './storyOptions.js'
@@ -13,7 +15,8 @@ import { SceneCard } from './scenes/SceneCard.js'
 import { SceneStepper } from './scenes/SceneStepper.js'
 import { useSceneStoryController, type SceneStoryRenderState } from './useSceneStoryController.js'
 
-export interface SceneStoryRendererProps {
+export interface SceneStoryRendererProps extends StoryLanguageOptions {
+  storyId?: string
   title: string
   summary?: string
   scenes: ProjectSceneDef[]
@@ -30,7 +33,11 @@ export interface SceneStoryRendererProps {
 /** A complete scene-driven reading UI around a stable, host-supplied map surface. */
 export function SceneStoryRenderer(props: SceneStoryRendererProps) {
   const workspace = useWorkspace()
-  const runtime = <SceneStoryRuntime key={JSON.stringify(props.scenes)} {...props} />
+  const runtime = (
+    <StoryLanguageProvider locale={props.locale} messages={props.messages} direction={props.direction}>
+      <SceneStoryRuntime key={props.storyId ?? JSON.stringify(props.scenes.map(sceneKey))} {...props} />
+    </StoryLanguageProvider>
+  )
   return workspace ? runtime : <WorkspaceProvider>{runtime}</WorkspaceProvider>
 }
 function SceneStoryRuntime({
@@ -46,6 +53,7 @@ function SceneStoryRuntime({
   renderChrome,
   onSceneChange,
 }: SceneStoryRendererProps) {
+  const { messages: m, locale, dir } = useStoryLanguage()
   const controller = useSceneStoryController(scenes, layers, { accent, places, labels })
   const { activeSceneIndex, activeScene, selectScene } = controller
   const layout = options.layout ?? 'panel'
@@ -118,7 +126,7 @@ function SceneStoryRuntime({
       {renderChrome?.(state)}
       {controller.overridden && (
         <button type="button" onClick={controller.resetScene}>
-          Reset scene
+          {m.reset}
         </button>
       )}
     </div>
@@ -133,7 +141,7 @@ function SceneStoryRuntime({
     />
   )
   const chapters = (
-    <nav className="scene-story-chapters" aria-label="Story scenes">
+    <nav className="scene-story-chapters" aria-label={m.scenes}>
       {scenes.map((scene, index) => (
         <button
           type="button"
@@ -174,8 +182,8 @@ function SceneStoryRuntime({
             variant={layout === 'slides' ? 'slide' : layout === 'scrolly' ? 'overlay' : 'panel'}
             onSelect={() => goToScene(index)}
             onNavigate={goToScene}
-            sceneLabels={scenes.map((item) => item.label)}
-            activeLabel={activeScene?.label}
+            sceneLabels={scenes.map(sceneKey)}
+            activeLabel={activeScene && sceneKey(activeScene)}
           />
           {layout === 'sidecar' && (
             <>
@@ -193,7 +201,12 @@ function SceneStoryRuntime({
       ))}
     </div>
   )
-  if (!scenes.length) return <div role="status">This story has no scenes.</div>
+  if (!scenes.length)
+    return (
+      <div role="status" lang={locale} dir={dir}>
+        {m.empty}
+      </div>
+    )
   if (layout === 'sidecar')
     return (
       <div className="scene-story">
@@ -228,6 +241,8 @@ function SceneStoryRuntime({
   return (
     <section
       className={`scene-story scene-story-layout-${layout}${exploring ? ' is-exploring' : ''}`}
+      lang={locale}
+      dir={dir}
       aria-label={title}
       data-active-scene-index={activeSceneIndex}
       tabIndex={layout === 'slides' ? 0 : undefined}
@@ -262,7 +277,7 @@ function SceneStoryRuntime({
     >
       {layout === 'scrolly' && (
         <button className="scene-story-explore" onClick={() => setExploring(!exploring)}>
-          {exploring ? 'Read story' : 'Explore map'}
+          {exploring ? m.read : m.explore}
         </button>
       )}
       {layout === 'panel' ? (

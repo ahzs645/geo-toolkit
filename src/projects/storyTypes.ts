@@ -36,6 +36,7 @@ export interface ProjectSceneInteractionDef {
   description?: string
   items: Array<{
     label: string
+    sceneId?: string
     sceneLabel: string
     group?: string
     /** Share of the explicitly described denominator, from 0 to 1. */
@@ -45,6 +46,8 @@ export interface ProjectSceneInteractionDef {
 }
 
 export interface ProjectSceneDef {
+  /** Stable across languages and reading links. */
+  id?: string
   label: string
   title: string
   text: string
