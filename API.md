@@ -749,6 +749,28 @@ current extraction provides validated JSON authoring and reusable rendering;
 a visual project editor remains a separate capability. ArcGIS source-graph
 adapters and PG Maps' full catalog orchestration stay host-owned.
 
+### Scroll through measured views
+
+Use `@pgmaps/geo-toolkit/stories/scrollTrack` for a page with any number of stops.
+`storyProgress(y, stops, transitions?)` returns a fractional index with smooth
+interpolation in either direction. Positions must increase strictly. Each optional
+pair sets the start and end of motion as fractions of that interval. The host
+measures the page and supplies localized controls and its reduced-motion alternative.
+
+```ts
+import { bindStoryScroll } from '@pgmaps/geo-toolkit/stories/scrollTrack'
+
+const track = bindStoryScroll({
+  observe: [chapter, bar],
+  measure: () => [chapterStart(), comparisonCentre(), chapterEnd()],
+  transitions: [[0.08, 0.76], [0.22, 0.82]],
+  update: position => view.seek([plan, comparison, stack], position),
+})
+track.follow()
+/* A button can call track.go(1). Use track.go(2, 'instant') for a deep link.
+   On unmount call track.dispose(). */
+```
+
 ## Generated area patterns
 
 `/patterns` generates the organic hatch: short cubic strokes following waving
@@ -1960,6 +1982,20 @@ function mount(host: HTMLElement, data: LocalMeshData) {
 the desired zoom. `setPlan(true)` switches to an overhead view on the same
 canvas. `project` and `pick` use CSS pixels relative to the canvas. The host
 owns mesh lifetimes, labels, floor selection and routing.
+
+For a continuous plan-to-relief transition, give `view.seek(stops, progress)`
+an array of `LocalView` objects. Each includes a target, positive zoom, tilt and
+azimuth in radians, and `cx` and `cy` for the viewport centre in CSS pixels.
+Set tilt and azimuth to zero for an axis-aligned plan. The camera and canvas
+remain mounted. `interpolateLocalView` computes an intermediate pose independently.
+
+`createLocalSurface(data, heights?)` uses the same indexed geometry as
+`createLocalMesh`. Supply an optional absolute Y per vertex. Call
+`surface.seek(progress, targetColors?, tint?)` with fractions from zero to one.
+By default colour and height move together. Supply a distinct tint fraction to
+change the overhead palette while holding heights steady. Inputs are immutable.
+Translate the object's Y separately to space a stack. Read values from the
+original arrays and call `surface.dispose()` on unmount.
 
 ## Eye-level view
 

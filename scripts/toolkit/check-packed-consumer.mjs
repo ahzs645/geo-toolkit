@@ -48,7 +48,7 @@ try {
     [
       '--input-type=module',
       '-e',
-      "await Promise.all(['calculations','indoor','index-lab','scales','grids','visualizations','projects','export','format','map/raster-snapshot'].map(name => import('@pgmaps/geo-toolkit/' + name))); console.log('Pure toolkit imports passed with rendering peers omitted.')",
+      "await Promise.all(['calculations','indoor','index-lab','scales','grids','visualizations','projects','export','format','map/raster-snapshot','stories/scrollTrack'].map(name => import('@pgmaps/geo-toolkit/' + name))); console.log('Pure toolkit imports passed with rendering peers omitted.')",
     ],
     { cwd: pure, stdio: 'inherit' },
   )
@@ -72,7 +72,7 @@ try {
     [
       '--input-type=module',
       '-e',
-      "await Promise.all(['calculations','indoor','index-lab','scales','grids','visualizations','projects','export','format','map/raster-snapshot'].map(name => import('@pgmaps/geo-toolkit/' + name))); console.log('Pure toolkit entry points imported successfully.')",
+      "await Promise.all(['calculations','indoor','index-lab','scales','grids','visualizations','projects','export','format','map/raster-snapshot','stories/scrollTrack'].map(name => import('@pgmaps/geo-toolkit/' + name))); console.log('Pure toolkit entry points imported successfully.')",
     ],
     { cwd: consumer, stdio: 'inherit' },
   )
@@ -82,7 +82,7 @@ try {
     [
       '--input-type=module',
       '-e',
-      "import {createIndoorScene,createIndoorVisitor} from '@pgmaps/geo-toolkit/indoor/rendering'; if ([createIndoorScene,createIndoorVisitor].some(fn => typeof fn !== 'function')) throw Error('Missing indoor renderer')",
+      "import {createIndoorScene,createIndoorVisitor} from '@pgmaps/geo-toolkit/indoor/rendering'; import {createLocalSurface, interpolateLocalView} from '@pgmaps/geo-toolkit/local-scene'; if ([createIndoorScene,createIndoorVisitor,createLocalSurface,interpolateLocalView].some(fn => typeof fn !== 'function')) throw Error('Missing renderer export')",
     ],
     { cwd: consumer, stdio: 'inherit' },
   )
