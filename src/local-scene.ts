@@ -48,6 +48,46 @@ export function createLocalMesh({ positions, colors, indices }: LocalMeshData) {
   }
 }
 
+/** A registered grid with immutable source measurements and one drawable mesh.
+ * Target heights are absolute local Y coordinates, in vertex order. */
+export function createLocalSurface(data: LocalMeshData, heights?: Float32Array) {
+  if (heights && (heights.length * 3 !== data.positions.length || !heights.every(Number.isFinite)))
+    throw new RangeError('Expected one finite target elevation per vertex.')
+  const mesh = createLocalMesh({ ...data, positions: data.positions.slice(), colors: data.colors.slice() })
+  const geometry = mesh.object.geometry
+  const xyz = geometry.getAttribute('position')
+  const rgb = geometry.getAttribute('color')
+  let lastHeight = 0,
+    lastTint = 0,
+    lastColors = data.colors
+  /** Interpolate geometry and display colours independently. Keep inputs immutable. */
+  function seek(progress: number, colors: Uint8Array = data.colors, tint = progress) {
+    if (colors.length !== data.colors.length || !Number.isFinite(progress) || !Number.isFinite(tint))
+      throw new RangeError('Expected a finite fraction and one RGB triple per vertex.')
+    const t = THREE.MathUtils.clamp(progress, 0, 1)
+    const mix = THREE.MathUtils.clamp(tint, 0, 1)
+    if (heights && t !== lastHeight) {
+      for (let i = 0; i < heights.length; i++) {
+        const k = 3 * i + 1
+        xyz.array[k] = data.positions[k] + (heights[i] - data.positions[k]) * t
+      }
+      lastHeight = t
+      xyz.needsUpdate = true
+      // Let picking recompute bounds after a move, even when the grid contracts.
+      geometry.boundingBox = null
+      geometry.boundingSphere = null
+    }
+    if (colors !== lastColors || mix !== lastTint) {
+      for (let i = 0; i < colors.length; i++)
+        rgb.array[i] = Math.round(data.colors[i] + (colors[i] - data.colors[i]) * mix)
+      rgb.needsUpdate = true
+      lastTint = mix
+      lastColors = colors
+    }
+  }
+  return { ...mesh, seek }
+}
+
 export interface LocalFrame {
   /** Dimensions of the usable area, in CSS pixels. */
   width: number
@@ -92,6 +132,28 @@ export interface LocalPose {
   tilt: number
   /** The camera's side of the target about Y, in radians from +Z. Kept when left out. */
   azimuth?: number
+}
+
+/** A camera stop centred at a CSS pixel in the same canvas. */
+export interface LocalView extends Required<LocalPose> {
+  cx: number
+  cy: number
+}
+
+/** Seek in either direction without restarting an animation or moving either endpoint. */
+export function interpolateLocalView(from: LocalView, to: LocalView, progress: number): LocalView {
+  if (!Number.isFinite(progress) || !(from.zoom > 0 && to.zoom > 0)) throw new RangeError('Invalid view transition.')
+  const t = THREE.MathUtils.clamp(progress, 0, 1)
+  const mix = (a: number, b: number) => a + (b - a) * t
+  const turn = to.azimuth - from.azimuth
+  return {
+    target: from.target.clone().lerp(to.target, t),
+    zoom: from.zoom * (to.zoom / from.zoom) ** t,
+    tilt: mix(from.tilt, to.tilt),
+    azimuth: from.azimuth + Math.atan2(Math.sin(turn), Math.cos(turn)) * t,
+    cx: mix(from.cx, to.cx),
+    cy: mix(from.cy, to.cy),
+  }
 }
 
 /** The azimuth that puts a direction across the ground at the top of the screen. */
@@ -202,6 +264,16 @@ export function createLocalScene({
     controls,
     focus,
     move,
+    /** Seek along a path of local views. Integer positions land on the supplied stops. */
+    seek(views: readonly LocalView[], progress: number) {
+      if (!views.length || !Number.isFinite(progress))
+        throw new RangeError('Expected a local view and finite progress.')
+      const t = THREE.MathUtils.clamp(progress, 0, views.length - 1)
+      const i = Math.floor(t)
+      const next = interpolateLocalView(views[i], views[Math.min(i + 1, views.length - 1)], t - i)
+      camera.setViewOffset(width, height, width / 2 - next.cx, height / 2 - next.cy, width, height)
+      move(next, 0)
+    },
     resize(w: number, h: number, pixelRatio = 1) {
       if (!(w > 0 && h > 0 && pixelRatio > 0)) return
       width = w
