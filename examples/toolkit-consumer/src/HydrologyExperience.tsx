@@ -1,3 +1,4 @@
+import { annualPeakFrequency } from '@pgmaps/geo-toolkit/hydrology-analysis'
 import { useState } from 'react'
 import { parseHydrologyGeoJSON, type HydrologyFeature } from '@pgmaps/geo-toolkit/hydrology'
 import { Map, HydrologyLayer } from '@pgmaps/geo-toolkit/map'
@@ -30,6 +31,10 @@ const data = parseHydrologyGeoJSON({
   ],
 })
 const colors = ['#438661', '#126671']
+const peaks = annualPeakFrequency(
+  [11, 17, 19, 9, 12, 10, 16, 14, 16, 20].map((dischargeM3s, i) => ({ year: 2000 + i, dischargeM3s })),
+  [5],
+)
 const gaugeColor = () => '#3e51bb'
 
 export function HydrologyExperience() {
@@ -62,6 +67,7 @@ export function HydrologyExperience() {
             <HydrologyReadings feature={selected} gaugeColor={gaugeColor()} />
           </section>
         )}
+        <p>Example 5-year peak from a short synthetic series · {peaks.estimates[0].dischargeM3s.toFixed(1)} m³/s</p>
       </WorkspaceProvider>
     </main>
   )
