@@ -23,6 +23,7 @@ not a promise that every historical module is stable.
 | `/grids/map-raster-grid`             | `createRasterGridLayer`, `RasterGridPick`                                                                                                                                                                                                                                                                                                                                                                                      | `@deck.gl/core`, `@deck.gl/geo-layers`, `@deck.gl/layers`      |
 | `/terrain`                           | Terrarium DEM tiles: `ElevationGrid` (bilinear, `NaN` for missing ground), `loadElevationGrid` with an injectable decoder and `createTerrainTileStore`, `createTerrainTileCache`, tile ranges, Web Mercator and pixel conversions, `ElevationSource`, `CanopySource`; DOM-free terrain analysis (`slopeAspectGrid`, `aspectSector`, `shadeGrid`, `sunAngleAt`, `terrainAnalysisRgba`, `terrainAnalysisLegend`, `tileCellSizeMeters`, slope-class and aspect colours)                                                                                                                                                           | None                                                           |
 | `/indoor` | `createIndoorDirectory`, `openIndoorMapsDirectory`, `createIndoorRouter`, `indoorLinkFilter`, `floorJourney`, `distanceFromJourney`, `indoorOverview`, `selectIndoorJourney`, `decodeOpenIndoorDrawing`, `projectOpenIndoorPoint` | None |
+| `/hydrology` | `parseHydrologyGeoJSON`, `createStreamSegment`, `createFlowGauge`, `streamElevationProfile`, `isStreamSegment`, `hydrologyLocation`, `hydrologyKey` and feature types | None |
 | `/indoor/rendering` | `createIndoorScene`, `createIndoorVisitor`, `IndoorSceneOptions`, `IndoorRoomLabels`, `IndoorVisitorOptions`, `IndoorDirections` | `three` |
 | `/local-scene`                       | `createLocalScene`, `createLocalMesh`, `localFitZoom`, `LocalFrame`, `LocalMeshData`, `LocalSceneOptions` for Y-up scenes in local units | `three` |
 | `/eye-level`                         | An eye-level camera standing on a line over terrain: `EyeLevelController` on a structural `EyeLevelMap`, its options, pose and status types; the geometry (`pathFromCoordinates`, `placeAlongPath`, `distanceAlongPath`, `lookAheadOnPath`, `viewRotation`, `fixedLookRotation`, `horizonSafePitch`, `walkStep`, `offsetPosition`, `haversineMeters`, `bearingDegrees`); the frame loop (`startEyeLevelFrameLoop`, `EYE_LEVEL_AWAKE_MS`); a viewer on a plan (`viewerConeFeatures`, `viewerArcPoint`, `viewerBearingTo`, `horizontalFov`, `headingPoint`, `MapViewer`)                                                        | None                                                           |
@@ -63,6 +64,47 @@ card stores, raw workspace event dispatch, SVG wedge builders and MapLibre donut
 property adapters may change with their containing implementation. Export
 presence alone does not make those modules part of the documented API. Prefer
 the entry points above; do not import `dist` files or package `src` paths.
+
+## Streams and flow gauges
+
+The independent consumer's `/hydrology` example pairs `HydrologyLayer` from
+`/map` with `HydrologyReadings` from `/ui`. Import the toolkit stylesheet as for
+other map layers. A host supplies data, palette, colours for missing values and
+gauges, selection, and any upstream boundary service.
+
+```tsx
+import { parseHydrologyGeoJSON } from '@pgmaps/geo-toolkit/hydrology'
+import { HydrologyLayer } from '@pgmaps/geo-toolkit/map'
+import { HydrologyReadings } from '@pgmaps/geo-toolkit/ui'
+
+// Parse once per file. Place the layer inside a Map and readings in your panel.
+const network = parseHydrologyGeoJSON(json)
+const layer = <HydrologyLayer {...network} orderColors={orderColors} unknownColor="#64748b"
+  gaugeColor={gaugeColor} minOrder={1} arrows selected={selected} onSelect={setSelected} />
+const panel = selected && <HydrologyReadings feature={selected} />
+```
+
+Use a WGS84 GeoJSON FeatureCollection. Each feature needs a unique string
+or finite numeric ID within its layer (`properties.id`, then `feature.id`).
+The parser normalizes IDs to strings, rejects duplicate identities and invalid
+coordinates, and retains the following optional fields. Both layers accept `name`.
+
+- A LineString runs **upstream to downstream**. Reverse source lines once if
+  the source measures away from the outlet. Supply Strahler `order` starting at
+  one, `lengthM`, `gradientPct`, `upstreamKm2`, watershed `group`, `routeId` and
+  `downstreamMeasureM` where available. The last palette colour covers higher
+  orders. Minimum order one includes unknown orders. A higher minimum hides them.
+- A Point may supply `levelM`, `dischargeM3s`, a `returnPeriod` label and
+  `updatedAt` as an ISO time or epoch milliseconds. A gauge takes click priority
+  over a stream. The host decides whether a reading is current and what its
+  source-specific return period means.
+
+`onSelect` receives the original normalized feature and the clicked longitude
+and latitude for lines, or null for gauges. Use `hydrologyLocation` for a
+representative vertex or the actual station. Missing measurements remain null.
+`streamElevationProfile` uses each vertex's Z in metres and cumulative
+great-circle distance. Missing Z or zero length suppresses the profile.
+`StreamElevationProfile` from `/ui` renders it separately if needed.
 
 ## Calculate, then resolve display semantics
 

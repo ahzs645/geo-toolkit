@@ -65,3 +65,4 @@ export {
   type TerrainAnalysisDem,
   type TerrainAnalysisTileParams,
 } from './layers/terrain-analysis-tiles.js'
+export { HydrologyLayer, type HydrologyLayerProps } from './layers/hydrology.js'
