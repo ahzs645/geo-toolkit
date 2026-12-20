@@ -138,6 +138,6 @@ export function reportChartIssue(result: ReportResult) {
     return 'Stack disjoint quantities only. Choose grouped bars for this measure.'
   const rows = pivot.rows.filter((r) => !r.subtotal).length,
     cols = pivot.columns.filter((r) => !r.subtotal).length
-  if (rows > 60 || cols > 10 || rows * cols > 240)
-    return 'Choose Table only or filter to 60 groups, 10 series and 240 marks or fewer.'
+  if (rows > 60 || cols > 10 || rows * cols > 360)
+    return 'Choose Table only or filter to 60 groups, 10 series and 360 marks or fewer.'
 }

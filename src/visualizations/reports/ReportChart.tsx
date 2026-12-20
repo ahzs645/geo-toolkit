@@ -22,35 +22,14 @@ const palette = [
 const shorten = (label: string, length: number) => (label.length > length ? label.slice(0, length - 1) + '…' : label)
 const ticks = new Intl.NumberFormat('en-CA', { notation: 'compact', maximumSignificantDigits: 3 })
 
-/** Plot the leaf groups only. Each mark links back to the exact cell, even after filtering. */
-export function ReportChart({ result, onSelect, colors = palette }: ReportChartProps) {
+type PlotGroup = { i: number; label: string }
+function buildMarks(result: ReportResult, rows: PlotGroup[], series: PlotGroup[]) {
   const {
     recipe: { chart },
     pivot,
     format,
-    measure,
   } = result
-  const issue = reportChartIssue(result)
-  if (!pivot.rows.length || chart === 'none') return null
-  if (issue)
-    return (
-      <p role="status" className="text-xs text-muted-foreground">
-        {issue}
-      </p>
-    )
-  const color = (idx: number) => colors[idx % colors.length] ?? palette[idx % palette.length]
-  const matrix = chart === 'matrix'
-  const rows = pivot.rows.map((r, i) => ({ ...r, i })).filter((r) => !r.subtotal)
-  const series = pivot.columns.map((c, i) => ({ ...c, i })).filter((c) => !c.subtotal)
   const count = series.length
-  const legend = count > 1 && !matrix ? Math.ceil(count / 3) * 22 : 0
-  const top = 22 + legend,
-    left = matrix ? 148 : 75,
-    width = 720
-  const inner = width - left - 15
-  const step = inner / (matrix ? count : rows.length)
-  const height = matrix ? rows.length * 28 : 205
-  const base = top + height
   let lo = Infinity,
     hi = -Infinity
   const marks = rows.map(({ i, label }) => {
@@ -91,6 +70,39 @@ export function ReportChart({ result, onSelect, colors = palette }: ReportChartP
       return { v, dist, cell, name, start, caption, s }
     })
   })
+  return { marks, bounds: { lo, hi } }
+}
+
+/** Plot the leaf groups only. Each mark links back to the exact cell, even after filtering. */
+export function ReportChart({ result, onSelect, colors = palette }: ReportChartProps) {
+  const {
+    recipe: { chart },
+    pivot,
+    measure,
+  } = result
+  const issue = reportChartIssue(result)
+  if (!pivot.rows.length || chart === 'none') return null
+  if (issue)
+    return (
+      <p role="status" className="text-xs text-muted-foreground">
+        {issue}
+      </p>
+    )
+  const color = (idx: number) => colors[idx % colors.length] ?? palette[idx % palette.length]
+  const matrix = chart === 'matrix'
+  const rows = pivot.rows.map((r, i) => ({ ...r, i })).filter((r) => !r.subtotal)
+  const series = pivot.columns.map((c, i) => ({ ...c, i })).filter((c) => !c.subtotal)
+  const count = series.length
+  const legend = count > 1 && !matrix ? Math.ceil(count / 3) * 22 : 0
+  const top = 22 + legend,
+    left = matrix ? 148 : 75,
+    width = 720
+  const inner = width - left - 15
+  const step = inner / (matrix ? count : rows.length)
+  const height = matrix ? rows.length * 28 : 205
+  const base = top + height
+  const { marks, bounds } = buildMarks(result, rows, series)
+  let { lo, hi } = bounds
   if (!Number.isFinite(lo))
     return <p className="text-xs text-muted-foreground">No measured values in this selection.</p>
   if (chart === 'bars' || chart === 'stacked') {

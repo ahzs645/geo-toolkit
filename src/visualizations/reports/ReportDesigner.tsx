@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Bookmark, ListFilter, PanelsTopLeft, TableProperties } from 'lucide-react'
 import { Button } from '../../ui/button.js'
 import { FormField, SelectField, FORM_INPUT_CLASS } from '../../ui/form-field.js'
@@ -104,7 +104,7 @@ export function ReportDesigner({
   const [name, setName] = useState('')
   const [notice, setNotice] = useState('')
   const [selection, setSelection] = useState<{ cell: PivotCell; label: string; dataset: ReportDataset }>()
-  const plot = useRef<HTMLDivElement>(null)
+  const [plot, setPlot] = useState<HTMLDivElement | null>(null)
   const dataset = datasets.find((d) => d.id === draft?.dataset) ?? datasets[0]
   const recipe = useMemo(
     () => dataset && (draft?.dataset === dataset.id ? draft : defaultReportRecipe(dataset)),
@@ -306,7 +306,7 @@ export function ReportDesigner({
               <p className="text-xs text-muted-foreground">No matching records. Check the data table or filter.</p>
             ) : (
               <>
-                {!issue && renderActions?.(result, () => plot.current?.querySelector('svg') ?? null)}
+                {!issue && renderActions?.(result, () => plot?.querySelector('svg') ?? null)}
                 {selection && selection.dataset === dataset && (
                   <ReportRecords
                     key={JSON.stringify([selection.label, selection.cell.indices[0]])}
@@ -323,7 +323,7 @@ export function ReportDesigner({
                 )}
                 {showTable && recipe.layout === 'table-first' && table}
                 {recipe.chart !== 'none' && (
-                  <div ref={plot} className="min-w-0 rounded-lg border bg-card p-2">
+                  <div ref={setPlot} className="min-w-0 rounded-lg border bg-card p-2">
                     <ReportChart result={result} onSelect={select} />
                     {!issue && recipe.chart === 'box' && (
                       <p className="text-xs text-muted-foreground">
