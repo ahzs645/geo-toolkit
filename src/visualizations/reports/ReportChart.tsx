@@ -229,7 +229,7 @@ export function ReportChart({ result, onSelect, colors = palette }: ReportChartP
                         fillOpacity={v === null ? 0 : 0.06 + 0.36 * ((v - lo) / (hi - lo))}
                       />
                       <text x={x(s)} y={top + r * 28 + 17} textAnchor="middle">
-                        {v === null ? '—' : step > 124 ? format(v) : ticks.format(v)}
+                        {v === null ? '—' : step > 124 ? result.format(v) : ticks.format(v)}
                       </text>
                     </>
                   ) : dist ? (
