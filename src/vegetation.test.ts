@@ -27,3 +27,22 @@ it('preserves the shared renderer preference vocabulary and host order', () => {
   expect(rendererOrder(choices, 'own')).toEqual([])
   expect(rendererOrder(choices, 'cpu')).toEqual(['cpu'])
 })
+
+it('accepts a padded hemisphere of views while preserving placement and texture ownership', () => {
+  const texture = new Texture()
+  const layout = { headings: 8, elevations: 6, columns: 2, span: 1.25 }
+  const trees = [{ x: 2, z: 4, y: 1, height: 21, width: 4, variant: 7, shaded: false }]
+  const layer = createVegetationLayer(trees, texture, 8, layout)
+  expect(layer.object.material.uniforms.layoutInfo.value.toArray()).toEqual([8, 6, 2, 1.25])
+  expect(Array.from(layer.object.geometry.getAttribute('shape').array)).toEqual([4, 21, 7, 0])
+  let disposed = false
+  texture.addEventListener('dispose', () => {
+    disposed = true
+  })
+  layer.dispose()
+  expect(disposed).toBe(false)
+  texture.dispose()
+  for (const bad of [{ headings: 0 }, { columns: 1.5 }, { elevations: 1 }, { span: 0.8 }]) {
+    expect(() => createVegetationLayer(trees, texture, 8, { ...layout, ...bad })).toThrow(RangeError)
+  }
+})
