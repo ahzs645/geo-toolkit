@@ -2550,3 +2550,18 @@ Use `/vegetation` to prepare measured peaks and lower foliage separately in Y-up
 ### Translated scene stories
 
 Use `/stories/storyLanguage` to assign stable scene IDs with `identifyScenes` before translating. A legacy interaction is resolved once by its original label. `storyText` lists the eligible paths. `readStoryLanguages` checks dictionaries against those paths. `localizeStory` resolves a view, leaving the original package for export. Hosts supply a locale, direction and optional messages to `SceneStoryRenderer` or `StoryLanguageProvider`. Keep the same storyId when changing languages. Hosts own storage and reading links.
+
+## Report designer
+
+Use `@pgmaps/geo-toolkit/visualizations` for the DOM-free model. A `ReportDataset` supplies typed fields, records and a default `PivotSpec`. The host decides which fields can be added and which units and precision apply. Set `additive: false` for snapshots or percentages. Field keys should be unique. Make labels meaningful in exports.
+
+```ts
+const recipe = { ...defaultReportRecipe(dataset), query: 'Year >= 2030' }
+const report = runReport(dataset, recipe)
+const first = report.pivot.cells[0]?.[0]
+const contributingRows = first?.indices.map((i) => report.rows[i])
+```
+
+`compileReportQuery` validates typed comparisons, Boolean combinations, null checks and supported functions without running user code. `pivotReport` groups up to four fields per axis. Missing observations, empty cells and measured zeroes stay distinct. The single-observation statistic rejects duplicates. Subtotals recompute from original values. `reportDistribution` computes linearly interpolated quartiles and observed endpoints. The axis, record and cell limits are exported as `pivotLimits`.
+
+The `/visualizations/react` entry exports `QueryEditor`, `PivotEditor`, `ReportChart`, `ReportTable` and `ReportDesigner`. The composed designer takes datasets, optional named presets with a persistence callback, a record selection callback and a render function for export actions. Presets contain a versioned recipe, with no source records. Give it immutable datasets. Export actions receive the current result and an accessor for the rendered chart SVG. A host can save tables and charts from the same selection without introducing a document or storage dependency in the toolkit.

@@ -22,3 +22,8 @@ export type {
 export { DonutRingMap } from './charts/DonutRingMap.js'
 export type { DonutRingItem, DonutRingMapProps } from './charts/DonutRingMap.js'
 export { SelectableBarChart, type CategoricalBar, type SelectableBarChartProps } from './charts/SelectableBarChart.js'
+export { QueryEditor, type QueryEditorProps } from './reports/QueryEditor.js'
+export { PivotEditor } from './reports/PivotEditor.js'
+export { ReportDesigner, type ReportDesignerProps, type ReportPreset } from './reports/ReportDesigner.js'
+export { ReportChart, type ReportChartProps } from './reports/ReportChart.js'
+export { ReportTable } from './reports/ReportTable.js'
