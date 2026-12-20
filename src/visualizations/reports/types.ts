@@ -7,6 +7,8 @@ export type ReportField = {
   unit?: string
   decimals?: number
   additive?: boolean
+  /** Desired order for named categories. Unlisted values follow in natural order. */
+  categories?: readonly string[]
 }
 
 export type ReportRow = Readonly<Record<string, string | number | boolean | null>>

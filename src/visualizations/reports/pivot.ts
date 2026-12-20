@@ -76,15 +76,21 @@ function read(row: ReportRow, field: ReportField) {
 
 const collator = new Intl.Collator('en', { numeric: true })
 
-function compare(a: PivotAxis, b: PivotAxis) {
+function compare(a: PivotAxis, b: PivotAxis, ranks: (Map<string, number> | undefined)[]) {
   for (let i = 0; i < Math.min(a.values.length, b.values.length); i++) {
     const left = a.values[i]
     const right = b.values[i]
     if (left === right) continue
     if (left == null) return 1
     if (right == null) return -1
-    if (typeof left === 'string' && typeof right === 'string')
+    if (typeof left === 'string' && typeof right === 'string') {
+      const order = ranks[i]
+      if (order) {
+        const diff = (order.get(left) ?? Number.MAX_SAFE_INTEGER) - (order.get(right) ?? Number.MAX_SAFE_INTEGER)
+        if (diff) return diff
+      }
       return collator.compare(left, right) || (left < right ? -1 : 1)
+    }
     return Number(left) - Number(right)
   }
   // A shorter matching prefix is the subtotal that follows its children.
@@ -109,9 +115,10 @@ function axisLabel(value: ReportRow[string]) {
 
 function axisGroups(fields: ReportField[], subtotals: boolean, limit: number) {
   const groups = new Map<string, PivotAxis>()
+  const ranks = fields.map((f) => (f.categories ? new Map(f.categories.map((v, i) => [v, i])) : undefined))
   return {
     size: () => groups.size,
-    sorted: () => Array.from(groups.values()).sort(compare),
+    sorted: () => Array.from(groups.values()).sort((a, b) => compare(a, b, ranks)),
     forRow(row: ReportRow) {
       const values = fields.map((field) => read(row, field))
       const memberships: PivotAxis[] = []

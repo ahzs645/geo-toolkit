@@ -191,3 +191,13 @@ describe('pivot field editor', () => {
     expect(render({ ...spec, measure: 'rate', aggregation: 'single' })).not.toContain('value="sum"')
   })
 })
+
+it('orders named categories ahead of other values and keeps their measures attached', () => {
+  const r = pivotReport(
+    [...data, { year: 2, region: 'C', cost: 5 }],
+    fields.map((f) => (f.key === 'region' ? { ...f, categories: ['B', 'C'] } : f)),
+    spec,
+  )
+  expect(r.columns.map((c) => c.label)).toEqual(['B', 'C', 'A'])
+  expect(r.cells[0].map((c) => c.value)).toEqual([0, 5, 90])
+})
