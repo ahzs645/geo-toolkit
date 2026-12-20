@@ -24,6 +24,7 @@ not a promise that every historical module is stable.
 | `/terrain`                           | Terrarium DEM tiles: `ElevationGrid` (bilinear, `NaN` for missing ground), `loadElevationGrid` with an injectable decoder and `createTerrainTileStore`, `createTerrainTileCache`, tile ranges, Web Mercator and pixel conversions, `ElevationSource`, `CanopySource`; DOM-free terrain analysis (`slopeAspectGrid`, `aspectSector`, `shadeGrid`, `sunAngleAt`, `terrainAnalysisRgba`, `terrainAnalysisLegend`, `tileCellSizeMeters`, slope-class and aspect colours)                                                                                                                                                           | None                                                           |
 | `/indoor` | `createIndoorDirectory`, `openIndoorMapsDirectory`, `createIndoorRouter`, `indoorLinkFilter`, `floorJourney`, `distanceFromJourney`, `indoorOverview`, `selectIndoorJourney`, `decodeOpenIndoorDrawing`, `projectOpenIndoorPoint` | None |
 | `/hydrology` | `parseHydrologyGeoJSON`, `createStreamSegment`, `createFlowGauge`, `streamElevationProfile`, `isStreamSegment`, `hydrologyLocation`, `hydrologyKey` and feature types | None |
+| `/hydrology-analysis` | `extractDrainage`, `drainageLines`, `cellCenter`, `delineateWatershed`, `annualPeakFrequency`, `steadyInundation`, `screenInfrastructure` | None |
 | `/indoor/rendering` | `createIndoorScene`, `createIndoorVisitor`, `IndoorSceneOptions`, `IndoorRoomLabels`, `IndoorVisitorOptions`, `IndoorDirections` | `three` |
 | `/local-scene`                       | `createLocalScene`, `createLocalMesh`, `localFitZoom`, `LocalFrame`, `LocalMeshData`, `LocalSceneOptions` for Y-up scenes in local units | `three` |
 | `/eye-level`                         | An eye-level camera standing on a line over terrain: `EyeLevelController` on a structural `EyeLevelMap`, its options, pose and status types; the geometry (`pathFromCoordinates`, `placeAlongPath`, `distanceAlongPath`, `lookAheadOnPath`, `viewRotation`, `fixedLookRotation`, `horizonSafePitch`, `walkStep`, `offsetPosition`, `haversineMeters`, `bearingDegrees`); the frame loop (`startEyeLevelFrameLoop`, `EYE_LEVEL_AWAKE_MS`); a viewer on a plan (`viewerConeFeatures`, `viewerArcPoint`, `viewerBearingTo`, `horizontalFov`, `headingPoint`, `MapViewer`)                                                        | None                                                           |
@@ -105,6 +106,33 @@ representative vertex or the actual station. Missing measurements remain null.
 `streamElevationProfile` uses each vertex's Z in metres and cumulative
 great-circle distance. Missing Z or zero length suppresses the profile.
 `StreamElevationProfile` from `/ui` renders it separately if needed.
+
+## Hydrology analysis
+
+The pure calculations take local metres. Supply square cells in row-major order with x increasing to the right and y down. Index zero is the top left cell. Its centre is half a cell in each direction from the origin. Project all assets into that same frame. The host owns the projection, validity checks against the site, data licences and workload limits.
+
+```ts
+import { extractDrainage, delineateWatershed, drainageLines, annualPeakFrequency,
+  steadyInundation, screenInfrastructure } from '@pgmaps/geo-toolkit/hydrology-analysis'
+
+const grid = { width, height, cellM, elevationM }
+const flow = extractDrainage(grid, thresholdM2)
+const basin = delineateWatershed(flow, outletCellIndex)
+const streams = drainageLines(flow)
+const crossings = screenInfrastructure(flow, assets)
+const fit = annualPeakFrequency(peaks, [2, 10, 50])
+// Only when this series represents this reach and the grid meets the section assumptions.
+const scenario = steadyInundation({ grid, channel, roughness, tailwaterM,
+  dischargeM3s: fit.estimates[1].dischargeM3s })
+const exposure = screenInfrastructure(flow, assets, scenario.depthM)
+```
+
+- Priority-Flood fills depressions without changing the input. Outer cells and cells beside NaN voids seed the fill. D8 chooses the steepest positive drop per metre. Flats use the flood parent. A boundary cell can drain inward. Check `edgeAffected`, fill depths and known culverts before trusting drainage divides. Each cell contributes its own area. `next` holds downstream indices, −1 for outlets and −2 for voids. Network initiation uses square metres and Strahler order. The watershed is a grid mask.
+- Supply independent annual instantaneous maxima as `{year, dischargeM3s}` at a single site. The screen requires ten distinct years and flags fewer than thirty, missing years and periods exceeding sample length. Gumbel maximum by sample moments, Weibull plotting positions and 500 deterministic resamples give an illustrative 5th–95th percentile band. This measures sampling variability conditional on the model. Review station history, extreme observations, regulation, distribution fit and changing conditions before using an estimate.
+- The steady solver requires surveyed bed and banks across a single reach. Each row is a complete transverse section, evenly spaced downstream by one cell. Supply a low-point column (or one per row), downstream water elevation in the same datum, constant positive discharge and a single Manning roughness. It integrates connected panels and marches upstream using the energy equation with average conveyance, unit kinetic correction and zero local losses. Uncontained, supercritical and unresolved profiles throw. Wet area counts connected wet cell centres, including the channel, times cell area. Depth differences within 1e-8 m of zero are dry. Grid resolution limits precision. There is no structure control, unsteady routing or two-dimensional floodplain flow.
+- Assets are `{id, path: [[x,y], ...]}` in local metres. One coordinate denotes a point. Intersections include touches and collapse shared vertices. Check `followsStream` for ambiguous overlaps. Line lengths use the portion inside each wet cell. A point has no wet length. Unmodelled or outside depths are null. An overlap indicates potential exposure of terrain below an asset. Deck heights, failure, losses and safety require separate evidence.
+
+References include [Priority-Flood](https://arxiv.org/abs/1511.04463), [TauDEM contributing area](https://hydrology.usu.edu/taudem/taudem5/help53/D8ContributingArea.html), [NIST extreme values](https://www.itl.nist.gov/div898/handbook/eda/section3/eda366g.htm) and [USACE steady profiles](https://www.hec.usace.army.mil/confluence/rasdocs/ras1dtechref/latest/theoretical-basis-for-one-dimensional-and-two-dimensional-hydrodynamic-calculations/1d-steady-flow-water-surface-profiles/equations-for-basic-profile-calculations). These are screening calculations. Independent survey, calibration and professional review are required for design and hazard mapping.
 
 ## Calculate, then resolve display semantics
 
@@ -2544,6 +2572,8 @@ so its cache fills instead. The DOM-free pieces are `tilesCovering`, `rasterTile
 ### Local vegetation and renderer choice
 
 Use `/vegetation` to prepare measured peaks and lower foliage separately in Y-up local metres. Pass the surface sampler, variant count, seeded random function, lighting and cover width. Reuse the resulting positions, widths and sprite indices for static drawings and `/vegetationLayer`’s instanced WebGL meshes. The host owns its cropped texture atlas and disposes it after the layers. `createLocalScene().renderComparison(percent, prepare)` draws two scissored passes on one camera. The callback selects visible groups for each pass.
+
+For a camera that can look down through the canopy, pass a `VegetationViews` layout as the fourth argument of `createVegetationLayer(points, texture, variants, views)`. Each variant occupies one block in a top-left, row-major atlas with `columns` blocks across. Render a tree of unit height and diameter centred in each square tile. Set `span` to the tile width in those units, including padding. Each block has `headings` columns at equal angles around Y, starting at +Z and turning toward +X. Its `elevations` rows run at equal angles from the horizon through the zenith. Use a final row of overhead views rotated to match each heading. The shader blends the four neighbouring views and projects each measured height and diameter independently. Omitting the layout preserves the upright sprite path.
 
 `/rendererPreference` validates stored choices and resolves engine order. `/ui/renderer-choice` provides the shared preference hook and field, with a host field adapter. Hosts supply available IDs and labels, capability checks, fallback reasons and storage keys. `/map/ScaleMark` draws the distance label and straight end ticks.
 
