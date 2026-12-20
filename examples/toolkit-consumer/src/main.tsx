@@ -1,4 +1,5 @@
 import './maplibreWorker'
+import { HydrologyExperience } from './HydrologyExperience'
 import { DashboardExperience } from './DashboardExperience'
 import { ChartExperience } from './ChartExperience'
 import { ControlExperience } from './ControlExperience'
@@ -420,6 +421,8 @@ createRoot(document.getElementById('root')!).render(
       <Suspense fallback={<p>Loading the poster studio…</p>}>
         <PosterStudio />
       </Suspense>
+    ) : window.location.pathname === '/hydrology' ? (
+      <HydrologyExperience />
     ) : window.location.pathname === '/controls' ? (
       <ControlExperience />
     ) : window.location.pathname === '/dashboard' ? (
