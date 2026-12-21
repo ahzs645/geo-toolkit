@@ -1,3 +1,4 @@
+import { DrawingExperience } from './DrawingExperience'
 import { ChartExperience } from './ChartExperience'
 import { ControlExperience } from './ControlExperience'
 import { TimelineExperience } from './TimelineExperience'
@@ -400,7 +401,9 @@ function App() {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {window.location.pathname === '/controls' ? (
+    {window.location.pathname === '/drawing' ? (
+      <DrawingExperience />
+    ) : window.location.pathname === '/controls' ? (
       <ControlExperience />
     ) : window.location.pathname === '/charts' ? (
       <ChartExperience />
