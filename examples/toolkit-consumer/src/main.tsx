@@ -1,6 +1,7 @@
 import './maplibreWorker'
 import { HydrologyExperience } from './HydrologyExperience'
 import { DashboardExperience } from './DashboardExperience'
+import { DrawingExperience } from './DrawingExperience'
 import { ChartExperience } from './ChartExperience'
 import { ControlExperience } from './ControlExperience'
 import { EyeLevelExperience } from './EyeLevelExperience'
@@ -423,6 +424,8 @@ createRoot(document.getElementById('root')!).render(
       </Suspense>
     ) : window.location.pathname === '/hydrology' ? (
       <HydrologyExperience />
+    ) : window.location.pathname === '/drawing' ? (
+      <DrawingExperience />
     ) : window.location.pathname === '/controls' ? (
       <ControlExperience />
     ) : window.location.pathname === '/dashboard' ? (
