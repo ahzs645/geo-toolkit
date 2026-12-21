@@ -2,7 +2,7 @@ import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { Button } from '../../ui/button.js'
 import { useElementSize } from '../../ui/use-element-size.js'
 
-import { plotBounds, type XYDomain, type XYSelection, type PlotInsets } from './geometry.js'
+import { projectDomain, zoomDomain, plotBounds, type XYDomain, type XYSelection, type PlotInsets } from './geometry.js'
 
 export function SizedChart({ height, children }: { height: number; children: (width: number) => ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -46,18 +46,15 @@ export function XYPlot({
   const domain = zoom ?? extent
   const pointerValue = (event: PointerEvent<HTMLDivElement>): readonly [number, number] | null => {
     const rect = event.currentTarget.getBoundingClientRect()
-    const plot = plotBounds(rect.width, height, bottom, insets)
-    const x = event.clientX - rect.left - plot.left
-    const y = event.clientY - rect.top - plot.top
+    const plot = plotBounds(event.currentTarget.clientWidth, height, bottom, insets)
+    const x = ((event.clientX - rect.left) * event.currentTarget.clientWidth) / rect.width - plot.left
+    const y = ((event.clientY - rect.top) * height) / rect.height - plot.top
     if (x < 0 || x > plot.width || y < 0 || y > plot.height) return null
-    return [
-      domain[0] + (x / plot.width) * (domain[1] - domain[0]),
-      domain[3] - (y / plot.height) * (domain[3] - domain[2]),
-    ]
+    return projectDomain(domain, plot).invert(x + plot.left, y + plot.top)
   }
   return (
     <div
-      className="relative min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="relative min-w-0 [--gk-tooltip-bg:hsl(var(--popover))] [--gk-tooltip-fg:hsl(var(--popover-foreground))] outline-none focus-visible:ring-2 focus-visible:ring-ring"
       style={{ height }}
       role="group"
       data-testid="xy-plot"
@@ -71,12 +68,7 @@ export function XYPlot({
         }
         if (event.key === '+' || event.key === '=') {
           event.preventDefault()
-          setZoom([
-            domain[0] + (domain[1] - domain[0]) / 4,
-            domain[1] - (domain[1] - domain[0]) / 4,
-            domain[2] + (domain[3] - domain[2]) / 4,
-            domain[3] - (domain[3] - domain[2]) / 4,
-          ])
+          setZoom(zoomDomain(domain))
         }
       }}
       onPointerDown={(event) => {
@@ -94,8 +86,7 @@ export function XYPlot({
       }}
       onPointerUp={(event) => {
         if (drag) {
-          const rect = event.currentTarget.getBoundingClientRect()
-          const plot = plotBounds(rect.width, height, bottom, insets)
+          const plot = plotBounds(event.currentTarget.clientWidth, height, bottom, insets)
           const dx = (Math.abs(drag[2] - drag[0]) / (domain[1] - domain[0])) * plot.width
           const dy = (Math.abs(drag[3] - drag[1]) / (domain[3] - domain[2])) * plot.height
           if (dx > 6 && dy > 6)

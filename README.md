@@ -140,3 +140,11 @@ that pointer. Its application compatibility tests remain in PG Maps.
 To use compiled exports in another app before npm publication, run `npm pack`
 and install the resulting tarball in the app. Registry publishing is not enabled.
 See [RELEASING.md](RELEASING.md) for the verification and versioning policy.
+
+### GraphKit source
+
+Use `git submodule update --init --recursive` after cloning or changing
+branches. The toolkit pins GraphKit at `src/graph-kit`. TypeScript follows the
+imported plotting modules and emits them with the toolkit. The packed consumer
+needs no Git checkout or application imports. Run the independent and packed
+consumer checks after changing the pin.

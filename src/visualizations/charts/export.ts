@@ -94,6 +94,7 @@ export function captureChartSvg(
         ])
           (copies[index] as SVGElement).style.setProperty(property, style.getPropertyValue(property))
       })
+      clone.querySelectorAll('[data-gk-overlay]').forEach((node) => node.remove())
       clone.setAttribute('x', String(position.left - bounds.left))
       clone.setAttribute('y', String(position.top - bounds.top + header))
       clone.setAttribute('width', String(position.width))

@@ -9,10 +9,10 @@ test('numeric range, series colors and missing gaps work through compiled export
   const a = page.getByRole('region', { name: 'Energy A', exact: true })
   const b = page.getByRole('region', { name: 'Energy B', exact: true })
   await expect(a.getByLabel('Energy A observations', { exact: true })).toHaveText('49 hours · 97 points')
-  await expect(a.getByRole('region', { name: 'Energy envelope' }).locator('.recharts-area')).toHaveCount(2)
+  await expect(a.getByRole('region', { name: 'Energy envelope' }).locator('[data-graphkit="ribbon"]')).toHaveCount(2)
   await expect(a.locator('canvas')).toHaveCount(1)
-  await expect(a.locator('.recharts-scatter')).toHaveCount(0)
-  const curve = a.getByRole('region', { name: 'Energy timeline' }).locator('.recharts-line-curve').first()
+  await expect(a.locator('canvas[data-graphkit="scatter-canvas"]')).toHaveCount(1)
+  const curve = a.getByRole('region', { name: 'Energy timeline' }).locator('[data-graphkit="line"]').first()
   await expect(curve).toHaveAttribute('stroke', '#d97706')
   expect((await curve.getAttribute('d'))?.match(/M/g)?.length).toBe(2) // The missing hour leaves a gap.
   await a.getByRole('button', { name: '24h', exact: true }).click()
@@ -30,7 +30,7 @@ test('numeric range, series colors and missing gaps work through compiled export
   )
   await solar.click()
   await expect(
-    a.getByRole('region', { name: 'Energy timeline' }).locator('.recharts-line-curve[stroke="#d97706"]'),
+    a.getByRole('region', { name: 'Energy timeline' }).locator('[data-graphkit="line"][stroke="#d97706"]'),
   ).toHaveCount(2)
   await a.getByRole('button', { name: 'Remove Battery', exact: true }).click()
   await expect(a.getByRole('button', { name: 'Show series Battery', exact: true })).toHaveCount(0)
@@ -114,4 +114,25 @@ test('chart options and SVG/canvas exports work without a PG Maps host', async (
   await expect(plot).toHaveAttribute('data-fullscreen', 'true')
   await page.keyboard.press('Escape')
   await expect(plot).not.toHaveAttribute('data-fullscreen', 'true')
+})
+
+test('GraphKit navigator gives keyboard control of each endpoint without changing the second workspace', async ({
+  page,
+}) => {
+  await page.goto('/charts')
+  const a = page.getByRole('region', { name: 'Energy A', exact: true })
+  const b = page.getByRole('region', { name: 'Energy B', exact: true })
+  const scope = a.getByRole('region', { name: 'Energy timeline' })
+  const start = scope.getByRole('slider', { name: 'Range start' })
+  const end = scope.getByRole('slider', { name: 'Range end' })
+  await start.press('ArrowRight')
+  await expect(start).toHaveAttribute('aria-valuenow', '1')
+  await expect(a.getByLabel('Energy A observations', { exact: true })).toContainText('48 hours')
+  await end.press('ArrowLeft')
+  await expect(end).toHaveAttribute('aria-valuenow', '47')
+  await expect(a.getByLabel('Energy A observations', { exact: true })).toContainText('47 hours')
+  await expect(b.getByLabel('Energy B observations', { exact: true })).toContainText('49 hours')
+  await end.press('End')
+  await start.press('Home')
+  await expect(a.getByLabel('Energy A observations', { exact: true })).toContainText('49 hours')
 })
