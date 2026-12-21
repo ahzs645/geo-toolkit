@@ -13,6 +13,7 @@ not a promise that every historical module is stable.
 
 | Entry point                          | Supported capability                                                                                                                                 | Additional runtime peers                                       |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `/editing` | Planar polygon editing, validation, line buffers, vertex operations, sketch completion and undo history | None |
 | `/calculations`                      | `scoreRecords`, `normalizeValues`, coverage, drivers, sensitivity, geographic (`haversineKm`, `greatCircleArc`, `geometryBounds`, `featureCollectionBounds`), timeline and join helpers (`crosswalkResolver`, `groupByJoin`, `groupValue`, `joinDiagnostics`, `canEncodeAsArea`); their configuration/result types | None                                                           |
 | `/index-lab`                         | Index Lab state/results, normalization/coverage and spatial/derived recipes; their types                                                             | None                                                           |
 | `/index-lab/react`                   | `IndexLab`, `useIndexLabController`, controls, result lists/cards and metric library components                                                      | React, React DOM                                               |
@@ -1017,3 +1018,21 @@ and each place's slot, chosen by `assignRing` so leaders keep the places'
 angular order and do not cross. Values are drawn counter-clockwise from the
 top in legend order; pass `emphasized` for legend hover and `itemProps` for
 host tooltips and data attributes.
+
+## Geometry editing
+
+Import the optional `@pgmaps/geo-toolkit/editing` entry point to keep the topology engine off other routes.
+Use `finishSketch`, `geometryHandles`, `editVertex`, `insertVertex`, `removeVertex` and
+`snapCoordinate` for geographic map input. Supply a pixel projection to snapping.
+Closing vertices stay paired. Use immutable snapshots with `startHistory`, `applyEdit`,
+`undoEdit` and `redoEdit` for an entire change, including any temporary geometry.
+
+For area and distance, project all coordinates into the same suitable planar CRS first.
+Operations are two-dimensional. Validate source polygons with `invalidSurface` before overlay.
+`bufferLines` accepts distance per side and dissolves the lines together. `clip` and `subtract`
+return null for empty results. `dissolve` unions polygons and `explode` keeps holes with their shells.
+`buildFaces(lines, mask?)` nodes the chosen linework and any mask rings, returning selectable
+polygons. `splitSurface(mask, lines)` requires a real split. `checkCoverage(peers, parent?, areaTolerance?)`
+reports invalid input and positive-area peer overlaps, plus gaps and spill when given a parent.
+The optional tolerance applies to each reported area in squared input units and defaults to zero.
+It does not modify geometry. Exceptions during overlay mean coverage is unknown and must be surfaced.
