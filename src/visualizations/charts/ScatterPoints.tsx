@@ -1,3 +1,4 @@
+import { useChartMarks } from '../../ui/chart-marks.js'
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { plotBounds, type XYDomain, type PlotInsets } from './geometry.js'
 
@@ -34,6 +35,7 @@ export function ScatterPoints<P extends ScatterPoint>({
   opacity?: number
   renderTooltip?: (point: P, color: string) => ReactNode
 }) {
+  const { drawPoints } = useChartMarks()
   const ref = useRef<HTMLCanvasElement>(null)
   const [hover, setHover] = useState<{
     point: P
@@ -79,13 +81,19 @@ export function ScatterPoints<P extends ScatterPoint>({
     context.globalAlpha = opacity ?? (count <= 1 ? 0.9 : Math.min(0.9, Math.sqrt(2 / Math.log10(count))))
     for (const item of projected) {
       context.fillStyle = item.color
+      if (drawPoints) {
+        context.save()
+        drawPoints(context, item.points, radius)
+        context.restore()
+        continue
+      }
       for (const point of item.points) {
         context.beginPath()
         context.arc(point.x, point.y, radius, 0, 2 * Math.PI)
         context.fill()
       }
     }
-  }, [projected, series, plot.width, plot.height, radius, opacity])
+  }, [projected, series, plot.width, plot.height, radius, opacity, drawPoints])
 
   const inspectPoint = (event: PointerEvent<HTMLDivElement>) => {
     if (dragging) return

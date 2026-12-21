@@ -1,8 +1,9 @@
+import { useChartMarks } from '../../ui/chart-marks.js'
 import type { ReactNode } from 'react'
 import { CartesianGrid, ReferenceLine, ScatterChart, XAxis, YAxis } from 'recharts'
 import { XYPlot } from './XYPlot.js'
 import { ScatterPoints, type ScatterPoint, type ScatterSeries } from './ScatterPoints.js'
-import { axisStyle, axisTicks, numberLabel, selectionArea } from './axes.js'
+import { axisStyle as baseAxisStyle, axisTicks, numberLabel, selectionArea } from './axes.js'
 import type { XYChartProps } from './types.js'
 
 /** Canvas points retain every supplied observation; SVG axes stay small even for large series. */
@@ -29,6 +30,8 @@ export function ScatterPlot<P extends ScatterPoint>({
   hitRadius?: number
   renderTooltip?: (point: P, color: string) => ReactNode
 }) {
+  const marks = useChartMarks()
+  const axisStyle = { ...baseAxisStyle, ...marks.axis }
   if (!series.some((item) => item.points.length)) return <>{empty}</>
   const axisWidth = yAxis.width ?? 60
   const insets = { left: axisWidth - 15, right: 12, top: 8, bottom: 46 }

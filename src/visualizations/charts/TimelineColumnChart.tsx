@@ -1,8 +1,9 @@
+import { useChartMarks } from '../../ui/chart-marks.js'
 import { useId, useState, type ReactNode } from 'react'
 import { Bar, BarChart, Brush, CartesianGrid, Cell, ReferenceArea, Tooltip, XAxis, YAxis } from 'recharts'
 import { SizedChart } from './XYPlot.js'
 import { rangeIndices, type NumericRange } from './geometry.js'
-import { axisStyle, numberLabel, tooltipStyle, tooltipWrapperStyle } from './axes.js'
+import { axisStyle as baseAxisStyle, numberLabel, tooltipStyle, tooltipWrapperStyle } from './axes.js'
 import type { ChartAxis } from './types.js'
 
 /** One step of a regular series, oldest first. `y: null` is a step with no observation. */
@@ -57,6 +58,8 @@ export function TimelineColumnChart({
   missingLabel?: string
   empty?: ReactNode
 }) {
+  const marks = useChartMarks()
+  const axisStyle = { ...baseAxisStyle, ...marks.axis }
   const [drag, setDrag] = useState<[number, number] | null>(null)
   const pattern = `timeline-gap-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   if (!rows.length) return <>{empty}</>
@@ -139,7 +142,7 @@ export function TimelineColumnChart({
                 return [value == null ? missingLabel : formatValue(Number(value)), label]
               }}
             />
-            <Bar dataKey="value" stackId="column" isAnimationActive={false} name={label}>
+            <Bar shape={marks.bar} dataKey="value" stackId="column" isAnimationActive={false} name={label}>
               {data.map((row) => (
                 <Cell
                   key={row.x}
@@ -151,6 +154,7 @@ export function TimelineColumnChart({
               ))}
             </Bar>
             <Bar
+              shape={marks.bar}
               dataKey="gap"
               name="gap"
               stackId="column"
@@ -184,7 +188,7 @@ export function TimelineColumnChart({
               }}
             >
               <BarChart data={data} barCategoryGap={0}>
-                <Bar dataKey="value" isAnimationActive={false}>
+                <Bar shape={marks.bar} dataKey="value" isAnimationActive={false}>
                   {data.map((row) => (
                     <Cell key={row.x} fill={fill(row)} />
                   ))}

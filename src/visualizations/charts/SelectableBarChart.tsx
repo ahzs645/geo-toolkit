@@ -1,3 +1,4 @@
+import { useChartMarks } from '../../ui/chart-marks.js'
 import { cn } from '../../utils.js'
 
 export interface CategoricalBar {
@@ -38,6 +39,7 @@ export function SelectableBarChart({
   className,
   orientation = 'vertical',
 }: SelectableBarChartProps) {
+  const { Measure } = useChartMarks()
   if (orientation === 'horizontal')
     return (
       <HorizontalBars
@@ -93,15 +95,27 @@ export function SelectableBarChart({
               className="relative flex min-w-0 flex-1 flex-col items-center rounded-md pt-5 text-xs hover:bg-muted/50 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-ring aria-pressed:bg-accent"
             >
               <span className="relative flex w-full flex-1 justify-center">
-                <span
-                  className={cn('absolute w-[60%] max-w-24 transition-opacity', negative ? 'rounded-b' : 'rounded-t')}
-                  style={{
-                    bottom: (negative ? baseline - height : baseline) + '%',
-                    height: height + '%',
-                    backgroundColor: item.color,
-                    opacity: selectedId != null && !active ? 0.35 : 1,
-                  }}
-                />
+                {Measure ? (
+                  <Measure
+                    vertical
+                    value={value}
+                    min={min}
+                    max={max}
+                    color={item.color}
+                    opacity={selectedId != null && !active ? 0.35 : 1}
+                    className="absolute w-[60%] max-w-24 rounded-sm"
+                  />
+                ) : (
+                  <span
+                    className={cn('absolute w-[60%] max-w-24 transition-opacity', negative ? 'rounded-b' : 'rounded-t')}
+                    style={{
+                      bottom: (negative ? baseline - height : baseline) + '%',
+                      height: height + '%',
+                      backgroundColor: item.color,
+                      opacity: selectedId != null && !active ? 0.35 : 1,
+                    }}
+                  />
+                )}
                 <span
                   className="absolute mb-1 whitespace-nowrap font-semibold tabular-nums"
                   style={{ bottom: (negative ? baseline : baseline + height) + '%' }}
@@ -131,6 +145,7 @@ function HorizontalBars({
   className,
 }: Required<Pick<SelectableBarChartProps, 'formatValue' | 'missingLabel'>> &
   Omit<SelectableBarChartProps, 'formatValue' | 'missingLabel' | 'orientation'>) {
+  const { Measure } = useChartMarks()
   let max = 0
   for (const { value } of items) if (value != null && Number.isFinite(value)) max = Math.max(max, value)
   return (
@@ -156,15 +171,26 @@ function HorizontalBars({
               {item.detail && <span className="block truncate text-[11px] text-muted-foreground">{item.detail}</span>}
             </span>
             <span className="relative h-3.5 min-w-0 rounded-sm bg-muted/60">
-              <span
-                className="absolute inset-y-0 left-0 rounded-sm transition-opacity"
-                style={{
-                  width: width + '%',
-                  minWidth: value ? 2 : 0,
-                  backgroundColor: item.color,
-                  opacity: selectedId != null && !active ? 0.35 : 1,
-                }}
-              />
+              {Measure ? (
+                <Measure
+                  value={value}
+                  min={0}
+                  max={max}
+                  color={item.color}
+                  opacity={selectedId != null && !active ? 0.35 : 1}
+                  className="absolute inset-y-0 left-0 rounded-sm"
+                />
+              ) : (
+                <span
+                  className="absolute inset-y-0 left-0 rounded-sm transition-opacity"
+                  style={{
+                    width: width + '%',
+                    minWidth: value ? 2 : 0,
+                    backgroundColor: item.color,
+                    opacity: selectedId != null && !active ? 0.35 : 1,
+                  }}
+                />
+              )}
             </span>
             <span className="min-w-6 text-right font-semibold tabular-nums">
               {value == null ? missingLabel : formatValue(value)}
