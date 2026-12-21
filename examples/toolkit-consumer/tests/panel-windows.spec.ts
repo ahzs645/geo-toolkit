@@ -14,7 +14,7 @@ test('compiled detachable panels share controlled state and isolate independent 
   await expect(a.getByRole('group', { name: 'Energy timeline · detached', exact: true })).toHaveCount(0)
   await expect(a.getByRole('button', { name: 'Detached panels (1)', exact: true })).toBeVisible()
   await expect(b.getByRole('button', { name: /^Detached panels/ })).toHaveCount(0)
-  await expect(panel.locator('.recharts-line-curve')).toHaveCount(4)
+  await expect(panel.locator('[data-graphkit="line"]')).toHaveCount(4)
   await child.getByRole('button', { name: 'Show series Solar', exact: true }).click()
   await expect(a.getByLabel('Energy A observations', { exact: true })).toHaveText('49 hours · 49 points')
   await expect(b.getByLabel('Energy B observations', { exact: true })).toHaveText('49 hours · 97 points')

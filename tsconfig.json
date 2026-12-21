@@ -28,6 +28,7 @@
   ],
   "exclude": [
     "src/**/*.test.*",
-    "src/**/*.spec.*"
+    "src/**/*.spec.*",
+    "src/graph-kit"
   ]
 }

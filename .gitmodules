@@ -1,0 +1,3 @@
+[submodule "src/graph-kit"]
+	path = src/graph-kit
+	url = https://github.com/ahzs645/graph-kit.git

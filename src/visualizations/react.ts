@@ -1,7 +1,7 @@
 export { ChartViewport } from './charts/ChartViewport.js'
 export { captureChartSvg, rasterizeChart } from './charts/export.js'
 export { SizedChart, XYPlot } from './charts/XYPlot.js'
-export { TimeSeriesChart } from './charts/TimeSeriesChart.js'
+export { TimelinePlot, type TimelinePlotProps, TimeSeriesChart } from './charts/TimeSeriesChart.js'
 export { TimelineColumnChart, regularColumns, type TimelineColumn } from './charts/TimelineColumnChart.js'
 export { LineBandChart } from './charts/LineBandChart.js'
 export { ScatterPlot } from './charts/ScatterPlot.js'

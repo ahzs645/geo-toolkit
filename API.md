@@ -964,8 +964,12 @@ still loads without React. Import `DashboardToolbar`, `RangeControls`,
 `SeriesLegend`, `SelectedSeriesList` and `FullscreenPanel` from `/ui`, and include
 `/styles.css`. The host chooses layout and supplies its theme variables.
 
-Wrap a chart subtree in `ChartMarksProvider` from `/visualizations/react` to supply a shared drawing style. Its `value` accepts optional Recharts SVG `line` and `bar` shapes, `axis` styling, a canvas `drawPoints` callback per projected series, a signed `Measure` for selectable and share bars and `Rect` and `Point` components for reports. Each omitted renderer uses the built-in drawing. Charts retain their interactions, labels and missing-data policy.
+Wrap a chart subtree in `ChartMarksProvider` from `/visualizations/react` to supply a shared drawing style. Time series, columns, line bands and scatter use the pinned GraphKit renderer. The provider accepts `axis` styling, a canvas `drawPoints` callback per projected series, a signed `Measure` for selectable and share bars and `Rect` and `Point` components for reports. Each omitted renderer uses the built-in drawing. Charts retain their interactions, labels and missing-data policy.
 
+- `TimelinePlot` exposes single and dual value axes, mixed columns and lines,
+  optional gradients and a numeric time window. Supply `onRange` for a navigator
+  and `xAxis.time` for calendar ticks. Arrow keys inspect rows. Arrow keys on
+  each range handle adjust the window. Double click to reset.
 - `TimeSeriesChart` takes sorted wide rows `{ x, [seriesId]: number | null }`,
   descriptors `{ id, label, color }`, a controlled numeric `range` and `onRange`.
   Dragging or brushing emits `[min, max]`; selecting the whole navigator emits

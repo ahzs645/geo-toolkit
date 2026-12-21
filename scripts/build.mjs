@@ -17,6 +17,7 @@ function run(command, args) {
 async function copyAssets(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const source = path.join(directory, entry.name)
+    if (source === path.join(root, 'src', 'graph-kit')) continue
     if (entry.isDirectory()) await copyAssets(source)
     else if (!entry.name.includes('.test.') && /\.(css|svg|png|woff2?|mjs|d\.mts|d\.ts)$/.test(entry.name)) {
       const target = path.join(output, path.relative(path.join(root, 'src'), source))
