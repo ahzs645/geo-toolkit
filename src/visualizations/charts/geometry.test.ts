@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { numericExtent, plotBounds, rangeIndices } from './geometry.js'
+import { changeViewport, numericExtent, plotBounds, rangeIndices } from './geometry.js'
 
 describe('chart coordinates and ranges', () => {
   it('preserves negative and zero values while excluding missing/nonfinite evidence', () => {
@@ -15,6 +15,13 @@ describe('chart coordinates and ranges', () => {
       height: 240,
     })
     expect(plotBounds(0, 0).width).toBe(1)
+  })
+  it('keeps keyboard and touch zoom in one controlled viewport', () => {
+    const ext = [0, 80, -20, 20] as const
+    const zoom = changeViewport(ext, ext, '+')!
+    expect(zoom).toEqual([20, 60, -10, 10])
+    expect(changeViewport(zoom, ext, 'ArrowRight')).toEqual([28, 68, -10, 10])
+    expect(changeViewport(zoom, ext, '-')).toBeNull()
   })
   it('clamps a navigator to sorted observations when a linked range has no matching endpoints', () => {
     expect(rangeIndices([0, 4, 10], null)).toEqual([0, 2])
