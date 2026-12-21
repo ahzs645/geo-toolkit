@@ -18,6 +18,10 @@
     "**/*.css"
   ],
   "exports": {
+    "./editing": {
+      "types": "./dist/editing/index.d.ts",
+      "default": "./dist/editing/index.js"
+    },
     "./calculations": {
       "types": "./dist/calculations/index.d.ts",
       "default": "./dist/calculations/index.js"
@@ -170,7 +174,9 @@
     "@radix-ui/react-slider": "^1.3.6",
     "class-variance-authority": "^0.7.1",
     "@radix-ui/react-slot": "^1.2.4",
-    "recharts": "^3.8.1"
+    "recharts": "^3.8.1",
+    "jsts": "^2.12.1",
+    "polyclip-ts": "^0.16.8"
   },
   "peerDependencies": {
     "react": "^18.3.1 || ^19.0.0",
