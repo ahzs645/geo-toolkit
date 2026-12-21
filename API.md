@@ -1288,6 +1288,72 @@ map is the main surface.
 <MapCircleLayer data={sensors} color={['get', 'color']} layerOrder={2} clickHtml={sensorPopupHtml} />
 ```
 
+## Illustrated maps and story playback
+
+All of these optional exports live in `/map`. See the independent consumer's
+`/drawing` route for an example using an inline style and a fictional trail.
+
+- `createPlanarCoordinates([left, top, right, bottom], worldSize?)` places a
+  drawing in a square Mercator world centred on the sheet. The origin can be
+  anywhere. Positive y goes down. The default world size is the longer side.
+  Pass a larger value for margins. Use `toLngLat` and `fromLngLat` for camera and
+  route data, `zoom` and `scale` for pixels per sheet unit, and `fit` to fit a
+  viewport. The resulting coordinates have no geographic meaning.
+- `MapDrawingLayer` renders inside `Map`. Use a stable coordinates object.
+  The canvas sits above the map by default. With `position="below"` use a
+  transparent style. `draw` receives a cleared 2D context in CSS pixels,
+  projection and inverse projection, timestamp, pixel ratio and view. Return
+  true to animate or supply `subscribe(redraw)` returning an unsubscribe
+  function. Flat north-up views can use `coordinates.screen(view, point)`.
+  For bearing and pitch use the frame's `project` and `unproject`. The layer
+  leaves pointer events to the map. Only the WebGL surface is in map exports.
+- Start each frame with `createLabelLayout<T>({width, height, zoom, obstacles})`.
+  Use one consistent unit for zoom and visibility thresholds. Minimum zoom
+  is inclusive and maximum exclusive. `drawLabel` measures canvas text and
+  tries anchors in order, moving all lines together. Call important labels
+  first or use `placeAll` to sort box groups by descending priority.
+  `place` accepts arbitrary groups of centred boxes, including rotated glyphs
+  along curves. Collision checks use enclosing rectangles. Use the same
+  layout's `hit([x,y], padding)` for clicks and hover. Only placements with a
+  value participate in picking. Exact box hits precede padded touch targets.
+- `useMapAssets(load)` calls a stable async loader with an abort signal.
+  Show the returned resource as soon as available. Pass `onFirstPaint` to
+  the last required drawing layer. While the phase is not ready, display
+  `MapReveal` with `active={phase === 'revealing'}` and `onComplete={finish}`.
+  Handle `error` with a button calling `retry`. The host positions the
+  overlay and gates interaction. Choose fade, wipe, iris or a custom
+  `paint(element, fraction)`. Reduced motion skips custom drawing and uses
+  the optional reduced fade duration, zero by default.
+- `playMapStory(map, {steps, onFrame, reducedMotion})` starts one sequence.
+  Each step has a duration in milliseconds and optional destination camera
+  and route progress. An omitted track holds its last value. Camera centres
+  and zoom ease between keyframes in longitude, latitude and zoom space.
+  This is intended for local routes within one world copy. Drive multiple
+  travelers from the same progress with `storyPath(points, fraction)`, which
+  interpolates by drawing distance. Its last point is the traveler's location.
+  The player exposes `pause`, `play`, `seek(ms)`, `setRate`, `releaseCamera` and
+  `cancel`. External navigation releases the camera permanently for that
+  sequence. Call `cancel` on replacement and unmount to detach listeners.
+  `storySequence(initialCamera, steps).sample(ms)` provides the same pure
+  frame calculation for scrubbing and tests.
+
+```tsx
+const sheet = createPlanarCoordinates([0, 0, 800, 480], 2048)
+const destination = sheet.toLngLat([420, 170])
+const player = playMapStory(map, {
+  steps: [
+    { durationMs: 1200, camera: { center: destination, zoom: sheet.zoom(2) } },
+    { durationMs: 2400, progress: 0.6 },
+    { durationMs: 900 },
+    { durationMs: 1600, progress: 1 },
+  ],
+  onFrame: ({ progress }) => updateTrail(storyPath(points, progress)),
+  reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+})
+// In the owning effect's cleanup
+return player.cancel
+```
+
 ## Map lifecycle helpers
 
 `onMoveEnd` reports the settled camera with its visible `bounds` after load,
