@@ -14,6 +14,7 @@ export interface ChartMarks {
     vertical?: boolean
     color?: string
     opacity?: number
+    title?: string
     className?: string
   }>
   Rect?: ComponentType<SVGProps<SVGRectElement>>

@@ -1,3 +1,4 @@
+import { StackedShareBar } from '../../ui/share-bars.js'
 import { ChartMarksProvider } from '../../ui/chart-marks.js'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -76,4 +77,20 @@ it('scopes a custom bar renderer to one chart and retains accessible actions', (
   expect(html.match(/<button/g)).toHaveLength(3)
   expect(html).toContain('aria-pressed="true"')
   expect(renderToStaticMarkup(chart)).not.toContain('data-value=')
+})
+
+it('passes the total and tooltip to a stacked measure without changing the unwrapped chart', () => {
+  const chart = createElement(StackedShareBar, {
+    total: 80,
+    segments: [{ key: 'A', title: 'Conifers', color: 'green', value: 20 }],
+  })
+  const html = renderToStaticMarkup(
+    createElement(
+      ChartMarksProvider,
+      { value: { Measure: ({ value, max, title }) => createElement('span', { title }, value + '/' + max) } },
+      chart,
+    ),
+  )
+  expect(html).toContain('title="Conifers">20/80')
+  expect(renderToStaticMarkup(chart)).toContain('width:25%')
 })
