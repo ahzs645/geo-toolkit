@@ -85,6 +85,7 @@ export function DrawingExperience() {
           styles={styles}
           center={sheet.toLngLat([400, 240])}
           zoom={sheet.zoom(1)}
+          pixelRatio={1 / 8}
           controls={null}
           showLoadingOverlay={false}
         >
