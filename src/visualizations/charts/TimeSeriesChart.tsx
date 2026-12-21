@@ -1,8 +1,9 @@
+import { useChartMarks } from '../../ui/chart-marks.js'
 import { useState, type ReactNode } from 'react'
 import { Brush, CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts'
 import { SizedChart } from './XYPlot.js'
 import { rangeIndices, type NumericRange } from './geometry.js'
-import { axisStyle, tooltipStyle, tooltipWrapperStyle, numberLabel } from './axes.js'
+import { axisStyle as baseAxisStyle, tooltipStyle, tooltipWrapperStyle, numberLabel } from './axes.js'
 import type { ChartAxis, ChartBand, ChartReference, ChartSeries, TimelineRow } from './types.js'
 
 /** Room the x-axis label adds under the ticks, and its gap above the navigator, in pixels. */
@@ -49,6 +50,8 @@ export function TimeSeriesChart({
   bands?: readonly ChartBand[]
   empty?: ReactNode
 }) {
+  const marks = useChartMarks()
+  const axisStyle = { ...baseAxisStyle, ...marks.axis }
   const [drag, setDrag] = useState<[number, number] | null>(null)
   if (!rows.length) return <>{empty}</>
   const [startIndex, endIndex] = rangeIndices(
@@ -158,6 +161,7 @@ export function TimeSeriesChart({
             ))}
             {series.map((item) => (
               <Line
+                shape={marks.line}
                 key={item.id}
                 dataKey={item.id}
                 name={item.label}
@@ -196,6 +200,7 @@ export function TimeSeriesChart({
               <LineChart data={rows}>
                 {series.map((item) => (
                   <Line
+                    shape={marks.line}
                     key={item.id}
                     dataKey={item.id}
                     stroke={item.color}

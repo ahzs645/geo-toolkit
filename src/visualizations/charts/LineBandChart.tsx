@@ -1,8 +1,9 @@
+import { useChartMarks } from '../../ui/chart-marks.js'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Area, CartesianGrid, ComposedChart, Line, Tooltip, XAxis, YAxis } from 'recharts'
 import { XYPlot } from './XYPlot.js'
 import { plotBounds } from './geometry.js'
-import { axisStyle, axisTicks, numberLabel, selectionArea, tooltipWrapperStyle } from './axes.js'
+import { axisStyle as baseAxisStyle, axisTicks, numberLabel, selectionArea, tooltipWrapperStyle } from './axes.js'
 import { nearestLinePoint } from './lineHover.js'
 import type { LineBandPoint, LineBandSeries, XYChartProps } from './types.js'
 
@@ -25,6 +26,8 @@ export function LineBandChart<P extends LineBandPoint>({
   /** Emphasize the nearest line and dim the others while inspecting an observation. */
   highlightOnHover?: boolean
 }) {
+  const marks = useChartMarks()
+  const axisStyle = { ...baseAxisStyle, ...marks.axis }
   const prepared = useMemo(
     () =>
       series.map((item) => ({
@@ -166,6 +169,7 @@ export function LineBandChart<P extends LineBandPoint>({
                   ]
                 : []),
               <Line
+                shape={marks.line}
                 key={item.id}
                 data={item.chartData}
                 dataKey="y"

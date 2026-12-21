@@ -1,3 +1,4 @@
+import { useChartMarks } from '../../ui/chart-marks.js'
 import { useRef } from 'react'
 import { useElementSize } from '../../ui/use-element-size.js'
 import type { PivotCell } from './pivot.js'
@@ -87,6 +88,7 @@ export function ReportChart(props: ReportChartProps) {
 }
 
 function Plot({ result, onSelect, colors = palette, measured }: ReportChartProps & { measured: number }) {
+  const { Rect = 'rect', Point = 'circle' } = useChartMarks()
   const {
     recipe: { chart },
     pivot,
@@ -233,7 +235,7 @@ function Plot({ result, onSelect, colors = palette, measured }: ReportChartProps
                 <title>{name + ' · ' + caption}</title>
                 {matrix ? (
                   <>
-                    <rect
+                    <Rect
                       x={x(s) - step / 2 + 1}
                       y={top + r * 28}
                       width={step - 2}
@@ -260,7 +262,7 @@ function Plot({ result, onSelect, colors = palette, measured }: ReportChartProps
                         strokeWidth={2}
                       />
                     ))}
-                    <rect
+                    <Rect
                       x={cx - band * 0.43}
                       y={y(dist.q3)}
                       width={band * 0.86}
@@ -277,7 +279,7 @@ function Plot({ result, onSelect, colors = palette, measured }: ReportChartProps
                       stroke="currentColor"
                       strokeWidth="2"
                     />
-                    <rect
+                    <Rect
                       x={cx - band * 0.45}
                       y={y(dist.max) - 4}
                       width={band * 0.9}
@@ -298,11 +300,11 @@ function Plot({ result, onSelect, colors = palette, measured }: ReportChartProps
                         pointerEvents="none"
                       />
                     )}
-                    <circle cx={cx} cy={y(v)} r={4} fill={fill} />
+                    <Point cx={cx} cy={y(v)} r={4} fill={fill} />
                     <circle cx={cx} cy={y(v)} r={8} fill="transparent" />
                   </>
                 ) : (
-                  <rect
+                  <Rect
                     x={cx - band * 0.46}
                     y={Math.min(y(start), y(start + v))}
                     width={band * 0.92}

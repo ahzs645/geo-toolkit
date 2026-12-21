@@ -1,3 +1,4 @@
+import { useChartMarks } from './chart-marks.js'
 import type { HTMLAttributes, ReactNode } from 'react'
 import { cn } from '../utils.js'
 
@@ -60,6 +61,7 @@ export function ShareBars({
   className,
   ...props
 }: ShareBarsProps) {
+  const { Measure } = useChartMarks()
   const width = (value: number | null | undefined) =>
     value == null || !Number.isFinite(value) || max <= 0 ? 0 : Math.max(0, Math.min(100, (value / max) * 100))
   const text = (item: ShareBarItem) =>
@@ -76,10 +78,20 @@ export function ShareBars({
     })
   const bar = (item: ShareBarItem, index: number, entry: ShareBarSeries) => (
     <span key={index} className="block h-1.5 overflow-hidden rounded bg-muted">
-      <span
-        className={cn('block h-full rounded', !entry.color && (entry.className ?? 'bg-primary'))}
-        style={{ width: `${width(item.values[index])}%`, backgroundColor: entry.color }}
-      />
+      {Measure ? (
+        <Measure
+          value={item.values[index]}
+          min={0}
+          max={max}
+          color={entry.color}
+          className={cn('block h-full rounded', !entry.color && (entry.className ?? 'bg-primary'))}
+        />
+      ) : (
+        <span
+          className={cn('block h-full rounded', !entry.color && (entry.className ?? 'bg-primary'))}
+          style={{ width: `${width(item.values[index])}%`, backgroundColor: entry.color }}
+        />
+      )}
     </span>
   )
   return (

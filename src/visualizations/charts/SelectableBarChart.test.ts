@@ -1,3 +1,4 @@
+import { ChartMarksProvider } from '../../ui/chart-marks.js'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
@@ -49,4 +50,30 @@ it('draws horizontal rows against the largest value and keeps missing rows selec
   expect(html.match(/aria-pressed="true"/g)).toHaveLength(1)
   expect(html).toContain('>—</span>')
   expect(html).toContain('>0</span>')
+})
+
+it('scopes a custom bar renderer to one chart and retains accessible actions', () => {
+  const chart = createElement(SelectableBarChart, {
+    items: [-2, null, 3].map((value, i) => ({ id: String(i), value, label: String(i), color: 'red' })),
+    label: 'Change',
+    selectedId: '2',
+    onSelectionChange: () => {},
+  })
+  const html = renderToStaticMarkup(
+    createElement(
+      ChartMarksProvider,
+      {
+        value: {
+          Measure: ({ value, min, max, vertical }) =>
+            createElement('i', { 'data-value': [value, min, max, vertical].join('/') }),
+        },
+      },
+      chart,
+    ),
+  )
+  expect(html).toContain('data-value="-2/-2/3/true"')
+  expect(html).toContain('data-value="/-2/3/true"')
+  expect(html.match(/<button/g)).toHaveLength(3)
+  expect(html).toContain('aria-pressed="true"')
+  expect(renderToStaticMarkup(chart)).not.toContain('data-value=')
 })
