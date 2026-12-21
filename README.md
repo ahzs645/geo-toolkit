@@ -1,10 +1,13 @@
 # Geographic toolkit
 
-`@pgmaps/geo-toolkit` is an MIT-licensed toolkit for geographic calculations,
+`@pgmaps/geo-toolkit` provides geographic calculations, indoor routing,
 map workspaces, charts, UI, and interactive stories. This public repository is
 its source of truth. [PG Maps](https://github.com/ahzs645/PGMaps) uses the toolkit
 through host adapters and a pinned Git submodule. The npm package remains private
 until a registry release is configured.
+
+The toolkit uses the [MIT license](LICENSE). Modules adapted from
+[OpenIndoorMaps](NOTICE-OpenIndoorMaps.md) retain their Apache 2.0 license.
 
 ## Build and use
 
@@ -51,7 +54,10 @@ export function EmbeddedMap({ features }) {
 }
 ```
 
-Map tiles remain caller-configurable. Import `stories/styles.css` for editorial
+Map tiles remain caller-configurable. `Map` registers MapLibre's right-to-left text plugin
+on first use, so Arabic, Hebrew and other RTL basemap labels are joined and
+ordered correctly; set `rtlTextPlugin` to a self-hosted URL or `false` (see
+API.md). Import `stories/styles.css` for editorial
 presentations. A workspace supplies scoped theme variables and interaction state;
 use one provider per independent map experience. Standalone maps create a private
 provider automatically. Host a persistent map above the views that share it.
@@ -70,10 +76,14 @@ provider automatically. Host a persistent map above the views that share it.
 | `/map` | MapLibre rendering, layers, markers, controls, source ownership and camera helpers |
 | `/map/persistent-map` | Optional persistent canvas/provider integration |
 | `/map/map-deck` | Optional deck.gl integration |
+| `/indoor` | [Place directories, public walking graphs, floor projection and indoor–outdoor directions](API.md#indoor-maps-and-directions) without rendering peers |
+| `/indoor/rendering` | [Plan and 3D views, camera controls, floor switching, selection and route display](API.md#indoor-maps-and-directions) with the optional Three.js peer |
+| `/local-scene` | [Orthographic 3D and plan views](API.md#local-3d-scenes) of local meshes with the optional Three.js peer |
 | `/workspace` | Responsive layout, scoped events, card stacks and media-query hooks |
 | `/ui` | Sidebars, legends, dialogs, lists, tooltips, tabs and supporting controls |
 | `/projects` | Serializable scene/layer contracts, validated JSON import/export and injectable repositories/share/export ports |
 | `/projects/react` | Scene story rendering through supplied layer, map and host adapters |
+| `/poster` | Print, wallpaper and social size presets, poster frames and titles painted on a canvas, and an exploded map-layer stack (stack, cascade, unfold) shared by CSS previews and canvas exports |
 | `/export` | CSV serialization with spreadsheet-formula guarding, and browser file downloads |
 | `/format` | Pinned-locale number, unit, currency, date, size and area formatters |
 | `/stories` | Complete native editorial presentation through supplied map/comparison adapters, reusable components and diagrams |
@@ -118,8 +128,8 @@ use a modern browser with `@scope` support. See API.md for responsive options.
 ## Development and integration
 
 The package source and tests are at the repository root. The standalone Vite
-consumer lives in `examples/toolkit-consumer`; its `/charts` route exercises the
-chart toolkit. CI checks source boundaries, unit tests, builds, watch recovery,
+consumer lives in `examples/toolkit-consumer`. Run `npm run example` and open
+`/projects/flight-paths` for the interactive globe or `/charts` for the chart toolkit. CI checks source boundaries, unit tests, builds, watch recovery,
 browser interactions and a packed consumer outside this repository.
 
 The toolkit's original package history was extracted from PG Maps, preserving

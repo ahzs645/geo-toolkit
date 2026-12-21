@@ -9,7 +9,10 @@
     "README.md",
     "API.md",
     "RELEASING.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE-OKHSV.md",
+    "NOTICE-OpenIndoorMaps.md",
+    "LICENSE-OpenIndoorMaps.txt"
   ],
   "sideEffects": [
     "**/*.css"
@@ -35,13 +38,33 @@
       "types": "./dist/grids/index.d.ts",
       "default": "./dist/grids/index.js"
     },
+    "./terrain": {
+      "types": "./dist/terrain/index.d.ts",
+      "default": "./dist/terrain/index.js"
+    },
+    "./eye-level": {
+      "types": "./dist/eye-level/index.d.ts",
+      "default": "./dist/eye-level/index.js"
+    },
+    "./eye-level/react": {
+      "types": "./dist/eye-level/react/index.d.ts",
+      "default": "./dist/eye-level/react/index.js"
+    },
     "./visualizations": {
       "types": "./dist/visualizations/index.d.ts",
       "default": "./dist/visualizations/index.js"
     },
+    "./globe": {
+      "types": "./dist/globe.d.ts",
+      "default": "./dist/globe.js"
+    },
     "./map": {
       "types": "./dist/map/index.d.ts",
       "default": "./dist/map/index.js"
+    },
+    "./map/raster-snapshot": {
+      "types": "./dist/map/raster-snapshot.d.ts",
+      "default": "./dist/map/raster-snapshot.js"
     },
     "./workspace": {
       "types": "./dist/workspace/index.d.ts",
@@ -66,6 +89,18 @@
     "./format": {
       "types": "./dist/format/index.d.ts",
       "default": "./dist/format/index.js"
+    },
+    "./patterns": {
+      "types": "./dist/patterns/index.d.ts",
+      "default": "./dist/patterns/index.js"
+    },
+    "./poster": {
+      "types": "./dist/poster/index.d.ts",
+      "default": "./dist/poster/index.js"
+    },
+    "./radar": {
+      "types": "./dist/radar/index.d.ts",
+      "default": "./dist/radar/index.js"
     },
     "./styles.css": "./dist/styles.css",
     "./*.css": "./dist/*.css",
@@ -92,6 +127,18 @@
     "./visualizations/react": {
       "types": "./dist/visualizations/react.d.ts",
       "default": "./dist/visualizations/react.js"
+    },
+    "./indoor": {
+      "types": "./dist/indoor/index.d.ts",
+      "default": "./dist/indoor/index.js"
+    },
+    "./indoor/rendering": {
+      "types": "./dist/indoor/rendering.d.ts",
+      "default": "./dist/indoor/rendering.js"
+    },
+    "./local-scene": {
+      "types": "./dist/local-scene.d.ts",
+      "default": "./dist/local-scene.js"
     }
   },
   "scripts": {
@@ -103,9 +150,9 @@
     "lint": "eslint src scripts tests tailwind.config.js examples/toolkit-consumer/src examples/toolkit-consumer/tests",
     "format": "prettier --write \"{src,scripts,tests}/**/*.{ts,tsx,css,mjs}\" \"examples/toolkit-consumer/{src,tests}/**/*.{ts,tsx,css}\"",
     "format:check": "prettier --check \"{src,scripts,tests}/**/*.{ts,tsx,css,mjs}\" \"examples/toolkit-consumer/{src,tests}/**/*.{ts,tsx,css}\"",
-    "example": "npm run build && npm run dev --workspace @pgmaps/toolkit-consumer",
-    "example:build": "npm run build && npm run build --workspace @pgmaps/toolkit-consumer",
-    "example:test": "npm run build && npm run test:browser --workspace @pgmaps/toolkit-consumer",
+    "example": "npm run build && npm --prefix examples/toolkit-consumer run dev",
+    "example:build": "npm run build && npm --prefix examples/toolkit-consumer run build",
+    "example:test": "npm run build && npm --prefix examples/toolkit-consumer run test:browser",
     "watch:check": "node scripts/toolkit/check-watch.mjs",
     "nested:test": "npm run build && node scripts/toolkit/check-nested-workspace.mjs",
     "pack:check": "npm run build && node scripts/toolkit/check-packed-consumer.mjs"
@@ -113,13 +160,15 @@
   "dependencies": {
     "@types/geojson": "^7946.0.16",
     "clsx": "^2.1.0",
+    "cobe": "^2.2.0",
     "d3": "^7.9.0",
     "fast-png": "^6.4.0",
     "lucide-react": "^0.562.0",
     "pmtiles": "^4.4.1",
     "tailwind-merge": "^2.2.0",
     "@radix-ui/react-dialog": "^1.1.15",
-    "@tanstack/react-virtual": "^3.13.22",
+    "@radix-ui/react-popover": "1.1.15",
+    "@tanstack/react-virtual": "^3.14.28",
     "@turf/boolean-point-in-polygon": "^6.5.0",
     "@turf/helpers": "^6.5.0",
     "@radix-ui/react-slider": "^1.3.6",
@@ -136,7 +185,9 @@
     "@deck.gl/core": "^9.3.4",
     "@deck.gl/geo-layers": "^9.3.4",
     "@deck.gl/layers": "^9.3.4",
-    "@deck.gl/mapbox": "^9.3.4"
+    "@deck.gl/mapbox": "^9.3.4",
+    "three": "^0.185.0 || ^0.186.0",
+    "@types/three": "^0.185.0 || ^0.186.0"
   },
   "peerDependenciesMeta": {
     "react": {
@@ -159,6 +210,12 @@
     },
     "@deck.gl/mapbox": {
       "optional": true
+    },
+    "three": {
+      "optional": true
+    },
+    "@types/three": {
+      "optional": true
     }
   },
   "devDependencies": {
@@ -168,7 +225,7 @@
     "tailwindcss": "^3.4.1",
     "typescript": "^5.4.0",
     "vitest": "^4.1.8",
-    "maplibre-gl": "^5.15.0",
+    "maplibre-gl": "^6.18.0",
     "@deck.gl/core": "^9.3.4",
     "@deck.gl/geo-layers": "^9.3.4",
     "@deck.gl/layers": "^9.3.4",
@@ -185,7 +242,9 @@
     "@playwright/test": "^1.56.1",
     "@types/node": "^20.11.0",
     "@vitejs/plugin-react": "^6.0.1",
-    "vite": "^8.0.3"
+    "vite": "^8.0.3",
+    "three": "0.186.1",
+    "@types/three": "0.186.0"
   },
   "license": "MIT",
   "engines": {

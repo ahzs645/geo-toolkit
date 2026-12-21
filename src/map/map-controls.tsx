@@ -1,13 +1,16 @@
 'use client'
 
+import { compassDragView } from './compass-drag.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as MapLibreGL from 'maplibre-gl'
 import { Minus, Plus, Locate, LocateFixed, Maximize, Loader2 } from 'lucide-react'
 
 import { cn } from '../utils.js'
-import { MAP_OVERLAY_Z } from '../ui/map-overlay.js'
+import { MAP_CONTROLS_OPEN_Z, MAP_OVERLAY_Z } from '../ui/map-overlay.js'
 import { useMap } from './map-context.js'
+import { ScaleMark } from './ScaleMark.js'
 import { greatCircleMeters, scaleBarFor, type ScaleBar } from './map-scale.js'
+import { MapControlsSideContext } from './map-layers-control.js'
 
 type MapControlsProps = {
   /** Position of the controls on the map (default: "bottom-right") */
@@ -18,6 +21,8 @@ type MapControlsProps = {
   showZoom?: boolean
   /** Show compass button to reset bearing (default: false) */
   showCompass?: boolean
+  /** Drag the compass to turn and tilt the map, for 3D work (default: false) */
+  draggableCompass?: boolean
   /** Show locate button to find user's location (default: false) */
   showLocate?: boolean
   /** Show fullscreen toggle button (default: false) */
@@ -31,13 +36,18 @@ type MapControlsProps = {
    * and marks it on the map, instead of flying there once (default: false).
    */
   trackLocation?: boolean
+  /**
+   * More controls stacked after the built-in ones, e.g. a `MapLayersControl`.
+   * Popovers inside open towards the map's middle.
+   */
+  children?: React.ReactNode
 }
 
 // Top corners clear a toolbar floating over the map on phones (the workspace
 // publishes its height). Bottom corners stack above whatever holds the bottom
-// edge: on the right the legend panel's footprint, then MapLibre's attribution
-// on top of it (Map publishes the corners' heights); phones also clear the
-// bottom sheet and the safe area.
+// edge: on the right MapLibre's attribution (Map publishes the corners' heights),
+// then the legend panel's footprint on top of it; phones also clear the bottom
+// sheet and the safe area.
 const positionClasses = {
   'top-left': 'top-[calc(var(--map-mobile-toolbar-height,0px)_+_0.5rem)] left-2',
   'top-right': 'top-[calc(var(--map-mobile-toolbar-height,0px)_+_0.5rem)] right-2',
@@ -62,7 +72,7 @@ const desktopPositionClasses = {
 // reserve its footprint there.
 const mobilePanelAwarePositionClasses = {
   'bottom-left':
-    'workspace-mobile:bottom-[calc(var(--map-mobile-sheet-visible-height,0px)_+_var(--map-safe-bottom-offset,0px)_+_var(--map-timeline-height,0px)_+_max(0.75rem,var(--map-legend-panel-visible-height,0px)_+_0.5rem,var(--map-bottom-left-controls-height,0px)_+_0.5rem))]',
+    'workspace-mobile:bottom-[calc(var(--map-mobile-sheet-visible-height,0px)_+_var(--map-safe-bottom-offset,0px)_+_var(--map-timeline-height,0px)_+_max(0.75rem,var(--map-legend-stack-height,0px)_+_0.5rem,var(--map-bottom-left-controls-height,0px)_+_0.5rem))]',
   'bottom-right':
     'workspace-mobile:bottom-[calc(var(--map-mobile-sheet-visible-height,0px)_+_var(--map-safe-bottom-offset,0px)_+_var(--map-timeline-height,0px)_+_var(--map-legend-panel-visible-height,0px)_+_var(--map-bottom-right-controls-height,0px)_+_0.5rem)]',
 }
@@ -81,21 +91,25 @@ function ControlButton({
   children,
   disabled = false,
   pressed,
+  buttonProps,
 }: {
   onClick: () => void
   label: string
   children: React.ReactNode
   disabled?: boolean
   pressed?: boolean
+  buttonProps?: React.ButtonHTMLAttributes<HTMLButtonElement>
 }) {
   return (
     <button
+      {...buttonProps}
       onClick={onClick}
       aria-label={label}
       aria-pressed={pressed}
       type="button"
       className={cn(
-        'flex size-11 items-center justify-center transition-colors hover:bg-accent dark:hover:bg-accent/40 workspace-desktop:size-8',
+        // 44 px under a finger at every width: a desktop workspace on a tablet or a phone on its side is still touched.
+        'flex size-11 items-center justify-center transition-colors hover:bg-accent dark:hover:bg-accent/40 workspace-desktop:size-8 touch:!size-11',
         disabled && 'opacity-50 pointer-events-none cursor-not-allowed',
       )}
       disabled={disabled}
@@ -110,11 +124,13 @@ function MapControls({
   mobilePosition,
   showZoom = true,
   showCompass = false,
+  draggableCompass = false,
   showLocate = false,
   showFullscreen = false,
   className,
   onLocate,
   trackLocation = false,
+  children,
 }: MapControlsProps) {
   const { map, isLoaded } = useMap()
   const [waitingForLocation, setWaitingForLocation] = useState(false)
@@ -210,70 +226,110 @@ function MapControls({
 
   if (!isLoaded) return null
 
+  const side = (mobilePosition ?? position).endsWith('left') ? 'left' : 'right'
   return (
-    <div
-      className={cn(
-        'absolute flex flex-col gap-1.5',
-        MAP_OVERLAY_Z.controls,
-        positionClasses[mobilePosition ?? position],
-        mobilePosition ? desktopPositionClasses[position] : null,
-        (mobilePosition ?? position) in mobilePanelAwarePositionClasses
-          ? mobilePanelAwarePositionClasses[
-              (mobilePosition ?? position) as keyof typeof mobilePanelAwarePositionClasses
-            ]
-          : null,
-        className,
-      )}
-    >
-      {showZoom && (
-        <ControlGroup>
-          <ControlButton onClick={handleZoomIn} label="Zoom in">
-            <Plus className="size-4" />
-          </ControlButton>
-          <ControlButton onClick={handleZoomOut} label="Zoom out">
-            <Minus className="size-4" />
-          </ControlButton>
-        </ControlGroup>
-      )}
-      {showCompass && (
-        <ControlGroup>
-          <CompassButton onClick={handleResetBearing} />
-        </ControlGroup>
-      )}
-      {showLocate && (
-        <ControlGroup>
-          <ControlButton
-            onClick={handleLocate}
-            label={
-              trackLocation ? (tracking ? 'Stop following my location' : 'Follow my location') : 'Find my location'
-            }
-            disabled={waitingForLocation && !trackLocation}
-            pressed={trackLocation ? tracking : undefined}
-          >
-            {waitingForLocation ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : tracking ? (
-              <LocateFixed className="size-4 text-sky-500" />
-            ) : (
-              <Locate className="size-4" />
-            )}
-          </ControlButton>
-        </ControlGroup>
-      )}
-      {showFullscreen && (
-        <ControlGroup>
-          <ControlButton onClick={handleFullscreen} label="Toggle fullscreen">
-            <Maximize className="size-4" />
-          </ControlButton>
-        </ControlGroup>
-      )}
-    </div>
+    <MapControlsSideContext.Provider value={side}>
+      <div
+        className={cn(
+          'absolute flex flex-col gap-1.5',
+          MAP_OVERLAY_Z.controls,
+          // An open panel in the stack (the Layers panel) comes over the legend.
+          MAP_CONTROLS_OPEN_Z,
+          positionClasses[mobilePosition ?? position],
+          mobilePosition ? desktopPositionClasses[position] : null,
+          (mobilePosition ?? position) in mobilePanelAwarePositionClasses
+            ? mobilePanelAwarePositionClasses[
+                (mobilePosition ?? position) as keyof typeof mobilePanelAwarePositionClasses
+              ]
+            : null,
+          className,
+        )}
+      >
+        {showZoom && (
+          <ControlGroup>
+            <ControlButton onClick={handleZoomIn} label="Zoom in">
+              <Plus className="size-4" />
+            </ControlButton>
+            <ControlButton onClick={handleZoomOut} label="Zoom out">
+              <Minus className="size-4" />
+            </ControlButton>
+          </ControlGroup>
+        )}
+        {showCompass && (
+          <ControlGroup>
+            <CompassButton onClick={handleResetBearing} draggable={draggableCompass} />
+          </ControlGroup>
+        )}
+        {showLocate && (
+          <ControlGroup>
+            <ControlButton
+              onClick={handleLocate}
+              label={
+                trackLocation ? (tracking ? 'Stop following my location' : 'Follow my location') : 'Find my location'
+              }
+              disabled={waitingForLocation && !trackLocation}
+              pressed={trackLocation ? tracking : undefined}
+            >
+              {waitingForLocation ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : tracking ? (
+                <LocateFixed className="size-4 text-sky-500" />
+              ) : (
+                <Locate className="size-4" />
+              )}
+            </ControlButton>
+          </ControlGroup>
+        )}
+        {showFullscreen && (
+          <ControlGroup>
+            <ControlButton onClick={handleFullscreen} label="Toggle fullscreen">
+              <Maximize className="size-4" />
+            </ControlButton>
+          </ControlGroup>
+        )}
+        {children}
+      </div>
+    </MapControlsSideContext.Provider>
   )
 }
 
-function CompassButton({ onClick }: { onClick: () => void }) {
+function CompassButton({ onClick, draggable = false }: { onClick: () => void; draggable?: boolean }) {
   const { isLoaded, map } = useMap()
   const compassRef = useRef<SVGSVGElement>(null)
+  const dragRef = useRef<{ x: number; y: number; bearing: number; pitch: number; moved: boolean } | null>(null)
+  const draggedRef = useRef(false)
+  const dragProps: React.ButtonHTMLAttributes<HTMLButtonElement> | undefined =
+    draggable && map
+      ? {
+          style: { touchAction: 'none' },
+          onPointerDown: (event) => {
+            event.currentTarget.setPointerCapture(event.pointerId)
+            dragRef.current = {
+              x: event.clientX,
+              y: event.clientY,
+              bearing: map.getBearing(),
+              pitch: map.getPitch(),
+              moved: false,
+            }
+          },
+          onPointerMove: (event) => {
+            const drag = dragRef.current
+            if (!drag) return
+            const dx = event.clientX - drag.x
+            const dy = event.clientY - drag.y
+            if (!drag.moved && Math.hypot(dx, dy) < 4) return
+            drag.moved = true
+            map.jumpTo(compassDragView(drag, dx, dy))
+          },
+          onPointerUp: () => {
+            draggedRef.current = !!dragRef.current?.moved
+            dragRef.current = null
+          },
+          onPointerCancel: () => {
+            dragRef.current = null
+          },
+        }
+      : undefined
 
   useEffect(() => {
     if (!isLoaded || !map || !compassRef.current) return
@@ -297,7 +353,15 @@ function CompassButton({ onClick }: { onClick: () => void }) {
   }, [isLoaded, map])
 
   return (
-    <ControlButton onClick={onClick} label="Reset bearing to north">
+    <ControlButton
+      onClick={() => {
+        // A drag ends with a click on the same button; only a plain click resets north.
+        if (draggedRef.current) draggedRef.current = false
+        else onClick()
+      }}
+      label="Reset bearing to north"
+      buttonProps={dragProps}
+    >
       <svg
         ref={compassRef}
         viewBox="0 0 24 24"
@@ -321,6 +385,9 @@ function CompassButton({ onClick }: { onClick: () => void }) {
  * controls out when it wants something else.
  */
 export const DEFAULT_MAP_CONTROLS = <MapControls position="top-right" showZoom showCompass />
+
+/** The default set plus fullscreen, for a tool whose map is the main work surface. */
+export const WORKSPACE_MAP_CONTROLS = <MapControls position="top-right" showZoom showCompass showFullscreen />
 
 type MapScaleBarProps = {
   /** Corner to sit in; bottom corners clear the phone sheet like the controls do. */
@@ -366,8 +433,9 @@ function MapScaleBar({ position = 'bottom-left', maxWidth = 100, hideAbovePitch 
   if (!bar) return null
   return (
     <div
+      data-map-chrome=""
       className={cn(
-        'pointer-events-none absolute rounded bg-background/80 px-1.5 pb-1 pt-0.5 text-[10px] leading-3 text-foreground shadow-sm',
+        'pointer-events-none absolute rounded bg-background/80 px-1.5 pb-1 pt-0.5 text-3xs leading-3 text-foreground shadow-sm',
         MAP_OVERLAY_Z.controls,
         positionClasses[position],
         mobilePanelAwarePositionClasses[position],
@@ -377,11 +445,7 @@ function MapScaleBar({ position = 'bottom-left', maxWidth = 100, hideAbovePitch 
       aria-label={`Scale: ${bar.label}`}
       data-map-scale={bar.meters}
     >
-      <span className="block tabular-nums">{bar.label}</span>
-      <span
-        className="mt-0.5 block h-1.5 border-x-2 border-b-2 border-foreground"
-        style={{ width: `${bar.pixels}px` }}
-      />
+      <ScaleMark bar={bar} />
     </div>
   )
 }

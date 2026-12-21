@@ -1,3 +1,4 @@
+import { useStoryLanguage } from '../StoryLanguageProvider.js'
 import type { ButtonHTMLAttributes } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '../../utils.js'
@@ -8,11 +9,12 @@ export function SceneStepButton({
   className,
   ...props
 }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'aria-label'> & { direction: -1 | 1 }) {
+  const { messages } = useStoryLanguage()
   const Icon = direction < 0 ? ChevronLeft : ChevronRight
   return (
     <button
       type="button"
-      aria-label={direction < 0 ? 'Previous scene' : 'Next scene'}
+      aria-label={direction < 0 ? messages.previous : messages.next}
       className={cn(
         'flex shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40',
         className,

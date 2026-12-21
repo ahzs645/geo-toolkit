@@ -52,7 +52,11 @@ callback; the package does not import PGMaps' climate manifest adapter.
   It accepts `renderMap`, `renderComparison` and optional `renderShell` adapters.
   PGMaps uses that renderer with its own native map transport and comparison
   synchronization/picking adapters. The native editorial
-  validator supports GeoJSON polygon/point and polygon PMTiles maps. Climate-grid
+  validator supports GeoJSON polygon/point/line, polygon/line PMTiles, and raster tile
+  templates. Raster options allow 256/512 tile sizes, zoom limits within 0–22,
+  and a west/south/east/north extent. Raster pixels do not support feature
+  categories or attribute joins; hosts render their authored opacity and credit.
+  Climate-grid
   transports and editorial slideshow sidecars are not part of this document
   contract; use native scene stories for those capabilities.
 - ArcGIS imported documents retain their source graph adapters and service handling

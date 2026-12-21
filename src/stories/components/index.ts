@@ -1,6 +1,6 @@
 export { StoryCover } from './StoryCover.js'
 export { StoryCarousel } from './StoryCarousel.js'
-export { StoryChapterNavigation } from './StoryChapterNavigation.js'
+export { StoryChapterNavigation, useChapterNavigation } from './StoryChapterNavigation.js'
 export { StorySidecar, type StorySidecarSlide } from './StorySidecar.js'
 export { StoryTour, type StoryTourStop } from './StoryTour.js'
 export { ExpandableMedia } from './StoryMedia.js'

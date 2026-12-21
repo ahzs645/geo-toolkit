@@ -20,6 +20,16 @@ export { DESKTOP_SIDEBAR_MIN_WIDTH, DESKTOP_SIDEBAR_MAX_WIDTH } from './SidebarR
 export const MAP_SIDEBAR_CLASS =
   'h-full w-full border-0 shadow-none workspace-desktop:border-r workspace-desktop:shadow-xl'
 
+/**
+ * A fold tab moves on the edge of the sidebar it folds, so it takes the duration and the easing
+ * `.geo-map-layout-left` and `-right` animate their width with (`styles.css`). The utility
+ * `transition-[left,…]` brings Tailwind's own easing, which left the tab over the map mid-fold.
+ */
+const TOGGLE_MOTION: CSSProperties = {
+  transitionDuration: 'var(--map-layout-motion-duration)',
+  transitionTimingFunction: 'var(--geo-motion-easing, ease-out)',
+}
+
 export interface MapSectionLayoutProps {
   sidebar: ReactNode
   /**
@@ -252,7 +262,7 @@ function MapSectionLayoutInner({
       data-desktop-right-open={showDesktopRightSidebar}
       data-panel-resizing={sidebarResizing || bottomPaneResizing}
       className={cn(
-        'geo-map-layout relative flex h-full w-full overflow-clip bg-slate-100 dark:bg-slate-950',
+        'geo-map-layout relative flex h-full w-full overflow-clip bg-map-surround',
         // Padding (not a wrapper element) keeps the existing flex row untouched
         // for every page that does not use a bottom pane. Desktop only — the
         // mobile table renders as a sheet instead.
@@ -361,14 +371,15 @@ function MapSectionLayoutInner({
               {showMobileSheetChevron && (
                 <button
                   type="button"
-                  // Its own tap, not the start of a handle drag: the handle's
-                  // pointer capture otherwise swallowed the click.
+                  // Let the button own both pointer and touch taps. Otherwise the
+                  // handle cycles on touchend and the click toggles straight back.
+                  data-map-mobile-sheet-peek-action="true"
                   onPointerDown={(event) => event.stopPropagation()}
                   onClick={(event) => {
                     event.stopPropagation()
                     snapTo(mobileSheetState === 'collapsed' ? 'half' : 'collapsed')
                   }}
-                  className="absolute right-2 top-1 z-10 inline-flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring workspace-sm:right-3"
+                  className="absolute right-2 top-1 z-20 inline-flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring workspace-sm:right-3"
                   aria-label={mobileSheetState === 'collapsed' ? 'Show panel' : 'Hide panel'}
                 >
                   {mobileSheetState === 'collapsed' ? (
@@ -430,7 +441,7 @@ function MapSectionLayoutInner({
                 ? `${desktopSidebarWidth}px`
                 : `clamp(17.5rem, 34vw, ${desktopSidebarWidth}px)`
               : 0,
-            transitionDuration: 'var(--map-layout-motion-duration)',
+            ...TOGGLE_MOTION,
           }}
           className="geo-map-layout-toggle absolute top-1/2 z-20 hidden h-16 w-8 -translate-y-1/2 items-center justify-center rounded-r-xl border border-l-0 border-slate-300/80 bg-background/95 text-slate-600 shadow-sm backdrop-blur transition-[left,background-color,color,border-color] hover:bg-muted dark:border-slate-700 dark:text-slate-200 workspace-desktop:flex"
         >
@@ -478,7 +489,7 @@ function MapSectionLayoutInner({
               aria-label={showDesktopRightSidebar ? 'Hide right sidebar' : 'Show right sidebar'}
               style={{
                 right: showDesktopRightSidebar ? desktopRightSidebarWidth : 0,
-                transitionDuration: 'var(--map-layout-motion-duration)',
+                ...TOGGLE_MOTION,
               }}
               className="geo-map-layout-toggle absolute top-1/2 z-20 hidden h-16 w-8 -translate-y-1/2 items-center justify-center rounded-l-xl border border-r-0 border-slate-300/80 bg-background/95 text-slate-600 shadow-sm backdrop-blur transition-[right,background-color,color,border-color] hover:bg-muted dark:border-slate-700 dark:text-slate-200 workspace-desktop:flex"
             >

@@ -1,3 +1,5 @@
+import { useStoryLanguage } from '../StoryLanguageProvider.js'
+import { sceneKey } from '../storyLanguage.js'
 import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react'
 import type { DomRef } from '../domRef.js'
 import { ArrowDown, ArrowRight, Maximize2, Minimize2 } from 'lucide-react'
@@ -16,6 +18,7 @@ export interface SidecarStoryProps {
   accent: string
   options: ProjectStoryOptionsDef
   back?: ReactNode
+  languageControl?: ReactNode
   onSelectScene: (index: number) => void
   onStepScene: (direction: number) => void
   scrollRef: DomRef<HTMLDivElement>
@@ -35,6 +38,7 @@ export function SidecarStory({
   accent,
   options,
   back,
+  languageControl,
   onSelectScene,
   onStepScene,
   scrollRef,
@@ -45,6 +49,7 @@ export function SidecarStory({
   chrome,
   children,
 }: SidecarStoryProps) {
+  const { locale, dir, messages: m, number } = useStoryLanguage()
   const [coverOpen, setCoverOpen] = useState(options.storyCover)
   const touchStart = useRef<number | null>(null)
   const mapPane = useRef<HTMLDivElement>(null)
@@ -56,7 +61,7 @@ export function SidecarStory({
   const slideshow = options.sidecarVariant === 'slideshow' && !scenes.some((scene) => scene.presentation)
   const mixed = scenes.some((scene) => scene.presentation)
   const ink = options.storyTheme === 'ink'
-  const labels = scenes.map((scene) => scene.label)
+  const labels = scenes.map(sceneKey)
 
   useEffect(() => {
     const narrative = scrollRef.current
@@ -126,6 +131,8 @@ export function SidecarStory({
   return (
     <div
       className={cn('sidecar-story', ink && 'dark')}
+      lang={locale}
+      dir={dir}
       data-testid="sidecar-story"
       data-variant={variant}
       data-side={options.narrativeSide}
@@ -144,19 +151,23 @@ export function SidecarStory({
             if (options.storyCover) setCoverOpen(true)
             else selectChapter(0)
           }}
-          aria-label={`${project.title}: return to beginning`}
+          aria-label={`${project.title}: ${m.beginning}`}
         >
           {project.title}
         </button>
-        <span className="sidecar-position" aria-label={`Chapter ${activeSceneIndex + 1} of ${scenes.length}`}>
+        {languageControl}
+        <span
+          className="sidecar-position"
+          aria-label={`${m.chapter} ${number.format(activeSceneIndex + 1)} ${m.of} ${number.format(scenes.length)}`}
+        >
           {String(activeSceneIndex + 1).padStart(2, '0')} / {String(scenes.length).padStart(2, '0')}
         </span>
       </header>
       {options.chapterNavigation && (
-        <nav className="sidecar-chapters" aria-label="Story chapters" data-testid="sidecar-chapters">
+        <nav className="sidecar-chapters" aria-label={m.chapters} data-testid="sidecar-chapters">
           {scenes.map((scene, index) => (
             <button
-              key={scene.label}
+              key={sceneKey(scene)}
               ref={(node) => {
                 chapterButtons.current[index] = node
               }}
@@ -181,7 +192,7 @@ export function SidecarStory({
           ref={scrollRef}
           className="sidecar-narrative"
           data-testid="sidecar-narrative"
-          aria-label="Story narrative"
+          aria-label={m.narrative}
           aria-hidden={exploringMap || coverOpen || undefined}
           tabIndex={exploringMap || coverOpen ? -1 : 0}
         >
@@ -190,7 +201,7 @@ export function SidecarStory({
             const shown = !slideshow || active
             return (
               <section
-                key={scene.label}
+                key={sceneKey(scene)}
                 className="sidecar-section"
                 data-presentation={scene.presentation ?? options.sidecarVariant}
                 hidden={!shown}
@@ -215,8 +226,8 @@ export function SidecarStory({
                     <p key={paragraphIndex}>{paragraph}</p>
                   ))}
                   {!!scene.mapActions?.length && (
-                    <div className="sidecar-map-actions" aria-label="Views for this chapter">
-                      <span className="sidecar-action-label">Look closer</span>
+                    <div className="sidecar-map-actions" aria-label={m.views}>
+                      <span className="sidecar-action-label">{m.closer}</span>
                       {scene.mapActions.map((action) => (
                         <button
                           type="button"
@@ -248,11 +259,15 @@ export function SidecarStory({
                     <SceneInteraction
                       block={scene.interaction}
                       sceneLabels={labels}
-                      activeLabel={current?.label ?? scene.label}
+                      activeLabel={sceneKey(current ?? scene)}
                       onNavigate={selectChapter}
                     />
                   )}
-                  {scene.focus && <div className="sidecar-focus">On the map · {scene.focus}</div>}
+                  {scene.focus && (
+                    <div className="sidecar-focus">
+                      {m.focus} · {scene.focus}
+                    </div>
+                  )}
                   <div className="sidecar-section-steps">
                     <SceneStepButton
                       direction={-1}
@@ -276,10 +291,10 @@ export function SidecarStory({
           })}
           {!slideshow && (
             <footer className="sidecar-endnote">
-              <span>Sources &amp; context</span>
+              <span>{m.sources}</span>
               <p>{project.sourceNote}</p>
               <Button variant="outline" onClick={() => selectChapter(0)}>
-                Return to first chapter
+                {m.first}
               </Button>
             </footer>
           )}
@@ -293,7 +308,7 @@ export function SidecarStory({
               onClick={() => onExploreMap(!exploringMap)}
             >
               {exploringMap ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
-              {exploringMap ? 'Read story' : 'Expand map'}
+              {exploringMap ? m.read : m.expand}
             </button>
             {exploringMap && (
               <div className="sidecar-explore-steps">
@@ -336,13 +351,15 @@ export function SidecarStory({
             }}
           >
             <div className="sidecar-cover-copy">
-              <div className="sidecar-kicker">A map story</div>
+              <div className="sidecar-kicker">{m.cover}</div>
               <h1>{project.title}</h1>
               <p>{project.summary}</p>
               <button type="button" className="sidecar-start" onClick={begin}>
-                Start reading <ArrowDown size={18} aria-hidden="true" />
+                {m.start} <ArrowDown size={18} aria-hidden="true" />
               </button>
-              <span className="sidecar-cover-hint">{scenes.length} chapters · Scroll to begin</span>
+              <span className="sidecar-cover-hint">
+                {scenes.length} {m.hint}
+              </span>
             </div>
           </div>
         )}

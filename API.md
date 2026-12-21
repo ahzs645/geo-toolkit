@@ -11,29 +11,41 @@ consumers. Their declarations describe exact callback and data shapes. The
 package is currently private at `0.1.0`; this documents the extraction boundary,
 not a promise that every historical module is stable.
 
-| Entry point                          | Supported capability                                                                                                                                 | Additional runtime peers                                       |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Entry point                          | Supported capability                                                                                                                                                                                                                                                                                                                                                                                                           | Additional runtime peers                                       |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
 | `/editing` | Planar polygon editing, validation, line buffers, vertex operations, sketch completion and undo history | None |
-| `/calculations`                      | `scoreRecords`, `normalizeValues`, coverage, drivers, sensitivity, geographic (`haversineKm`, `greatCircleArc`, `geometryBounds`, `featureCollectionBounds`), timeline and join helpers (`crosswalkResolver`, `groupByJoin`, `groupValue`, `joinDiagnostics`, `canEncodeAsArea`); their configuration/result types | None                                                           |
-| `/index-lab`                         | Index Lab state/results, normalization/coverage and spatial/derived recipes; their types                                                             | None                                                           |
-| `/index-lab/react`                   | `IndexLab`, `useIndexLabController`, controls, result lists/cards and metric library components                                                      | React, React DOM                                               |
-| `/scales`                            | `resolvePaletteScale`, `samplePalette`, `paletteInterpolator`, `paletteContrast`, color helpers, `createScaleLegend`, `areaRadiusScale`, `cohortRows`; their options and legend types | None                                                           |
-| `/visualizations`                    | `renderDonutSvg`, `DonutOptions` (count-sized or fixed `radius`, centre `label`, `emphasizedBand`); `layoutDonutRing`, `assignRing`, `ringSlots`                                                                                                                    | None                                                           |
-| `/visualizations/react` | `TimeSeriesChart`, `LineBandChart`, `ScatterPlot`, `ChartViewport`, `XYPlot`, `SizedChart`, `DonutRingMap`, canvas points and typed series/axis contracts | React, React DOM |
-| `/grids`                             | `decodePngPixels`, `reconstructImageClassGrid`, `rasterGridCellRing`, grid constants and data types                                                  | None                                                           |
-| `/grids/map-raster-grid`             | `createRasterGridLayer`, `RasterGridPick`                                                                                                            | `@deck.gl/core`, `@deck.gl/geo-layers`, `@deck.gl/layers`      |
-| `/map`                               | `Map`, markers/popups, `MapDonutMarker`, controls, routes, layer components, `MapStory` composition, camera/scale helpers (`pointBounds`, `fitMapToPoints`), `resizeMap`, settled viewport observation and screen-point clustering, `captureMapImage`, offline `geojsonBasemapStyle`/`graticuleLines` and shared map style constants               | React, React DOM, MapLibre                                     |
-| `/map/persistent-map`                | `PersistentMapProvider`, `PersistentMapHost`, `SharedMap`, `usePersistentMap`, `useMapBasemap`                                                       | React, React DOM, MapLibre                                     |
-| `/map/map-deck`                      | Shared deck.gl overlay integration                                                                                                                   | React, React DOM, MapLibre, `@deck.gl/core`, `@deck.gl/mapbox` |
-| `/workspace`                         | `WorkspaceProvider`, `MapSectionLayout`, responsive media hooks and `requestMapSearch`                                                               | React, React DOM                                               |
-| `/ui`                                | Sidebar, list, dialog, feature-card, legend, tab, statistic and control components; `ScaleLegend`; `PlaybackControls`; `MapTimeline`; form and numeric-range fields; clipboard controls/state; `ScrubNumberField` and its pure `snapScrubValue`/`scrubDragValue`/`parseScrubInput` helpers                                                    | React, React DOM                                               |
-| `/projects`                          | Scene/layer types, codecs, repositories and JSON import/export/share ports                                                                           | None                                                           |
-| `/export`                            | `toCsv`, `csvRows`, `csvCell`, `downloadBlob`, `downloadText`; `CsvColumn`, `CsvOptions`                                                             | None; downloads need a browser DOM                             |
-| `/format`                            | `formatMeasure`, `formatNumber`, `formatPercent`, currency/date/byte/length/area formatters                                                          | None                                                           |
-| `/stories/model/types`               | Native editorial document types                                                                                                                      | None; type-only                                                |
-| `/stories/model/validate.mjs`        | `parseEditorialDocument`, `validateEditorialDocument`                                                                                                | None                                                           |
-| `/stories` and `/stories/components` | `EditorialDocumentRenderer`, `SceneStoryRenderer`, editorial components and diagrams                                                                 | React, React DOM                                               |
-| `/styles.css`, `/stories/styles.css` | Compiled, scoped component and editorial CSS                                                                                                         | None                                                           |
+| `/calculations`                      | `scoreRecords`, `normalizeValues`, coverage, drivers, sensitivity, geographic (`haversineKm`, `greatCircleArc`, `geometryBounds`, `featureCollectionBounds`), timeline and join helpers (`crosswalkResolver`, `groupByJoin`, `groupValue`, `joinDiagnostics`, `canEncodeAsArea`); sun and moon (`sunPosition`, `solarEvents`, `skyLightAt`, `moonPhase`, `moonPosition`, `moonTimes`, `zonedTime`, `zonedClock`); GPS tracks (`parseTrackFile`, `parseGpx`, `parseTcx`, `parseFit`, `trackStats`, `trackProgress`, `simplifyTrack`, `trackToGpx`); magnetic declination (`magneticField`, `magneticDeclination`), bearings (`normalizeBearing`, `trueToMagnetic`, `magneticToTrue`, `bearingInReference`, `formatBearing`, `cardinalDirection`) and Munter travel times (`munterHours`, `profileTravelTime`, `calibrateMunterRate`, `formatDuration`); their configuration/result types                                                                                                             | None                                                           |
+| `/index-lab`                         | Index Lab state/results, normalization/coverage and spatial/derived recipes; their types                                                                                                                                                                                                                                                                                                                                       | None                                                           |
+| `/index-lab/react`                   | `IndexLab`, `useIndexLabController`, controls, result lists/cards and metric library components                                                                                                                                                                                                                                                                                                                                | React, React DOM                                               |
+| `/scales`                            | `resolvePaletteScale`, `samplePalette`, `paletteInterpolator`, `paletteContrast`, color helpers, `createScaleLegend`, `areaRadiusScale`, `cohortRows`; their options and legend types                                                                                                                                                                                                                                          | None                                                           |
+| `/visualizations`                    | `renderDonutSvg`, `DonutOptions` (count-sized or fixed `radius`, centre `label`, `emphasizedBand`); `layoutDonutRing`, `assignRing`, `ringSlots`                                                                                                                                                                                                                                                                               | None                                                           |
+| `/visualizations/react`              | `TimeSeriesChart`, `LineBandChart`, `ScatterPlot`, `ChartViewport`, `XYPlot`, `SizedChart`, `DonutRingMap`, canvas points and typed series/axis contracts                                                                                                                                                                                                                                                                      | React, React DOM                                               |
+| `/grids`                             | `decodePngPixels`, `reconstructImageClassGrid`, `rasterGridCellRing`, grid constants and data types                                                                                                                                                                                                                                                                                                                            | None                                                           |
+| `/grids/map-raster-grid`             | `createRasterGridLayer`, `RasterGridPick`                                                                                                                                                                                                                                                                                                                                                                                      | `@deck.gl/core`, `@deck.gl/geo-layers`, `@deck.gl/layers`      |
+| `/terrain`                           | Terrarium DEM tiles: `ElevationGrid` (bilinear, `NaN` for missing ground), `loadElevationGrid` with an injectable decoder and `createTerrainTileStore`, `createTerrainTileCache`, tile ranges, Web Mercator and pixel conversions, `ElevationSource`, `CanopySource`; DOM-free terrain analysis (`slopeAspectGrid`, `aspectSector`, `shadeGrid`, `sunAngleAt`, `terrainAnalysisRgba`, `terrainAnalysisLegend`, `tileCellSizeMeters`, slope-class and aspect colours)                                                                                                                                                           | None                                                           |
+| `/indoor` | `createIndoorDirectory`, `openIndoorMapsDirectory`, `createIndoorRouter`, `indoorLinkFilter`, `floorJourney`, `distanceFromJourney`, `indoorOverview`, `selectIndoorJourney`, `decodeOpenIndoorDrawing`, `projectOpenIndoorPoint` | None |
+| `/hydrology` | `parseHydrologyGeoJSON`, `createStreamSegment`, `createFlowGauge`, `streamElevationProfile`, `isStreamSegment`, `hydrologyLocation`, `hydrologyKey` and feature types | None |
+| `/hydrology-analysis` | `extractDrainage`, `drainageLines`, `cellCenter`, `delineateWatershed`, `annualPeakFrequency`, `steadyInundation`, `screenInfrastructure` | None |
+| `/indoor/rendering` | `createIndoorScene`, `createIndoorVisitor`, `IndoorSceneOptions`, `IndoorRoomLabels`, `IndoorVisitorOptions`, `IndoorDirections` | `three` |
+| `/local-scene`                       | `createLocalScene`, `createLocalMesh`, `localFitZoom`, `LocalFrame`, `LocalMeshData`, `LocalSceneOptions` for Y-up scenes in local units | `three` |
+| `/eye-level`                         | An eye-level camera standing on a line over terrain: `EyeLevelController` on a structural `EyeLevelMap`, its options, pose and status types; the geometry (`pathFromCoordinates`, `placeAlongPath`, `distanceAlongPath`, `lookAheadOnPath`, `viewRotation`, `fixedLookRotation`, `horizonSafePitch`, `walkStep`, `offsetPosition`, `haversineMeters`, `bearingDegrees`); the frame loop (`startEyeLevelFrameLoop`, `EYE_LEVEL_AWAKE_MS`); a viewer on a plan (`viewerConeFeatures`, `viewerArcPoint`, `viewerBearingTo`, `horizontalFov`, `headingPoint`, `MapViewer`)                                                        | None                                                           |
+| `/eye-level/react`                   | `EyeLevelTerrain` (3D terrain from the application's elevation tiles) and `EYE_LEVEL_SKY`; the camera (`useEyeLevelCamera`, `EyeLevelCamera`) and its pose kept for React (`useEyeLevelPose`, `roundPose`); the plan side (`EyeLevelPlanViewer`, `MapViewerCone`, `EyeLevelPlanClickToMove`, `MapHeadingIndicator`)                                                                                                                                                                                                                                                                                                                                      | React, React DOM, MapLibre                                     |
+| `/globe` | `GlobeMap`, `GlobeMapProps`, `GlobeMarker`, `GlobeArc`, `globeAnchorStyle` | React and a WebGL browser |
+| `/map`                               | `Map`, markers/popups, `MapDonutMarker`, controls, routes, layer components, `MapStory` composition, camera/scale helpers (`pointBounds`, `fitMapToPoints`), `resizeMap`, `ensureRtlTextPlugin`, settled viewport observation, view windows (`useViewWindow`), tile-layer hand-off (`MapRasterHandoff`) and screen-point clustering, `captureMapImage`, `renderMapCanvas` (the map at an exact pixel size, off screen, for prints and wallpapers, with an `overlay` drawn in its projection) and `maxRenderSide`, offline `geojsonBasemapStyle`/`graticuleLines` and shared map style constants                                                                    | React, React DOM, MapLibre                                     |
+| `/map/persistent-map`                | `PersistentMapProvider`, `PersistentMapHost`, `SharedMap`, `usePersistentMap`, `useMapBasemap`                                                                                                                                                                                                                                                                                                                                 | React, React DOM, MapLibre                                     |
+| `/map/map-deck`                      | Shared deck.gl overlay integration                                                                                                                                                                                                                                                                                                                                                                                             | React, React DOM, MapLibre, `@deck.gl/core`, `@deck.gl/mapbox` |
+| `/workspace`                         | `WorkspaceProvider`, `MapSectionLayout`, responsive media hooks and `requestMapSearch`                                                                                                                                                                                                                                                                                                                                         | React, React DOM                                               |
+| `/ui`                                | Sidebar, list, dialog, feature-card, legend, tab, statistic and control components; `ScaleLegend`; `PlaybackControls`; `MapTimeline`; form and numeric-range fields; clipboard controls/state; floating notifications (`NotificationProvider`, `Notification`, `useNotifications`, `NotificationCard`, `createNotificationStore`); `ScrubNumberField` and its pure `snapScrubValue`/`scrubDragValue`/`parseScrubInput` helpers | React, React DOM                                               |
+| `/projects`                          | Scene/layer types, codecs, repositories and JSON import/export/share ports                                                                                                                                                                                                                                                                                                                                                     | None                                                           |
+| `/export`                            | `toCsv`, `csvRows`, `csvCell`, `downloadBlob`, `downloadText`, `createZip`, `zipBlob`, `crc32`; `CsvColumn`, `CsvOptions`, `ZipEntry`                                                                                                                                                                                                                                                                                                                                       | None; downloads need a browser DOM                             |
+| `/format`                            | `formatMeasure`, `formatNumber`, `formatPercent`, currency/date/byte/length/area formatters                                                                                                                                                                                                                                                                                                                                    | None                                                           |
+| `/poster` | Posters, wallpapers and social images: size presets (`POSTER_SIZE_PRESETS`, `posterPresetsIn`, `nearestPosterPreset`, `printPixels`), frames (`posterFrame`, `POSTER_LAYOUTS`, including the holiday card) and nine title anchors (`titleAnchor`), typography (`POSTER_FONTS`, `fillTrackedText`, `fitTrackedText`, `formatPosterCoordinates`), `paintPoster`; the exploded layer stack (`layerStackPlacements` for stack, cascade and unfold, `layerStackCss`, `fitLayerStack`, `paintLayerStack`); marks over the map (`paintMarker`, `paintRoute`, `paintOrnament`, `paintMoonPhase`); time-of-day light and weather (`atmosphereLight`, `paintAtmosphere`, `paintWeather`, `seasonalWeather`) | None; painting needs a 2D canvas |
+| `/patterns`                         | Organic hatch fields (`organicHatchStrokes`, `organicHatchTileStrokes`, `organicHatchSvgGroup`; patch style `patchHatchStrokes`, `patchHatchTileStrokes`, `patchHatchSvgGroup`), saved recipes (`OrganicHatchRecipe`, `parseOrganicHatchRecipe`, `recipeStrokes`, `ORGANIC_HATCH_PRESETS`), clipped SVG layers (`organicHatchSvgLayer`) and RGBA tiles or chunks (`organicHatchTile`, `organicHatchChunk`)                                                                                                                                        | None                                                           |
+| `/radar`                            | Weather radar, DOM-free: `.pal` colour tables (`parseColourTable`, `colourAt`, `sampleColourTable`), `bunzip2`, NEXRAD Level 3 (`readLevel3`, `level3Value`, `LEVEL3_PRODUCTS`, bucket keys), sweeps on Web Mercator (`rasterizeSweep`, `sweepBox`, `boxCorners`, `colourCodes`), code colours (`codeColours`, `tableCodeColours`, `defaultRadarTable`, `hydrometeorColours`) | None |
+| `/stories/model/types`               | Native editorial document types                                                                                                                                                                                                                                                                                                                                                                                                | None; type-only                                                |
+| `/stories/model/validate.mjs`        | `parseEditorialDocument`, `validateEditorialDocument`                                                                                                                                                                                                                                                                                                                                                                          | None                                                           |
+| `/stories` and `/stories/components` | `EditorialDocumentRenderer`, `SceneStoryRenderer`, editorial components and diagrams                                                                                                                                                                                                                                                                                                                                           | React, React DOM                                               |
+| `/styles.css`, `/stories/styles.css` | Compiled, scoped component and editorial CSS                                                                                                                                                                                                                                                                                                                                                                                   | None                                                           |
 
 React and map-engine peers are optional at installation time. Install them when
 using a corresponding entry point. Pure calculations, scales, donuts and grid
@@ -54,6 +66,74 @@ card stores, raw workspace event dispatch, SVG wedge builders and MapLibre donut
 property adapters may change with their containing implementation. Export
 presence alone does not make those modules part of the documented API. Prefer
 the entry points above; do not import `dist` files or package `src` paths.
+
+## Streams and flow gauges
+
+The independent consumer's `/hydrology` example pairs `HydrologyLayer` from
+`/map` with `HydrologyReadings` from `/ui`. Import the toolkit stylesheet as for
+other map layers. A host supplies data, palette, colours for missing values and
+gauges, selection, and any upstream boundary service.
+
+```tsx
+import { parseHydrologyGeoJSON } from '@pgmaps/geo-toolkit/hydrology'
+import { HydrologyLayer } from '@pgmaps/geo-toolkit/map'
+import { HydrologyReadings } from '@pgmaps/geo-toolkit/ui'
+
+// Parse once per file. Place the layer inside a Map and readings in your panel.
+const network = parseHydrologyGeoJSON(json)
+const layer = <HydrologyLayer {...network} orderColors={orderColors} unknownColor="#64748b"
+  gaugeColor={gaugeColor} minOrder={1} arrows selected={selected} onSelect={setSelected} />
+const panel = selected && <HydrologyReadings feature={selected} />
+```
+
+Use a WGS84 GeoJSON FeatureCollection. Each feature needs a unique string
+or finite numeric ID within its layer (`properties.id`, then `feature.id`).
+The parser normalizes IDs to strings, rejects duplicate identities and invalid
+coordinates, and retains the following optional fields. Both layers accept `name`.
+
+- A LineString runs **upstream to downstream**. Reverse source lines once if
+  the source measures away from the outlet. Supply Strahler `order` starting at
+  one, `lengthM`, `gradientPct`, `upstreamKm2`, watershed `group`, `routeId` and
+  `downstreamMeasureM` where available. The last palette colour covers higher
+  orders. Minimum order one includes unknown orders. A higher minimum hides them.
+- A Point may supply `levelM`, `dischargeM3s`, a `returnPeriod` label and
+  `updatedAt` as an ISO time or epoch milliseconds. A gauge takes click priority
+  over a stream. The host decides whether a reading is current and what its
+  source-specific return period means.
+
+`onSelect` receives the original normalized feature and the clicked longitude
+and latitude for lines, or null for gauges. Use `hydrologyLocation` for a
+representative vertex or the actual station. Missing measurements remain null.
+`streamElevationProfile` uses each vertex's Z in metres and cumulative
+great-circle distance. Missing Z or zero length suppresses the profile.
+`StreamElevationProfile` from `/ui` renders it separately if needed.
+
+## Hydrology analysis
+
+The pure calculations take local metres. Supply square cells in row-major order with x increasing to the right and y down. Index zero is the top left cell. Its centre is half a cell in each direction from the origin. Project all assets into that same frame. The host owns the projection, validity checks against the site, data licences and workload limits.
+
+```ts
+import { extractDrainage, delineateWatershed, drainageLines, annualPeakFrequency,
+  steadyInundation, screenInfrastructure } from '@pgmaps/geo-toolkit/hydrology-analysis'
+
+const grid = { width, height, cellM, elevationM }
+const flow = extractDrainage(grid, thresholdM2)
+const basin = delineateWatershed(flow, outletCellIndex)
+const streams = drainageLines(flow)
+const crossings = screenInfrastructure(flow, assets)
+const fit = annualPeakFrequency(peaks, [2, 10, 50])
+// Only when this series represents this reach and the grid meets the section assumptions.
+const scenario = steadyInundation({ grid, channel, roughness, tailwaterM,
+  dischargeM3s: fit.estimates[1].dischargeM3s })
+const exposure = screenInfrastructure(flow, assets, scenario.depthM)
+```
+
+- Priority-Flood fills depressions without changing the input. Outer cells and cells beside NaN voids seed the fill. D8 chooses the steepest positive drop per metre. Flats use the flood parent. A boundary cell can drain inward. Check `edgeAffected`, fill depths and known culverts before trusting drainage divides. Each cell contributes its own area. `next` holds downstream indices, −1 for outlets and −2 for voids. Network initiation uses square metres and Strahler order. The watershed is a grid mask.
+- Supply independent annual instantaneous maxima as `{year, dischargeM3s}` at a single site. The screen requires ten distinct years and flags fewer than thirty, missing years and periods exceeding sample length. Gumbel maximum by sample moments, Weibull plotting positions and 500 deterministic resamples give an illustrative 5th–95th percentile band. This measures sampling variability conditional on the model. Review station history, extreme observations, regulation, distribution fit and changing conditions before using an estimate.
+- The steady solver requires surveyed bed and banks across a single reach. Each row is a complete transverse section, evenly spaced downstream by one cell. Supply a low-point column (or one per row), downstream water elevation in the same datum, constant positive discharge and a single Manning roughness. It integrates connected panels and marches upstream using the energy equation with average conveyance, unit kinetic correction and zero local losses. Uncontained, supercritical and unresolved profiles throw. Wet area counts connected wet cell centres, including the channel, times cell area. Depth differences within 1e-8 m of zero are dry. Grid resolution limits precision. There is no structure control, unsteady routing or two-dimensional floodplain flow.
+- Assets are `{id, path: [[x,y], ...]}` in local metres. One coordinate denotes a point. Intersections include touches and collapse shared vertices. Check `followsStream` for ambiguous overlaps. Line lengths use the portion inside each wet cell. A point has no wet length. Unmodelled or outside depths are null. An overlap indicates potential exposure of terrain below an asset. Deck heights, failure, losses and safety require separate evidence.
+
+References include [Priority-Flood](https://arxiv.org/abs/1511.04463), [TauDEM contributing area](https://hydrology.usu.edu/taudem/taudem5/help53/D8ContributingArea.html), [NIST extreme values](https://www.itl.nist.gov/div898/handbook/eda/section3/eda366g.htm) and [USACE steady profiles](https://www.hec.usace.army.mil/confluence/rasdocs/ras1dtechref/latest/theoretical-basis-for-one-dimensional-and-two-dimensional-hydrodynamic-calculations/1d-steady-flow-water-surface-profiles/equations-for-basic-profile-calculations). These are screening calculations. Independent survey, calibration and professional review are required for design and hazard mapping.
 
 ## Calculate, then resolve display semantics
 
@@ -255,6 +335,57 @@ Preserved source RGBA takes precedence over restyling; disable source-pixel
 preservation explicitly when classification colors should be rendered. Styling
 or zooming never creates additional source detail.
 
+## Animate a globe and its routes
+
+Import `@pgmaps/geo-toolkit/globe` independently of MapLibre. The component wraps
+[COBE v2](https://github.com/shuding/cobe) and accepts its drawing options.
+COBE coordinates are **[latitude, longitude]** in degrees. Reverse GeoJSON
+positions before passing them in. Colors use RGB components from 0 to 1.
+
+```tsx
+import { GlobeMap, globeAnchorStyle, type GlobeArc } from '@pgmaps/geo-toolkit/globe'
+
+const route: GlobeArc = { from: [51.47, -0.45], to: [40.64, -73.78], id: 'demo-route' }
+
+export function Crossing({ flatten = 0 }) {
+  return (
+    <GlobeMap
+      label="London to New York"
+      flatten={flatten}
+      phi={-1}
+      theta={0.5}
+      markers={[
+        { location: route.from, size: 0.025, id: 'demo-origin' },
+        { location: route.to, size: 0.025 },
+      ]}
+      onFrame={seconds => ({ arcs: [{ ...route, progress: (seconds / 4) % 1 }] })}
+    >
+      <span style={{ ...globeAnchorStyle('demo-origin'), pointerEvents: 'none' }}>LHR</span>
+    </GlobeMap>
+  )
+}
+```
+
+- Bind `flatten` to a slider or story progress from 0 (sphere) to 1 (flat).
+  Set `style` for the viewport size. A resize observer manages the canvas and
+  the default pixel ratio is capped at 2. `fallback` supplies content if WebGL fails.
+- Drag or use the arrow keys to rotate. Set `interactive={false}` for a fixed view.
+  Changing `phi` or `theta` resets the corresponding angle in radians. `autoRotate`
+  takes a boolean or radians per second and slows to a stop as the map flattens.
+- Pass `arcs` for static routes. Set an arc's `progress` to a fraction for a
+  growing line or a pair of fractions for a moving segment. `onFrame` returns
+  partial COBE updates using elapsed seconds. `paused` freezes that clock.
+  Rotation is independent. Animation stops offscreen.
+- Use `arcColor`, `arcWidth`, `arcHeight`, `markerElevation`, `markerSurface`
+  and individual marker or arc colors to style connections. The theme supplies
+  defaults. Explicit COBE options override them.
+- For HTML overlays use `globeAnchorStyle(id)` or `globeAnchorStyle(id, 'arc')`
+  on children. Use trusted, document-wide unique CSS-safe IDs. COBE uses
+  document-level visibility variables. Overlays require CSS anchor positioning.
+  Keep important information available separately on unsupported browsers.
+
+See `/projects/flight-paths` in the standalone example for a working project.
+
 ## Embed a responsive workspace
 
 ### Interface motion and selection framing
@@ -401,16 +532,36 @@ shows as a blank flash. Hosts that own a raw MapLibre map should call
 `resizeMap(map)` from `/map` in their `ResizeObserver` callback instead of
 `map.resize()`; do not defer it to `requestAnimationFrame`.
 
+`DialogContent variant="sheet"` is a bottom sheet while the workspace is phone
+width (below its `sm` width) and a centred modal above it. `sheetWide="end"`
+makes it a full-height drawer against the right edge above phone width instead,
+sliding in from that edge, for settings worked on beside the view; the content
+carries `data-sheet-wide` for host styling.
+
 `DialogShell` starts its visual close immediately, then invokes `onClose` and
 `onOpenChange(false)` after exit (immediately with reduced motion). Opening
 `onOpenChange(true)` remains immediate. Controlled reopening cancels pending
 closure. `RecordDialog`'s footer uses the same close lifecycle. Keep this callback
 timing in mind when a host conditionally mounts dialogs.
 
+`DialogShell expandable` (and `PanelDialog`) adds a *Full screen* button beside
+the close button. The panel then fills the window, or the embedding workspace,
+whatever height and width classes the host passed; each opening starts at the
+dialog's own size.
+
 When filtering removes the keyboard-focused item in `VirtualResultList`, it
 cancels the previous keyboard scroll target and resets the results viewport to
 the top. An older virtualizer reconciliation cannot scroll the filtered list
 back to the former end. Retained focused items preserve their position.
+
+`revealKey` scrolls that row into view when the key changes, measuring it first
+so a row that grew to show its detail ends up fully visible. Render a selection's
+detail under its row in `children`, not above the list: rows are re-measured, and
+the clicked row stays where it is. `ResultRowDetail` continues the row's selected
+tint and left bar under it, so the two read as one item. The default
+`accent="theme"` reads the `selected` tokens, so a host theme recolours it; a named
+palette (`sky`, `teal`, `green`, …) stays that colour whatever the theme. Scrolling to a row allows for a sticky
+`ListHeader` placed directly above the list.
 
 Import the toolkit stylesheet once. Give the workspace a definite height and
 one provider per independent map experience. Supply initial camera coordinates
@@ -515,6 +666,10 @@ typed selection callbacks. `selectedIds` accepts readonly lists; `filter={null}`
 clears a layer filter. Focused supported layer subpaths under `/map/layers/`
 are `fill`, `circle`, `line`, `geojson`, `canvas`, `raster`, `heatmap`, `pie-cluster` and `pmtiles-fill`.
 Use `PieClusterPointProperties` to describe category counts in point GeoJSON.
+For point tiles, pass `data={{ pmtilesUrl: absoluteUrl, sourceLayer: 'points' }}`
+to `MapCircleLayer`. Both circles and the selected ring use that vector layer.
+Include the ID and popup properties in the tiles. `sourceKey` applies to GeoJSON only.
+
 `MapCircleLayer` accepts `hoverEnabled={false}` to dismiss hover cards during
 external interactions such as marker dragging; cards also dismiss while the
 map moves or a pointer button is held.
@@ -547,6 +702,42 @@ Theme color variables use **space-separated HSL channels**, not complete
 `--destructive-foreground`, `--border`, `--input`, `--ring` and `--radius`.
 Chart roles `--chart-1` through `--chart-5` are theme presentation colors and
 must not serve as stable category identities.
+
+Status colours `warning`, `danger`, `success` and `info` each have four roles:
+`--warning` for text and icons on the page background, and
+`--warning-foreground`, `--warning-surface` and `--warning-border` for the text,
+fill and edge of a tinted box. `InlineAlert`, `MapLegendNote`, notifications,
+status `Badge` tones, `StatGroup` and `TextButton tone="danger"` read them.
+`--destructive` stays the fill of a destructive action button.
+
+UI-state tokens let a host theme recolour what used to be fixed sky and
+slate: `--selected`, `--selected-border` and `--selected-focus` are a selected
+result row's fill, edge and focus ring (`ResultRow` and `ResultRowDetail` with
+the default `accent="theme"`), with `--selected-alpha` as the fill's opacity
+(1 in light, 0.3 in dark, so the dark tint shows the surface under it);
+`--link` and `--link-hover` colour `TextButton tone="accent"`; and
+`--map-surround` is the band `MapSectionLayout` shows round its map. Their
+defaults are Tailwind's sky and slate, the colours these parts had before.
+
+Every corner derives from `--radius`: `rounded-sm` and `rounded` are 4 px less,
+`rounded-md` 2 px less, `rounded-lg` equal, `rounded-xl` and `rounded-2xl` 4 and
+8 px more. `rounded-full` stays a pill. Setting `--radius: 0` squares them all.
+
+A host using Tailwind extends the same token names from
+`@pgmaps/geo-toolkit/tailwind-theme.mjs`, so its markup and the package's agree:
+
+```js
+import { toolkitTheme, touchVariant } from '@pgmaps/geo-toolkit/tailwind-theme.mjs'
+
+export default {
+  theme: { extend: toolkitTheme },
+  plugins: [touchVariant],
+}
+```
+
+`Button` sizes `xs` (28 px), `2xs` (24 px), `icon-xs` and `icon-2xs` give dense
+tool panels their controls without height overrides; `field` (32 px) matches a
+dense form field, for a button that shares a row with one.
 
 Responsive and dark variants use CSS `@scope` to stop at nested workspace
 boundaries. Plan for Chromium/Edge 118+, Firefox 146+, and Safari/iOS Safari
@@ -583,6 +774,16 @@ Native editorial JSON can be validated outside React using
 `/stories/model/validate.mjs`.
 `parseEditorialDocument` throws for invalid content;
 `validateEditorialDocument` returns `string[]` errors (empty means valid).
+Story layer contracts include GeoJSON line geometry and provider-rendered
+`format: 'raster'` tile templates. Raster options specify tile size (256/512),
+zoom range (0–22), and optional geographic bounds. Hosts own tile transport;
+the validator rejects raster feature categories/joins and point PMTiles.
+`MapPmtilesFillLayer` accepts `geometry: 'line'` for streamed linear networks;
+its default polygon mode is unchanged. Line mode attaches hover and picking to
+the stroke and supports expression-driven stroke opacity without replacing the
+vector source when styles change.
+`resolveLayer` supplies category-aware line strokes and optional
+`lineFeatureOpacity` for highlighted lines without changing polygon outlines.
 
 `EditorialDocumentRenderer` provides native editorial content, actions,
 category selection, tours and chapter presentation around host-supplied
@@ -618,6 +819,89 @@ layout. `/stories` also exports their functions for React consumers. The
 current extraction provides validated JSON authoring and reusable rendering;
 a visual project editor remains a separate capability. ArcGIS source-graph
 adapters and PG Maps' full catalog orchestration stay host-owned.
+
+### Scroll through measured views
+
+Use `@pgmaps/geo-toolkit/stories/scrollTrack` for a page with any number of stops.
+`storyProgress(y, stops, transitions?)` returns a fractional index with smooth
+interpolation in either direction. Positions must increase strictly. Each optional
+pair sets the start and end of motion as fractions of that interval. The host
+measures the page and supplies localized controls and its reduced-motion alternative.
+
+```ts
+import { bindStoryScroll } from '@pgmaps/geo-toolkit/stories/scrollTrack'
+
+const track = bindStoryScroll({
+  observe: [chapter, bar],
+  measure: () => [chapterStart(), comparisonCentre(), chapterEnd()],
+  transitions: [[0.08, 0.76], [0.22, 0.82]],
+  update: position => view.seek([plan, comparison, stack], position),
+})
+track.follow()
+/* A button can call track.go(1). Use track.go(2, 'instant') for a deep link.
+   On unmount call track.dispose(). */
+```
+
+## Generated area patterns
+
+`/patterns` generates the organic hatch: short cubic strokes following waving
+contour bands, as on a hand-hatched illustrated map. It is a pure function of
+position and seed. Two windows that share the field's origin draw the same
+strokes where they overlap, so map chunks, neighbouring polygons and the pieces
+of a print meet without seams.
+
+- **Recipe.** `OrganicHatchRecipe` is the saved contract: `type`, `version`,
+  seed, spacing, band height, stroke width, curvature, colour, opacity, the
+  field's `origin` and `scale` (output units per pattern unit).
+  `parseOrganicHatchRecipe` refuses unknown versions and out-of-range values
+  instead of substituting defaults. `ORGANIC_HATCH_PRESETS` holds art-directed
+  starting points such as `northern-bc-reference`.
+- **Where paint goes.** The pattern field, the chosen coverage and the land mask
+  are separate inputs; the painted area is coverage ∩ land.
+  `organicHatchSvgLayer` writes coverage shapes as sibling paths of one clip,
+  so overlapping coverage is inked once, and puts the even-odd land clip
+  outside it, so islands are painted and lakes are not. The coastline clips the
+  strokes; it does not steer them.
+- **Density.** `organicHatchStrokes` keeps the recipe's spacing for any window
+  and throws a `RangeError` past `maxStrokes` rather than thinning silently.
+  Only the legacy artboard writer `organicHatchSvgGroup` widens its spacing to
+  stay under 30,000 strokes, and it reports that in `data-budget-limited`.
+- **Patch style.** `patchHatchStrokes` draws the field patch by patch, as the
+  page 8 reference is hatched: stacked waving ribbons, strokes square to them,
+  each patch leaning its own way, strokes cut where patches meet. Every patch is
+  generated on its own, so any window anywhere costs the same and agrees with
+  its neighbours. A recipe with `style: 'patch'` is version 2;
+  `ORGANIC_HATCH_PRESETS['page-8-reference']` is fitted to page 8 by measurement.
+- **Screens.** `organicHatchTile` draws a seamless repeating tile for
+  `fill-pattern`. The field is blended with itself to repeat, so its waves are
+  calmer than an export's. `organicHatchChunk` draws a window of the open field
+  exactly. Use it for cached chunks that reveal more of the same field as the
+  map pans. Exports should draw the curves, not either image.
+
+`MapHatchLayer` (from `/map`) draws a recipe on a live map as raster tiles of
+the open field through a `pgmaps-hatch://` protocol, drawn in a worker and masked
+to `areas` (`land` even-odd, `coverage` a union of polygons, in longitude and
+latitude). Tiles meet without seams, a pan shows more of the same field, and an
+aborted tile is dropped before it is drawn. The field is anchored at `anchor`
+(default: the land's north-west corner) and drawn in CSS pixels of each tile's
+zoom up to `maxFieldZoom`, past which the map enlarges the last level's tiles.
+`renderHatchTile` and `prepareHatchAreas` (from `/patterns`) are the pure
+tile maths.
+
+A worker that fails (an error outside a job, a message the page cannot read, a
+crash) does not leave tiles waiting: the renderer rejects the tiles it held,
+starts a new worker and sends it the areas again, up to
+`HATCH_WORKER_MAX_RESTARTS` times, then draws on the page's thread. The layer
+then asks for its tiles again (MapLibre does not retry a failed tile), keeping
+what is on screen meanwhile. `onStatus` reports the layer's tile work
+(`MapHatchStatus`: tiles being drawn, the last failure, worker or page), so a
+host's "updating" note can follow the tiles rather than its own settings.
+
+`MapFillLayer` takes `fillPattern` (a `MapStyleImage`: id, size, RGBA,
+`pixelRatio`) in place of `fillColor`. `retainMapImage` from `/map` is the lease
+it uses: it adds the image, re-adds it after `styleimagemissing` and removes it
+when the last layer releases it. Change the image's id whenever its pixels
+change.
 
 ## Exports and display formatting
 
@@ -668,7 +952,8 @@ even when a TypeScript build succeeds. Other websites receive improvements when
 they upgrade their dependency and rebuild.
 
 The package carries the repository's existing MIT license with its contributor
-notice. Dataset, tile-provider, imagery and third-party dependency licenses
+notice. Modules adapted from [OpenIndoorMaps](NOTICE-OpenIndoorMaps.md) retain
+their Apache 2.0 license. Dataset, tile-provider, imagery and third-party dependency licenses
 remain those of their respective sources; package licensing does not grant
 rights to external data.
 
@@ -693,6 +978,22 @@ still loads without React. Import `DashboardToolbar`, `RangeControls`,
   `showPoints` adds colored markers to the plot and navigator for sparse or
   aggregated observations. Tooltips retain each descriptor's label and units.
   Chart tooltip cards wrap long content and stay within the measured chart slot.
+- `TimeSeriesChart` also takes opt-in `references` (`{ id, value, label, color?,
+  dashed?, extendScale? }`: horizontal threshold lines such as an objective) and
+  `bands` (`{ id, from, to, color, label?, opacity? }`: published classes drawn
+  behind the lines; a `null` end runs to the plot edge). Bands never change the
+  scale. A reference is drawn only where the automatic scale already reaches it,
+  unless `extendScale` widens the scale to keep it in view: a threshold far above
+  the readings would otherwise flatten them.
+- `TimelineColumnChart` draws a regular series (one row per step, `{ x, y }`)
+  as columns in host-supplied class colours (`colorFor(value)`), with a step
+  that has no observation drawn as a full-height hatched column, so a missing
+  hour never reads as a low value. It takes the same controlled `range` /
+  `onRange`, drag and navigator as `TimeSeriesChart`, plus a fixed `yDomain`
+  for an index. `regularColumns(observations, step)` builds the rows: every step
+  from the first to the last, `null` where nothing was published, and an
+  observation off the step grid dropped rather than moved. Neither classifies,
+  aggregates nor interpolates.
 - `ScatterPlot` takes colored point arrays `{ x, y, ...metadata }`.
   It draws all visible finite points on one high-DPI canvas; a nearest-point
   tooltip receives the original typed point. Radius, opacity, hit radius and
@@ -701,8 +1002,9 @@ still loads without React. Import `DashboardToolbar`, `RangeControls`,
   `label`, numeric axis formatters/labels, configurable `yAxis.width` and a height. They keep zoom locally
   unless `zoom` / `onZoom` control it. Drag selects a rectangle, `+` zooms and
   `Home` resets. Zoom and fullscreen preserve the mounted chart instance.
-- `ChartViewport` reports the available height of a host-styled slot;
-  `SizedChart` observes width. For custom renderers, `XYPlot` and canvas points
+- `ChartViewport` reports the available height of a host-styled slot, committed
+  before paint, so a sibling opening or folding beside the chart never leaves it
+  drawn at the old height; `SizedChart` observes width. For custom renderers, `XYPlot` and canvas points
   accept plot insets, including axis sizes, to align pointer and draw coordinates.
 - `captureChartSvg(element, { title?, subtitle?, series? })` resolves theme CSS
   and captures SVG plots/axes and canvas observations in a standalone SVG Blob,
@@ -717,12 +1019,59 @@ still loads without React. Import `DashboardToolbar`, `RangeControls`,
   spinner and marks the panel busy. No export formats or data policy are assumed.
   `dialogOptions` can inject a standalone host's theme and `onOpenEffect` chrome
   integration; otherwise the nearest workspace supplies them.
+- `FullscreenPanel heading` replaces the visible title with the host's node, such
+  as a view picker whose value already names the panel. `title` remains the
+  panel's accessible name, a visually hidden `h2`, and the window/tab title.
+- `FullscreenPanel detachable` adds a header chooser for **Open in new window**
+  and **Open in new tab**. Each view is a React portal in the same live state
+  tree, so controlled selections and edits update the host immediately.
+  Outside a managed layout a compact **Show panel** / **Return to workspace**
+  row replaces the panel. Closing or
+  reloading the child returns the panel; unmounting or leaving the host closes
+  its children. Keep the host open. Browser preferences ultimately choose the
+  window/tab presentation, and blocked pop-ups show an inline retry message.
+  Host styles, ancestor classes, theme variables and branding follow the panel;
+  nested toolkit dialogs use its document. The view remounts on detach/return,
+  so keep state that must survive above the panel and use `ownerDocument` for
+  custom DOM listeners and portals. The render child's expanded flag is true
+  while detached, so a view fills its window and hides workspace resize grips.
+  `detachNote` says under the two choices what moving the panel costs (a map
+  rebuilt in the new document, say). `detachUnavailable` says why it cannot move
+  now: the choices stay listed, focusable and inert, with the reason under them,
+  the panel offers no saved-layout reopening, and a panel that is out when the
+  reason appears returns to the workspace. `PanelWindowButton` takes the same
+  two as `note` and `unavailable`.
+  `/ui` also exports `usePanelWindow(title)` and `PanelWindowButton` for custom
+  frames: call `open(mode, sourceElement)` synchronously from the user's click,
+  render a portal into `container` while non-null, and use `close`/`focus` for
+  host controls. Each hook owns one child, independently of other panels.
+- Wrap a reclaiming layout in `PanelWindowProvider`, and each stable pane in
+  `PanelWindowSlot id="plan"`. `usePanelWindows()?.panels` reports the detached
+  panels and their `slot` ids, so the layout excludes those slots from sizing
+  and separators while keeping their React trees mounted. Managed panels render
+  no placeholder. `PanelWindowControls` supplies one compact **Detached panels**
+  button with Show/Return actions even if every pane is detached. Registries are
+  independent per provider; detaching never changes saved layout preferences.
+  Custom frames can join through `usePanelWindowRegistration` with `title`,
+  `detached`, `focus` and `restore` from their window controller.
+  Pass `open`, `mode`, `snapshot`, `place` and `error` too to support saved
+  window arrangements. `snapshot()` on the registry returns serializable
+  `PanelWindowLayout` entries (`slot`, `mode`, optional `width`/`height` and
+  `left`/`top`). `parsePanelWindowLayouts` strictly validates them without a DOM.
+  `applyLayout(entries, key?, force?)` reuses matching windows, requests their
+  saved bounds, returns other panels, and queues missing ones in the shared
+  controls. `PanelWindowLayoutRestore layout={entries} layoutKey="…"` restores
+  once for that key and configuration, independently of a hidden picker.
+  Missing panels open only from a button click, one per gesture; blocked attempts
+  remain retryable. `openSaved(slot)` and `skipSaved(slot)` serve custom controls.
+  The host owns persistence. Keys prevent rerenders or duplicate control mounts
+  from reopening a panel the user closed; `force` explicitly reapplies a layout.
 - `RangeControls` accepts two controlled string fields (date, number, time or
   datetime), field constraints, preset descriptors and reset/onChange callbacks.
   Hosts validate edits and calculate presets; no default date or domain policy
   is embedded in the component.
 - `SeriesLegend` and `SelectedSeriesList` accept `{ id, label, color, visible,
-  detail? }` and controlled toggle/remove callbacks. The host owns color slots
+detail? }` and controlled toggle/remove callbacks. The host owns color slots
   and selection limits. `DashboardToolbar` uses its own container width to
   switch between a single row and wrapped controls (`inlineAt`, default 1000px).
 
@@ -734,17 +1083,23 @@ There is no implicit global coordination, fetching, aggregation or CSV transport
 
 ```tsx
 import { LineBandChart } from '@pgmaps/geo-toolkit/visualizations/react'
-
-<LineBandChart
+;<LineBandChart
   label="Energy output envelope"
   height={280}
   extent={[0, 24, -5, 15]}
   xAxis={{ format: (hour) => `${hour} h` }}
   yAxis={{ label: 'kWh' }}
-  series={[{
-    id: 'solar', label: 'Solar', color: '#d97706',
-    points: [{ x: 0, y: 0, range: [-1, 1] }, { x: 12, y: 10, range: [8, 12] }],
-  }]}
+  series={[
+    {
+      id: 'solar',
+      label: 'Solar',
+      color: '#d97706',
+      points: [
+        { x: 0, y: 0, range: [-1, 1] },
+        { x: 12, y: 10, range: [8, 12] },
+      ],
+    },
+  ]}
 />
 ```
 
@@ -753,6 +1108,88 @@ non-water data. Its `/charts` browser suite verifies linked ranges, a missing
 line segment, zero-point tooltip metadata, stable colors, canvas rendering,
 fullscreen/zoom preservation, container resizing and independent workspace state.
 
+## Linked dashboard controls
+
+`SelectableBarChart` from `/visualizations/react` takes an accessible `label`, ordered
+`items` (`CategoricalBar`), `selectedId` and `onSelectionChange`. Give each category
+a stable string `id`, `label`, `color`, numeric or null `value` and optional
+`detail`, `ariaLabel` and `tooltip`. Signed values share a zero baseline.
+`formatValue` formats finite numbers. Null and nonfinite values show
+`missingLabel` (default —). Even a missing category can select records.
+Activate a bar by click, Enter or Space, then activate it again to emit null.
+Pass the same selection to sibling charts. Keep the input categories intact and
+apply the filter to the map, list or export in the host.
+
+`orientation="horizontal"` draws one row per category (label, bar, value)
+against the largest value, for many categories or a narrow side panel; values
+there must not be negative.
+
+`PeriodStrip` from `/ui` is a row of periods, each a value tile in its class
+colour: an observation and the forecasts after it, the years of a series, a set
+of averaging windows. Items are `{ id, label, value, color?, detail?,
+ariaLabel? }`; a `null` value shows `missingLabel` on a neutral tile, never a
+guessed colour, and text on a tile follows `readableTextColor`. Without
+`onSelect` it is a read-only list; with `selectedId` and `onSelect` it is a
+radio group a map or chart can follow. The host supplies the published values
+and labels; the strip never classifies, rounds or reorders them.
+
+`ScaleLegend` takes opt-in `binLabel(bin, index)` to name a class (a published
+category such as "Moderate risk") in place of its numeric range, and `marker`
+(`{ value, label? }`) to point at one observation on the bar, placed by the same
+numeric positions as the bins and clamped to the ends; a missing value draws no
+pointer. `scaleLegendPosition(legend, value)` returns that position from 0 to 1
+for a host's own marks.
+
+`SearchableSelectField` from `/ui` takes a `label`, `allLabel`, nullable string
+`value`, `onValueChange` and an ordered array of `SearchableOption` records.
+Search matches the ID, label and optional detail. Enter accepts the first match.
+Down moves into the virtual list where arrows, Home and End navigate.
+The all-items row emits null. A parent selection can scope the options and reset
+its dependent values together. Replacing options alone never clears a value.
+Use `disabled` while loading and `dialogOptions` for the host's theme, portal
+container or open effect.
+
+```tsx
+const [district, setDistrict] = useState<string | null>(null)
+const [park, setPark] = useState<string | null>(null)
+const changeDistrict = (id: string | null) => {
+  setDistrict(id)
+  setPark(null)
+}
+const choices = parks.filter(p => district == null || p.district === district)
+return <>
+  <SelectableBarChart label="Visits" items={districts} selectedId={district}
+    onSelectionChange={changeDistrict} />
+  <SearchableSelectField label="Park" allLabel="All parks" options={choices}
+    value={park} onValueChange={setPark} />
+</>
+```
+
+### Zoom limits and polygon labels
+
+`MapFillLayer`, `MapLineLayer`, `MapCircleLayer` and `MapGeoJsonLayer` accept
+`minZoom` (inclusive) and `maxZoom` (exclusive). The renderer applies the same
+limits to outlines, selections and feature picking. These are display limits.
+They do not change source resolution. Use `inLayerZoomRange(zoom, range)` for
+matching controls.
+
+`MapPolygonLabels` from `/map` accepts the same limits and `visible`. It places
+click-through HTML markers on settled views, including on raster styles without
+glyphs. Supply filtered `items` in priority order and return an interior point
+from `getAnchor`. A null anchor or label skips the record. Earlier labels win
+collisions. Use `className`, `labelWidth(text)` and `labelHeight` to tune the
+style and estimated footprint in pixels. Opt-in `getClassName(item)` and `getStyle(item)` style
+one label, such as a value badge whose text follows its class colour.
+
+```tsx
+<MapCircleLayer data={dots} color="teal" maxZoom={9} />
+<MapFillLayer data={polygons} fillColor="teal" minZoom={9} />
+<MapPolygonLabels items={shown} minZoom={9} getId={p => p.id}
+  getAnchor={p => p.anchor} getLabel={p => p.label} />
+```
+
+See the independent consumer's `/dashboard` route for a working example.
+
 ## Clicks, draw order and host-painted rasters
 
 `onFeatureClick` on `MapFillLayer`, `MapCircleLayer` and `MapLineLayer`
@@ -760,7 +1197,25 @@ receives the feature id, a `MapFeatureClickEvent` (modifier keys plus the
 clicked `lngLat`, null for synthetic clicks) and the feature's properties. For a
 plain HTML popup at the click, pass `clickHtml` instead; it mirrors `hoverHtml`
 and, like it, inserts the returned string as HTML, so escape interpolated data
-(`escapeHtml` or `mapTooltipHtml` from `/ui`).
+(`escapeHtml` from `/ui`). The click card draws its own frame and close button, so
+give it unframed markup: `mapPopupHtml` from `/ui` takes the same title and rows as
+`mapTooltipHtml`, which is the framed hover card. The button, Escape or a click
+elsewhere on the map closes it, and while it is open the layer shows no hover card
+for the same feature.
+
+`onFeatureHover` on `MapFillLayer` is called when the feature under the pointer
+changes, with its `idProperty` value and properties, and with `null` when the
+pointer leaves the layer: once per change, not on every move. Pair it with
+`featureState` to recolour the map relative to the hovered feature.
+
+A click that does something (`clickHtml` or `onFeatureClick`) takes the layer's
+hover card down. Where interactive layers overlap, the topmost one under the
+pointer shows its hover card and every layer receives the click. `pickPriority`
+(fill, circle, line, PMTiles fill and `MapGeoJsonLayer`; default 0) changes that
+where a layer is outranked: the layer of higher priority shows its card and takes
+the click, whatever the draw order, and a lower one under it neither shows a card
+nor fires. Give a large area that holds smaller things (a study area) a negative
+priority, so a point, line or block inside it answers first.
 
 `layerOrder` places a layer's group among the other ordered layers (higher draws
 on top) whatever order their data arrives in. Fill, circle, line, raster,
@@ -775,7 +1230,58 @@ circles, all sharing `layerOrder`, `clickHtml` and `hoverHtml`.
 worker) to four corners; build them with `boundsToQuad({ west, south, east,
 north })`. Change `revision` after repainting so MapLibre uploads the new
 pixels, or set `animate` for a canvas that changes every frame.
-`MapImageLayer` does the same for an image URL.
+`MapImageLayer` does the same for an image URL, or for decoded pixels: pass `image` (an
+`ImageBitmap`, `ImageData`, canvas or image element) in place of `url` for a picture made in the
+browser, and MapLibre uploads it as it is, with no PNG encode, request or decode. That needs
+MapLibre 6.18 or later; on an older one the layer encodes the pixels to a data URL itself. A new
+`url`, `image` or `coordinates` replaces the picture in place: MapLibre keeps the old picture at its
+old corners until the new one is there, so hand the layer a picture and its corners together and
+never unmount it to change either. `attribution` puts a credit in the map's attribution while the
+layer is on, which the style spec gives an image source no field for. Pass `id` when the host has
+to look the source or layer up; otherwise one is generated.
+A host running its own timed drawing, such as a crossfade, passes `onSource` to receive the
+`CanvasSource` and calls `play` and `pause` itself; `revision` is then ignored. `id` names the
+source and layer, and `beforeId` can be a function that finds a layer once the style is ready.
+
+`MapRasterLayer` takes `fadeDuration`; use 0 for data rasters that must not blend while
+tiles load.
+`bounds` limits tile requests, `id` gives the source and layer a stable name, and
+`addOnStyleLoad` adds the layer once the style is usable rather than after the map's first
+full load, for imagery the map opens to show.
+The layer follows two props without being added again, because adding it again drops every
+loaded tile, blanks the layer until they return and asks the host for all of them once more.
+A changed `beforeId` moves the layer (`moveLayer`; `MapTerrain`'s hillshade does the same). A
+changed `tiles` reloads in place (`setTiles`): each tile on show stays until its replacement
+arrives, so two versions show side by side meanwhile. Never remount it with a `key` to change
+either. A layer whose source must change as a whole hands over instead (see **Tile layers that
+change source**).
+
+`MapTerrain` adds relief shading and 3D terrain from one elevation dataset, keeping the
+separate sources MapLibre needs for the two. The host supplies `dem`, and optionally
+`sky` and `terrainGroundColor` for the 3D view, so a workspace keeps its own look:
+
+```tsx
+<MapTerrain id="site" dem={{ tiles: [url], encoding: 'terrarium', maxZoom: 15 }} terrain={is3d} />
+```
+
+`Map` also supports a host that manages its own sources and layers, such as a point-cloud
+viewer. `onMapCreate` runs once on construction and may return a release function;
+`onCreateError` receives a constructor failure instead of it throwing; `containerProps`
+sets attributes on the map's element. Pass one object as both `styles`, so a theme change
+cannot replace the style. `draggableCompass` on `MapControls` turns and tilts by dragging.
+While a panel in a `MapControls` stack is open (a `MapLayersControl` sets `data-state="open"`),
+the stack takes `MAP_CONTROLS_OPEN_Z` (`/ui/map-overlay`): over the legend and MapLibre's
+popups, under the overlays, so a long Layers panel is never drawn under the legend.
+
+`reliefOnly` on `MapTerrain` draws just the hillshade and leaves terrain and sky to whatever
+owns them, and `beforeId` places it under a host's data. `captureMapImage` takes `overlays`,
+a function resolving to copies of canvases drawn separately from the map. Take each copy in
+that renderer's after-render callback, because a WebGL canvas reads back blank later.
+`terrainOnly` is the reverse: 3D terrain with no hillshade, leaving the sky alone, which a
+globe view relies on.
+
+`WORKSPACE_MAP_CONTROLS` is `DEFAULT_MAP_CONTROLS` plus fullscreen, for a workspace whose
+map is the main surface.
 
 ```tsx
 <MapCanvasLayer canvas={canvas} coordinates={boundsToQuad(grid.bounds)} revision={grid} layerOrder={1} />
@@ -793,6 +1299,16 @@ load or has not loaded within `styleTimeoutMs` (8 s by default), so data layers
 still draw offline; `onStyleFallback` reports the switch. A theme change tries
 the requested style again.
 
+Basemaps label places in their own script, and MapLibre needs its RTL text
+plugin to join and order Arabic, Hebrew and other right-to-left labels. `Map`
+registers it on first use from `DEFAULT_RTL_TEXT_PLUGIN_URL` (a pinned CDN copy
+of `@mapbox/mapbox-gl-rtl-text`); it is fetched only once such a label is on
+screen. Pass `rtlTextPlugin` a self-hosted URL where scripts must come from your
+own origin, or `false` when the host registers the plugin itself. One
+registration serves every map on the page; `ensureRtlTextPlugin(url?)` does the
+same for a host that creates MapLibre maps without `Map`. If the plugin cannot
+load, those labels draw as before and the map is unaffected.
+
 `captureMapImage(map)` renders a fresh frame and encodes it (PNG by default)
 without needing `preserveDrawingBuffer`; download the blob with `downloadBlob`
 from `/export`. Only the WebGL canvas is captured, not HTML markers or panels.
@@ -802,6 +1318,38 @@ the user's position with a marker.
 
 `PlaybackControls` steps a host-owned frame index with play/pause,
 previous/next and a scrubber, for time-lapse maps.
+
+`mode="continuous"` seeks a continuous position instead — metres along a route,
+seconds into a recording — and runs no timer: the host's animation loop
+advances `value` while `playing`. It takes `value`, `min` (default 0), `max`,
+`step` (the scrubber's granularity), `onValueChange`, `playing` and
+`onPlayingChange`; `canPlay={false}` holds play while keeping pause. `skip`
+adds ‹ › buttons that move by it and pause ("Back {skipLabel}" /
+"Forward {skipLabel}"; hidden on `workspace-max-sm`). `formatValue` formats the
+default "value / max" label (the "/ max" hidden on narrow workspaces) and the
+spoken "value of max"; `valueLabel` and `valueText` replace them. `seekLabel`
+names the scrubber (default "Position"), `pauseOnScrub` (default true) pauses
+on a drag, `playButton="labelled"` draws a primary Play/Pause button with its
+word, and `actions` takes extra controls at the end of the row. `clampPlaybackValue`
+is the pure clamp it uses.
+
+```tsx
+<PlaybackControls
+  mode="continuous"
+  value={metres}
+  max={routeLength}
+  step={5}
+  onValueChange={seek}
+  playing={playing}
+  onPlayingChange={setPlaying}
+  skip={10}
+  skipLabel="10 m"
+  formatValue={(m) => `${(m / 1000).toFixed(2)} km`}
+  seekLabel="Route position"
+  playButton="labelled"
+  actions={<SpeedPicker />}
+/>
+```
 
 ### Map timeline
 
@@ -835,8 +1383,29 @@ const range = timelineWindow(buckets.length, value, size, 'end') // filter your 
   - two rows with window and speed under an options button from 420 px;
   - a phone layout below that.
 
+  A timeline drops a layout at these widths and takes it back only
+  `TIMELINE_DENSITY_GAP_PX` (16 px) wider (`timelineDensityAfter`), so a width
+  resting on a line does not switch layouts every frame.
+
   On short maps (a landscape phone) the track gets shorter. Touch screens get
-  44 px controls. `density` fixes a layout.
+  44 px controls. `density` fixes a layout. The options swap in for the track at
+  the track's height, so chrome stacked above doesn't jump.
+
+- **Few buckets.** With 12 or fewer (`isTimelinePicker`) every bucket is its own
+  target, so the timeline becomes a picker: bars keep a bar's proportions, the
+  selected ones stand in for the playhead, and the skip and speed controls go,
+  as do the step buttons on a phone, where the arrow keys still step.
+  It is capped at 36 rem wide and needs 520 px for one row (560 px on touch).
+- **Axis labels.** With `onTickSelect` each label is a button that hands back
+  its bucket's index (name it with `tickSelectLabel`, e.g. "Show 2019"): a page
+  can open that period, giving the timeline that period's buckets, or jump to
+  the bucket. Pressing one stops playback. Without it the labels stay text and
+  the axis is hidden from assistive technology, as the slider names the value.
+- **Window options.** `timelineWindowOptions` drops fixed windows as long as the
+  data, which only repeat the end of the cumulative window, and offers nothing
+  for a single bucket. The selected option always stays.
+- **Change.** `change` compares one bucket with another, so it reads out only
+  while the window is one bucket long.
 - **Interaction.**
   - Press or drag anywhere on the track to scrub, and hover for a tooltip.
   - Holding a step button keeps stepping.
@@ -854,14 +1423,32 @@ const range = timelineWindow(buckets.length, value, size, 'end') // filter your 
 The bottom-right corner of a map is shared, from the bottom up:
 
 1. the timeline;
-2. a `MapLegendPanel`, which publishes `--map-legend-panel-visible-height`
-   while it sits in that corner;
-3. MapLibre's attribution, whose height `Map` publishes as
+2. MapLibre's attribution, whose height `Map` publishes as
    `--map-bottom-right-controls-height`;
+3. a `MapLegendPanel`, which publishes `--map-legend-panel-visible-height`, and
+   `--map-legend-stack-height` with the attribution added, while it sits in that
+   corner;
 4. any bottom-corner controls or floating panels.
+
+Opening a legend therefore moves nothing below it.
 
 Zoom and compass default to the top right, below a floating phone toolbar,
 whose height the workspace publishes as `--map-mobile-toolbar-height`.
+
+`MapOverlay` sits at a fixed `top-3`/`bottom-3` inset by default. Pass
+`clearChrome` to keep it clear of the same chrome instead: top positions clear
+the phone toolbar (`max(0.75rem, toolbar + 0.25rem)`, so `top-3` when there is
+none); bottom positions clear the phone sheet, the safe area and a mounted
+timeline; the bottom corners also stack above MapLibre's corner controls, the
+right one above the legend panel and, on phones, the left one above the legend
+stack. `bottom-center` clears the sheet, safe area and timeline only. A
+`className` inset still overrides it.
+
+```tsx
+<MapOverlay position="bottom-left" clearChrome className="max-w-[15rem]">
+  …
+</MapOverlay>
+```
 
 ### Settled viewport observation
 
@@ -870,9 +1457,13 @@ whose height the workspace publishes as `--map-mobile-toolbar-height`.
 `bounds: [west, south, east, north]`, `zoom`, and canvas `width` / `height`.
 
 ```ts
-const unsubscribe = observeMapViewport(map, ({ bounds, zoom }) => {
-  updateVisibleArea(bounds, zoom)
-}, { events: ['moveend', 'resize'], initial: 'loaded' })
+const unsubscribe = observeMapViewport(
+  map,
+  ({ bounds, zoom }) => {
+    updateVisibleArea(bounds, zoom)
+  },
+  { events: ['moveend', 'resize'], initial: 'loaded' },
+)
 // On teardown:
 unsubscribe()
 ```
@@ -886,6 +1477,77 @@ snapshot or `null` before one is published for that map. Both hooks accept
 `enabled` and `refreshKey`; changing the key republishes according to `initial`
 even without a map gesture. These are settled-event helpers, not per-frame
 camera or drawing controllers.
+
+### deck.gl on MapLibre 6
+
+`useDeckOverlay` (`/map/map-deck`) calls `exposeMapTransform(map)` before it attaches its overlay.
+`@deck.gl/mapbox` 9.3 reads `map.transform` on every frame of an interleaved overlay, and MapLibre 6
+keeps the transform on the map's camera: without the getter each frame throws "Cannot read
+properties of undefined (reading 'height')" and no deck.gl layer draws. A host that attaches a
+`MapboxOverlay` of its own calls `exposeMapTransform` (`/map/map-transform`) first. MapLibre 5 maps
+are left as they are.
+
+### View windows
+
+`useViewWindow(map, options)` gives a layer that draws one image a view, or reads one bounding
+box a view, the window to read, following the map **while it moves**. `useMapViewport` above is
+for settled-view figures; this is for what is drawn. The rule is `view-window.ts`, DOM-free
+(`makeViewWindow`, `windowServes`, `createViewWindowScheduler`), and follows what OpenLayers'
+`ImageWMS` and Leaflet's `GridLayer` do.
+
+```ts
+const { window, paused, moving } = useViewWindow(map, { enabled: shown, minZoom: 12, gridDeg: 0.01 })
+useEffect(() => {
+  if (!window) return
+  const controller = new AbortController()
+  read(window.bounds, controller.signal).then(show)
+  return () => controller.abort() // a newer window supersedes this read
+}, [window])
+```
+
+- Every rule option is optional; one left unset or passed as `undefined` keeps its default.
+- The window is the view grown by `overscan` (1.5) and optionally snapped outward to `gridDeg`,
+  so a small pan reads nothing. It is kept while the view stays inside it at the same resolution
+  `level` (the host's: by default the whole zoom).
+- When the view comes within `edgeShare` (0.1) of its size of the window's edge, or leaves it, the
+  next window is published during the move, at most every `throttleMs` (250), and checked once more
+  `settleMs` (100) after the move ends.
+- The window object stays the same while it serves, so it goes straight into effect dependencies.
+  The hook re-renders only when the window, `paused` or `moving` changes.
+- Below `minZoom` the hook keeps the window and reports `paused`: a stated state a layer may hide
+  for. Nothing here hides a picture because the camera moves, and the host must not either: keep
+  what is drawn until the next picture is ready, then swap (`MapImageLayer` swaps in place).
+- A figure read over the window covers more than the visible map. Say so where it is shown.
+
+### Tile layers that change source
+
+A raster tile layer whose source changes as a whole (a timeline's release, a year, a scenario)
+hands over through `useMapLayerHandoff` and `MapRasterHandoff`: the layer on show stays until the
+next has its tiles for the view, then the two swap in one frame.
+
+```tsx
+const handoff = useMapLayerHandoff('imagery', release ? { key: release.id, value: release } : null)
+// …inside the <Map>:
+<MapRasterHandoff handoff={handoff} opacity={0.8} layer={(release) => ({ tiles: [release.tiles] })} />
+<MapHandoffNote handoff={handoff}>Loading the new layer. The map still shows the previous one.</MapHandoffNote>
+```
+
+- The incoming layer loads at opacity 0 and counts as ready once a tile of its own has landed and
+  none is loading, or the map is idle. The swap has no opacity transition, and two layers are never
+  drawn at once, so a translucent layer does not read darker. Pass `opacity` to `MapRasterHandoff`,
+  not in `layer`.
+- At most two layers are mounted, under the host's id and `${id}-handoff` in turn. Code that moves
+  or reads the layer uses `handoff.shownLayerId`, and moves only that one.
+- A request made while one is loading replaces it. Once the map has shown an old layer for
+  `LAYER_HANDOFF_TIME_LIMIT_MS` (4 s, or `timeLimitMs`), newer requests wait for the loading one,
+  so a timeline played faster than its tiles still moves a whole release at a time; a layer still
+  loading after its own time limit is shown as it stands.
+- Keep the request non-null across the change. A host that clears it while it checks or fetches
+  something for the next value switches the hand-off off and blanks the map as a remount would.
+- While the next loads the map shows the previous value (`handoff.shown`, `handoff.pending`).
+  Where a legend or readout already names the new one, `MapHandoffNote` says so on the map, only
+  once the hand-off has lasted `HANDOFF_NOTE_DELAY_MS` (400), and goes in the frame of the swap.
+- The rule is `map-layer-handoff.ts`, DOM-free (`requestHandoff`, `promoteHandoff`, `holdHandoff`).
 
 ### Screen-point clustering
 
@@ -905,6 +1567,45 @@ replace the map-source clustering used by `MapClusterLayer`.
 
 ## Offline maps and site framing
 
+`@pgmaps/geo-toolkit/map/raster-snapshot` exports `layoutRasterTileSnapshot` (pure)
+and `renderRasterTileSnapshot` (browser Canvas2D). This separate entry imports no
+React or MapLibre and does not need WebGL. The caller supplies XYZ tile URLs and
+owns their access and attribution; there is no default tile provider.
+
+```ts
+import { renderRasterTileSnapshot } from '@pgmaps/geo-toolkit/map/raster-snapshot'
+
+const picture = await renderRasterTileSnapshot(points, {
+  width: 580,
+  height: 220,
+  scale: 2,
+  minZoom: 3,
+  maxZoom: 15,
+  paddingRatio: { x: 0.72, y: 0.68 },
+  tileUrl: ({ x, y, z }) => rasterProviderUrl(x, y, z),
+  timeoutMs: 8000,
+  signal,
+})
+const { x, y } = picture.project([longitude, latitude])
+```
+
+The returned PNG data URL has `width × scale` by `height × scale` output pixels,
+rounded up. `project` returns logical pixels for host-owned SVG labels and
+markers. The result also includes `zoom`, `tileCount`, `loadedTileCount`, and
+`failedTileCount`. Missing or timed-out tiles leave the background fill visible;
+report the partial result or retain an analytical figure when every tile fails.
+An aborted signal rejects with `AbortError` and cancels outstanding image loads.
+Raster providers must allow anonymous cross-origin image use for canvas export.
+
+The layout helper takes the same dimensions and framing options without a tile
+provider. It returns tile placements and projection coordinates without touching
+the DOM. It ignores invalid coordinates, requires at least one valid point,
+clamps valid polar latitudes to Web Mercator, and frames dateline-crossing points
+using their shortest longitude interval. Defaults are scale 1, zoom 0–18, and
+point occupancy 0.8 on each axis. `minZoom` is a hard lower bound and can clip a
+larger network. Output is limited to 8192 pixels per axis, 16,777,216 pixels total,
+scale 4, and 128 tile placements; tile deadlines are limited to 60 seconds.
+
 `geojsonBasemapStyle({ land, water, landColor, borderColor, graticule })`
 returns a complete MapLibre style built from one GeoJSON land layer, with no
 tile server, glyphs or sprites. Pass it as both `styles.light` and
@@ -917,8 +1618,14 @@ rest. `fitMapToPoints(map, points, options)` applies it with `fitBounds`.
 
 ## Form fields and numeric ranges
 
-`/ui` exports `FormField`, `NativeSelect`, `SelectField`, `NumberField`,
-`NullableNumberField`, `FORM_INPUT_CLASS` and their props.
+`/ui` exports `FormField`, `NativeSelect`, `SelectField`, `CheckboxField`,
+`NumberField`, `NullableNumberField`, `FORM_INPUT_CLASS` and their props.
+
+- `CheckboxField` is a checkbox and its label for an option ("Hide edge
+  candidates"): `checked` / `onCheckedChange(boolean)`, optional `description`
+  (associated with the input) and `disabled`. Other input props, such as
+  `aria-label`, reach the native checkbox. Use `ToggleRow` for a layer or data
+  source switched on and off.
 
 - `FormField` takes a `label`, children, optional `hint` / `description` / `error`,
   and label/content/wrapper classes. It associates direct native inputs and
@@ -941,11 +1648,13 @@ rest. `fitMapToPoints(map, points, options)` applies it with `fitBounds`.
   `invalidValue="null"` also clears invalid nullable input when requested.
 - Numeric source precision is retained by default. An untouched blur emits no
   change. Optional `precision` controls edit-display and keyboard-step rounding;
-  a caller can request `precision={6}` for an existing dense editor. Typed
+  a caller can request `precision={6}` for an existing dense editor. Rounded
+  values drop trailing zeros (`283`); `fixedDecimals` keeps all of them
+  (`283.00`) so a table column lines up at the decimal point, and
+  `formatNumberFieldValue` is the pure formatter both use. Typed
   measurements are not globally snapped to `step`. `stepMode="native"` is the
   default and retains browser arrow-key alignment to the native step grid.
-  `stepMode="increment"` uses `stepNumberFieldValue` (default rounding precision
-  6) to step a raw draft and then bound the result, preserving custom road
+  `stepMode="increment"` uses `stepNumberFieldValue` (default rounding precision 6) to step a raw draft and then bound the result, preserving custom road
   editors. `resolveNumberFieldInput` and
   `stepNumberFieldValue` are also exported as pure helpers with their policy and
   result types.
@@ -972,6 +1681,629 @@ slider while retaining the same numeric, disabled and accessibility contract.
 The host decides when a change triggers expensive work. Its props and
 `NumericRangeControlProps` are exported from `/ui`.
 
+## Share bars and gradient ticks
+
+`ShareBars` draws each row's share as a bar against a fixed `max` (default 100),
+never against the largest row, so two lists read against each other. Each item
+has a `label`, one value per `series` (`null` draws an empty bar) and an optional
+`display` replacing the formatted text. `series` entries take a `label` prefix
+("A", "B"), a fill `className` or `color`. `layout="inline"` puts label, bar and
+value on one row (a distribution across bins); `"stacked"` puts the bars under the
+label, for comparing series. `StackedShareBar` splits one bar into coloured
+`segments` of a `total`, e.g. a recorded mixture.
+
+`MapGradientLegendItem` uses the layer's ordered `colors`. The default
+`variant="stacked"` puts `minLabel` and `maxLabel` under the ramp. Supply
+`ticks` to replace them with evenly spaced labels. Use `barClassName`
+and `labelClassName` to style the bar and text.
+
+For several maps side by side, place an `overlay` inside each map. Its dark
+surface keeps the labels legible over light and dark fills. It lets gestures
+pass through to the map. Two labels flank the bar. Additional ticks go below
+it. Pick `overlaySize` from the individual map's width or focus state
+(`sm`, `md` by default, or `lg`). The parent positions the legend. Use
+`variant="bar"` for a colour preview in a row that already names the scale.
+
+```tsx
+<MapGradientLegendItem
+  variant="overlay"
+  overlaySize="sm"
+  colors={ramp}
+  minLabel="0%"
+  maxLabel="90%"
+  role="img"
+  aria-label="Coverage from 0% to 90%"
+/>
+```
+
+## Local files and tool pages
+
+`FileDropField` takes local files from a button, an optional folder button, or a drop,
+walking dropped folders. It calls `onFiles` with `PickedFile` entries that keep each
+file's relative path, and does not filter drops by `accept`; filter in `onFiles` if the
+workspace needs to. `multiple={false}` makes the button pick one file, for an import;
+a drop still hands over every file, so take the first. `iconsBelow` (pixels) is for a
+narrow pane: below that width the buttons show only their icons, each named by its
+label as `aria-label` and hover tip, and the hint sits beside them on one row; the
+field unfolds 16 px above it. `filesFromInput` and
+`filesFromDrop` are the same reads without React.
+
+`FileButton` is the single-button form for a toolbar or panel import: a `Button` (outline,
+`sm` by default; other `Button` props pass through) over a hidden file input named by
+`label`. `onFiles` receives `File[]` and is not called for a cancelled picker; `accept`,
+`multiple` and `inputProps` go to the input. `takeInputFiles` is its read without React: it
+copies an input's files, then clears the input so the same file can be chosen again.
+
+`ToolPageHeader` heads a tool that is a scrolling page. `MapSidebarShell` takes
+`density="compact"` for a tighter sidebar; every `SidebarSection` inside follows it.
+Its content scrolls under an overlay scrollbar: no gutter, a thin thumb that fades in
+while scrolling or hovering and can be dragged by mouse, pen or touch (the mobile sheet
+ignores touches that start on it). Pass `scrollbar="native"` to keep the browser's bar.
+`useOverlayScrollbar(scrollRef, enabled?)` gives any other scroller the same thumb: add
+the `geo-overlay-scroll` class to the scroller and render the returned element beside it
+in a positioned container.
+`SidebarSection variant="subsection"` is a titled block nested in another section
+or a `StepSection`: a lighter hairline above, no rule below and a level-3 heading
+by default (`headingLevel` still overrides it).
+
+`ColorField` picks a colour or leaves it unset: `value: string | null`,
+`onChange(string | null)` and an accessible `label` for the swatch button. The
+swatch opens the colour picker in a popover: a saturation and value plane and a
+hue rail drawn in Okhsv, a hex box, pick-from-screen where the browser has an
+EyeDropper, the `presets` and the colours picked on this page. `onChange` is the
+commit: it fires once when a drag ends, a key is let go, a hex is entered or a
+swatch is clicked. `onPreview(hex)` reports every colour a drag passes through,
+for a live preview only. `presets` also show as a row of swatches beside the
+field (`presetDisplay="picker"` keeps them in the picker only, for a dense row);
+unset draws striped with a dashed border, titled `unsetTitle` (default "Default
+colour: choose one"); while a colour is set, a reset button named `resetLabel`
+(default "Reset {label}") returns `null`, unless `resettable={false}`.
+`size="sm"` is a 14 px swatch for a list row. Colours are emitted as lower-case
+`#rrggbb`; `normalizeHexColor` is the pure normalizer and `pickerFallback` the
+colour the picker opens on while unset. Opacity is a separate value: `opacity`
+with `onOpacityChange` (and optional `onOpacityPreview`) adds an opacity rail.
+`swatch` draws a node in the button in place of the colour, `swatchClassName`
+restyles the button, `side` is the popover's preferred side, and `recents` and
+`eyeDropper` (both default true) turn those rows off.
+
+`ColorPickerPanel` is the picker without the popover (`value`, `fallback`,
+`onCommit`, `onPreview`, `label`, `presets`, `recent`, `opacity`,
+`onOpacityCommit`, `onOpacityPreview`, `eyeDropper`). `rememberColor`,
+`recentColors`, `useRecentColors` and `clearRecentColors` are the in-memory
+recent colours; `useEyeDropper(onPick)` returns a pick callback or `null`;
+`usePointerDrag(onMove, onEnd)` reports a captured drag as 0–1 fractions of the
+element's box.
+
+The package supports React 18 and React 19, whose types and DOM handling differ
+in two places a component sees. A ref the toolkit reads but never assigns is
+typed `DomRef<T>` (`{ readonly current: T | null }`), which takes what
+`useRef<T>(null)` returns under either version and still passes as a JSX `ref`;
+`RefObject<T | null>` would not, because React 18's types reject it as a `ref`.
+`inertProps(on)` returns the props that make an element inert under the
+installed React: React 18 writes `inert` only as a string and React 19 only as a
+boolean, dropping the other form with nothing but a console warning. Setting the
+DOM property (`node.inert = …`) works the same in both.
+
+`Popover`, `PopoverTrigger`, `PopoverAnchor`, `PopoverClose` and
+`PopoverContent` are Radix Popover with the toolkit's surface: the content
+flips and shifts to stay on screen, works inside a modal `Dialog` and inside
+another popover, follows a detached panel into its window, and carries
+`data-floating-layer`.
+`@radix-ui/react-popover` is pinned to the release whose layer packages
+(`react-dismissable-layer`, `react-focus-scope`) are the ones
+`@radix-ui/react-dialog` resolves. A newer popover brings its own copies, the
+two layer stacks do not see each other, and a popover inside a modal dialog
+stops taking clicks. Move both together.
+
+`RampField` picks a colour ramp from a list that draws each one as its gradient:
+`value` (a ramp id), `onChange(id, colors)`, `ramps` (`{ id, label, colors,
+group? }`), `label`, and `reverse` with `onReverseChange` for a Reverse switch
+in the list's footer. An id it is not given shows as its own text, never as
+another ramp. `custom={{ ramps, onSave, onDelete }}` lets a person make
+gradients of their own: "+ New gradient" swaps the list for an editor (a name,
+`GradientStopsEditor`, a preview and a hex list), a saved one is listed under
+"Yours" with a pencil, and it is picked as `customRampId(name)` with its
+anchors in `colors`. `GradientStopsEditor` (`stops`, `at`, `onChange(stops,
+at)`, `label`) is the bar of draggable stops with the colour picker for the
+selected one. `createCustomRampStore(storageKey)` keeps a person's ramps in
+this browser (`get`, `subscribe`, `save(ramp, editing?)`, `remove(name)`), and
+`useCustomRamps(store)` reads them. `/scales` has the model: `CustomRamp`,
+`customRampColors` (stops and their positions resampled to nine anchors, in
+Lab), `customRampColorAt`, `customRampCss`, `parseCustomRamp`,
+`parseRampStops`, `cleanRampOffsets`, `customRampNameProblem` and
+`freeCustomRampName`.
+
+`/scales` exports `COLOR_RAMPS` (20 ramps read from d3's schemes, each `{ id,
+label, kind, colors }` with nine anchors low to high), `colorRamp(id)`,
+`colorRampCss(colors, reverse)` and `COLOR_RAMP_KIND_LABELS`. Ramp ids are
+saved in styles: rename a label, never an id.
+
+`resolvePaletteScale` classes by `equal-interval`, `quantile`, `natural-breaks`,
+`standard-deviation`, `geometric-interval` or `manual`. `naturalBreaks`,
+`standardDeviationBreaks` and `geometricBreaks` (`/scales`) take observations
+sorted ascending and return interior boundaries. Natural breaks is Fisher–Jenks
+on every observation (a sample past `NATURAL_BREAKS_MAX_VALUES` is thinned
+evenly) and may end on the maximum; a geometric scale needs a positive minimum
+and falls back to equal intervals without one.
+
+`/scales` exports the colour spaces the picker is drawn in: `hexToOkhsv`,
+`okhsvToHex`, `okhsvToLinearSrgb`, `findCusp`, `cuspForHue`, `okhsvSwatches`
+(a generated swatch grid), `hexToOklch`, `oklchToHex` (out-of-gamut colours
+lose chroma, holding lightness and hue) and `isOklchInGamut`. Okhsv follows
+Björn Ottosson's published method (MIT; see `NOTICE-OKHSV.md`).
+
+```tsx
+<ColorField
+  value={block.color}
+  onChange={setColor}
+  label={`Colour for ${block.name}`}
+  resetLabel={`Reset colour of ${block.name}`}
+  presets={['#ffffff', '#facc15', '#f97316']}
+/>
+```
+
+Pass `size="lg"` on a hub page that lists tools.
+
+## Indoor maps and directions
+
+### Venue data and workers
+
+Use an `IndoorRevision` with a stable venue ID and a release identifier
+shared by all adapters. `IndoorManifest` version 1 declares local metres
+with Y up, SHA-256 of the encoded outline, floor IDs and hashes, and each
+building's available floors and starting floor. IDs can be non-numeric.
+Keep the manifest separate from client URLs, permission checks and worker
+constructors.
+
+`createIndoorDrawingProvider(expected, manifest, source)` validates the
+revision, identifiers, hashes and building floors. Use its `buildingFloor`
+and `loadDrawing` callbacks in the visitor and scene. The host implements
+`source.read(floor, sha256, signal)` to load the outline (null) or a floor,
+verify the encoded bytes before decoding and return an `IndoorDrawing`.
+Use `runIndoorWorker(makeWorker, input, signal)` for a one-response worker.
+It terminates on completion, failure or cancellation.
+
+`createIndoorNetworkRouter(expected, source, policy)` checks the source
+identity before calling its synchronous `read()` to obtain an `IndoorNetwork`.
+The source adapter validates the underlying graph and translates only
+permitted links. This keeps the routing worker independent of drawing files.
+Revision matching alone does not authenticate a dataset.
+
+### Outdoor paths
+
+```ts
+import { createOutdoorRouter } from '@pgmaps/geo-toolkit/indoor'
+
+const trail = { id: 'walk', from: 'shelter', to: 'gate', lengthMetres: 40 }
+const walk = createOutdoorRouter([trail], () => 'public')
+const point = { node: 'tap', split: { edge: trail, t: 0.75 } }
+walk(point, { node: 'gate' })?.metres // 10
+walk(point, { node: 'gate' }, { closed: new Set(['walk']) }) // null
+```
+
+Supply bidirectional edges with positive costs in metres. The host declares
+each edge public, closed or provisional. Only public edges are usable by
+default. Preview callers may opt into `includeProvisional`. The optional
+`allowSegment(edge, low, high)` receives increasing fractional positions
+along the source edge, even for a reverse walk. It can exclude a portion
+between taps. Vertex IDs alone define connectivity. A tap inside an edge
+uses a fresh ID and a fraction strictly between zero and one. The result
+contains the ordered original edges and traversed distances. Use null as
+an unavailable walk. Access classification does not establish step-free
+passage. Check the requested profile before using outdoor transfers.
+
+### Indoor routes
+
+Use `@pgmaps/geo-toolkit/indoor` in a worker, a browser or Node. The venue
+supplies the public network, drawings, place records, floor mapping and
+access policy. An example with a six-metre corridor and one closable door
+uses illustrative clearance limits.
+
+```ts
+import { createIndoorRouter } from '@pgmaps/geo-toolkit/indoor'
+
+const route = createIndoorRouter(
+  {
+    vertices: [[0, 0], [6, 0]],
+    links: [{ from: 0, to: 1, kind: 'walk', access: 'public', metres: 6 }],
+    stops: [
+      { key: 'lobby', entries: [{ vertex: 0 }] },
+      { key: 'desk', entries: [{ vertex: 1, door: 'east' }] },
+    ],
+  },
+  { strictExclusions: [], maxGradePercent: 8, maxGapMm: 2, minWidthMetres: 1 },
+)
+route('lobby', 'desk', { mode: 'nosteps' }) // 6 m
+route('lobby', 'desk', { mode: 'walk', closed: ['east'] }) // null
+```
+
+Use stable place keys and explicit entries. Multiple entrances are alternate
+endpoints. They never create a passage through a room. Links are bidirectional
+and require positive distances in metres. Only declare public access after
+the source has validated the permission and review state. Attach closure
+tags at both ends of a door and identify every change in height. Keep the
+network and policy immutable while using a router because filtered graphs
+are cached. Construct a new router for a new revision.
+
+- `walk` can use stairs. Links marked `measuredOnly` also require `measured: true`.
+- `nosteps` excludes stairs, escalators, local steps and sill links. Set
+  `avoidSills` to exclude other links with raised thresholds.
+- `strict` also applies the venue's exclusion tags and disallows unconfirmed
+  connectors, raised thresholds and ramps without adequate grade, gap and
+  width evidence. These filters cannot establish real-world accessibility.
+
+The result contains vertex and link indices, metres and any connection
+uncertainty. A route may use an uncertain connector (`usesUncertainConnector`).
+With a site `reference` vertex, a confirmed route may still depend on one to
+reach that section from the reference (`referenceViaUncertainConnector`).
+`local` flags a disconnected section. Return value `null` means no route
+is available for these keys and filters.
+
+**Directory and drawings** — `createIndoorDirectory` supplies `get(key)`,
+`search(query, limit)` and `pick(label, floor)`. Resolve duplicate labels
+with explicit `targets`. A provider can supply its own ranking function.
+`openIndoorMapsDirectory`, `decodeOpenIndoorDrawing` and
+`projectOpenIndoorPoint` adapt the OpenIndoorMaps directory, binary mesh
+and source coordinates. Other sources can implement `IndoorDirectory`,
+`IndoorDrawing` and `IndoorProjection` directly. Mesh positions are local
+metres with Y up. Place coordinates use X/Z. Labels and annotations use
+millimetres. The projection maps source levels to floor IDs and converts
+route points to the local frame. `floorJourney` separates visits to the
+same floor. `indoorOverview` returns a continuous X/Z line for the basemap.
+
+**View and interaction** — Import `createIndoorScene` and `createIndoorVisitor`
+from `@pgmaps/geo-toolkit/indoor/rendering` with the optional `three` peer
+and matching `@types/three` for TypeScript. The scene requests a shell
+with `loadDrawing(null, signal)`, then loads specific floors as needed.
+Supply the visitor with the directory, projection, scene factory, trusted
+styles and an abortable directions service. Mount it in a sized host and
+call `dispose()` on teardown. The visitor handles plan and 3D camera
+controls, floor switching, selection, highlighting and step focus. The host
+owns the search fields, instructions and presentation of warnings.
+
+Room numbers are drawn wherever they fit. To name rooms and choose among them,
+pass `IndoorRoomLabels` as the scene's `roomLabels` option, or as the last
+argument of the visitor's `mount`. `name(floor, id)` gives a label's words and
+size, or nothing for a room that should not be labelled or selected.
+`choose(labels, scale, taken)` returns the positions to draw from the labels in
+view, the pixels to a metre and the boxes in use. Each candidate carries whether
+it was on the last frame and its distance from the walk on show
+(`distanceFromJourney` in `/indoor`). Labels fade in and out, and a named room
+can be selected near its middle without its label.
+
+**Combined trips** — Pass the feasible start and end approaches to
+`selectIndoorJourney`. Each contains a stop, metres including any transfer
+distance, and an optional entrance ID and indoor leg. The host callback
+returns an outdoor walk, metres and priority, or `null` for an impossible
+pair. Identical entrance IDs are skipped. Lower priority numbers win, then
+shorter total distance. No matching pair returns `undefined`. The host
+must supply the actual entrances, outdoor network and permitted profiles.
+
+### Printable guides
+
+`renderIndoorGuide(sheet, options)` from `/indoor` returns a standalone SVG
+string. An `IndoorGuide` contains a sheet size in points (72 per inch), paths
+with named paint roles, plain text captions, keyed building and destination
+entries, symbols and an optional empty legend. The origin is at the upper
+left. Each entry has a unique ID, a drawing point and a printed list position.
+Use the same building ID on multiple paths to highlight its wings together.
+
+```ts
+import { renderIndoorGuide, type IndoorGuide } from '@pgmaps/geo-toolkit/indoor'
+
+function draw(sheet: IndoorGuide, selected: string) {
+  return {
+    print: renderIndoorGuide(sheet),
+    preview: renderIndoorGuide(sheet, { interactive: true, selected }),
+  }
+}
+```
+
+An interactive guide exposes `data-guide-id` groups and focusable keys for
+the host's click and keyboard handlers. Pass `frame: [x, y, width, height]`
+to show only the diagram within that crop, and `portrait: true` to rotate
+the crop and keep the keys upright. Generate the print version separately
+to omit interaction state. The venue owns source import and any mapping of
+guide IDs to directory keys. Never use a printed marker as a routing vertex.
+
+## Local 3D scenes
+
+Use `@pgmaps/geo-toolkit/local-scene` for a drawing in local coordinates.
+Install the optional `three` peer and matching `@types/three` for TypeScript.
+The host supplies a sized container, a WebGL-capable browser and data. Each
+vertex has a float32 XYZ position (Y up) and three display RGB bytes. Each
+triangle uses three unsigned 16- or 32-bit indices.
+
+```ts
+import { Vector3 } from 'three'
+import { createLocalMesh, createLocalScene, type LocalMeshData } from '@pgmaps/geo-toolkit/local-scene'
+
+function mount(host: HTMLElement, data: LocalMeshData) {
+  let pending = 0
+  function schedule() {
+    if (pending) return
+    pending = requestAnimationFrame(() => {
+      pending = 0
+      view.render()
+    })
+  }
+  const mesh = createLocalMesh(data)
+  const view = createLocalScene({ label: 'Floor plan', onChange: schedule })
+  view.scene.add(mesh.object)
+  host.append(view.canvas)
+  Object.assign(view.canvas.style, { width: '100%', height: '100%' })
+  const observer = new ResizeObserver(() => {
+    const { clientWidth: width, clientHeight: height } = host
+    if (!width || !height) return
+    view.resize(width, height, window.devicePixelRatio)
+    const zoom = view.frame(mesh.object.geometry, { width, height, offset: new Vector3(0, 100, 100) })
+    view.focus(view.controls.target, zoom * 0.9)
+  })
+  observer.observe(host)
+  return () => {
+    observer.disconnect()
+    cancelAnimationFrame(pending)
+    mesh.dispose()
+    view.dispose()
+  }
+}
+```
+
+`frame` aims the camera and returns the projected fit scale. `focus` applies
+the desired zoom. `setPlan(true)` switches to an overhead view on the same
+canvas. `project` and `pick` use CSS pixels relative to the canvas. The host
+owns mesh lifetimes, labels, floor selection and routing.
+
+For a continuous plan-to-relief transition, give `view.seek(stops, progress)`
+an array of `LocalView` objects. Each includes a target, positive zoom, tilt and
+azimuth in radians, and `cx` and `cy` for the viewport centre in CSS pixels.
+Set tilt and azimuth to zero for an axis-aligned plan. The camera and canvas
+remain mounted. `interpolateLocalView` computes an intermediate pose independently.
+
+`createLocalSurface(data, heights?)` uses the same indexed geometry as
+`createLocalMesh`. Supply an optional absolute Y per vertex. Call
+`surface.seek(progress, targetColors?, tint?)` with fractions from zero to one.
+By default colour and height move together. Supply a distinct tint fraction to
+change the overhead palette while holding heights steady. Inputs are immutable.
+Translate the object's Y separately to space a stack. Read values from the
+original arrays and call `surface.dispose()` on unmount.
+
+## Eye-level view
+
+`/eye-level` stands a camera at a point on a line (a road, a trail, one spot) and looks along it, at a target or on a
+fixed bearing and pitch, over 3D terrain. `EyeLevelController` takes a structural map (`EyeLevelMap`; a MapLibre
+`Map` satisfies it), the line (`pathFromCoordinates`), optional stations whose nearest index the pose reports, and an
+`ElevationSource` (`/terrain`). `start(distance)` takes over the map (gestures off, max pitch 110°, the centre
+unclamped from the ground) and `stop()` gives it back as it was; call `tick(now, options)` every frame. The ground
+comes from the `ElevationSource` when one is given, so give it the same tiles the map draws, decoded with
+`loadElevationGrid`: MapLibre's own `queryTerrainElevation` follows the rendered level of detail and returns 0 for an
+unloaded tile. With no ground the status is `waiting-for-terrain` and the camera holds; it never stands at sea level.
+`eyeElevationAt` lets the application stand the eye at an elevation of its own (a surveyed eye) where it has one.
+
+```ts
+const controller = new EyeLevelController(map, pathFromCoordinates(line), [], grid)
+controller.start(0)
+const loop = startEyeLevelFrameLoop({
+  map,
+  scheduler: window,
+  status: () => controller.currentStatus,
+  frame: ({ time }) => {
+    controller.tick(time, { playing, speedMetersPerSecond: 10, eyeHeightMeters: 1.6, lookAt: null, spotBearing: 0, yaw: 0, tilt: 0, onPosition })
+    return playing
+  },
+})
+// On anything that moves the camera besides the map's own data and resize: loop.wake(). When done:
+loop.dispose()
+controller.stop()
+```
+
+`startEyeLevelFrameLoop` runs `frame` every animation frame only while something can move the camera: `frame`
+returns true (playing, a key held), the camera is not yet placed (`status()` is not `'ready'`), or it is within
+`awakeMs` (`EYE_LEVEL_AWAKE_MS`, 1 s) of a wake. A still view then asks for no frames. It wakes itself on the map's
+`data` and `resize`; `frame` gets `dt` (seconds, at most 0.5, and 0 on the first frame after a sleep, so a walker does
+not leap the time it slept) and `gapMs` (null after a sleep, which is not a slow frame). Pass the window the map is
+in as `scheduler`: a map opened in another window or tab draws on that window's frames.
+
+These rules fail silently when broken, with no error anywhere:
+
+- Every pitch handed to the map goes through `horizonSafePitch`. A map pitch of exactly 90° with 3D terrain on crashes
+  MapLibre's GPU process and the page only shows "target crashed".
+- `roll` is always passed to `jumpTo`, 0 when there is none. An omitted roll reaches `jumpTo` as `undefined` and leaves
+  the transform's projection matrices null from then on.
+- The camera is placed again after a resize or a change of vertical field of view. MapLibre keeps zoom and centre
+  through both, which stands an eye-level camera metres behind its station (29 m after going fullscreen) and draws
+  what stands behind it in front. The controller keys its pose on `getCanvas()`'s size and
+  `getVerticalFieldOfView()`, so keep both on the map you hand it.
+- The camera's ground position is the pose's `lng`/`lat` (or `controller.placed`), the station, never
+  `map.getCenter()`: pitched at the horizon from eye level the map's centre is kilometres away on the skyline.
+- A frame loop that sleeps while nothing moves must be woken by whatever moves the camera (a prop, a key, the map's
+  `data` or `resize`), or the camera stays where it was. `onPosition` reports at most every 100 ms; round the pose
+  before it reaches React state, never a raw per-frame pose.
+- MapLibre's map target is kept 40 m ahead of the eye: a target near the horizon puts the near clip plane hundreds of
+  metres out and clips everything beside the line.
+
+`/eye-level/react`'s `EyeLevelTerrain` raises the eye map on elevation tiles the application supplies (`dem`, as
+`MapTerrain`'s), under `EYE_LEVEL_SKY` unless given another `sky`; `terrain` defaults to on.
+
+```tsx
+<Map>
+  <EyeLevelTerrain id="site" dem={{ tiles: [url], encoding: 'terrarium', maxZoom: 15 }} />
+</Map>
+```
+
+`useEyeLevelCamera({ map, active, path, stations, elevation, startDistance, createController, frame, awakeMs })`
+runs the controller and the frame loop while `active` and the map is loaded (pass `null` before), and stops both
+when it goes inactive, unmounts, or the line, stations or elevation change. `frame` is always the latest one passed
+and gets the controller and the map's window (`view`) besides the loop's fields; it calls `controller.tick` itself,
+so the application keeps its own controls (keys, pointer look, walking) and builds the options each frame.
+`createController` makes a subclass; `startDistance` and `createController` are read when the camera starts. It
+returns `controllerRef` (`controllerRef.current?.seek(metres)`) and a stable `wake`: call it whenever a prop or a
+control moves the camera.
+
+`EyeLevelCamera` is the same for the map it is mounted in, with `tick`'s options as props (`playing`,
+`speedMetersPerSecond`, `eyeHeightMeters`, `lookAt`, `yaw`, `tilt`, `fixedLook`, `walk`, `onPosition`, …) and generic
+defaults (paused, 1.6 m eye, 10 m/s). It wakes on every render, so a changed prop moves the camera; `startDistance`
+is read at start and again whenever `seekKey` changes; `dem` mounts `EyeLevelTerrain` too. Its line is keyed by the
+coordinates' values, so a new array of the same points keeps the camera standing.
+
+`useEyeLevelPose()` keeps the pose for React: pass its `onPosition` to the camera, render its `pose` (position to 4
+decimals, about 10 m; bearing held until it turns 5°; distance to 10 m; the same object until one of those changes),
+and read the raw last report from `poseRef` where it must be exact. `roundPose` is the same rule outside React.
+
+On the plan map, `EyeLevelPlanViewer` draws the camera's wedge and eye (`MapViewerCone`, layer ids starting
+`viewer-cone-fill-` and `viewer-cone-eye-`, kept above the plan's other layers and taking no clicks) at the pose's
+ground position facing its bearing; give it the eye map's horizontal field (`horizontalFov` of its vertical field
+and canvas shape). `EyeLevelPlanClickToMove` is opt-in: mounted while the eye-level view is open, a plain click on
+the plan calls `onMove` with the point, and the application decides where on its line it lands
+(`distanceAlongPath`, then a seek). Pass `onMove={null}` while a drawing or a pick holds the plan's clicks, and an
+`ignore` predicate for features whose clicks are their own (a viewpoint that opens a card): every plan layer that
+takes clicks must choose. `MapHeadingIndicator` is a flat needle for the eye map that turns with the bearing only
+and is never tilted with the pitch; it is not a button, because resetting north would turn the camera off its line.
+
+```tsx
+const { pose, onPosition } = useEyeLevelPose()
+const [seek, setSeek] = useState({ distance: 0, key: 0 })
+<Map>{/* plan */}
+  <EyeLevelPlanViewer pose={pose} fovDegrees={fov} />
+  <EyeLevelPlanClickToMove
+    onMove={(point) => {
+      const distance = distanceAlongPath(path, point)
+      if (distance !== null) setSeek((s) => ({ distance, key: s.key + 1 }))
+    }}
+  />
+</Map>
+<Map>{/* eye */}
+  <EyeLevelCamera coordinates={line} elevation={grid} dem={dem} onPosition={onPosition}
+    startDistance={seek.distance} seekKey={seek.key} />
+  <MapHeadingIndicator />
+</Map>
+```
+
+The example's `/eye-level` route (`examples/toolkit-consumer/src/EyeLevelExperience.tsx`) pairs the two maps over
+terrain made in the browser, and `tests/eye-level.spec.ts` checks them in a browser.
+
+## DEM terrain
+
+`/terrain` turns Terrarium tiles into an elevation mosaic for analysis
+(sightlines, profiles, viewsheds). Pick a range with `demTileRange(bounds, zoom)`,
+load it with `loadElevationGrid({ range })` and sample `grid.elevationAt(lng, lat)`.
+A tile that fails to load leaves its ground `NaN`, never sea level, and the result
+reports `missingTileCount`. Decoding is injectable (`decode`), so the same loader
+runs in a worker (`createImageBitmap`, the default) and in Node with its own PNG
+reader. Validated PNGs persist in Cache Storage through `store`: pass
+`createTerrainTileStore('your-app-terrain-v1')` to keep your tiles apart from
+another app's on the same origin.
+
+### Terrain analysis
+
+`/terrain` also turns a grid of elevations into slope, aspect, sun and the
+overlays drawn from them. The module (`terrain/analysis.ts`) is pure maths over
+typed arrays, with no DOM, MapLibre or Node API, so it runs in a worker or a
+MapLibre protocol that renders raster tiles, and in a phone app. A
+`TerrainRaster` is `{ width, height, elevations, cellSizeMeters }`: row-major,
+row 0 on the north edge, metres, `NaN` for missing ground; the cell size is a
+number or `[x, y]`. `tileCellSizeMeters(z, tileY, tileSize)` gives the size for
+a Web Mercator tile (pass the tile's own pixel width, not its buffer).
+
+Angles are degrees. Azimuths and aspects run clockwise from true north. The
+toolkit's `sunPosition` already reports its azimuth that way (the almanac's
+south-based angle plus 180°); `sunAngleAt(date, lat, lng)` returns it as a
+`SunAngle { azimuthDegrees, altitudeDegrees }`.
+
+- `slopeAspectGrid(raster)` gives slope (0..90) and aspect, the direction the
+  slope faces downhill (0..360), as `Float32Array`s. Edges and cells next to a
+  hole use one-sided differences; aspect is `NaN` under 0.5° of slope
+  (`FLAT_ASPECT_SLOPE_DEGREES`). `aspectSector(degrees)` names the 45° sector
+  centred on each of `ASPECT_SECTORS` (a boundary belongs to the sector
+  clockwise of it; `NaN` is `null`).
+- `shadeGrid(raster, sun, { castShadows, zFactor })` gives illumination 0..1,
+  the Lambert cosine between the sun and the surface normal, 0 with the sun
+  below the horizon, `NaN` where the ground is missing. Cast shadows sweep the
+  grid once from the sun's side carrying the grazing-ray height, so they cost
+  O(n), not a ray march per cell. Their horizon is the raster: terrain outside
+  it casts nothing, so pad a tile on the sun's side when shadows from beyond its
+  edge matter.
+- `terrainAnalysisRgba(kind, raster, options)` returns straight-alpha RGBA,
+  transparent where nothing is highlighted or the ground is missing, for
+  `slope` (`SLOPE_ANGLE_CLASSES`: 27–30, 30–35, 35–40, 40–45 and 45°+, under 27°
+  clear; or your `slopeClasses`, `min <= slope < max`), `aspect`
+  (`ASPECT_COLORS`, only `filter.aspects` when passed), `elevation`
+  (`ELEVATION_RAMP` across the band, clear outside it), `flat` (slope at or
+  under `flatMaxSlope`), `custom` (elevation, slope and aspect sector all in the
+  filter) and `shade` (black, alpha `(1 − light) × SHADE_MAX_ALPHA`, cast
+  shadows on; needs `sun`). `opacity` multiplies every alpha. Filter values not
+  passed come from `DEFAULT_TERRAIN_ANALYSIS_FILTER` (500–2000 m, 35–45°, N, NE
+  and E, flat under 5°). `terrainAnalysisLegend(kind, options)` lists the
+  matching `{ color, label }` entries.
+
+### Terrain analysis on a map
+
+`MapTerrainAnalysis` (from `/map`, inside a `<Map>`) draws one of those kinds as
+raster tiles computed in the browser from a DEM: `dem` is `{ tiles, encoding
+('terrarium' | 'mapbox'), tileSize, maxZoom, minZoom?, attribution? }`, as
+`MapTerrain` takes it. Other props: `kind`, `filter`, `slopeClasses`,
+`shadeTime` (ms or a `Date`; `null`, the default, follows now in steps of
+`TERRAIN_SHADE_NOW_STEP_MS`, five minutes), `opacity` (default 0.7, changed in
+place), `visible`, `beforeId`, `minZoom` (default
+`DEFAULT_TERRAIN_ANALYSIS_MIN_ZOOM`, 10), `maxZoom` (default the DEM's plus
+`TERRAIN_ANALYSIS_OVERZOOM`, 3), `tileSize` (512), `id` (default
+`terrain-analysis`), `fadeDuration` (150) and `handoffNote` (`false` for none).
+
+- Each tile is computed in a worker (`terrain-analysis.worker.ts`), or on the
+  page's thread where there is none or it fails, from the DEM tiles at
+  `min(z + log2(tileSize / dem.tileSize), dem.maxZoom)`; past the DEM's last
+  zoom the tile is cut from it and resampled bilinearly. It is padded with its
+  neighbours' cells (none for `elevation`, one cell for the gradient kinds, and
+  for `shade` with the sun up `TERRAIN_ANALYSIS_SHADE_MARGIN_TILES` tiles toward
+  the sun), so tiles meet without a seam. Terrain beyond that margin casts no
+  shadow into the tile: about 5.6 km at zoom 12 and 0.7 km at zoom 15 at 54° N.
+  The sun is taken at each tile's centre.
+- The worker keeps decoded DEM tiles in an LRU
+  (`TERRAIN_ANALYSIS_DEM_CACHE_TILES`, 40), shares one read between the tiles
+  that want it, aborts it once every one of them is aborted (MapLibre aborts a
+  tile that leaves the view), and keeps at most
+  `TERRAIN_ANALYSIS_MAX_DEM_REQUESTS` (6) reads in flight. A DEM tile under the
+  analysis tile that fails fails the tile; a neighbour that fails only loses its
+  padding. A tile with nothing drawn is returned empty.
+- What a tile shows is all in its URL,
+  `pgmaps-terrain-analysis://tile/<size>/{z}/{x}/{y}?k=<kind>…&d=<dem>`
+  (`terrainAnalysisTileUrl`, `parseTerrainAnalysisTileUrl`), holding only what
+  the kind reads: a change to the elevation band does not reload a slope layer.
+  A change that does is a new source handed over with `MapRasterHandoff`
+  between `id` and `${id}-handoff`, so the previous analysis stays drawn until
+  the next has its tiles, with `MapHandoffNote` saying so after 400 ms. The
+  protocol is registered once a page; it and the worker are released
+  `TERRAIN_ANALYSIS_RELEASE_MS` (10 s) after the last layer goes.
+- `TerrainAnalysisLegend` takes the same `kind`, `filter` and `slopeClasses`
+  and draws the key from `terrainAnalysisLegend`: a `MapGradientLegendItem` for
+  the elevation band, `LegendItem` swatches otherwise. Put it in a
+  `MapLegendPanel`.
+
+The tile maths is pure and exported for tests and other hosts:
+`terrainAnalysisMargins(kind, sun, size)`, `terrainAnalysisTilePlan(z, x, y,
+size, dem, margins)` and `TERRAIN_ANALYSIS_KINDS`.
+
+## Measured sizes and folds
+
+A component that draws at an element's size, or changes its layout by it, keeps
+that size through `useElementSize(ref, options?)` (`/ui`): measured before the
+first paint, no re-render for an unchanged size, and a hidden element (0 × 0)
+keeps its last size. Options: `box` (`border`, the default, or `content`, inside
+padding), `initial` (the size before the first measurement), `accept` (which
+measurements count; a viewer that needs an area passes one requiring both
+sides) and `immediate` (re-render inside the resize with `flushSync`, so a
+canvas or SVG never shows a stretched frame; `ChartViewport` uses it). The
+target may be the element itself, for one the host does not render.
+
+A layout that folds, wraps or hides something below a size takes
+`useSizeFold(size, { foldBelow, unfoldFrom }, initial?)`, or `nextFold` where
+no hook fits. A switch nearly always changes the size it was measured on (a
+chart hiding its readouts gives its panel back padding and reads taller), and
+without a gap it flips every frame with nothing reported. Keep `unfoldFrom`
+above `foldBelow` by more than the switch moves the size; `nextFold` refuses the
+reverse. `DashboardToolbar` keeps its row from `inlineAt` until 16 px narrower,
+and `MapTimeline`'s densities take the same gap on the way up.
+
 ## Clipboard feedback and transports
 
 `/ui` exports `useClipboardText`, `CopyButton`, `createClipboardController`,
@@ -997,6 +2329,40 @@ focus and selection. No fallback is silently enabled.
 `onResult({ copied, text })` for host-owned manual-copy UI. Preserve URL
 serialization, validation and domain-specific error messages in the host.
 
+## Floating notifications
+
+`/ui` exports one notification card and the stack that places it.
+
+- `NotificationCard` draws a notice: `tone` (`info`, `loading`, `success`,
+  `warning`, `error`), `title`, `message`, `icon` (replaces the tone's icon;
+  `null` drops it), `progress` (`{ value, max, label?, valueText? }`, a
+  determinate bar plus "`value` of `max`"), `action` beside the text, `actions`
+  in a row below, `onDismiss` + `dismissLabel` for a close button. `error` is
+  `role="alert"` (assertive); every other tone is `role="status"` (polite).
+  Remaining props, such as `aria-label` and `data-*`, go on the card.
+- `NotificationViewport` is the fixed stack: bottom-right (24rem) from Tailwind's
+  `sm`, full width along the bottom below it, above the safe-area inset, at
+  `z-notification` (2200). It lets clicks through between cards. Cards stack in
+  arrival order.
+- `NotificationProvider` owns one stack for its subtree; mount it once near the
+  root. `<Notification>` shows while it is mounted (the host owns its presence and
+  `onDismiss` asks the host to remove it). `useNotifications()` returns the store:
+  `push(options)` returns an id, and `update`, `dismiss`, `remove`, `clear`.
+  Pushed `success` and `info` notices close themselves after
+  `NOTIFICATION_DURATION` (5 s, 6 s); `loading`, `warning` and `error` stay. The
+  timers pause while the pointer or focus is in the stack. `duration` overrides
+  the default; `0` or `null` keeps a notice.
+- `createNotificationStore` is the same state without React, for pushing from
+  outside a component; hand it to `NotificationProvider store={…}`.
+
+Cards render where the provider is, so `action`/`actions` content reads React
+context from there, not from the component that declared it. A `<Notification>`
+outside any provider renders its own viewport, so two of them would overlap: use a provider wherever more than one can show. In a standalone
+consumer, render the provider inside a `.geo-toolkit` element (such as
+`WorkspaceProvider`) so its scoped styles apply. Cards animate in with
+`.geo-motion-notification` and leave without an exit animation; reduced motion
+drops the entry too.
+
 ## Numeric scrub field
 
 `ScrubNumberField` edits one number: drag sideways to scrub (a full-width drag
@@ -1018,6 +2384,218 @@ and each place's slot, chosen by `assignRing` so leaders keep the places'
 angular order and do not cross. Values are drawn counter-clockwise from the
 top in legend order; pass `emphasized` for legend hover and `itemProps` for
 host tooltips and data attributes.
+
+### Raster tile URL templates
+
+`xyzTileTemplate(template)` from `/map` converts ArcGIS
+`{level}/{row}/{col}` to `{z}/{y}/{x}` and accepts WMTS
+`{TileMatrix}`, `{TileRow}` and `{TileCol}` in paths or query parameters.
+Pass the returned template in the `tiles` prop of `MapRasterLayer`. Existing XYZ
+templates pass through. A missing zoom, column or row placeholder raises an error.
+Supply a Web Mercator matrix set with numeric zoom levels and a northern row
+origin. The caller chooses the matrix set, tile size, zoom limits and attribution.
+
+## Travel time on a network
+
+`isochroneLines(edges, budget)` from `/calculations` returns a GeoJSON
+MultiLineString. Supply one `IsochroneEdge` per physical path with its
+`coordinates` in [longitude, latitude] order, traversal `duration`, and shortest
+arrival times `fromStart` and/or `fromEnd` for the permitted directions. Use
+one unit throughout. Omitted or infinite arrival times exclude that direction.
+The caller supplies the routing data, access rules and cost model. Costs are
+uniform along each path. Split paths where travel speed changes.
+
+`isochroneContour(lines, cellMeters = 30)` draws an approximate MultiPolygon
+around the clipped paths. It smooths a local grid capped at 512 cells along
+the longest span. Use city-scale data away from the poles and antimeridian.
+Filter destinations by their network arrival times, since smoothing can cover
+nearby water or other inaccessible land.
+
+`MapTimeDrag` from `/map` renders a stationary slider at `origin` inside a
+`Map`. Supply the visible marker as children. Dragging previews whole minutes
+up to `maxMinutes` (60 by default). Optional `distance` sets the maximum travel
+in CSS pixels. A tap keeps the previous limit. Escape or pointer cancellation
+discards the preview. Arrow keys, Page Up/Down, Home and End commit directly.
+The host can style the floating readout with `renderLabel` and use
+`MapLineLayer`'s `blur` (pixels, default 0) for a soft glow behind a sharp line.
+
+```tsx
+<MapTimeDrag origin={origin} label="Walking time" minutes={limit}
+  onPreview={setPreview} onCommit={setLimit}>
+  <span className="location-dot" />
+</MapTimeDrag>
+```
+
+Pass `preview ?? limit` to the calculation when non-null. Clear the filter by
+setting `limit` to null. Both release and cancellation send a null preview.
+
+## Magnetic declination, bearings and travel times
+
+These `/calculations` entry points are pure maths with no runtime peers, so a phone app can use them too.
+
+`magneticField(lat, lng, date, altitudeKm = 0)` evaluates the World Magnetic
+Model 2025 (NOAA NCEI and BGS, public domain; coefficients embedded from the
+official `WMM.COF`). Give geodetic WGS84 degrees, a `Date` or `{ decimalYear }` (a bare number,
+which could be epoch milliseconds, throws),
+and the height above the ellipsoid in kilometres. It returns `declination` and
+`inclination` in degrees and `north`, `east`, `down`, `horizontalIntensity`
+and `totalIntensity` in nanotesla. `magneticDeclination` returns only the
+declination, east positive. The model is valid from `WMM_EPOCH` (2025.0) to
+`WMM_VALID_UNTIL` (2030.0); outside that range it extrapolates. Compare
+`decimalYear(date)` with these constants to warn. Results match NCEI's
+published test values to 0.01°.
+
+Bearings are degrees clockwise from north. A magnetic bearing equals the true
+bearing minus the declination. `normalizeBearing` folds an angle into
+0 ≤ x < 360. `trueToMagnetic`, `magneticToTrue` and
+`bearingInReference(trueBearing, 'true' | 'magnetic', declination)` convert
+between true and magnetic bearings. `formatBearing(degrees, { reference, style,
+points })` writes `"047° T"`, `"NE"` or `"047° M (NE)"`. It writes the bearing
+as given, so convert it first. `cardinalDirection(degrees, 4 | 8 | 16)` names
+the nearest compass point. For the bearing between two points, use
+`bearingDegrees` from `/eye-level`.
+
+The Munter method estimates hours as (horizontal km + ascent / 100 m + descent
+/ 200 m) / rate. `MUNTER_RATES` holds the published rates in units per hour:
+`hike` 4, `ski-tour` 4, `ski-descent` 10, `snowshoe` 4 and `difficult` 2.
+`munterHours(leg, activity, { rate })` gives the time for one leg.
+`calibrateMunterRate(actualHours, leg)` returns a personal rate to pass back as
+`rate`. `profileTravelTime(points, activity, { rate, elevationNoiseMeters })`
+takes cumulative distance and elevation points, such as a DEM profile. It counts
+ascent and descent with a hysteresis (3 m by default), so noise does not inflate
+the climb. `activity` may be a function of each segment's gradient (rise over
+run), so a ski route can use `'ski-descent'` downhill. `rate` may be one number or
+rates by activity. `formatDuration(hours)` writes `"2 h 15 min"` or `"45 min"`.
+Hosts own route drawing, wording and presets.
+
+```ts
+const declination = magneticDeclination(lat, lng, new Date())
+const label = formatBearing(bearingInReference(bearing, 'magnetic', declination), {
+  reference: 'magnetic',
+  style: 'both',
+})
+const { hours } = profileTravelTime(profile, (g) => (g < -0.05 ? 'ski-descent' : 'ski-tour'))
+```
+
+## Power lines and airborne LiDAR
+
+These pure entry points have no runtime peers. Hosts own data, source attribution, terrain, rendering, styling and animation.
+
+```ts
+import { powerRoute, powerGeometry, spanView } from '@pgmaps/geo-toolkit/calculations/power-lines'
+
+const route = powerRoute([
+  {point: [1, 48], design: 'delta', height: 30, attachments: [[-10,24],[0,24],[10,24]], sag: [7,7,7]},
+  {point: [1.004, 48], design: 'delta', height: 31, attachments: [[-10,25],[0,25],[10,25]]},
+])
+const segments = powerGeometry(route, [120, 125])
+const camera = spanView(route, 0, 0.5, true)
+```
+
+Supply an ordered, connected path of distinct, local longitude/latitude points. Split branches, long data gaps and antimeridian crossings before calling. The route retains support order, cumulative spherical distance in metres, a tangent for orienting each frame, and outgoing bearing. For flight targets, vary the span index and fraction or request the perpendicular view. Terrain and all dimensions are in metres. Null heights suppress adjacent spans. The three procedural designs are a V-shaped delta frame, tapered lattice and pole. Keep attachment pairs (right of path, above base) in consistent wire order. Omit outgoing sag to break a connection. Nonnegative sag is drop below the straight chord at midspan. The approximation uses a vertical parabola. Feed the returned segment endpoints to a 3D line renderer, colour by part or zero-based support/span index, and use band for wire picking. Enlarging the optional display scale also scales sag.
+
+`@pgmaps/geo-toolkit/calculations/power-scan` works on one short, straight strip at a time. Reproject and crop off the UI thread. Use local metres for x along the line and y to the right, with z and ground in the same datum. `detectSupports` finds dense four-metre windows of elevated points, ranks by return count and suppresses adjacent peaks. Inspect the results against imagery or another flight. Set height, width, minimum separation and counts for the line design, trees and point density. `fitWireBands` takes two ordered supports, expected offsets, search radius, minimum height and end buffer. It fits a quadratic using median returns in 30 bins and rejects outlying bins. It returns null when a band lacks support or a credible fit. Review the fit before using it.
+
+`vegetationProfile` accepts externally tagged vegetation returns and returns the smallest signed vertical difference from any fitted band within the chosen lateral radius in each distance bin. Missing samples stay null. Report sampling thresholds, dates, and the uncertainty of the vegetation labels. The results are screening estimates. They cannot establish safe operating clearances or account for load, weather or conductor motion.
+
+### Local 3D assemblies
+
+Import `powerAssembly` from `@pgmaps/geo-toolkit/calculations/power-assembly`. For a single support call `powerAssembly(route, index, { start: 480 })`. Include `end` in the same elevation datum to generate the connected outgoing span. The optional fourth parameter sets wire subdivisions, default 48. A missing end elevation, terminal support or break produces a tower only. The returned origin is longitude, latitude and base elevation. Local coordinates are right-handed metres, +X to the right of the outgoing bearing, +Y up and −Z along the span. The plan preserves the bisectors at bends and the rise between bases.
+
+Use `stages` for reversible part visibility, `sockets` for attachment locations ordered by support and wire band, and `pieces` for solid or line rendering. Each piece has an ID, route index, role, shape and two local endpoints. A disc's endpoints describe its diameter and its centre lies on a vertical string. Pads extend down from each frame leg for illustration. Piece counts include subdivisions and schematic hardware. They are unsuitable for procurement. The renderer owns material, thickness, animation, mesh disposal and export. For other projections, pass `project(index, right, forward)` to `powerGeometry` to position members in a custom frame. The callback returns horizontal coordinates. The offsets already include display scaling. Z remains elevation above the common datum.
+
+### Route cameras and canopy geometry
+
+Use `routeCamera(route, turnMetres)` from `@pgmaps/geo-toolkit/calculations/route-camera` with a `powerRoute` or local stations containing `point` (longitude, latitude), cumulative `metres` starting at zero and outgoing `bearing` in degrees clockwise from north. Split at discontinuities or the antimeridian. The returned sampler takes a distance in metres and gives a clamped segment index, fraction, centre and smoothed bearing. Turn radii never exceed half either adjacent segment. For continuous motion pass elapsed seconds multiplied by metres per second. Use `blendCamera(from, to, fraction)` for eased local position, zoom, pitch and short-arc heading transitions. For an orbit add a time-based bearing offset to a fixed target. `terrainPitch(pitch, run, behind, target)` compensates for rising foreground when both elevations are known in a common metric datum. It cannot guarantee obstacle clearance. The host owns playback, padding, terrain queries and interruption.
+
+Import `canopySamples` and `coniferMesh` from `@pgmaps/geo-toolkit/calculations/canopy`. Pass an iterable of local metric `LineReturn` values with explicit vegetation evidence, a grid `cell` size and `minHeight` in metres, and a positive integer `minReturns`. Each supported cell returns the observed point at the lower 95th percentile of relative height and its cell count. Empty cells stay empty. Sort or tile large scans off the UI thread. A representative canopy point is unsuitable for tree counts or clearance analysis. `coniferMesh(sides, tiers)` produces unindexed triangle attributes for positions, normals and RGB colour multipliers with +Z up. Instance at terrain elevation and scale by crown radius, radius and height.
+
+## Weather radar
+
+`/radar` reads what a radar viewer needs and draws nothing itself. Every module in it is DOM-free,
+so it runs in a worker, in Node and in React Native.
+
+- **Colour tables.** `parseColourTable(text)` reads the plain-text `.pal` format radar viewers
+  share (GR2Analyst's, the files wxtools.org lists): `Product:`, `Units:`, `Step:` and `Color:`,
+  `Color4:`, `SolidColor:` and `SolidColor4:` stops, in either order. `colourAt(table, value)` is
+  null below the first stop. wxtools.org states no licence for its files: a host fetches the one a
+  person picks at run time and credits it, rather than bundling any.
+- **NEXRAD Level 3.** `readLevel3(bytes)` reads the 8-bit base products of the US radars, as NOAA
+  sends them and the public `unidata-nexrad-level3` bucket keeps them (`ATX_N0B_2026_12_14_18_49_21`;
+  `level3KeyPrefix` and `level3KeyTime` name and read the keys): super-resolution reflectivity (153),
+  velocity (154), differential reflectivity (159), correlation coefficient (161), specific
+  differential phase (163) and hydrometeor class (165). It returns the site, scan time, tilt, the
+  code scale and the radials. `level3Value(scale, code)` is a code's value; codes 0 and 1 are no
+  data and range folding (`isRangeFolded`). Other products throw `Level3Error`.
+- **bzip2.** `bunzip2(bytes, sizeHint?)` decodes one stream or several in a row and checks every
+  CRC. The super-resolution products are bzip2-compressed; 1.3 MB of reflectivity takes about 60 ms.
+- **On a map.** `rasterizeSweep(sweep, site, box, width, height)` puts the gate under each pixel's
+  centre on a Web Mercator grid (`sweepBox(site, sweepRangeKm(sweep))`), so the picture's corners
+  (`boxCorners`) fit an image source exactly. Ground range is taken as slant range (under 0.5% off
+  at the lowest tilts). Colour the codes with a 256-entry lookup (`colourCodes`): build one from a
+  table (`tableCodeColours(scale, table)`), from a function (`codeColours`), or for the classes
+  (`hydrometeorColours`, with a legend). `defaultRadarTable(kind)` is this toolkit's own table for
+  each kind; change only the lookup when only the colours change.
+
+```ts
+const product = readLevel3(new Uint8Array(await response.arrayBuffer()))
+const site = { latitude: product.latitude, longitude: product.longitude }
+const box = sweepBox(site, sweepRangeKm(product.sweep))
+const codes = rasterizeSweep(product.sweep, site, box, 1024, 1024)
+const pixels = colourCodes(codes, tableCodeColours(product.scale, defaultRadarTable('reflectivity')))
+// new ImageData(pixels, 1024, 1024) → MapImageLayer with coordinates={boxCorners(box)}
+```
+
+### WMS time dimensions
+
+`/map` reads a WMS layer's times from its capabilities text: `parseTimeDimension(capabilities,
+layer)` gives every time (instants and `start/end/step` ranges, at most `MAX_TIMES` from the end of
+a range) and the declared default. `timeAtOrBefore(times, at)` picks a layer's own time for a shared
+timeline, for servers that answer only times they list.
+
+### Warming a timeline's next frame
+
+`useTilePrefetch(map, { templates })` loads the tiles `templates` would need for the current view
+once the map has been still for `delayMs` (300), a few at a time, nearest the middle first, and
+aborts them when the view or the templates change. It never touches the map's sources, so it pairs
+with `MapRasterHandoff`: pass the next frame's template, and when the timeline moves the hand-off
+finds its tiles in the HTTP cache. For a custom protocol pass `load`, the protocol's own loader,
+so its cache fills instead. The DOM-free pieces are `tilesCovering`, `rasterTileZoom`, `tileUrl`
+(`{z}`, `{x}`, `{y}` and `{bbox-epsg-3857}`) and `prefetchUrls`.
+
+- A prefetched URL is reused only if it is the map's to the character. `tileBbox3857` writes the
+  bounds as MapLibre 5 and later do, at full float precision; a rounded bbox never matched (PG Maps'
+  weather page measured no cache hits until it was fixed). Check a new MapLibre against a real
+  request before trusting it.
+- Prefetch helps only where the host lets the browser cache tiles (`Cache-Control`). Keep the count
+  small (`maxTiles`, `concurrency`): the host is shared with the map's own requests.
+
+### Local vegetation and renderer choice
+
+Use `/vegetation` to prepare measured peaks and lower foliage separately in Y-up local metres. Pass the surface sampler, variant count, seeded random function, lighting and cover width. Reuse the resulting positions, widths and sprite indices for static drawings and `/vegetationLayer`’s instanced WebGL meshes. The host owns its cropped texture atlas and disposes it after the layers. `createLocalScene().renderComparison(percent, prepare)` draws two scissored passes on one camera. The callback selects visible groups for each pass.
+
+For a camera that can look down through the canopy, pass a `VegetationViews` layout as the fourth argument of `createVegetationLayer(points, texture, variants, views)`. Each variant occupies one block in a top-left, row-major atlas with `columns` blocks across. Render a tree of unit height and diameter centred in each square tile. Set `span` to the tile width in those units, including padding. Each block has `headings` columns at equal angles around Y, starting at +Z and turning toward +X. Its `elevations` rows run at equal angles from the horizon through the zenith. Use a final row of overhead views rotated to match each heading. The shader blends the four neighbouring views and projects each measured height and diameter independently. Omitting the layout preserves the upright sprite path.
+
+`/rendererPreference` validates stored choices and resolves engine order. `/ui/renderer-choice` provides the shared preference hook and field, with a host field adapter. Hosts supply available IDs and labels, capability checks, fallback reasons and storage keys. `/map/ScaleMark` draws the distance label and straight end ticks.
+
+### Translated scene stories
+
+Use `/stories/storyLanguage` to assign stable scene IDs with `identifyScenes` before translating. A legacy interaction is resolved once by its original label. `storyText` lists the eligible paths. `readStoryLanguages` checks dictionaries against those paths. `localizeStory` resolves a view, leaving the original package for export. Hosts supply a locale, direction and optional messages to `SceneStoryRenderer` or `StoryLanguageProvider`. Keep the same storyId when changing languages. Hosts own storage and reading links.
+
+## Report designer
+
+Use `@pgmaps/geo-toolkit/visualizations` for the DOM-free model. A `ReportDataset` supplies typed fields, records and a default `PivotSpec`. The host decides which fields can be added and which units and precision apply. Set `additive: false` for snapshots or percentages. Field keys should be unique. Make labels meaningful in exports.
+
+```ts
+const recipe = { ...defaultReportRecipe(dataset), query: 'Year >= 2030' }
+const report = runReport(dataset, recipe)
+const first = report.pivot.cells[0]?.[0]
+const contributingRows = first?.indices.map((i) => report.rows[i])
+```
+
+`compileReportQuery` validates typed comparisons, Boolean combinations, null checks and supported functions without running user code. `pivotReport` groups up to four fields per axis. Missing observations, empty cells and measured zeroes stay distinct. The single-observation statistic rejects duplicates. Subtotals recompute from original values. `reportDistribution` computes linearly interpolated quartiles and observed endpoints. The axis, record and cell limits are exported as `pivotLimits`.
+
+The `/visualizations/react` entry exports `QueryEditor`, `PivotEditor`, `ReportChart`, `ReportTable` and `ReportDesigner`. The composed designer takes datasets, optional named presets with a persistence callback, a record selection callback and a render function for export actions. Presets contain a versioned recipe, with no source records. Give it immutable datasets. Export actions receive the current result and an accessor for the rendered chart SVG. A host can save tables and charts from the same selection without introducing a document or storage dependency in the toolkit.
 
 ## Geometry editing
 

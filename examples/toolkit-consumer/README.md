@@ -2,17 +2,20 @@
 
 This small React website imports only the public `@pgmaps/geo-toolkit` package.
 It has no PG Maps source aliases, routes, datasets, theme provider, or data-build
-steps. All observations and places are fictional. Basemaps use local background
+steps. The Willow Bay atlas is fictional. Basemaps use local background
 styles so no external map services or credentials are needed.
 
-From the repository root:
+From the toolkit's root, standalone or as the `packages/geo-toolkit` submodule in PG Maps:
 
 ```sh
-npm run build
-npm run dev --workspace @pgmaps/toolkit-consumer
-npm run build --workspace @pgmaps/toolkit-consumer
-npm run test:browser --workspace @pgmaps/toolkit-consumer
+npm run example         # build the toolkit, then start the example
+npm run example:build   # build the toolkit, then type-check and build the example
+npm run example:test    # build the toolkit, then run the example's browser tests
 ```
+
+The scripts run the example by path (`npm --prefix examples/toolkit-consumer run …`), not as an npm
+workspace. Inside PG Maps, npm treats PG Maps as the workspace root, so `--workspace @pgmaps/toolkit-consumer`
+finds nothing there; by path, the example resolves its packages from whichever root installed them.
 
 The example exercises the reusable Index Lab controller, metric library, weight
 editors, method controls and results with an injected local catalog and comparison
@@ -41,3 +44,66 @@ them. In an environment with system Chromium, set
 This example belongs to the toolkit repository and links its root package.
 The packed-consumer check replaces that link with a tarball and builds outside
 this repository. No source imports need to change.
+
+
+## Flight paths
+
+Open `/projects/flight-paths` or follow the link on the atlas home page.
+Pick a departure airport, isolate a destination and drag the globe. Use
+the slider or Globe and Map buttons to unfold it. Open the sliders icon
+next to the title to adjust line animation, marker style, labels and lighting.
+The routes are illustrative. Distances use `haversineKm` and approximate airport
+coordinates. No live schedules, map tiles or external credentials are needed.
+
+
+## City poster studio
+
+Open `/projects/city-poster` or follow the link on the atlas home page. Frame a
+city, pick one of eleven themes, set the title, subtitle and coordinates, a
+layout (full bleed with nine title positions, gallery mat, minimal fade or fine
+art) and a frame preview, then export a PNG at an exact print, wallpaper or
+social size. Phone wallpapers show the lock screen's clock area. The **6 layers**
+view pulls the same map apart into topography, hydrology, green canopy, urban
+zones, building mass and streets & rail, as a 3D stack, a cascade or unfolded
+side by side; drag to turn and tilt, scroll to zoom, switch layers off and
+export the stack as a poster.
+
+Willow Bay is generated in the browser and needs no network. The real cities
+read OpenStreetMap vector tiles from [OpenFreeMap](https://openfreemap.org) (no
+key) and relief from the public Terrarium elevation tiles; their exports carry
+an OpenStreetMap credit. Street detail draws the map at one or two zoom levels
+more in a larger box scaled down, so city-wide views keep their minor streets.
+Exports use `renderMapCanvas` from `/map` and `paintPoster` and
+`paintLayerStack` from `/poster`; the preview paints the same sheet over a live
+map, so what is exported is what is framed. Start the URL with
+`?city=vancouver&theme=noir-gold&size=a3` to open a given city, theme and size.
+
+More on the poster:
+
+- **Any city.** Search for a place by name ([Photon](https://photon.komoot.io),
+  no key), and switch place, road and point-of-interest labels on or off;
+  *Clean wall art* hides them all. Tilt and turn the map, and raise 3D
+  buildings (the map data has them from street level, so switching them on
+  zooms in).
+- **Pins and journeys.** Drop a pin (pin, heart, star, dot or ring, with a label
+  and colour) at the map's centre or where you are. Import a GPX, TCX or FIT
+  file from a watch or app (read in the browser with `parseTrackFile` from
+  `/calculations`; nothing is uploaded), plan a route between two places on
+  foot, by bike or by car (the FOSSGIS OSRM servers), or record one with the
+  phone's GPS. Activities are kept on the device (IndexedDB); up to four show
+  at once, solid, glowing, dashed or dotted. Replay one along its own time and
+  export the replay as a WebM or MP4 clip (poster, square or story shape).
+- **Sun, moon and weather.** Sunrise, sunset, golden and blue hour and the
+  moon's phase for the city's date and time zone (`solarEvents`, `moonPhase`);
+  tint the poster with the sun's light at that time and add clouds, rain, snow
+  or fog, or the weather the season usually brings.
+- **Holiday card.** A layout with a greeting, an ornament and a rounded map
+  window; *Roll a surprise city* picks one of sixteen cities.
+- **Packs and sharing.** The HD pack ZIP holds a 4096 px master and six social
+  and wallpaper sizes; in the 6 layers view the ZIP holds each layer as its own
+  PNG plus two composition posters (`zipBlob` from `/export`). *Share link*
+  puts the whole design in the URL (`?s=`); *Save to My maps* keeps it in this
+  browser with a thumbnail.
+
+Not recreated: accounts and payments, cloud sync, live race tracking, the city
+guides, QR share cards and animated GIFs.

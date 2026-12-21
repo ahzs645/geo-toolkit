@@ -1,5 +1,7 @@
 import {
+  createContext,
   forwardRef,
+  useContext,
   useEffect,
   useId,
   useRef,
@@ -15,6 +17,7 @@ import {
 import { Check, ChevronDown, Loader2, Search, X } from 'lucide-react'
 import { cn } from '../utils.js'
 import { MAP_OVERLAY_Z } from './map-overlay.js'
+import { useOverlayScrollbar } from './overlay-scrollbar.js'
 import { StatGroup, StatTileBody } from './stat-group.js'
 import { useIsMobile } from '../workspace/useIsMobile.js'
 
@@ -29,17 +32,51 @@ const overlayPositions = {
 
 export type MapOverlayPosition = keyof typeof overlayPositions
 
+// `clearChrome`: the same clearing MapControls, MapScaleBar and MapLegendPanel
+// use. Top edges clear a toolbar floating over the map on phones (the workspace
+// publishes how far it reaches as --map-mobile-toolbar-height; it is 0 on
+// desktop), keeping top-3 when there is none. Bottom edges clear the phone's
+// bottom sheet and safe area and a mounted map timeline; the corners also stack
+// above MapLibre's corner controls, and bottom-right above the legend panel,
+// with phones reserving the legend's footprint on the left too, where a wide
+// legend reaches. A centred overlay keeps clear of the corners by its width.
+const overlayChromePositions = {
+  'top-left': 'top-[max(0.75rem,calc(var(--map-mobile-toolbar-height,0px)_+_0.25rem))] left-3',
+  'top-right': 'top-[max(0.75rem,calc(var(--map-mobile-toolbar-height,0px)_+_0.25rem))] right-3',
+  'top-center': 'top-[max(0.75rem,calc(var(--map-mobile-toolbar-height,0px)_+_0.25rem))] left-1/2 -translate-x-1/2',
+  'bottom-left':
+    'left-3 bottom-[calc(var(--map-mobile-sheet-visible-height,0px)_+_var(--map-safe-bottom-offset,0px)_+_var(--map-timeline-height,0px)_+_max(0.75rem,var(--map-legend-stack-height,0px)_+_0.5rem,var(--map-bottom-left-controls-height,0px)_+_0.5rem))] workspace-desktop:bottom-[calc(var(--map-timeline-height,0px)_+_max(0.75rem,var(--map-bottom-left-controls-height,0px)_+_0.5rem))]',
+  'bottom-right':
+    'right-3 bottom-[calc(var(--map-mobile-sheet-visible-height,0px)_+_var(--map-safe-bottom-offset,0px)_+_var(--map-timeline-height,0px)_+_max(0.75rem,var(--map-legend-panel-visible-height,0px)_+_var(--map-bottom-right-controls-height,0px)_+_0.5rem))] workspace-desktop:bottom-[calc(var(--map-timeline-height,0px)_+_max(0.75rem,var(--map-legend-panel-visible-height,0px)_+_var(--map-bottom-right-controls-height,0px)_+_0.5rem))]',
+  'bottom-center':
+    'left-1/2 -translate-x-1/2 bottom-[calc(var(--map-mobile-sheet-visible-height,0px)_+_var(--map-safe-bottom-offset,0px)_+_var(--map-timeline-height,0px)_+_0.75rem)] workspace-desktop:bottom-[calc(var(--map-timeline-height,0px)_+_0.75rem)]',
+} as const satisfies Record<MapOverlayPosition, string>
+
 type MapOverlayProps = ComponentPropsWithoutRef<'div'> & {
   position?: MapOverlayPosition
+  /**
+   * Keep clear of the map's chrome: on phones the floating toolbar above and
+   * the bottom sheet and safe area below, and everywhere a mounted map
+   * timeline, MapLibre's corner controls and the legend panel. Off by default,
+   * which keeps the fixed `top-3`/`bottom-3` insets.
+   */
+  clearChrome?: boolean
 }
 
-export function MapOverlay({ position = 'top-left', className, children, ...props }: MapOverlayProps) {
+export function MapOverlay({
+  position = 'top-left',
+  clearChrome = false,
+  className,
+  children,
+  ...props
+}: MapOverlayProps) {
   return (
     <div
+      data-map-chrome=""
       className={cn(
         'absolute rounded-md border border-border bg-background/90 shadow-sm backdrop-blur-sm',
         MAP_OVERLAY_Z.controls,
-        overlayPositions[position],
+        clearChrome ? overlayChromePositions[position] : overlayPositions[position],
         className,
       )}
       {...props}
@@ -271,31 +308,87 @@ export function MapLegendItem({
 
 type MapGradientLegendItemProps = ComponentPropsWithoutRef<'div'> & {
   colors: readonly string[]
-  minLabel: ReactNode
-  maxLabel: ReactNode
+  /** Use overlay for a compact key over a map, or bar for a preview labelled by its row. */
+  variant?: 'stacked' | 'overlay' | 'bar'
+  /** Choose from the space in this map, independently of the window width. */
+  overlaySize?: 'sm' | 'md' | 'lg'
+  minLabel?: ReactNode
+  maxLabel?: ReactNode
+  /** Evenly spaced labels under the ramp, in place of `minLabel` / `maxLabel`. */
+  ticks?: readonly ReactNode[]
+  barClassName?: string
+  labelClassName?: string
 }
 
 export function MapGradientLegendItem({
   colors,
+  variant = 'stacked',
+  overlaySize = 'md',
   minLabel,
   maxLabel,
+  ticks,
+  barClassName,
+  labelClassName,
   className,
   style,
   ...props
 }: MapGradientLegendItemProps) {
+  const labels = ticks ?? [minLabel, maxLabel]
+  const paint = { background: `linear-gradient(to right, ${colors.join(', ')})`, ...style }
+  if (variant === 'bar') {
+    return <div className={cn('h-2 rounded-sm', barClassName, className)} style={paint} {...props} />
+  }
+  const overlay = variant === 'overlay'
+  // Only two labels can flank the bar. Keep intermediate ticks below the ramp.
+  const inline = overlay && labels.length === 2
+  const bar = (
+    <div
+      aria-hidden="true"
+      className={cn(
+        'rounded-sm',
+        overlay ? 'h-1.5' : 'h-2 border',
+        overlay && overlaySize === 'lg' && 'h-2',
+        inline && 'min-w-4 shrink',
+        inline && { sm: 'w-9', md: 'w-20', lg: 'w-32' }[overlaySize],
+        barClassName,
+      )}
+      style={paint}
+    />
+  )
   return (
-    <div className={cn('min-w-24 space-y-1', className)} {...props}>
-      <div
-        className="h-2 rounded-sm border"
-        style={{
-          background: `linear-gradient(to right, ${colors.join(', ')})`,
-          ...style,
-        }}
-      />
-      <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-        <span>{minLabel}</span>
-        <span>{maxLabel}</span>
-      </div>
+    <div
+      className={cn(
+        overlay
+          ? 'pointer-events-none w-fit max-w-full rounded-md bg-slate-950/85 px-2 py-1 font-semibold tabular-nums text-white'
+          : 'min-w-24',
+        overlay && { sm: 'text-3xs', md: 'text-2xs', lg: 'text-xs' }[overlaySize],
+        inline ? 'flex items-center gap-1.5 whitespace-nowrap' : 'space-y-1',
+        className,
+      )}
+      {...props}
+    >
+      {inline ? (
+        <>
+          <span className={labelClassName}>{labels[0]}</span>
+          {bar}
+          <span className={labelClassName}>{labels[1]}</span>
+        </>
+      ) : (
+        <>
+          {bar}
+          <div
+            className={cn(
+              'flex items-center justify-between gap-3',
+              !overlay && 'text-xs text-muted-foreground',
+              labelClassName,
+            )}
+          >
+            {labels.map((label, index) => (
+              <span key={index}>{label}</span>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   )
 }
@@ -359,6 +452,8 @@ export function MapNumberedMarker({ color, label, className, style, ...props }: 
 export type MapSidebarShellProps = HTMLAttributes<HTMLDivElement> & {
   title: ReactNode
   subtitle?: ReactNode
+  /** The way back out of the section (a link or button), drawn first, left of the icon and title. */
+  back?: ReactNode
   actions?: ReactNode
   /** Host-rendered provenance, metadata or source actions. */
   metadata?: ReactNode
@@ -376,11 +471,23 @@ export type MapSidebarShellProps = HTMLAttributes<HTMLDivElement> & {
   /** Icon tile beside the title, for sections that brand their sidebar. */
   icon?: ElementType
   iconClassName?: string
+  /** `compact` tightens every `SidebarSection` inside, for tools that fit a lot on screen. */
+  density?: SidebarDensity
+  /**
+   * `overlay` (default) hides the native scrollbar and draws a thin thumb over the content that
+   * fades in while scrolling or hovering and can be dragged by mouse, pen or touch. `native`
+   * keeps the browser's scrollbar.
+   */
+  scrollbar?: 'overlay' | 'native'
 }
+
+export type SidebarDensity = 'comfortable' | 'compact'
+const SidebarDensityContext = createContext<SidebarDensity>('comfortable')
 
 export function MapSidebarShell({
   title,
   subtitle,
+  back,
   actions,
   metadata,
   children,
@@ -392,14 +499,19 @@ export function MapSidebarShell({
   hideTitleOnMobile = false,
   icon,
   iconClassName,
+  density = 'comfortable',
+  scrollbar = 'overlay',
   ...props
 }: MapSidebarShellProps) {
   const { className: contentClassName, ...restContentProps } = contentProps ?? {}
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const overlay = scrollbar === 'overlay'
+  const overlayScrollbar = useOverlayScrollbar(scrollRef, overlay)
 
   return (
     <div
       className={cn(
-        'z-10 flex h-full min-h-0 w-full flex-col overflow-hidden border-r border-border bg-background/95 shadow-xl backdrop-blur',
+        'relative z-10 flex h-full min-h-0 w-full flex-col overflow-hidden border-r border-border bg-background/95 shadow-xl backdrop-blur',
         className,
       )}
       {...props}
@@ -407,6 +519,7 @@ export function MapSidebarShell({
       <MapSidebarHeader
         title={title}
         subtitle={subtitle}
+        back={back}
         actions={actions}
         className={cn(hideTitleOnMobile && 'workspace-mobile:px-3 workspace-mobile:py-2', headerClassName)}
         titleClassName={cn(hideTitleOnMobile && 'workspace-mobile:sr-only', titleClassName)}
@@ -415,12 +528,19 @@ export function MapSidebarShell({
       />
       {metadata}
       <div
+        ref={scrollRef}
         data-map-sidebar-scroll="true"
-        className={cn('min-h-0 flex-1 overflow-y-auto', scrollClassName, contentClassName)}
+        className={cn(
+          'min-h-0 flex-1 overflow-y-auto',
+          overlay && 'geo-overlay-scroll',
+          scrollClassName,
+          contentClassName,
+        )}
         {...restContentProps}
       >
-        {children}
+        <SidebarDensityContext.Provider value={density}>{children}</SidebarDensityContext.Provider>
       </div>
+      {overlayScrollbar}
     </div>
   )
 }
@@ -428,6 +548,8 @@ export function MapSidebarShell({
 type MapSidebarHeaderProps = {
   title: ReactNode
   subtitle?: ReactNode
+  /** The way back out of the section, drawn first, left of the icon and title. */
+  back?: ReactNode
   actions?: ReactNode
   className?: string
   titleClassName?: string
@@ -438,6 +560,7 @@ type MapSidebarHeaderProps = {
 export function MapSidebarHeader({
   title,
   subtitle,
+  back,
   actions,
   className,
   titleClassName,
@@ -447,7 +570,9 @@ export function MapSidebarHeader({
   return (
     <div className={cn('border-b border-border bg-background/95 p-4', className)}>
       <div className={cn(actions && 'flex items-start justify-between gap-3')}>
-        <div className="flex min-w-0 items-start gap-3">
+        {/* The back button and icon centre on the title block, whether or not it has a subtitle. */}
+        <div className="flex min-w-0 items-center gap-3">
+          {back && <div className="-ml-2 -mr-1 flex shrink-0 items-center">{back}</div>}
           {Icon && (
             <div
               className={cn(
@@ -479,6 +604,12 @@ type SidebarSectionProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   actions?: ReactNode
   /** Heading level for the title. Use 3 when the section sits inside another headed block, e.g. a `StepSection`. */
   headingLevel?: 2 | 3
+  /**
+   * `'subsection'` is a titled block inside another section or a step: a
+   * lighter hairline above it and no rule of its own below, so consecutive
+   * blocks share one divider. Its heading defaults to level 3.
+   */
+  variant?: 'section' | 'subsection'
   children: ReactNode
 }
 
@@ -488,15 +619,25 @@ export function SidebarSection({
   icon: Icon,
   iconClassName,
   actions,
-  headingLevel = 2,
+  variant = 'section',
+  headingLevel = variant === 'subsection' ? 3 : 2,
   children,
   className,
   ...props
 }: SidebarSectionProps) {
+  const compact = useContext(SidebarDensityContext) === 'compact'
   return (
-    <section className={cn('border-b border-border bg-background/95 p-4', className)} {...props}>
+    <section
+      className={cn(
+        variant === 'subsection'
+          ? 'border-t border-border/60 bg-background/95 px-4 py-3'
+          : cn('border-b border-border bg-background/95', compact ? 'p-3' : 'p-4'),
+        className,
+      )}
+      {...props}
+    >
       {(title || actions) && (
-        <div className="mb-3 flex items-center justify-between gap-2">
+        <div className={cn('flex items-center justify-between gap-2', compact ? 'mb-2' : 'mb-3')}>
           {title && (
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-2">
@@ -777,12 +918,10 @@ export function InlineAlert({ children, tone = 'info', title, loading = false, c
       className={cn(
         'rounded-md border p-2 text-xs leading-5',
         (loading || title) && 'flex items-start gap-2',
-        tone === 'success' &&
-          'border-green-300 bg-green-50 text-green-900 dark:border-green-900/60 dark:bg-green-950/35 dark:text-green-100',
+        tone === 'success' && 'border-success-border bg-success-surface text-success-foreground',
         tone === 'info' && 'border-border bg-muted/20 text-muted-foreground',
-        tone === 'warning' &&
-          'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/35 dark:text-amber-100',
-        tone === 'error' && 'border-destructive/30 bg-destructive/10 text-destructive',
+        tone === 'warning' && 'border-warning-border bg-warning-surface text-warning-foreground',
+        tone === 'error' && 'border-danger-border bg-danger-surface text-danger-foreground',
         className,
       )}
     >
@@ -996,7 +1135,7 @@ export function SelectedItemCard({
   )
 }
 
-type MapLegendPanelProps = {
+type MapLegendPanelProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   children: ReactNode
   className?: string
   title?: ReactNode
@@ -1029,7 +1168,10 @@ export function MapLegendPanel({
   collapsed,
   onCollapsedChange,
   contentClassName,
+  // Deprecated and ignored, but it must not reach the DOM through `rest`.
+  elevated: _elevated,
   width = 'md',
+  ...rest
 }: MapLegendPanelProps) {
   const isMobile = useIsMobile()
   const [internalCollapsed, setInternalCollapsed] = useState<boolean | null>(null)
@@ -1050,11 +1192,11 @@ export function MapLegendPanel({
     const root = panel.closest<HTMLElement>('[data-map-layout-root="true"]')
     if (!root) return
 
-    // The panel's footprint above the map's bottom edge (its inset plus its
-    // height). MapLibre's attribution sits on top of it, and controls and
-    // floating panels in the same corner above that. A page that moves the
-    // panel out of the bottom-right corner publishes nothing, so the
-    // attribution stays in the corner.
+    // The panel's footprint above MapLibre's attribution (its inset plus its
+    // height). Controls and floating panels in the same corner stack on top,
+    // and the opposite corner clears the whole stack on phones, where a wide
+    // panel reaches it. A page that moves the panel out of the bottom-right
+    // corner publishes nothing.
     const syncLegendHeight = () => {
       const container = panel.offsetParent ?? root
       const bounds = container.getBoundingClientRect()
@@ -1062,10 +1204,19 @@ export function MapLegendPanel({
       const sheet = parseFloat(getComputedStyle(panel).getPropertyValue('--map-mobile-sheet-visible-height')) || 0
       const bottomCorner =
         rect.height > 0 && bounds.right - rect.right < 32 && bounds.bottom - sheet - rect.bottom < rect.top - bounds.top
+      // Written only when it changes: the root's style is also watched below.
+      const set = (name: string, value: string | null) => {
+        if (root.style.getPropertyValue(name) === (value ?? '')) return
+        if (value === null) root.style.removeProperty(name)
+        else root.style.setProperty(name, value)
+      }
       if (bottomCorner) {
-        root.style.setProperty('--map-legend-panel-visible-height', `calc(0.625rem + ${Math.ceil(rect.height)}px)`)
+        const footprint = `calc(0.625rem + ${Math.ceil(rect.height)}px)`
+        set('--map-legend-panel-visible-height', footprint)
+        set('--map-legend-stack-height', `calc(${footprint} + var(--map-bottom-right-controls-height, 0px))`)
       } else {
-        root.style.removeProperty('--map-legend-panel-visible-height')
+        set('--map-legend-panel-visible-height', null)
+        set('--map-legend-stack-height', null)
       }
     }
     syncLegendHeight()
@@ -1074,29 +1225,36 @@ export function MapLegendPanel({
     observer.observe(panel)
     // Responsive page overrides can move the panel without resizing it.
     window.addEventListener('resize', syncLegendHeight)
+    // So can a phone's sheet, which moves the panel through a variable on the root: a full sheet pushes it out of
+    // the corner and a lowered one brings it back, with neither resized.
+    const rootStyle = new MutationObserver(syncLegendHeight)
+    rootStyle.observe(root, { attributes: true, attributeFilter: ['style'] })
     return () => {
+      rootStyle.disconnect()
       observer.disconnect()
       window.removeEventListener('resize', syncLegendHeight)
       root.style.removeProperty('--map-legend-panel-visible-height')
+      root.style.removeProperty('--map-legend-stack-height')
     }
   }, [className])
 
   return (
     <div
+      {...rest}
       ref={panelRef}
       data-map-legend-panel=""
       data-collapsed={isCollapsed || undefined}
       className={cn(
         // Inset like MapLibre's attribution and the zoom controls, so the
         // right-hand chrome shares one edge.
-        'absolute right-2.5 flex flex-col rounded-lg border border-border bg-background/95 px-3 py-2.5 shadow-xl backdrop-blur workspace-desktop:rounded-xl workspace-desktop:p-3',
+        'absolute right-2.5 flex flex-col rounded-lg border border-border bg-background/95 px-2.5 py-2 shadow-xl backdrop-blur workspace-desktop:rounded-xl workspace-desktop:px-3 workspace-desktop:py-2.5',
         MAP_OVERLAY_Z.legend,
-        // The legend takes the corner itself (above a timeline, when one is
-        // shown, and on phones the sheet); Map lifts MapLibre's attribution
-        // onto it. Never
-        // taller than the map leaves room for beside the top controls: the
-        // content scrolls instead.
-        'bottom-[calc(var(--map-mobile-sheet-visible-height,0px)_+_var(--map-timeline-height,0px)_+_var(--map-safe-bottom-offset,0px)_+_0.625rem)] max-h-[max(6rem,calc(100%_-_var(--map-mobile-sheet-visible-height,0px)_-_var(--map-timeline-height,0px)_-_var(--map-mobile-toolbar-height,0px)_-_14rem))] workspace-desktop:bottom-[calc(var(--map-timeline-height,0px)_+_0.625rem)]',
+        // The legend stacks on MapLibre's attribution, which keeps the corner
+        // (above a timeline, when one is shown, and on phones the sheet), so
+        // opening the legend moves nothing below it. Never taller than the
+        // map leaves room for beside the top controls: the content scrolls
+        // instead.
+        'bottom-[calc(var(--map-mobile-sheet-visible-height,0px)_+_var(--map-timeline-height,0px)_+_var(--map-safe-bottom-offset,0px)_+_var(--map-bottom-right-controls-height,0px)_+_0.625rem)] max-h-[max(6rem,calc(100%_-_var(--map-mobile-sheet-visible-height,0px)_-_var(--map-timeline-height,0px)_-_var(--map-bottom-right-controls-height,0px)_-_var(--map-mobile-toolbar-height,0px)_-_14rem))] workspace-desktop:bottom-[calc(var(--map-timeline-height,0px)_+_var(--map-bottom-right-controls-height,0px)_+_0.625rem)]',
         // Widths follow the map, not the viewport, so an embedded or
         // side-by-side map keeps the panel inside it. Collapsed, the pill
         // shrinks to its title instead of keeping the expanded width as an
@@ -1114,14 +1272,21 @@ export function MapLegendPanel({
       )}
     >
       {title && (
-        <div className={cn('shrink-0', !isCollapsed && 'mb-2')}>
+        <div className={cn('shrink-0', !isCollapsed && 'mb-1.5')}>
           {collapsible ? (
             <div className="flex items-start justify-between gap-3">
               <button
                 type="button"
                 aria-expanded={!isCollapsed}
                 onClick={toggleCollapsed}
-                className="flex min-w-0 flex-1 items-start gap-1.5 text-left hover:text-foreground"
+                className={cn(
+                  'flex min-w-0 flex-1 items-start gap-1.5 text-left hover:text-foreground',
+                  // Collapsed, the whole pill (its padding and the chevron
+                  // included) is this one click target; the actions stay
+                  // above it.
+                  isCollapsed &&
+                    'cursor-pointer after:absolute after:inset-0 after:rounded-[inherit] after:content-[""]',
+                )}
               >
                 {icon ? <span className="mt-px shrink-0 text-muted-foreground">{icon}</span> : null}
                 <span className="min-w-0 flex-1">
@@ -1132,13 +1297,13 @@ export function MapLegendPanel({
                 </span>
               </button>
               <span className="flex shrink-0 items-center gap-2">
-                {actions ? <span className="text-xs">{actions}</span> : null}
+                {actions ? <span className="relative text-xs">{actions}</span> : null}
                 <button
                   type="button"
                   aria-label={isCollapsed ? 'Expand legend' : 'Collapse legend'}
                   aria-expanded={!isCollapsed}
                   onClick={toggleCollapsed}
-                  className="mt-0.5 text-muted-foreground hover:text-foreground"
+                  className="relative mt-0.5 text-muted-foreground hover:text-foreground"
                 >
                   <ChevronDown className={cn('size-3.5 transition-transform', isCollapsed && '-rotate-90')} />
                 </button>
@@ -1163,7 +1328,11 @@ export function MapLegendPanel({
       {!isCollapsed ? (
         // Long legends scroll here, under a fixed header. The -m/p pair keeps
         // rows' focus rings inside the scroll port without moving the rows.
-        <div className={cn('-m-1 min-h-0 overflow-y-auto overscroll-contain p-1', contentClassName)}>{children}</div>
+        // Legend text is `text-xs` like its title, so rows placed straight in
+        // the panel (not in a `MapLegendSection`) do not take the page's size.
+        <div className={cn('-m-1 min-h-0 overflow-y-auto overscroll-contain p-1 text-xs', contentClassName)}>
+          {children}
+        </div>
       ) : null}
     </div>
   )
@@ -1466,9 +1635,9 @@ export function MapLegendNote({ tone = 'muted', className, ...props }: MapLegend
         'px-1 text-xs leading-snug',
         tone === 'muted' && 'text-muted-foreground',
         tone === 'warning' &&
-          'rounded border border-amber-200 bg-amber-50 px-2 py-1 font-medium text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200',
+          'rounded border border-warning-border bg-warning-surface px-2 py-1 font-medium text-warning-foreground',
         tone === 'error' &&
-          'rounded border border-destructive/30 bg-destructive/10 px-2 py-1 font-medium text-destructive',
+          'rounded border border-danger-border bg-danger-surface px-2 py-1 font-medium text-danger-foreground',
         className,
       )}
       {...props}

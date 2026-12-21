@@ -1,9 +1,12 @@
+import { syncLayerZoomRange, type MapLayerZoomRange } from './zoom.js'
 import { useEffect, useId, useRef } from 'react'
 import { useMap, dispatchMobileMapFeatureClick } from '../map-context.js'
 import { registerMapLayerOrder } from '../map-layer-order.js'
 import { retainGeoJsonSource, updateGeoJsonSource, releaseGeoJsonSource } from '../map-shared-source.js'
 import { attachPointerDismiss } from '../map-pointer.js'
-import { SELECTION_COLOR } from '../map-styles.js'
+import { useSelectionColor } from '../selection-color.js'
+import { ensurePmtilesProtocol } from './pmtiles-runtime.js'
+import { isClickOutranked, isTopHoverLayer, registerHoverLayer } from './hover-arbiter.js'
 import { createClickPopup, featureClickEvent } from './feature-click.js'
 import {
   type MapStyleExpression,
@@ -14,11 +17,18 @@ import {
 import type * as MapLibreGL from 'maplibre-gl'
 import * as MapLibreGLRuntime from 'maplibre-gl'
 
-export type MapCircleLayerProps = {
-  data: GeoJSON.FeatureCollection | string
-  /** Opt-in sharing for layers with identical data and feature identity. */
+export type MapCircleLayerProps = MapLayerZoomRange & {
+  data: GeoJSON.FeatureCollection | string | { pmtilesUrl: string; sourceLayer: string }
+  /** Opt-in sharing for GeoJSON layers with identical data and feature identity. */
   sourceKey?: string
   layerOrder?: number
+  /**
+   * Where this layer overlaps others that answer the pointer, the higher priority shows its hover card and takes the
+   * click; a layer outranked under the pointer shows no card and its click does not fire. Default 0, and layers of
+   * equal priority behave as before (the topmost card shows, every layer gets the click). Give a large area that holds
+   * smaller things, such as a study area, a lower one, so what sits inside it answers first.
+   */
+  pickPriority?: number
   color: MapStyleValue<string>
   radius?: MapStyleValue<number>
   opacity?: MapStyleValue<number>
@@ -31,7 +41,7 @@ export type MapCircleLayerProps = {
   /** Receives the feature id, modifier keys with the clicked `lngLat`, and its properties. */
   onFeatureClick?: MapFeatureClickHandler
   hoverHtml?: (properties: Record<string, unknown>) => string | null
-  /** Popup HTML opened at the clicked position. Escape any data you interpolate. */
+  /** Popup HTML opened at the clicked position, inside a framed card with a close button. Escape any data you interpolate. */
   clickHtml?: MapFeatureHtml
   /** Disable and dismiss hover cards while an external interaction is active. */
   hoverEnabled?: boolean
@@ -40,6 +50,7 @@ export type MapCircleLayerProps = {
 
 export function MapCircleLayer({
   layerOrder,
+  pickPriority = 0,
   data,
   sourceKey,
   color,
@@ -49,7 +60,9 @@ export function MapCircleLayer({
   strokeWidth = 1.25,
   idProperty = 'id',
   selectedId = null,
-  selectionColor = SELECTION_COLOR,
+  selectionColor: selectionColorProp,
+  minZoom,
+  maxZoom,
   visible = true,
   onFeatureClick,
   hoverHtml,
@@ -58,8 +71,12 @@ export function MapCircleLayer({
   filter,
 }: MapCircleLayerProps) {
   const { map, isLoaded } = useMap()
+  const selectionColor = useSelectionColor(selectionColorProp)
   const uid = useId().replace(/:/g, '')
-  const sourceId = sourceKey ? `circle-shared-${sourceKey}` : `circle-src-${uid}`
+  const archive = typeof data === 'object' && 'pmtilesUrl' in data ? data : undefined
+  const url = archive?.pmtilesUrl
+  const sourceLayer = archive?.sourceLayer
+  const sourceId = url ? `circle-vector-${uid}` : sourceKey ? `circle-shared-${sourceKey}` : `circle-src-${uid}`
   const layerId = `circle-layer-${uid}`
   const selectedLayerId = `circle-sel-${uid}`
   const onClickRef = useRef(onFeatureClick)
@@ -69,6 +86,8 @@ export function MapCircleLayer({
   const filterRef = useRef(filter)
   const tooltipRef = useRef<MapLibreGLRuntime.Popup | null>(null)
   const hoverEnabledRef = useRef(hoverEnabled)
+  const pickPriorityRef = useRef(pickPriority)
+  pickPriorityRef.current = pickPriority
 
   useEffect(() => {
     hoverEnabledRef.current = hoverEnabled
@@ -83,11 +102,16 @@ export function MapCircleLayer({
 
   useEffect(() => {
     if (!isLoaded || !map) return
-    retainGeoJsonSource(map, sourceId)
+    if (url) {
+      ensurePmtilesProtocol()
+      map.addSource(sourceId, { type: 'vector', url: 'pmtiles://' + url })
+    } else retainGeoJsonSource(map, sourceId)
+    const vector = sourceLayer ? { 'source-layer': sourceLayer } : {}
     map.addLayer({
       id: layerId,
       type: 'circle',
       source: sourceId,
+      ...vector,
       ...(filterRef.current && { filter: filterRef.current as never }),
       paint: {
         'circle-color': color as never,
@@ -101,6 +125,7 @@ export function MapCircleLayer({
       id: selectedLayerId,
       type: 'circle',
       source: sourceId,
+      ...vector,
       filter: ['==', ['get', idPropRef.current], ''] as never,
       paint: {
         'circle-color': 'rgba(0,0,0,0)',
@@ -111,14 +136,22 @@ export function MapCircleLayer({
     })
 
     const removeTooltip = () => tooltipRef.current?.remove()
-    const clickPopup = createClickPopup(map, () => clickHtmlRef.current)
+    const clickPopup = createClickPopup(
+      map,
+      () => clickHtmlRef.current,
+      () => idPropRef.current,
+    )
     const handleClick = (event: unknown) => {
-      const e = event as Parameters<typeof featureClickEvent>[0] & { preventDefault?: () => void }
-      const properties = e.features?.[0]?.properties
-      if (clickHtmlRef.current) {
-        removeTooltip()
-        clickPopup.open(e)
+      const e = event as Parameters<typeof featureClickEvent>[0] & {
+        preventDefault?: () => void
+        point?: MapLibreGL.PointLike
       }
+      if (isClickOutranked(map, e.point, layerId)) return
+      const properties = e.features?.[0]?.properties
+      // A click that does something takes the hover card down: a card the page opens from `onFeatureClick` would
+      // otherwise sit over it until the pointer moves.
+      if (clickHtmlRef.current || onClickRef.current) removeTooltip()
+      if (clickHtmlRef.current) clickPopup.open(e)
       const id = properties?.[idPropRef.current]
       if (id == null) return
       e.preventDefault?.()
@@ -134,14 +167,20 @@ export function MapCircleLayer({
       const e = event as {
         features?: Array<{ properties?: Record<string, unknown> }>
         lngLat?: MapLibreGL.LngLatLike
+        point?: MapLibreGL.PointLike
         originalEvent?: MouseEvent
       }
       if (!hoverEnabledRef.current || e.originalEvent?.buttons || map.isMoving()) {
         removeTooltip()
         return
       }
+      // Where layers with cards overlap, only the topmost one under the pointer shows its card.
+      if (!isTopHoverLayer(map, e.point, layerId)) {
+        removeTooltip()
+        return
+      }
       const properties = e.features?.[0]?.properties
-      const html = properties ? hoverHtmlRef.current?.(properties) : null
+      const html = properties && !clickPopup.shows(properties) ? hoverHtmlRef.current?.(properties) : null
       if (!html || !e.lngLat) {
         removeTooltip()
         return
@@ -167,6 +206,10 @@ export function MapCircleLayer({
     map.on('mouseleave', layerId, handleMouseLeave)
     map.on('movestart', removeTooltip)
     const detachPointerDismiss = attachPointerDismiss(map, removeTooltip)
+    const unregisterHover = registerHoverLayer(map, layerId, () => !!hoverHtmlRef.current, {
+      clickable: () => !!onClickRef.current || !!clickHtmlRef.current,
+      priority: () => pickPriorityRef.current,
+    })
 
     const releaseOrder = registerMapLayerOrder(map, [layerId, selectedLayerId], layerOrder)
 
@@ -179,22 +222,29 @@ export function MapCircleLayer({
         map.off('mouseleave', layerId, handleMouseLeave)
         map.off('movestart', removeTooltip)
         detachPointerDismiss()
+        unregisterHover()
         removeTooltip()
         clickPopup.dispose()
         tooltipRef.current = null
         if (!map.getStyle()) return
         if (map.getLayer(selectedLayerId)) map.removeLayer(selectedLayerId)
         if (map.getLayer(layerId)) map.removeLayer(layerId)
-        releaseGeoJsonSource(map, sourceId)
+        if (url) {
+          if (map.getSource(sourceId)) map.removeSource(sourceId)
+        } else releaseGeoJsonSource(map, sourceId)
       } catch {
         // Map already destroyed during unmount.
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoaded, map, sourceId, layerOrder])
+  }, [isLoaded, map, sourceId, layerOrder, url, sourceLayer])
 
   useEffect(() => {
-    if (!isLoaded || !map) return
+    if (isLoaded && map) syncLayerZoomRange(map, [layerId, selectedLayerId], { minZoom, maxZoom })
+  }, [isLoaded, map, sourceId, layerOrder, url, sourceLayer, layerId, selectedLayerId, minZoom, maxZoom])
+
+  useEffect(() => {
+    if (!isLoaded || !map || (typeof data === 'object' && 'pmtilesUrl' in data)) return
     updateGeoJsonSource(map, sourceId, data)
     // A layerOrder change rebuilds the source, which then needs the data again.
   }, [data, isLoaded, map, sourceId, layerOrder])
@@ -219,6 +269,12 @@ export function MapCircleLayer({
     map.setPaintProperty(layerId, 'circle-stroke-color', strokeColor as never)
     map.setPaintProperty(layerId, 'circle-stroke-width', strokeWidth as never)
   }, [color, isLoaded, layerId, map, opacity, radius, strokeColor, strokeWidth])
+
+  // The highlight follows the host theme, which can change while the layer is mounted.
+  useEffect(() => {
+    if (!isLoaded || !map || !map.getLayer(selectedLayerId)) return
+    map.setPaintProperty(selectedLayerId, 'circle-stroke-color', selectionColor)
+  }, [isLoaded, map, selectedLayerId, selectionColor])
 
   useEffect(() => {
     if (!isLoaded || !map || !map.getLayer(selectedLayerId)) return

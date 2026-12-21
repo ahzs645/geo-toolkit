@@ -29,13 +29,15 @@ export interface StatItem {
   toggleLabel?: string
   /** Classes while pressed; defaults to a primary ring. */
   pressedClassName?: string
+  /** The label wraps rather than truncate, for tiles too narrow for it on one line. */
+  wrapLabel?: boolean
 }
 
 const toneClasses: Record<NonNullable<StatItem['tone']>, string> = {
   default: 'text-foreground',
-  danger: 'text-red-600 dark:text-red-400',
-  warning: 'text-amber-600 dark:text-amber-400',
-  success: 'text-green-600 dark:text-green-400',
+  danger: 'text-danger',
+  warning: 'text-warning',
+  success: 'text-success',
   muted: 'text-muted-foreground',
   primary: 'text-primary',
 }
@@ -60,6 +62,8 @@ interface StatGroupProps {
   align?: 'start' | 'center'
   /** Fixed column count; omit to fit as many tiles per row as the width allows. */
   columns?: keyof typeof columnClasses
+  /** Names the list for assistive technology when no heading does, e.g. "Comparison counts". */
+  'aria-label'?: string
   className?: string
 }
 
@@ -107,12 +111,12 @@ export function StatTileBody({
           className="absolute inset-0 z-[1] cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         />
       )}
-      {item.note && <div className="text-[11px] leading-snug text-muted-foreground">{item.note}</div>}
       {/* Uppercase only for md tiles from sm up: tracked capitals overflow a quarter-width phone tile. */}
       {/* The label truncates in narrow tiles; the full text stays a hover away. */}
       <dt
         className={cn(
-          'max-w-full truncate text-xs text-muted-foreground',
+          'max-w-full text-xs text-muted-foreground',
+          item.wrapLabel ? 'text-balance' : 'truncate',
           size === 'md' && 'workspace-sm:uppercase workspace-sm:tracking-wide',
         )}
         title={typeof item.label === 'string' ? item.label : undefined}
@@ -136,10 +140,13 @@ export function StatTileBody({
         {item.loading ? '...' : item.value}
       </dd>
       {item.icon && (
-        <div className={cn('mb-0.5 flex text-primary', align === 'center' && 'justify-center')} aria-hidden="true">
+        <dd className={cn('mb-0.5 flex text-primary', align === 'center' && 'justify-center')} aria-hidden="true">
           {item.icon}
-        </div>
+        </dd>
       )}
+      {/* A dl entry is its term, then its descriptions: the note is the last description in source order, and
+          `-order-1` draws it under the label in the reversed column. */}
+      {item.note && <dd className="-order-1 text-2xs leading-snug text-muted-foreground">{item.note}</dd>}
     </div>
   )
 }
@@ -149,10 +156,19 @@ export function StatTileBody({
  * one stat component: `StatGrid`/`StatTile` in map-panels are thin wrappers
  * kept for existing call sites.
  */
-export function StatGroup({ items, variant = 'inline', size = 'md', align, columns, className }: StatGroupProps) {
+export function StatGroup({
+  items,
+  variant = 'inline',
+  size = 'md',
+  align,
+  columns,
+  'aria-label': ariaLabel,
+  className,
+}: StatGroupProps) {
   if (variant === 'tiles') {
     return (
       <dl
+        aria-label={ariaLabel}
         className={cn(
           'grid',
           columns ? columnClasses[columns] : 'grid-cols-[repeat(auto-fit,minmax(4.75rem,1fr))]',
@@ -168,15 +184,25 @@ export function StatGroup({ items, variant = 'inline', size = 'md', align, colum
   }
 
   return (
-    <dl className={cn('flex items-center justify-around gap-2 text-center', className)}>
+    // So a narrow sidebar never scrolls sideways: a label wraps (balanced) once
+    // the row is wider than its column, and values, which stay on one line,
+    // step down in a narrow row. The row is a size container (it takes its
+    // parent's full width), and the step is a zoom so it scales a page's own
+    // `valueClassName` size rather than replacing it. Items align by their tops
+    // so a two-line label does not lift its value out of the row.
+    <dl
+      aria-label={ariaLabel}
+      className={cn('flex items-start justify-around gap-2 text-center [container-type:inline-size]', className)}
+    >
       {items.map((item, index) => (
-        <div key={itemKey(item, index)} className={cn('flex flex-col-reverse whitespace-nowrap', item.className)}>
-          <dt className="text-xs text-muted-foreground">
+        <div key={itemKey(item, index)} className={cn('flex flex-col-reverse', item.className)}>
+          <dt className="text-balance text-xs leading-tight text-muted-foreground">
             <StatLabel item={item} />
           </dt>
           <dd
             className={cn(
-              'text-base font-bold tabular-nums workspace-desktop:text-lg',
+              'whitespace-nowrap text-base font-bold tabular-nums workspace-desktop:text-lg',
+              '[@container(min-width:14rem)_and_(max-width:18rem)]:[zoom:0.8] [@container(max-width:14rem)]:[zoom:0.7]',
               toneClasses[item.tone ?? 'default'],
               item.valueClassName,
             )}

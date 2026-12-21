@@ -13,12 +13,14 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type HTMLAttributes,
 } from 'react'
 
 import { cn } from '../utils.js'
 import { MapLoader, type MapLoaderVariant } from './map-loader.js'
 import { MAP_STYLES } from './map-styles.js'
 import { DEFAULT_MAP_CONTROLS } from './map-controls.js'
+import { DEFAULT_RTL_TEXT_PLUGIN_URL, ensureRtlTextPlugin } from './map-rtl-text.js'
 import { MOBILE_MAP_FEATURE_CLICK_EVENT } from '../workspace/workspace-events.js'
 import { useMapLayoutCovers } from '../workspace/map-layout-covers.js'
 import { resizeMap, setMapCoveredBottom, visibleMapBounds } from './map-resize.js'
@@ -109,10 +111,28 @@ type MapProps = {
   loader?: MapLoaderVariant
   /** Render the loading overlay. Disable for embedded story maps that load unobtrusively. */
   showLoadingOverlay?: boolean
+  /**
+   * Runs once when the map is constructed, before it loads, for a host that manages its
+   * own sources and layers. Return a function to release them; it runs before the map is
+   * removed. Pass one object as both `styles` so a theme change cannot replace the style
+   * and take those layers with it.
+   */
+  onMapCreate?: (map: MapLibreGL.Map) => void | (() => void)
+  /** MapLibre can fail in its constructor, such as with no WebGL. Without this it throws. */
+  onCreateError?: (error: unknown) => void
+  /** Attributes for the map's own element, such as an accessible label. */
+  containerProps?: HTMLAttributes<HTMLDivElement>
   /** Show the loading indicator during style swaps after the initial map load. */
   showStyleLoadingOverlay?: boolean
   /** Keep the current WebGL backing buffer while a surrounding layout is being interactively resized. */
   deferResize?: boolean
+  /**
+   * Where to load MapLibre's right-to-left text plugin from, so Arabic, Hebrew and other RTL
+   * labels are joined and ordered correctly. Fetched only once such a label is on screen.
+   * Defaults to a pinned CDN copy; pass a self-hosted URL, or `false` if the host registers the
+   * plugin itself or must not load it. One registration applies to every map on the page.
+   */
+  rtlTextPlugin?: string | false
 } & Omit<MapLibreGL.MapOptions, 'container' | 'style' | 'trackResize'>
 
 type MapRef = MapLibreGL.Map
@@ -151,6 +171,10 @@ const MapImplementation = forwardRef<MapRef, MapProps>(function Map(
     showLoadingOverlay = true,
     showStyleLoadingOverlay = true,
     deferResize = false,
+    onMapCreate,
+    onCreateError,
+    containerProps,
+    rtlTextPlugin = DEFAULT_RTL_TEXT_PLUGIN_URL,
     ...props
   },
   ref,
@@ -169,6 +193,10 @@ const MapImplementation = forwardRef<MapRef, MapProps>(function Map(
   const lastFeatureClickAtRef = useRef(0)
   const deferResizeRef = useRef(deferResize)
   deferResizeRef.current = deferResize
+  const onMapCreateRef = useRef(onMapCreate)
+  onMapCreateRef.current = onMapCreate
+  const onCreateErrorRef = useRef(onCreateError)
+  onCreateErrorRef.current = onCreateError
   const layoutCovers = useMapLayoutCovers()
   const coveredTarget = layoutCovers?.bottom ?? 0
   // Whether this map fills the layout's content area down to its bottom edge,
@@ -243,19 +271,28 @@ const MapImplementation = forwardRef<MapRef, MapProps>(function Map(
     const initialStyle = resolvedTheme === 'dark' ? mapStyles.dark : mapStyles.light
     currentStyleRef.current = initialStyle
 
-    const map = new MapLibreGL.Map({
-      container: containerRef.current,
-      style: initialStyle,
-      renderWorldCopies: false,
-      attributionControl: {
-        compact: true,
-      },
-      ...props,
-      // This wrapper owns container resizing below. Keeping MapLibre's internal
-      // observer enabled would duplicate resize work and bypass drag deferral.
-      trackResize: false,
-      ...viewport,
-    })
+    if (rtlTextPlugin) ensureRtlTextPlugin(rtlTextPlugin)
+
+    let map: MapLibreGL.Map
+    try {
+      map = new MapLibreGL.Map({
+        container: containerRef.current,
+        style: initialStyle,
+        renderWorldCopies: false,
+        attributionControl: {
+          compact: true,
+        },
+        ...props,
+        // This wrapper owns container resizing below. Keeping MapLibre's internal
+        // observer enabled would duplicate resize work and bypass drag deferral.
+        trackResize: false,
+        ...viewport,
+      })
+    } catch (error) {
+      if (!onCreateErrorRef.current) throw error
+      onCreateErrorRef.current(error)
+      return
+    }
 
     const unregisterInteractions = registerMapInteractions(map, interactionTarget)
 
@@ -317,8 +354,10 @@ const MapImplementation = forwardRef<MapRef, MapProps>(function Map(
     interactionTarget.addEventListener(MOBILE_MAP_FEATURE_CLICK_EVENT, handleFeatureClick)
     armStyleFallback(map)
     setMapInstance(map)
+    const releaseHost = onMapCreateRef.current?.(map)
 
     return () => {
+      releaseHost?.()
       clearStyleTimeout()
       clearFallbackTimer()
       map.off('load', loadHandler)
@@ -501,6 +540,7 @@ const MapImplementation = forwardRef<MapRef, MapProps>(function Map(
   return (
     <MapContext.Provider value={contextValue}>
       <div
+        {...containerProps}
         ref={containerRef}
         data-map-layout-root="true"
         data-map-extends-under-pane={extendsUnderPane || undefined}
@@ -557,7 +597,13 @@ export { MapLoader, DEFAULT_MAP_LOADER, type MapLoaderVariant } from './map-load
 
 export { MapMarker, MarkerContent, MarkerPopup, MarkerTooltip, MarkerLabel, MapPopup } from './map-markers.js'
 
-export { MapControls, MapScaleBar, DEFAULT_MAP_CONTROLS } from './map-controls.js'
+export { MapControls, WORKSPACE_MAP_CONTROLS, MapScaleBar, DEFAULT_MAP_CONTROLS } from './map-controls.js'
+export {
+  MapLayersControl,
+  type MapLayersControlProps,
+  type MapLayersBasemap,
+  type MapLayersOverlay,
+} from './map-layers-control.js'
 
 export { MapRoute, MapClusterLayer } from './map-routes.js'
 

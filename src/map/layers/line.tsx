@@ -1,9 +1,11 @@
+import { syncLayerZoomRange, type MapLayerZoomRange } from './zoom.js'
 import { useEffect, useId, useRef } from 'react'
 import { useMap, dispatchMobileMapFeatureClick } from '../map-context.js'
 import { registerMapLayerOrder } from '../map-layer-order.js'
 import { retainGeoJsonSource, updateGeoJsonSource, releaseGeoJsonSource } from '../map-shared-source.js'
 import { attachPointerDismiss } from '../map-pointer.js'
-import { SELECTION_COLOR } from '../map-styles.js'
+import { useSelectionColor } from '../selection-color.js'
+import { isClickOutranked, isTopHoverLayer, registerHoverLayer } from './hover-arbiter.js'
 import { createClickPopup, featureClickEvent } from './feature-click.js'
 import {
   type MapFeatureClickHandler,
@@ -14,7 +16,7 @@ import {
 import type * as MapLibreGL from 'maplibre-gl'
 import * as MapLibreGLRuntime from 'maplibre-gl'
 
-export type MapLineLayerProps = {
+export type MapLineLayerProps = MapLayerZoomRange & {
   /** Disable feature hit testing for lines used only as visual context. */
   interactive?: boolean
   /** GeoJSON FeatureCollection data or a URL MapLibre can fetch */
@@ -24,16 +26,25 @@ export type MapLineLayerProps = {
   /** Optional GeoJSON tiling simplification tolerance; 0 preserves source vertices. */
   sourceTolerance?: number
   hoverHtml?: (properties: Record<string, unknown>) => string | null
-  /** Popup HTML opened at the clicked position. Escape any data you interpolate. */
+  /** Popup HTML opened at the clicked position, inside a framed card with a close button. Escape any data you interpolate. */
   clickHtml?: MapFeatureHtml
   /** Draw-order slot shared with the other vector layers; higher draws on top. */
   layerOrder?: number
+  /**
+   * Where this layer overlaps others that answer the pointer, the higher priority shows its hover card and takes the
+   * click; a layer outranked under the pointer shows no card and its click does not fire. Default 0, and layers of
+   * equal priority behave as before (the topmost card shows, every layer gets the click). Give a large area that holds
+   * smaller things, such as a study area, a lower one, so what sits inside it answers first.
+   */
+  pickPriority?: number
   /** Optional MapLibre filter, e.g. to draw only the line features of a mixed collection. */
   filter?: MapStyleExpression | null
   /** Line color — static string or MapLibre expression */
   color: MapStyleValue<string>
   /** Line width (default: 2.2) — number or MapLibre expression (e.g. zoom interpolation) */
   width?: MapStyleValue<number>
+  /** Blur radius in pixels (default: 0). */
+  blur?: MapStyleValue<number>
   /** Line offset in pixels, useful for parallel route lines (default: 0) */
   offset?: MapStyleValue<number>
   /** Line opacity (default: 0.75) — number or MapLibre expression */
@@ -48,7 +59,7 @@ export type MapLineLayerProps = {
   idProperty?: string
   /** Currently selected feature ID */
   selectedId?: string | number | null
-  /** Selection highlight color (default: SELECTION_COLOR) */
+  /** Selection highlight colour (default: SELECTION_COLOR, in the host theme's tint when it sets one) */
   selectionColor?: string
   /** Selection highlight line width (default: computed from width) */
   selectionWidth?: number
@@ -66,9 +77,11 @@ export function MapLineLayer({
   hoverHtml,
   clickHtml,
   layerOrder,
+  pickPriority = 0,
   filter,
   color,
   width = 2.2,
+  blur = 0,
   offset = 0,
   opacity = 0.75,
   dashArray,
@@ -76,12 +89,15 @@ export function MapLineLayer({
   lineCap = 'round',
   idProperty = 'id',
   selectedId = null,
-  selectionColor = SELECTION_COLOR,
+  selectionColor: selectionColorProp,
   selectionWidth,
+  minZoom,
+  maxZoom,
   visible = true,
   onFeatureClick,
 }: MapLineLayerProps) {
   const { map, isLoaded } = useMap()
+  const selectionColor = useSelectionColor(selectionColorProp)
   const uid = useId().replace(/:/g, '')
   const sourceId = sourceKey ? `line-shared-${sourceKey}` : `line-src-${uid}`
   const layerId = `line-layer-${uid}`
@@ -95,6 +111,8 @@ export function MapLineLayer({
   hoverHtmlRef.current = hoverHtml
   const clickHtmlRef = useRef(clickHtml)
   clickHtmlRef.current = clickHtml
+  const pickPriorityRef = useRef(pickPriority)
+  pickPriorityRef.current = pickPriority
   const filterRef = useRef(filter)
   filterRef.current = filter
 
@@ -119,6 +137,7 @@ export function MapLineLayer({
       paint: {
         'line-color': color as never,
         'line-width': width as never,
+        'line-blur': blur as never,
         'line-offset': offset as never,
         'line-opacity': opacity as never,
         ...(dashArray && { 'line-dasharray': dashArray }),
@@ -143,14 +162,22 @@ export function MapLineLayer({
       },
     })
 
-    const clickPopup = createClickPopup(map, () => clickHtmlRef.current)
+    const clickPopup = createClickPopup(
+      map,
+      () => clickHtmlRef.current,
+      () => idPropRef.current,
+    )
     const handleClick = (event: unknown) => {
-      const e = event as Parameters<typeof featureClickEvent>[0] & { preventDefault?: () => void }
-      const properties = e.features?.[0]?.properties
-      if (clickHtmlRef.current) {
-        popup?.remove()
-        clickPopup.open(e)
+      const e = event as Parameters<typeof featureClickEvent>[0] & {
+        preventDefault?: () => void
+        point?: MapLibreGL.PointLike
       }
+      if (isClickOutranked(map, e.point, layerId)) return
+      const properties = e.features?.[0]?.properties
+      // A click that does something takes the hover card down: a card the page opens from `onFeatureClick` would
+      // otherwise sit over it until the pointer moves.
+      if (clickHtmlRef.current || onClickRef.current) popup?.remove()
+      if (clickHtmlRef.current) clickPopup.open(e)
       const id = properties?.[idPropRef.current]
       if (id != null) {
         e.preventDefault?.()
@@ -178,7 +205,13 @@ export function MapLineLayer({
       : null
     const handleHover = (event: MapLibreGL.MapLayerMouseEvent) => {
       if (!popup || !event.features?.[0]) return
-      const html = hoverHtmlRef.current?.(event.features[0].properties ?? {})
+      // Where layers with cards overlap, only the topmost one under the pointer shows its card.
+      if (!isTopHoverLayer(map, event.point, layerId)) {
+        popup.remove()
+        return
+      }
+      const properties = event.features[0].properties ?? {}
+      const html = clickPopup.shows(properties) ? null : hoverHtmlRef.current?.(properties)
       if (!html) {
         popup.remove()
         return
@@ -186,6 +219,12 @@ export function MapLineLayer({
       popup.setLngLat(event.lngLat).setHTML(html).addTo(map)
     }
     const detachDismiss = popup ? attachPointerDismiss(map, () => popup.remove()) : undefined
+    const unregisterHover = interactive
+      ? registerHoverLayer(map, layerId, () => !!popup && !!hoverHtmlRef.current, {
+          clickable: () => !!onClickRef.current || !!clickHtmlRef.current,
+          priority: () => pickPriorityRef.current,
+        })
+      : undefined
 
     if (interactive) {
       map.on('click', layerId, handleClick as never)
@@ -204,6 +243,7 @@ export function MapLineLayer({
         map.off('mouseleave', layerId, handleMouseLeave)
         if (popup) map.off('mousemove', layerId, handleHover)
         detachDismiss?.()
+        unregisterHover?.()
         popup?.remove()
         clickPopup.dispose()
 
@@ -217,6 +257,10 @@ export function MapLineLayer({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoaded, map, interactive, sourceId, layerOrder])
+
+  useEffect(() => {
+    if (isLoaded && map) syncLayerZoomRange(map, [layerId, selectedLayerId], { minZoom, maxZoom })
+  }, [isLoaded, map, interactive, sourceId, layerOrder, layerId, selectedLayerId, minZoom, maxZoom])
 
   // Update source data
   useEffect(() => {
@@ -236,8 +280,15 @@ export function MapLineLayer({
     if (!isLoaded || !map || !map.getLayer(layerId)) return
     map.setPaintProperty(layerId, 'line-color', color as never)
     map.setPaintProperty(layerId, 'line-width', width as never)
+    map.setPaintProperty(layerId, 'line-blur', blur as never)
     map.setPaintProperty(layerId, 'line-opacity', opacity as never)
-  }, [color, isLoaded, layerId, map, opacity, width])
+  }, [blur, color, isLoaded, layerId, map, opacity, width])
+
+  // The highlight follows the host theme, which can change while the layer is mounted.
+  useEffect(() => {
+    if (!isLoaded || !map || !map.getLayer(selectedLayerId)) return
+    map.setPaintProperty(selectedLayerId, 'line-color', selectionColor)
+  }, [isLoaded, map, selectedLayerId, selectionColor])
 
   // Update visibility
   useEffect(() => {

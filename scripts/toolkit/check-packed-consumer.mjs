@@ -24,6 +24,9 @@ try {
   const packed = JSON.parse(run(['pack', '--ignore-scripts', '--json', '--pack-destination', scratch], root, true))[0]
   if (packed.files.some(({ path: file }) => /(?:^|\/)src\/|\.test\.|test-results/.test(file)))
     throw new Error('Packed artifact contains source/tests instead of compiled exports.')
+  for (const name of ['LICENSE', 'LICENSE-OpenIndoorMaps.txt', 'NOTICE-OpenIndoorMaps.md']) {
+    if (!packed.files.some(({ path: file }) => file === name)) throw new Error(`Packed artifact is missing ${name}`)
+  }
   const pure = path.join(scratch, 'pure')
   // A distinct dependency tree verifies the pure APIs without rendering peers.
   await mkdir(pure, { recursive: true })
@@ -45,7 +48,7 @@ try {
     [
       '--input-type=module',
       '-e',
-      "await Promise.all(['editing','calculations','index-lab','scales','grids','visualizations','projects','export','format'].map(name => import('@pgmaps/geo-toolkit/' + name))); console.log('Pure toolkit imports passed with rendering peers omitted.')",
+      "await Promise.all(['editing','calculations','hydrology','hydrology-analysis','indoor','index-lab','scales','grids','visualizations','projects','export','format','map/raster-snapshot','stories/scrollTrack'].map(name => import('@pgmaps/geo-toolkit/' + name))); console.log('Pure toolkit imports passed with rendering peers omitted.')",
     ],
     { cwd: pure, stdio: 'inherit' },
   )
@@ -57,6 +60,9 @@ try {
   const manifestPath = path.join(consumer, 'package.json')
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
   manifest.dependencies['@pgmaps/geo-toolkit'] = `file:${path.join(scratch, packed.filename)}`
+  const toolkit = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
+  manifest.dependencies.three = toolkit.devDependencies.three
+  manifest.devDependencies['@types/three'] = toolkit.devDependencies['@types/three']
   await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n')
   run(['install', '--ignore-scripts', ...(process.argv.includes('--offline') ? ['--offline'] : [])], consumer)
   // These supported entry points must load in Node without initializing a
@@ -66,11 +72,21 @@ try {
     [
       '--input-type=module',
       '-e',
-      "await Promise.all(['editing','calculations','index-lab','scales','grids','visualizations','projects','export','format'].map(name => import('@pgmaps/geo-toolkit/' + name))); console.log('Pure toolkit entry points imported successfully.')",
+      "await Promise.all(['editing','calculations','hydrology','hydrology-analysis','indoor','index-lab','scales','grids','visualizations','projects','export','format','map/raster-snapshot','stories/scrollTrack'].map(name => import('@pgmaps/geo-toolkit/' + name))); console.log('Pure toolkit entry points imported successfully.')",
     ],
     { cwd: consumer, stdio: 'inherit' },
   )
   if (smoke.status !== 0) throw new Error('Packed pure entry-point imports failed.')
+  const indoor = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      "import {createIndoorScene,createIndoorVisitor} from '@pgmaps/geo-toolkit/indoor/rendering'; import {createLocalSurface, interpolateLocalView} from '@pgmaps/geo-toolkit/local-scene'; if ([createIndoorScene,createIndoorVisitor,createLocalSurface,interpolateLocalView].some(fn => typeof fn !== 'function')) throw Error('Missing renderer export')",
+    ],
+    { cwd: consumer, stdio: 'inherit' },
+  )
+  if (indoor.status !== 0) throw new Error('Packed indoor rendering import failed.')
   run(['run', 'build'], consumer)
   if (process.argv.includes('--browser')) {
     // A fresh consumer can resolve a newer Playwright than the host lockfile.

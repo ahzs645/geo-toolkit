@@ -15,6 +15,7 @@ export function MapSwipe({
   leftLabel,
   rightLabel,
   onPositionChange,
+  compareLabel,
   testId = 'map-swipe',
 }: {
   left: ReactNode
@@ -22,6 +23,7 @@ export function MapSwipe({
   leftLabel: string
   rightLabel: string
   onPositionChange?: (percent: number) => void
+  compareLabel?: string
   testId?: string
 }) {
   const host = useRef<HTMLDivElement>(null)
@@ -113,7 +115,7 @@ export function MapSwipe({
         ref={slider}
         role="slider"
         tabIndex={0}
-        aria-label={`Compare ${leftLabel} and ${rightLabel}`}
+        aria-label={compareLabel ?? `Compare ${leftLabel} and ${rightLabel}`}
         aria-orientation="horizontal"
         aria-valuemin={0}
         aria-valuemax={100}

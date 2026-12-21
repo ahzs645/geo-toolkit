@@ -11,6 +11,7 @@ import {
   ExpandableMedia,
   StoryImage,
   StoryChapterNavigation,
+  useChapterNavigation,
   useSectionUrl,
 } from './components/index.js'
 import { parseEditorialDocument } from './model/validate.mjs'
@@ -372,34 +373,12 @@ function DefaultEditorialShell({
   sectionUrl,
 }: EditorialShellRenderProps & { sectionUrl: boolean }) {
   const workspace = useWorkspace()
-  const [activeChapter, setActiveChapter] = useState('')
+  const { active, scroll } = useChapterNavigation(scrollRoot, chapters)
   useSectionUrl(
     scrollRoot,
     sectionUrl,
     chapters.map((chapter) => chapter.id),
   )
-  useEffect(() => {
-    const root = scrollRoot.current
-    if (!root) return
-    const measure = () => root.style.setProperty('--editorial-viewport', `${root.clientHeight}px`)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(root)
-    const chaptersObserver = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) if (entry.isIntersecting) setActiveChapter(entry.target.id)
-      },
-      { root, rootMargin: '-100px 0px -60% 0px', threshold: 0 },
-    )
-    for (const chapter of chapters) {
-      const element = root.querySelector(`#${chapter.id}`)
-      if (element) chaptersObserver.observe(element)
-    }
-    return () => {
-      observer.disconnect()
-      chaptersObserver.disconnect()
-    }
-  }, [scrollRoot, chapters])
   return (
     <div
       ref={scrollRoot}
@@ -408,13 +387,7 @@ function DefaultEditorialShell({
       aria-label="Story"
     >
       {cover}
-      <StoryChapterNavigation
-        chapters={chapters}
-        active={activeChapter}
-        onSelect={(id) =>
-          scrollRoot.current?.querySelector(`#${id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-        }
-      />
+      <StoryChapterNavigation chapters={chapters} active={active} onSelect={scroll} />
       {children}
     </div>
   )

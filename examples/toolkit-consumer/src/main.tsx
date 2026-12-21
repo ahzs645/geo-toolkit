@@ -1,7 +1,11 @@
+import './maplibreWorker'
+import { HydrologyExperience } from './HydrologyExperience'
+import { DashboardExperience } from './DashboardExperience'
 import { ChartExperience } from './ChartExperience'
 import { ControlExperience } from './ControlExperience'
+import { EyeLevelExperience } from './EyeLevelExperience'
 import { TimelineExperience } from './TimelineExperience'
-import { StrictMode, useCallback, useMemo, useState } from 'react'
+import { lazy, Suspense, StrictMode, useCallback, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Map, MapFillLayer, MapPieClusterLayer } from '@pgmaps/geo-toolkit/map'
 import { WorkspaceProvider, MapSectionLayout, MAP_SIDEBAR_CLASS } from '@pgmaps/geo-toolkit/workspace'
@@ -377,6 +381,9 @@ function AtlasStory() {
   )
 }
 
+const FlightProject = lazy(() => import('./FlightProject'))
+const PosterStudio = lazy(() => import('./PosterStudio'))
+
 function App() {
   return (
     <main>
@@ -388,6 +395,12 @@ function App() {
           story.
         </p>
       </header>
+      <a className="project-link" href="/projects/flight-paths">
+        Explore Flight paths · Interactive globe ↗
+      </a>{' '}
+      <a className="project-link" href="/projects/city-poster">
+        Make a city poster · Prints, wallpapers and 6 layers ↗
+      </a>
       <IndexWorkspace />
       <HabitatWorkspace />
       <ProjectExperience />
@@ -400,12 +413,26 @@ function App() {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {window.location.pathname === '/controls' ? (
+    {window.location.pathname.replace(/\/$/, '') === '/projects/flight-paths' ? (
+      <Suspense fallback={<p>Loading Flight paths…</p>}>
+        <FlightProject />
+      </Suspense>
+    ) : window.location.pathname.replace(/\/$/, '') === '/projects/city-poster' ? (
+      <Suspense fallback={<p>Loading the poster studio…</p>}>
+        <PosterStudio />
+      </Suspense>
+    ) : window.location.pathname === '/hydrology' ? (
+      <HydrologyExperience />
+    ) : window.location.pathname === '/controls' ? (
       <ControlExperience />
+    ) : window.location.pathname === '/dashboard' ? (
+      <DashboardExperience />
     ) : window.location.pathname === '/charts' ? (
       <ChartExperience />
     ) : window.location.pathname === '/timeline' ? (
       <TimelineExperience />
+    ) : window.location.pathname === '/eye-level' ? (
+      <EyeLevelExperience />
     ) : (
       <App />
     )}

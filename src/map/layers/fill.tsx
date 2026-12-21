@@ -1,10 +1,14 @@
+import { syncLayerZoomRange, type MapLayerZoomRange } from './zoom.js'
 import { useEffect, useId, useRef } from 'react'
 import { useMap, dispatchMobileMapFeatureClick } from '../map-context.js'
 import { registerMapLayerOrder } from '../map-layer-order.js'
 import { retainGeoJsonSource, updateGeoJsonSource, releaseGeoJsonSource } from '../map-shared-source.js'
 import { syncFeatureState, type MapFeatureStateById } from '../map-feature-state.js'
+import { retainMapImage, type MapStyleImage } from '../map-images.js'
 import { attachPointerDismiss } from '../map-pointer.js'
-import { SELECTION_COLOR, SELECTION_WIDTH, BORDER_COLOR } from '../map-styles.js'
+import { SELECTION_WIDTH, BORDER_COLOR } from '../map-styles.js'
+import { useSelectionColor } from '../selection-color.js'
+import { isClickOutranked, isTopHoverLayer, registerHoverLayer } from './hover-arbiter.js'
 import { createClickPopup, featureClickEvent } from './feature-click.js'
 import {
   EMPTY_SELECTED_IDS,
@@ -17,7 +21,7 @@ import {
 import type * as MapLibreGL from 'maplibre-gl'
 import * as MapLibreGLRuntime from 'maplibre-gl'
 
-export type MapFillLayerProps = {
+export type MapFillLayerProps = MapLayerZoomRange & {
   /**
    * GeoJSON FeatureCollection data or a URL MapLibre can fetch. A new object
    * re-sends and re-tiles every shape, so keep it the same object (or pass a
@@ -29,9 +33,23 @@ export type MapFillLayerProps = {
   sourceKey?: string
   /** Fill color — static string or MapLibre expression (e.g. ['get', 'color']) */
   layerOrder?: number
+  /**
+   * Where this layer overlaps others that answer the pointer, the higher priority shows its hover card and takes the
+   * click; a layer outranked under the pointer shows no card and its click does not fire. Default 0, and layers of
+   * equal priority behave as before (the topmost card shows, every layer gets the click). Give a large area that holds
+   * smaller things, such as a study area, a lower one, so what sits inside it answers first.
+   */
+  pickPriority?: number
   fillColor: MapStyleValue<string>
   /** Fill opacity (default: 0.72) — number or MapLibre expression */
   fillOpacity?: MapStyleValue<number>
+  /**
+   * An image repeated across every shape in place of `fillColor` (MapLibre's `fill-pattern`), such as a hatch tile
+   * from `@pgmaps/geo-toolkit/patterns`. The layer adds it to the style, keeps it through style reloads and removes
+   * it when no layer uses it. Its `id` must change when its pixels do. `fillOpacity` still applies; the selection
+   * fill keeps `fillColor`. An SDF image (`sdf: true`) is drawn in `fillColor`.
+   */
+  fillPattern?: MapStyleImage | null
   /** Border line color — static string or MapLibre expression (default: '#0f172a') */
   lineColor?: MapStyleValue<string>
   /** Border line width (default: 0.7) — number or MapLibre expression */
@@ -44,7 +62,7 @@ export type MapFillLayerProps = {
   selectedId?: string | number | null
   /** Multiple selected feature IDs — combined with selectedId for the selection highlight */
   selectedIds?: readonly MapFeatureId[]
-  /** Selection highlight color (default: SELECTION_COLOR) */
+  /** Selection highlight colour (default: SELECTION_COLOR, in the host theme's tint when it sets one) */
   selectionColor?: string
   /** Selection highlight line width (default: SELECTION_WIDTH) */
   selectionWidth?: number
@@ -64,7 +82,13 @@ export type MapFillLayerProps = {
   onFeatureClick?: MapFeatureClickHandler
   /** Optional HTML tooltip for hoverable feature properties. Return null to hide. */
   hoverHtml?: (properties: Record<string, unknown>) => string | null
-  /** Popup HTML opened at the clicked position. Escape any data you interpolate. */
+  /**
+   * Called when the feature under the pointer changes: its `idProperty` value and properties, or
+   * null when the pointer leaves the layer. Fires once per change, not on every move, so a page can
+   * recolour the map relative to what is hovered.
+   */
+  onFeatureHover?: (id: string | null, properties: Record<string, unknown> | null) => void
+  /** Popup HTML opened at the clicked position, inside a framed card with a close button. Escape any data you interpolate. */
   clickHtml?: MapFeatureHtml
   /**
    * Fill opacity applied to the feature under the pointer. Off by default;
@@ -83,34 +107,47 @@ export type MapFillLayerProps = {
    * Layers sharing a `sourceKey` share one state.
    */
   featureState?: MapFeatureStateById
+  /**
+   * Whether the layer takes pointer input (default: true). `false` registers no
+   * click or hover listeners: on a 3D-terrain map every hover query is a
+   * synchronous GPU readback, so a drawn-only layer should opt out. Fixed at mount.
+   */
+  interactive?: boolean
 }
 
 export function MapFillLayer({
   layerOrder,
+  pickPriority = 0,
   data,
   sourceKey,
   fillColor,
   fillOpacity = 0.72,
+  fillPattern = null,
   lineColor = BORDER_COLOR,
   lineWidth = 0.7,
   lineOpacity = 0.45,
   idProperty = 'id',
   selectedId = null,
   selectedIds = EMPTY_SELECTED_IDS,
-  selectionColor = SELECTION_COLOR,
+  selectionColor: selectionColorProp,
   selectionWidth = SELECTION_WIDTH,
   selectionStyle = 'line',
   selectionFillOpacity = 0.5,
+  minZoom,
+  maxZoom,
   visible = true,
   fadeMs,
   onFeatureClick,
   hoverHtml,
+  onFeatureHover,
   clickHtml,
   hoverFillOpacity,
   filter,
   featureState,
+  interactive = true,
 }: MapFillLayerProps) {
   const { map, isLoaded } = useMap()
+  const selectionColor = useSelectionColor(selectionColorProp)
   const uid = useId().replace(/:/g, '')
   const sourceId = sourceKey ? `fill-shared-${sourceKey}` : `fill-src-${uid}`
   const fillLayerId = `fill-layer-${uid}`
@@ -121,12 +158,19 @@ export function MapFillLayer({
   onClickRef.current = onFeatureClick
   const hoverHtmlRef = useRef(hoverHtml)
   hoverHtmlRef.current = hoverHtml
+  const onHoverRef = useRef(onFeatureHover)
+  onHoverRef.current = onFeatureHover
+  const reportedHoverRef = useRef<string | null>(null)
+  const pickPriorityRef = useRef(pickPriority)
+  pickPriorityRef.current = pickPriority
   const clickHtmlRef = useRef(clickHtml)
   clickHtmlRef.current = clickHtml
   const idPropRef = useRef(idProperty)
   idPropRef.current = idProperty
   const filterRef = useRef(filter)
   filterRef.current = filter
+  const fillPatternRef = useRef(fillPattern)
+  fillPatternRef.current = fillPattern
   const tooltipRef = useRef<MapLibreGLRuntime.Popup | null>(null)
   const boxZoomWasEnabledRef = useRef(false)
   const doubleClickZoomWasEnabledRef = useRef(false)
@@ -161,6 +205,7 @@ export function MapFillLayer({
       paint: {
         'fill-color': fillColor as never,
         'fill-opacity': effectiveFillOpacity as never,
+        ...(fillPatternRef.current && { 'fill-pattern': fillPatternRef.current.id }),
         ...(fadeEnabled && { 'fill-opacity-transition': { duration: fadeMs } }),
       },
     })
@@ -203,14 +248,22 @@ export function MapFillLayer({
       })
     }
 
-    const clickPopup = createClickPopup(map, () => clickHtmlRef.current)
+    const clickPopup = createClickPopup(
+      map,
+      () => clickHtmlRef.current,
+      () => idPropRef.current,
+    )
     const handleClick = (event: unknown) => {
-      const e = event as Parameters<typeof featureClickEvent>[0] & { preventDefault?: () => void }
-      const properties = e.features?.[0]?.properties
-      if (clickHtmlRef.current) {
-        tooltipRef.current?.remove()
-        clickPopup.open(e)
+      const e = event as Parameters<typeof featureClickEvent>[0] & {
+        preventDefault?: () => void
+        point?: MapLibreGL.PointLike
       }
+      if (isClickOutranked(map, e.point, fillLayerId)) return
+      const properties = e.features?.[0]?.properties
+      // A click that does something takes the hover card down: a card the page opens from `onFeatureClick` would
+      // otherwise sit over it until the pointer moves.
+      if (clickHtmlRef.current || onClickRef.current) tooltipRef.current?.remove()
+      if (clickHtmlRef.current) clickPopup.open(e)
       const id = properties?.[idPropRef.current]
       if (id != null) {
         e.preventDefault?.()
@@ -242,6 +295,15 @@ export function MapFillLayer({
       const e = event as {
         features?: Array<{ id?: string | number; properties?: Record<string, unknown> }>
         lngLat?: MapLibreGL.LngLatLike
+        point?: MapLibreGL.PointLike
+      }
+
+      const hoveredProperties = e.features?.[0]?.properties ?? null
+      const hoveredKey = hoveredProperties?.[idPropRef.current]
+      const reportedId = hoveredKey == null ? null : String(hoveredKey)
+      if (reportedId !== reportedHoverRef.current) {
+        reportedHoverRef.current = reportedId
+        onHoverRef.current?.(reportedId, hoveredProperties)
       }
 
       if (hoverEnabled) {
@@ -257,8 +319,13 @@ export function MapFillLayer({
 
       const formatter = hoverHtmlRef.current
       if (!formatter) return
+      // Where layers with cards overlap, only the topmost one under the pointer shows its card.
+      if (!isTopHoverLayer(map, e.point, fillLayerId)) {
+        removeTooltip()
+        return
+      }
       const properties = e.features?.[0]?.properties
-      const html = properties ? formatter(properties) : null
+      const html = properties && !clickPopup.shows(properties) ? formatter(properties) : null
       if (!html || !e.lngLat) {
         removeTooltip()
         return
@@ -286,24 +353,39 @@ export function MapFillLayer({
       }
       clearHoverState()
       removeTooltip()
+      if (reportedHoverRef.current !== null) {
+        reportedHoverRef.current = null
+        onHoverRef.current?.(null, null)
+      }
     }
 
-    map.on('click', fillLayerId, handleClick as never)
-    map.on('mouseenter', fillLayerId, handleMouseEnter)
-    map.on('mousemove', fillLayerId, handleMouseMove as never)
-    map.on('mouseleave', fillLayerId, handleMouseLeave)
-    const detachPointerDismiss = attachPointerDismiss(map, removeTooltip)
+    if (interactive) {
+      map.on('click', fillLayerId, handleClick as never)
+      map.on('mouseenter', fillLayerId, handleMouseEnter)
+      map.on('mousemove', fillLayerId, handleMouseMove as never)
+      map.on('mouseleave', fillLayerId, handleMouseLeave)
+    }
+    const detachPointerDismiss = interactive ? attachPointerDismiss(map, removeTooltip) : () => {}
+    const unregisterHover = interactive
+      ? registerHoverLayer(map, fillLayerId, () => !!hoverHtmlRef.current, {
+          clickable: () => !!onClickRef.current || !!clickHtmlRef.current,
+          priority: () => pickPriorityRef.current,
+        })
+      : () => {}
 
     const releaseOrder = registerMapLayerOrder(map, [fillLayerId, lineLayerId, selectedLayerId], layerOrder)
 
     return () => {
       releaseOrder()
       try {
-        map.off('click', fillLayerId, handleClick as never)
-        map.off('mouseenter', fillLayerId, handleMouseEnter)
-        map.off('mousemove', fillLayerId, handleMouseMove as never)
-        map.off('mouseleave', fillLayerId, handleMouseLeave)
+        if (interactive) {
+          map.off('click', fillLayerId, handleClick as never)
+          map.off('mouseenter', fillLayerId, handleMouseEnter)
+          map.off('mousemove', fillLayerId, handleMouseMove as never)
+          map.off('mouseleave', fillLayerId, handleMouseLeave)
+        }
         detachPointerDismiss()
+        unregisterHover()
         if (boxZoomWasEnabledRef.current) {
           map.boxZoom.enable()
           boxZoomWasEnabledRef.current = false
@@ -328,6 +410,10 @@ export function MapFillLayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoaded, map, sourceId, layerOrder])
 
+  useEffect(() => {
+    if (isLoaded && map) syncLayerZoomRange(map, [fillLayerId, lineLayerId, selectedLayerId], { minZoom, maxZoom })
+  }, [isLoaded, map, sourceId, layerOrder, fillLayerId, lineLayerId, selectedLayerId, minZoom, maxZoom])
+
   // Update source data
   useEffect(() => {
     if (!isLoaded || !map) return
@@ -342,6 +428,26 @@ export function MapFillLayer({
     syncFeatureState(map, sourceId, appliedStateRef.current, featureState)
     appliedStateRef.current = featureState
   }, [featureState, isLoaded, map, sourceId, layerOrder])
+
+  // Keep the pattern image in the style while the layer paints with it. Declared after the mount
+  // effect, so on unmount the layer is gone before its image is released.
+  const fillPatternId = fillPattern?.id ?? null
+  useEffect(() => {
+    if (!isLoaded || !map) return
+    const image = fillPatternRef.current
+    const release = image ? retainMapImage(map, image) : null
+    if (map.getLayer(fillLayerId))
+      map.setPaintProperty(fillLayerId, 'fill-pattern', (fillPatternId ?? undefined) as never)
+    return () => {
+      try {
+        if (map.getStyle() && map.getLayer(fillLayerId))
+          map.setPaintProperty(fillLayerId, 'fill-pattern', undefined as never)
+      } catch {
+        // Map already destroyed during unmount
+      }
+      release?.()
+    }
+  }, [fillPatternId, fillLayerId, isLoaded, map, layerOrder])
 
   // Update the optional base-layer filter without rebuilding the source.
   useEffect(() => {
@@ -368,6 +474,12 @@ export function MapFillLayer({
     const timer = setTimeout(() => setVis([fillLayerId, lineLayerId], 'none'), fadeMs)
     return () => clearTimeout(timer)
   }, [visible, fadeEnabled, fadeMs, isLoaded, map, fillLayerId, lineLayerId, selectedLayerId])
+
+  // The outline highlight follows the host theme, which can change while the layer is mounted.
+  useEffect(() => {
+    if (!isLoaded || !map || selectionStyle !== 'line' || !map.getLayer(selectedLayerId)) return
+    map.setPaintProperty(selectedLayerId, 'line-color', selectionColor)
+  }, [isLoaded, map, selectedLayerId, selectionColor, selectionStyle])
 
   // Update paint when caller changes choropleth styling without remounting the layer.
   useEffect(() => {

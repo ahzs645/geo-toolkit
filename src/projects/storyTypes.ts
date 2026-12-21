@@ -36,6 +36,7 @@ export interface ProjectSceneInteractionDef {
   description?: string
   items: Array<{
     label: string
+    sceneId?: string
     sceneLabel: string
     group?: string
     /** Share of the explicitly described denominator, from 0 to 1. */
@@ -45,6 +46,8 @@ export interface ProjectSceneInteractionDef {
 }
 
 export interface ProjectSceneDef {
+  /** Stable across languages and reading links. */
+  id?: string
   label: string
   title: string
   text: string
@@ -78,8 +81,12 @@ export interface ProjectSceneDef {
   placeIds?: string[]
   highlights?: ProjectSceneHighlightDef[]
   layerOverrides?: Record<string, ProjectSceneLayerOverrideDef>
-  /** Replaces the auto-derived legend while this scene is active. */
-  legend?: Array<{ label: string; color: string }>
+  /**
+   * Replaces the auto-derived legend while this scene is active. An entry that
+   * names a `layerId` belongs to that layer: it is listed under the layer and
+   * dims with it. One without stands for the scene as a whole.
+   */
+  legend?: Array<{ label: string; color: string; layerId?: string }>
   /** Short pull-quote or statistic rendered beside the card body. */
   callout?: { label: string; value: string; detail?: string }
 }
@@ -105,7 +112,15 @@ export interface ProjectStoryLayerDef {
   id: string
   data: string
   /** Source transport. GeoJSON is the default; PMTiles requires sourceLayer. */
-  format?: 'geojson' | 'pmtiles' | 'climate-grid'
+  format?: 'geojson' | 'pmtiles' | 'climate-grid' | 'raster'
+  /** For raster transport, data is an XYZ or {bbox-epsg-3857} tile template. */
+  raster?: {
+    tileSize?: 256 | 512
+    minZoom?: number
+    maxZoom?: number
+    /** Limits tile requests to [west, south, east, north]. */
+    bounds?: [number, number, number, number]
+  }
   /** `data` points to a BCDataMapper native-grid-v1 manifest, not embedded cells. */
   climate?: ProjectStoryClimateDef
   /** Vector layer name inside a PMTiles archive. */
@@ -119,7 +134,7 @@ export interface ProjectStoryLayerDef {
     recordsProperty?: string
   }
   /** Geometry renderer. Omitted polygon remains the v1 default. */
-  geometry?: 'polygon' | 'point'
+  geometry?: 'polygon' | 'point' | 'line'
   idProperty: string
   labelProperty: string
   selectionTitleProperty?: string

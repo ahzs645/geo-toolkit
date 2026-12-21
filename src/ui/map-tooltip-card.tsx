@@ -19,10 +19,10 @@ type MapTooltipContent = {
 }
 
 /**
- * String counterpart for layer hoverHtml and imperative MapLibre/deck.gl popups.
+ * The same title, lines and rows without a frame, for a layer's `clickHtml`, which draws its own card.
  * Supply plain text: every title, label and value is escaped here.
  */
-export function mapTooltipHtml({ title, subtitle, lines = [], rows = [], footer }: MapTooltipContent): string {
+export function mapPopupHtml({ title, subtitle, lines = [], rows = [], footer }: MapTooltipContent): string {
   const detailRows = rows
     .filter(([, value]) => value != null && value !== '')
     .map(
@@ -31,14 +31,20 @@ export function mapTooltipHtml({ title, subtitle, lines = [], rows = [], footer 
     )
     .join('')
 
-  return `<div class="${TOOLTIP_CARD_CLASS}">
-    <div class="font-semibold leading-5">${escapeHtml(title)}</div>
+  return `<div class="font-semibold leading-5">${escapeHtml(title)}</div>
     ${subtitle ? `<div class="mt-1 text-muted-foreground">${escapeHtml(subtitle)}</div>` : ''}
     ${lines
       .filter(Boolean)
       .map((line) => `<div class="mt-1 text-muted-foreground">${escapeHtml(line)}</div>`)
       .join('')}
     ${detailRows ? `<div class="mt-1 space-y-0.5 text-muted-foreground">${detailRows}</div>` : ''}
-    ${footer ? `<div class="mt-2 font-semibold">${escapeHtml(footer)}</div>` : ''}
-  </div>`
+    ${footer ? `<div class="mt-2 font-semibold">${escapeHtml(footer)}</div>` : ''}`
+}
+
+/**
+ * String counterpart for layer hoverHtml and imperative MapLibre/deck.gl popups: `mapPopupHtml` in the
+ * tooltip's frame.
+ */
+export function mapTooltipHtml(content: MapTooltipContent): string {
+  return `<div class="${TOOLTIP_CARD_CLASS}">${mapPopupHtml(content)}</div>`
 }

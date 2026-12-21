@@ -1,4 +1,5 @@
-import { useEffect, type RefObject } from 'react'
+import { useEffect } from 'react'
+import type { DomRef } from '../ui/dom-ref.js'
 import { useWorkspaceInteractions } from './workspace-context.js'
 
 export const VISIBLE_MAP_PANELS_CHANGE = 'geo-toolkit:visible-map-panels-change'
@@ -9,7 +10,7 @@ export function workspaceMapPanels(target: EventTarget): readonly HTMLElement[] 
 }
 
 /** Portalled/sibling panels still belong to their workspace's interaction bus. */
-export function useVisibleMapPanel(ref: RefObject<HTMLElement>, active = true): void {
+export function useVisibleMapPanel(ref: DomRef<HTMLElement>, active = true): void {
   const target = useWorkspaceInteractions()
   useEffect(() => {
     const panel = ref.current

@@ -1,9 +1,13 @@
 import { useState, type ReactNode } from 'react'
-import { Brush, CartesianGrid, Line, LineChart, ReferenceArea, Tooltip, XAxis, YAxis } from 'recharts'
+import { Brush, CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts'
 import { SizedChart } from './XYPlot.js'
 import { rangeIndices, type NumericRange } from './geometry.js'
 import { axisStyle, tooltipStyle, tooltipWrapperStyle, numberLabel } from './axes.js'
-import type { ChartAxis, ChartSeries, TimelineRow } from './types.js'
+import type { ChartAxis, ChartBand, ChartReference, ChartSeries, TimelineRow } from './types.js'
+
+/** Room the x-axis label adds under the ticks, and its gap above the navigator, in pixels. */
+const X_LABEL_BAND = 24
+const X_LABEL_GAP = 6
 
 /** Controlled drag/brush range; hosts link the returned numeric interval to other plots. */
 export function TimeSeriesChart({
@@ -20,6 +24,8 @@ export function TimeSeriesChart({
   formatTooltipX,
   formatNavigatorX,
   showPoints = false,
+  references = [],
+  bands = [],
   empty = 'No observations.',
 }: {
   rows: TimelineRow[]
@@ -37,6 +43,10 @@ export function TimeSeriesChart({
   formatNavigatorX?: (value: number) => string
   /** Show observation markers, useful for sparse or aggregated series. */
   showPoints?: boolean
+  /** Opt-in threshold lines, drawn where the Y scale reaches them (see `ChartReference.extendScale`). */
+  references?: readonly ChartReference[]
+  /** Opt-in class bands behind the lines. They never change the Y scale. */
+  bands?: readonly ChartBand[]
   empty?: ReactNode
 }) {
   const [drag, setDrag] = useState<[number, number] | null>(null)
@@ -76,10 +86,18 @@ export function TimeSeriesChart({
               domain={['dataMin', 'dataMax']}
               tickFormatter={xAxis.format}
               ticks={xAxis.ticks ? [...xAxis.ticks] : undefined}
-              height={xAxis.label ? 45 : 30}
+              // The navigator starts where the axis band ends, so a label anchored to the band's bottom
+              // edge sat on the navigator's top border. Leave the label a gap above it.
+              height={xAxis.label ? 30 + X_LABEL_BAND : 30}
               label={
                 xAxis.label
-                  ? { value: xAxis.label, position: 'insideBottom', offset: 0, fill: axisStyle.stroke, fontSize: 11 }
+                  ? {
+                      value: xAxis.label,
+                      position: 'insideBottom',
+                      offset: X_LABEL_GAP,
+                      fill: axisStyle.stroke,
+                      fontSize: 11,
+                    }
                   : undefined
               }
               minTickGap={35}
@@ -106,6 +124,38 @@ export function TimeSeriesChart({
               labelFormatter={(value) => (formatTooltipX ?? xAxis.format ?? numberLabel)(Number(value))}
               formatter={(value, name) => [value == null ? 'Missing' : formatValue(Number(value)), name]}
             />
+            {bands.map((band) => (
+              <ReferenceArea
+                key={`band-${band.id}`}
+                y1={band.from ?? undefined}
+                y2={band.to ?? undefined}
+                fill={band.color}
+                fillOpacity={band.opacity ?? 0.14}
+                stroke="none"
+                ifOverflow="hidden"
+                label={
+                  band.label
+                    ? { value: band.label, position: 'insideRight', fill: axisStyle.stroke, fontSize: 10 }
+                    : undefined
+                }
+              />
+            ))}
+            {references.map((reference) => (
+              <ReferenceLine
+                key={`reference-${reference.id}`}
+                y={reference.value}
+                stroke={reference.color ?? 'hsl(var(--muted-foreground))'}
+                strokeDasharray={reference.dashed === false ? undefined : '5 4'}
+                strokeWidth={1.25}
+                ifOverflow={reference.extendScale ? 'extendDomain' : 'hidden'}
+                label={{
+                  value: reference.label,
+                  position: 'insideTopLeft',
+                  fill: reference.color ?? axisStyle.stroke,
+                  fontSize: 10,
+                }}
+              />
+            ))}
             {series.map((item) => (
               <Line
                 key={item.id}

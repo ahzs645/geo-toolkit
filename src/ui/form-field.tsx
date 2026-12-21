@@ -10,7 +10,12 @@ import {
   type SelectHTMLAttributes,
 } from 'react'
 import { cn } from '../utils.js'
-import { resolveNumberFieldInput, stepNumberFieldValue, type NumberFieldPolicy } from './number-field.js'
+import {
+  formatNumberFieldValue,
+  resolveNumberFieldInput,
+  stepNumberFieldValue,
+  type NumberFieldPolicy,
+} from './number-field.js'
 
 export const FORM_INPUT_CLASS =
   'w-full min-w-0 rounded-md border border-input bg-background px-2 py-1.5 text-base text-foreground md:text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50'
@@ -176,6 +181,74 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(funct
   )
 })
 
+export interface CheckboxFieldProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'type' | 'checked' | 'defaultChecked' | 'onChange' | 'children'
+> {
+  label: ReactNode
+  checked: boolean
+  onCheckedChange: (checked: boolean) => void
+  /** A line of help under the label, associated with the checkbox. */
+  description?: ReactNode
+  inputClassName?: string
+  labelClassName?: string
+}
+
+/**
+ * A checkbox and its label, for an option inside a form or sidebar ("Hide edge
+ * candidates"). Use `ToggleRow` for a layer or data source switched on and off.
+ */
+export const CheckboxField = forwardRef<HTMLInputElement, CheckboxFieldProps>(function CheckboxField(
+  {
+    label,
+    checked,
+    onCheckedChange,
+    description,
+    className,
+    inputClassName,
+    labelClassName,
+    id,
+    disabled,
+    'aria-describedby': ariaDescribedBy,
+    ...props
+  },
+  ref,
+) {
+  const generated = useId()
+  const inputId = id ?? generated
+  const helpId = `${inputId}-description`
+  return (
+    <div className={cn('min-w-0 text-xs', className)}>
+      <label
+        htmlFor={inputId}
+        className={cn(
+          'flex min-w-0 items-start gap-2 text-foreground touch:min-h-10 touch:items-center',
+          disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
+          labelClassName,
+        )}
+      >
+        <input
+          {...props}
+          ref={ref}
+          id={inputId}
+          type="checkbox"
+          checked={checked}
+          disabled={disabled}
+          aria-describedby={descriptionIds(ariaDescribedBy, description != null ? helpId : undefined)}
+          onChange={(event) => onCheckedChange(event.target.checked)}
+          className={cn('mt-0.5 size-3.5 shrink-0 accent-primary touch:mt-0', inputClassName)}
+        />
+        <span className="min-w-0">{label}</span>
+      </label>
+      {description != null && (
+        <p id={helpId} className="mt-1 pl-[1.375rem] text-xs leading-4 text-muted-foreground">
+          {description}
+        </p>
+      )}
+    </div>
+  )
+})
+
 interface NumericFieldCommon
   extends
     Omit<
@@ -200,6 +273,8 @@ interface NumericFieldCommon
   unitClassName?: string
   /** Optional display rounding. Omit to retain the source value's full precision. */
   precision?: number
+  /** Show every one of `precision`'s decimals (`283.00`) rather than dropping trailing zeros (`283`). */
+  fixedDecimals?: boolean
 }
 
 export interface NumberFieldProps extends NumericFieldCommon {
@@ -228,6 +303,7 @@ function NumericField({
   max,
   step = 1,
   precision,
+  fixedDecimals,
   unit,
   suffix,
   hint,
@@ -253,8 +329,7 @@ function NumericField({
   const helpId = descriptionId ?? `${inputId}-description`
   // Display source precision unless a caller explicitly requests a rounded edit
   // surface. Formatting must never alter an untouched measurement on blur.
-  const format = (n: number | null) =>
-    n === null ? '' : precision === undefined ? String(n) : String(Number(n.toFixed(precision)))
+  const format = (n: number | null) => formatNumberFieldValue(n, { precision, fixedDecimals })
   const [input, setInput] = useState({ value, text: format(value) })
   const dirty = useRef(false)
   const draft = input.value === value ? input.text : format(value)

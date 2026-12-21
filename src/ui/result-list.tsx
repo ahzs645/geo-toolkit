@@ -5,21 +5,47 @@ import { InlineAlert } from './map-panels.js'
 import { TextButton } from './text-button.js'
 import { formatNumber } from '../format/index.js'
 
-export type ResultRowAccent = 'sky' | 'green' | 'cyan' | 'amber' | 'violet' | 'orange' | 'rose' | 'teal'
+/**
+ * `theme` (the default) reads the `selected` tokens, which a host theme can recolour; their defaults
+ * are sky's. The named palettes stay fixed, for a list that keeps its page's own colour.
+ */
+export type ResultRowAccent = 'theme' | 'sky' | 'green' | 'cyan' | 'amber' | 'violet' | 'orange' | 'rose' | 'teal'
 
-// Selected rows get a tint plus a left bar, so selection does not rely on colour alone.
+// Selected rows get a tint plus a thin inset outline (not an accent stripe), so selection does not
+// rely on the fill's colour alone.
 const selectedClasses: Record<ResultRowAccent, string> = {
-  sky: 'bg-sky-50 shadow-[inset_3px_0_0_theme(colors.sky.500)] dark:bg-sky-950/30',
-  green: 'bg-green-50 shadow-[inset_3px_0_0_theme(colors.green.500)] dark:bg-green-950/30',
-  cyan: 'bg-cyan-50 shadow-[inset_3px_0_0_theme(colors.cyan.500)] dark:bg-cyan-950/30',
-  amber: 'bg-amber-50 shadow-[inset_3px_0_0_theme(colors.amber.500)] dark:bg-amber-950/30',
-  violet: 'bg-violet-50 shadow-[inset_3px_0_0_theme(colors.violet.500)] dark:bg-violet-950/30',
-  orange: 'bg-orange-50 shadow-[inset_3px_0_0_theme(colors.orange.500)] dark:bg-orange-950/30',
-  rose: 'bg-rose-50 shadow-[inset_3px_0_0_theme(colors.rose.500)] dark:bg-rose-950/30',
-  teal: 'bg-teal-50 shadow-[inset_3px_0_0_theme(colors.teal.500)] dark:bg-teal-950/30',
+  theme: 'bg-selected ring-1 ring-inset ring-selected-border',
+  sky: 'bg-sky-50 ring-1 ring-inset ring-sky-300 dark:bg-sky-950/30 dark:ring-sky-800',
+  green: 'bg-green-50 ring-1 ring-inset ring-green-300 dark:bg-green-950/30 dark:ring-green-800',
+  cyan: 'bg-cyan-50 ring-1 ring-inset ring-cyan-300 dark:bg-cyan-950/30 dark:ring-cyan-800',
+  amber: 'bg-amber-50 ring-1 ring-inset ring-amber-300 dark:bg-amber-950/30 dark:ring-amber-800',
+  violet: 'bg-violet-50 ring-1 ring-inset ring-violet-300 dark:bg-violet-950/30 dark:ring-violet-800',
+  orange: 'bg-orange-50 ring-1 ring-inset ring-orange-300 dark:bg-orange-950/30 dark:ring-orange-800',
+  rose: 'bg-rose-50 ring-1 ring-inset ring-rose-300 dark:bg-rose-950/30 dark:ring-rose-800',
+  teal: 'bg-teal-50 ring-1 ring-inset ring-teal-300 dark:bg-teal-950/30 dark:ring-teal-800',
+}
+
+// A selected row's detail continues its outline down the sides and along the bottom, so the two read
+// as one box.
+const selectedDetailClasses: Record<ResultRowAccent, string> = {
+  theme:
+    'bg-selected shadow-[inset_1px_0_0_theme(colors.selected.border),inset_-1px_-1px_0_theme(colors.selected.border)]',
+  sky: 'bg-sky-50 shadow-[inset_1px_0_0_theme(colors.sky.300),inset_-1px_-1px_0_theme(colors.sky.300)] dark:bg-sky-950/30 dark:shadow-[inset_1px_0_0_theme(colors.sky.800),inset_-1px_-1px_0_theme(colors.sky.800)]',
+  green:
+    'bg-green-50 shadow-[inset_1px_0_0_theme(colors.green.300),inset_-1px_-1px_0_theme(colors.green.300)] dark:bg-green-950/30 dark:shadow-[inset_1px_0_0_theme(colors.green.800),inset_-1px_-1px_0_theme(colors.green.800)]',
+  cyan: 'bg-cyan-50 shadow-[inset_1px_0_0_theme(colors.cyan.300),inset_-1px_-1px_0_theme(colors.cyan.300)] dark:bg-cyan-950/30 dark:shadow-[inset_1px_0_0_theme(colors.cyan.800),inset_-1px_-1px_0_theme(colors.cyan.800)]',
+  amber:
+    'bg-amber-50 shadow-[inset_1px_0_0_theme(colors.amber.300),inset_-1px_-1px_0_theme(colors.amber.300)] dark:bg-amber-950/30 dark:shadow-[inset_1px_0_0_theme(colors.amber.800),inset_-1px_-1px_0_theme(colors.amber.800)]',
+  violet:
+    'bg-violet-50 shadow-[inset_1px_0_0_theme(colors.violet.300),inset_-1px_-1px_0_theme(colors.violet.300)] dark:bg-violet-950/30 dark:shadow-[inset_1px_0_0_theme(colors.violet.800),inset_-1px_-1px_0_theme(colors.violet.800)]',
+  orange:
+    'bg-orange-50 shadow-[inset_1px_0_0_theme(colors.orange.300),inset_-1px_-1px_0_theme(colors.orange.300)] dark:bg-orange-950/30 dark:shadow-[inset_1px_0_0_theme(colors.orange.800),inset_-1px_-1px_0_theme(colors.orange.800)]',
+  rose: 'bg-rose-50 shadow-[inset_1px_0_0_theme(colors.rose.300),inset_-1px_-1px_0_theme(colors.rose.300)] dark:bg-rose-950/30 dark:shadow-[inset_1px_0_0_theme(colors.rose.800),inset_-1px_-1px_0_theme(colors.rose.800)]',
+  teal: 'bg-teal-50 shadow-[inset_1px_0_0_theme(colors.teal.300),inset_-1px_-1px_0_theme(colors.teal.300)] dark:bg-teal-950/30 dark:shadow-[inset_1px_0_0_theme(colors.teal.800),inset_-1px_-1px_0_theme(colors.teal.800)]',
 }
 
 const focusClasses: Record<ResultRowAccent, string> = {
+  theme: 'focus-visible:ring-selected-focus',
   sky: 'focus-visible:ring-sky-500',
   green: 'focus-visible:ring-green-500',
   cyan: 'focus-visible:ring-cyan-500',
@@ -57,7 +83,7 @@ export function ResultRow({
   dotColor,
   trailing,
   selected = false,
-  accent = 'sky',
+  accent = 'theme',
   className,
   type = 'button',
   ...props
@@ -91,6 +117,23 @@ export function ResultRow({
       )}
     </button>
   )
+}
+
+/**
+ * Detail shown under a selected `ResultRow`, in the same list item. It carries
+ * the row's tint and left bar on, so the two read as one selected item, and
+ * lines its content up with the row's title. Assumes the row has a marker.
+ */
+export function ResultRowDetail({
+  accent = 'theme',
+  className,
+  children,
+}: {
+  accent?: ResultRowAccent
+  className?: string
+  children: ReactNode
+}) {
+  return <div className={cn('pb-3 pl-8 pr-3 text-xs', selectedDetailClasses[accent], className)}>{children}</div>
 }
 
 type ListHeaderProps = {
