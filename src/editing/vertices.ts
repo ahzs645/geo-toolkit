@@ -96,8 +96,14 @@ export function geometryHandles(geometry: Geometry): { vertices: GeometryVertex[
   visit(geometry, [])
   return { vertices, edges }
 }
-export function editVertex(geometry: Geometry, address: VertexAddress, point: Coordinate): Geometry {
-  if (!point.every(Number.isFinite) || Math.abs(point[0]) > 180 || Math.abs(point[1]) > 90)
+export function editVertex(
+  geometry: Geometry,
+  address: VertexAddress,
+  point: Coordinate,
+  space: 'geographic' | 'planar' = 'geographic',
+): Geometry {
+  if (!point.every(Number.isFinite)) throw Error('Use finite coordinates.')
+  if (space === 'geographic' && (Math.abs(point[0]) > 180 || Math.abs(point[1]) > 90))
     throw new Error('Use longitude −180…180 and latitude −90…90.')
   const next = structuredClone(geometry),
     target = leaf(next, address.collections)

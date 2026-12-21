@@ -1024,7 +1024,7 @@ host tooltips and data attributes.
 Import the optional `@pgmaps/geo-toolkit/editing` entry point to keep the topology engine off other routes.
 Use `finishSketch`, `geometryHandles`, `editVertex`, `insertVertex`, `removeVertex` and
 `snapCoordinate` for geographic map input. Supply a pixel projection to snapping.
-Closing vertices stay paired. Use immutable snapshots with `startHistory`, `applyEdit`,
+For projected coordinates, pass `'planar'` as the fourth argument to `editVertex`. Closing vertices stay paired. Use immutable snapshots with `startHistory`, `applyEdit`,
 `undoEdit` and `redoEdit` for an entire change, including any temporary geometry.
 
 For area and distance, project all coordinates into the same suitable planar CRS first.

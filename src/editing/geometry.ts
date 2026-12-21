@@ -1,5 +1,6 @@
 import type { Polygon, MultiPolygon, LineString, MultiLineString, Position, Point } from 'geojson'
-import clipping, { type MultiPolygon as Coordinates } from 'polygon-clipping'
+import * as clipping from 'polyclip-ts'
+type Coordinates = ReturnType<typeof clipping.union>
 import GeoJSONReader from 'jsts/org/locationtech/jts/io/GeoJSONReader.js'
 import GeoJSONWriter from 'jsts/org/locationtech/jts/io/GeoJSONWriter.js'
 import GeometryFactory from 'jsts/org/locationtech/jts/geom/GeometryFactory.js'

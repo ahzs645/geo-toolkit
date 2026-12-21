@@ -120,6 +120,9 @@ describe('planar editing', () => {
   it('edits paired closing vertices and snaps in screen space', () => {
     const { vertices, edges } = geometryHandles(outer)
     const addr = vertices[0].address
+    expect(() => editVertex(outer, addr, [1400000, 550000])).toThrow()
+    const projected = editVertex(outer, addr, [1400000, 550000], 'planar')
+    expect(geometryHandles(projected).vertices[0].point).toEqual([1400000, 550000])
     expect(snapCoordinate([1, 1], [outer], ([x, y]) => ({ x, y }))).toEqual([0, 0])
     const g = editVertex(rect(0, 0, 1, 1), addr, [-1, 0])
     expect(g.type === 'Polygon' && g.coordinates[0][4]).toEqual([-1, 0])
