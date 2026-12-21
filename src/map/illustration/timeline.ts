@@ -100,8 +100,8 @@ export function playMapStory(
     playing = false,
     following = steps.some((step) => step.camera !== undefined)
   const owner = {}
-  const interrupt = (e: { storyOwner?: object }) => {
-    if (e.storyOwner !== owner) following = false
+  const interrupt = (e: object) => {
+    if (!('storyOwner' in e) || e.storyOwner !== owner) following = false
   }
   const paint = (seek = false) => {
     const frame = sequence.sample(elapsed)
