@@ -22,8 +22,23 @@ function run(args, cwd, capture = false, env = process.env) {
 try {
   // Build first with toolkit:build. Packing must not depend on app aliases or data.
   const packed = JSON.parse(run(['pack', '--ignore-scripts', '--json', '--pack-destination', scratch], root, true))[0]
-  if (packed.files.some(({ path: file }) => /(?:^|\/)src\/|\.test\.|test-results/.test(file)))
+  // TypeScript preserves the nested GraphKit module's directory structure.
+  // Only compiled modules and declarations may appear under that source path.
+  if (
+    packed.files.some(({ path: file }) => {
+      if (/\.test\.|test-results/.test(file)) return true
+      if (file.startsWith('dist/graph-kit/src/'))
+        return !/^dist\/graph-kit\/src\/(?:interactive\/|react\/)?[\w-]+(?:\.js|\.d\.ts)$/.test(file)
+      return /(?:^|\/)src\//.test(file)
+    })
+  )
     throw new Error('Packed artifact contains source/tests instead of compiled exports.')
+  for (const module of ['Timeline', 'Scatter', 'XY']) {
+    for (const ext of ['js', 'd.ts']) {
+      const name = `dist/graph-kit/src/interactive/${module}.${ext}`
+      if (!packed.files.some(({ path: file }) => file === name)) throw new Error(`Packed artifact is missing ${name}`)
+    }
+  }
   for (const name of ['LICENSE', 'LICENSE-OpenIndoorMaps.txt', 'NOTICE-OpenIndoorMaps.md']) {
     if (!packed.files.some(({ path: file }) => file === name)) throw new Error(`Packed artifact is missing ${name}`)
   }
