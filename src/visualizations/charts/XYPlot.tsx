@@ -2,7 +2,14 @@ import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { Button } from '../../ui/button.js'
 import { useElementSize } from '../../ui/use-element-size.js'
 
-import { projectDomain, zoomDomain, plotBounds, type XYDomain, type XYSelection, type PlotInsets } from './geometry.js'
+import {
+  projectDomain,
+  changeViewport,
+  plotBounds,
+  type XYDomain,
+  type XYSelection,
+  type PlotInsets,
+} from './geometry.js'
 
 export function SizedChart({ height, children }: { height: number; children: (width: number) => ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -42,6 +49,7 @@ export function XYPlot({
     if (controlledZoom === undefined) setLocalZoom(value)
     onZoom?.(value)
   }
+  const [touch, setTouch] = useState(false)
   const [drag, setDrag] = useState<XYSelection | null>(null)
   const domain = zoom ?? extent
   const pointerValue = (event: PointerEvent<HTMLDivElement>): readonly [number, number] | null => {
@@ -59,20 +67,29 @@ export function XYPlot({
       role="group"
       data-testid="xy-plot"
       tabIndex={0}
-      aria-label={`${label}; drag to zoom both axes, press + to zoom or Home to reset`}
+      aria-label={label}
+      aria-description="Drag to zoom both axes. Use plus or minus to zoom, arrows to pan, and Home to reset."
       onKeyDown={(event) => {
-        if (event.target !== event.currentTarget) return
-        if (event.key === 'Home') {
+        if (event.ctrlKey || event.metaKey || event.altKey || (event.target as Element).closest('button')) return
+        if (event.key === 'Escape' && drag) {
+          setDrag(null)
+          event.stopPropagation()
           event.preventDefault()
-          setZoom(null)
+          return
         }
-        if (event.key === '+' || event.key === '=') {
-          event.preventDefault()
-          setZoom(zoomDomain(domain))
-        }
+        const pan = event.key.startsWith('Arrow')
+        if (pan && (!zoom || event.target !== event.currentTarget)) return
+        if (!pan && !['Home', '0', '+', '=', '-'].includes(event.key)) return
+        event.stopPropagation()
+        event.preventDefault()
+        setZoom(event.key === 'Home' || event.key === '0' ? null : changeViewport(domain, extent, event.key))
       }}
       onPointerDown={(event) => {
-        if (event.pointerType === 'touch' || event.button !== 0) return
+        if (event.pointerType === 'touch') {
+          setTouch(true)
+          return
+        }
+        if (event.button !== 0 || !event.isPrimary) return
         const point = pointerValue(event)
         if (point) {
           event.currentTarget.setPointerCapture(event.pointerId)
@@ -102,6 +119,40 @@ export function XYPlot({
       onPointerCancel={() => setDrag(null)}
     >
       <SizedChart height={height}>{(width) => children(width, domain, drag)}</SizedChart>
+      {touch && (
+        <div
+          role="group"
+          aria-label="Chart navigation"
+          className="absolute bottom-1 right-2 flex gap-1"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {[
+            ['+', 'Zoom in', '+'],
+            ['-', 'Zoom out', '−'],
+            ...(zoom
+              ? [
+                  ['ArrowLeft', 'Pan left', '←'],
+                  ['ArrowRight', 'Pan right', '→'],
+                  ['ArrowUp', 'Pan up', '↑'],
+                  ['ArrowDown', 'Pan down', '↓'],
+                ]
+              : []),
+          ].map(([key, title, icon]) => (
+            <Button
+              key={key}
+              aria-label={title}
+              title={title}
+              size="sm"
+              variant="outline"
+              className="size-8 bg-background p-0"
+              disabled={key === '-' && !zoom}
+              onClick={() => setZoom(changeViewport(domain, extent, key))}
+            >
+              {icon}
+            </Button>
+          ))}
+        </div>
+      )}
       {zoom && (
         <Button
           className="absolute right-3 top-2 h-7 bg-background/90 px-2 text-xs shadow-sm"
