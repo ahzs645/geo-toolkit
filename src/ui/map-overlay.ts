@@ -9,6 +9,17 @@ export const MAP_OVERLAY_Z = {
 } as const
 
 /**
+ * The two surfaces map chrome is drawn on, so its corners, edges and shadows match on every map.
+ * `control`: small things in the map's margin (the zoom buttons, the scale, a status line, a chip).
+ * `panel`: a floating panel read or worked in (the legend, the timeline). Both sit `0.5rem` from the
+ * map's edge.
+ */
+export const MAP_CHROME_SURFACE = {
+  control: 'rounded-md border border-border bg-background/90 shadow-sm backdrop-blur-sm',
+  panel: 'rounded-lg border border-border bg-background/95 shadow-md backdrop-blur',
+} as const
+
+/**
  * A map control stack while a panel in it is open (a `MapLayersControl` with `data-state="open"`):
  * over the legend and MapLibre's popups, which share or sit just above the controls' tier, and under
  * the overlays. Without it an open Layers panel long enough to reach the legend drew under it, and

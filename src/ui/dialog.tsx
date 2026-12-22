@@ -144,7 +144,7 @@ const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.C
                       ? 'workspace-sm:left-auto workspace-sm:top-0 workspace-sm:max-h-none workspace-sm:w-[min(24rem,calc(100%-1.5rem))] workspace-sm:rounded-none workspace-sm:rounded-l-2xl'
                       : 'workspace-sm:inset-x-auto workspace-sm:bottom-auto workspace-sm:left-[50%] workspace-sm:top-[50%] workspace-sm:max-h-[calc(100dvh-2rem)] workspace-sm:w-[calc(100%-2rem)] workspace-sm:max-w-lg workspace-sm:rounded-2xl',
                   )
-                : 'left-[50%] top-[50%] grid w-[calc(100%-2rem)] max-w-lg gap-4 rounded-xl border border-border bg-background p-6 shadow-xl',
+                : 'left-[50%] top-[50%] grid w-[calc(100%-2rem)] max-w-lg gap-4 rounded-2xl border border-border bg-background p-6 shadow-xl',
               embedded &&
                 (variant !== 'sheet'
                   ? 'max-h-[calc(100%-2rem)]'

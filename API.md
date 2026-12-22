@@ -545,6 +545,14 @@ carries `data-sheet-wide` for host styling.
 closure. `RecordDialog`'s footer uses the same close lifecycle. Keep this callback
 timing in mind when a host conditionally mounts dialogs.
 
+`RecordEntry` (`ui/record-dialog`) is one dated entry in a record's history: a
+title, a line of facts, an optional marker and `aside`. Given `children` it opens
+in place (`defaultOpen` to start open); without them it is a plain row.
+
+`MAP_CHROME_SURFACE` (`ui/map-overlay`) holds the two surfaces map chrome is
+drawn on: `control` (zoom, scale, status, chips) and `panel` (legend, timeline).
+Use it for a host's own chrome so corners, borders and shadows match.
+
 `DialogShell expandable` (and `PanelDialog`) adds a *Full screen* button beside
 the close button. The panel then fills the window, or the embedding workspace,
 whatever height and width classes the host passed; each opening starts at the

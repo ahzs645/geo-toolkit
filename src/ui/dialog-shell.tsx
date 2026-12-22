@@ -241,7 +241,7 @@ export function DialogShell({
           )}
           <div
             className={cn(
-              'bg-muted/20 p-3 workspace-sm:min-h-0 workspace-sm:flex-1 workspace-sm:overflow-y-auto workspace-sm:overscroll-contain workspace-sm:p-6',
+              'bg-muted/20 p-4 workspace-sm:min-h-0 workspace-sm:flex-1 workspace-sm:overflow-y-auto workspace-sm:overscroll-contain workspace-sm:p-6',
               bodyClassName,
             )}
           >
@@ -250,7 +250,8 @@ export function DialogShell({
         </div>
 
         {footer && (
-          <footer className="shrink-0 border-t border-border bg-background/90 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] workspace-sm:p-4">
+          // The title, the body and the footer share one left and right edge.
+          <footer className="shrink-0 border-t border-border bg-background/90 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 workspace-sm:px-6 workspace-sm:py-4">
             {footer}
           </footer>
         )}

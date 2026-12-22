@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { cn } from '../utils.js'
 import { DialogShell, type DialogShellProps } from './dialog-shell.js'
 import { DialogClose } from './dialog.js'
@@ -88,6 +89,78 @@ export function RecordEmptyState({
       <p className="text-sm font-medium text-foreground">{title}</p>
       {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       {children && <div className="mt-4 flex justify-center">{children}</div>}
+    </div>
+  )
+}
+
+/**
+ * One dated entry in a record's history (an inspection, a report, a sample): what it is, then a line
+ * of facts. With `children` the entry opens in place, so the rest of the history stays in view;
+ * without them it is a plain row with nothing to press.
+ */
+export function RecordEntry({
+  title,
+  meta,
+  marker,
+  aside,
+  defaultOpen = false,
+  children,
+  className,
+}: {
+  title: ReactNode
+  /** The line under the title, e.g. "Routine · 3 violations". */
+  meta?: ReactNode
+  /** A small mark before the title, e.g. a status dot. Give it text for screen readers when its colour means something. */
+  marker?: ReactNode
+  /** Short text on the right, e.g. a date. */
+  aside?: ReactNode
+  /** Starts open; the reader's own choice holds after that. */
+  defaultOpen?: boolean
+  children?: ReactNode
+  className?: string
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+  const contentId = useId()
+  const expandable = children != null && children !== false
+  const heading = (
+    <>
+      {marker && <span className="flex h-5 shrink-0 items-center">{marker}</span>}
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium leading-5 text-foreground">{title}</span>
+        {meta && <span className="mt-0.5 block text-xs text-muted-foreground">{meta}</span>}
+      </span>
+      {aside && <span className="shrink-0 text-xs leading-5 text-muted-foreground">{aside}</span>}
+    </>
+  )
+  const headingClass = 'flex w-full items-start gap-3 px-3 py-2.5 text-left workspace-sm:px-4'
+
+  return (
+    <div data-record-entry="" className={cn('rounded-lg border border-border bg-background', className)}>
+      {expandable ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={contentId}
+          onClick={() => setOpen((value) => !value)}
+          className={cn(
+            headingClass,
+            'rounded-lg transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          )}
+        >
+          {heading}
+          <ChevronDown
+            aria-hidden="true"
+            className={cn('mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')}
+          />
+        </button>
+      ) : (
+        <div className={headingClass}>{heading}</div>
+      )}
+      {expandable && (
+        <div id={contentId} hidden={!open} className="border-t border-border px-3 workspace-sm:px-4">
+          {children}
+        </div>
+      )}
     </div>
   )
 }

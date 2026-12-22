@@ -16,7 +16,7 @@ import {
 } from 'react'
 import { Check, ChevronDown, Loader2, Search, X } from 'lucide-react'
 import { cn } from '../utils.js'
-import { MAP_OVERLAY_Z } from './map-overlay.js'
+import { MAP_CHROME_SURFACE, MAP_OVERLAY_Z } from './map-overlay.js'
 import { useOverlayScrollbar } from './overlay-scrollbar.js'
 import { StatGroup, StatTileBody } from './stat-group.js'
 import { useIsMobile } from '../workspace/useIsMobile.js'
@@ -74,7 +74,8 @@ export function MapOverlay({
     <div
       data-map-chrome=""
       className={cn(
-        'absolute rounded-md border border-border bg-background/90 shadow-sm backdrop-blur-sm',
+        'absolute',
+        MAP_CHROME_SURFACE.control,
         MAP_OVERLAY_Z.controls,
         clearChrome ? overlayChromePositions[position] : overlayPositions[position],
         className,
@@ -99,15 +100,7 @@ export function MapOverlayContent({ className, ...props }: ComponentPropsWithout
 }
 
 export function MapPanel({ className, ...props }: ComponentPropsWithoutRef<'div'>) {
-  return (
-    <div
-      className={cn(
-        'max-h-[calc(100%-5rem)] overflow-auto rounded-xl bg-background/95 shadow-lg backdrop-blur-sm',
-        className,
-      )}
-      {...props}
-    />
-  )
+  return <div className={cn('max-h-[calc(100%-5rem)] overflow-auto', MAP_CHROME_SURFACE.panel, className)} {...props} />
 }
 
 export function MapPanelHeader({ className, ...props }: ComponentPropsWithoutRef<'div'>) {
@@ -1211,7 +1204,7 @@ export function MapLegendPanel({
         else root.style.setProperty(name, value)
       }
       if (bottomCorner) {
-        const footprint = `calc(0.625rem + ${Math.ceil(rect.height)}px)`
+        const footprint = `calc(0.5rem + ${Math.ceil(rect.height)}px)`
         set('--map-legend-panel-visible-height', footprint)
         set('--map-legend-stack-height', `calc(${footprint} + var(--map-bottom-right-controls-height, 0px))`)
       } else {
@@ -1245,29 +1238,30 @@ export function MapLegendPanel({
       data-map-legend-panel=""
       data-collapsed={isCollapsed || undefined}
       className={cn(
-        // Inset like MapLibre's attribution and the zoom controls, so the
+        // Inset like the zoom controls and MapLibre's attribution, so the
         // right-hand chrome shares one edge.
-        'absolute right-2.5 flex flex-col rounded-lg border border-border bg-background/95 px-2.5 py-2 shadow-xl backdrop-blur workspace-desktop:rounded-xl workspace-desktop:px-3 workspace-desktop:py-2.5',
+        'absolute right-2 flex flex-col px-2.5 py-2 workspace-desktop:px-3 workspace-desktop:py-2.5',
+        MAP_CHROME_SURFACE.panel,
         MAP_OVERLAY_Z.legend,
         // The legend stacks on MapLibre's attribution, which keeps the corner
         // (above a timeline, when one is shown, and on phones the sheet), so
         // opening the legend moves nothing below it. Never taller than the
         // map leaves room for beside the top controls: the content scrolls
         // instead.
-        'bottom-[calc(var(--map-mobile-sheet-visible-height,0px)_+_var(--map-timeline-height,0px)_+_var(--map-safe-bottom-offset,0px)_+_var(--map-bottom-right-controls-height,0px)_+_0.625rem)] max-h-[max(6rem,calc(100%_-_var(--map-mobile-sheet-visible-height,0px)_-_var(--map-timeline-height,0px)_-_var(--map-bottom-right-controls-height,0px)_-_var(--map-mobile-toolbar-height,0px)_-_14rem))] workspace-desktop:bottom-[calc(var(--map-timeline-height,0px)_+_var(--map-bottom-right-controls-height,0px)_+_0.625rem)]',
+        'bottom-[calc(var(--map-mobile-sheet-visible-height,0px)_+_var(--map-timeline-height,0px)_+_var(--map-safe-bottom-offset,0px)_+_var(--map-bottom-right-controls-height,0px)_+_0.5rem)] max-h-[max(6rem,calc(100%_-_var(--map-mobile-sheet-visible-height,0px)_-_var(--map-timeline-height,0px)_-_var(--map-bottom-right-controls-height,0px)_-_var(--map-mobile-toolbar-height,0px)_-_14rem))] workspace-desktop:bottom-[calc(var(--map-timeline-height,0px)_+_var(--map-bottom-right-controls-height,0px)_+_0.5rem)]',
         // Widths follow the map, not the viewport, so an embedded or
         // side-by-side map keeps the panel inside it. Collapsed, the pill
         // shrinks to its title instead of keeping the expanded width as an
         // empty box; the cap still stops long titles outgrowing the panel.
         width === 'sm' &&
-          (isCollapsed ? 'w-auto max-w-[min(14rem,calc(100%_-_1.25rem))]' : 'w-[min(14rem,calc(100%_-_1.25rem))]'),
+          (isCollapsed ? 'w-auto max-w-[min(14rem,calc(100%_-_1rem))]' : 'w-[min(14rem,calc(100%_-_1rem))]'),
         width === 'md' &&
           (isCollapsed
-            ? 'w-auto max-w-[min(18rem,calc(100%_-_1.25rem))]'
-            : 'w-[min(18rem,calc(100%_-_1.25rem))] workspace-desktop:w-auto workspace-desktop:min-w-[min(12rem,calc(100%_-_1.25rem))] workspace-desktop:max-w-[min(18rem,calc(100%_-_1.25rem))]'),
+            ? 'w-auto max-w-[min(18rem,calc(100%_-_1rem))]'
+            : 'w-[min(18rem,calc(100%_-_1rem))] workspace-desktop:w-auto workspace-desktop:min-w-[min(12rem,calc(100%_-_1rem))] workspace-desktop:max-w-[min(18rem,calc(100%_-_1rem))]'),
         width === 'lg' &&
-          (isCollapsed ? 'w-auto max-w-[min(22rem,calc(100%_-_1.25rem))]' : 'w-[min(22rem,calc(100%_-_1.25rem))]'),
-        width === 'fit' && 'w-auto max-w-[min(18rem,calc(100%_-_1.25rem))]',
+          (isCollapsed ? 'w-auto max-w-[min(22rem,calc(100%_-_1rem))]' : 'w-[min(22rem,calc(100%_-_1rem))]'),
+        width === 'fit' && 'w-auto max-w-[min(18rem,calc(100%_-_1rem))]',
         className,
       )}
     >
