@@ -57,6 +57,7 @@ export function MobileFeatureCard({
   showDockAction = true,
   stackId = 'feature',
   closeLabel = 'Close feature card',
+  headerAction,
   onClose,
 }: {
   title: ReactNode
@@ -65,6 +66,8 @@ export function MobileFeatureCard({
   className?: string
   /** Accessible name of the close button, for a card that is not a feature. */
   closeLabel?: string
+  /** A small control beside the close button, such as an (i). It does not drag the card. */
+  headerAction?: ReactNode
   cardKey?: string | number
   /**
    * Change to bring the card to the front of the stack without resetting it,
@@ -638,7 +641,12 @@ export function MobileFeatureCard({
                   ) : null}
                 </button>
               ) : (
-                <div className="min-w-0 flex-1 py-0.5 pr-1 text-left">
+                <div
+                  className={cn(
+                    'min-w-0 flex-1 py-0.5 pr-1 text-left',
+                    !subtitle && 'flex min-h-11 flex-col justify-center',
+                  )}
+                >
                   <div id={titleId} className="truncate text-base font-semibold leading-tight text-foreground">
                     {title}
                   </div>
@@ -648,6 +656,7 @@ export function MobileFeatureCard({
                 </div>
               )}
               <div ref={actionsRef} className="flex shrink-0 items-center gap-1">
+                {headerAction}
                 {canDockBehindControls ? (
                   <button
                     type="button"

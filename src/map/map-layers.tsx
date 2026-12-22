@@ -62,7 +62,18 @@ export {
   parseTerrainAnalysisTileUrl,
   terrainAnalysisTilePlan,
   terrainAnalysisMargins,
+  type ReliefStretch,
+  type ReliefTileParams,
   type TerrainAnalysisDem,
   type TerrainAnalysisTileParams,
 } from './layers/terrain-analysis-tiles.js'
+export {
+  MapRelief,
+  ReliefLegend,
+  useReliefStretch,
+  DEFAULT_RELIEF_MIN_ZOOM,
+  type ReliefStretchOptions,
+  type MapReliefProps,
+  type ReliefLegendProps,
+} from './layers/relief.js'
 export { HydrologyLayer, type HydrologyLayerProps } from './layers/hydrology.js'

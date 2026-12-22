@@ -22,7 +22,7 @@ not a promise that every historical module is stable.
 | `/visualizations/react`              | `TimeSeriesChart`, `LineBandChart`, `ScatterPlot`, `ChartViewport`, `XYPlot`, `SizedChart`, `DonutRingMap`, canvas points and typed series/axis contracts                                                                                                                                                                                                                                                                      | React, React DOM                                               |
 | `/grids`                             | `decodePngPixels`, `reconstructImageClassGrid`, `rasterGridCellRing`, grid constants and data types                                                                                                                                                                                                                                                                                                                            | None                                                           |
 | `/grids/map-raster-grid`             | `createRasterGridLayer`, `RasterGridPick`                                                                                                                                                                                                                                                                                                                                                                                      | `@deck.gl/core`, `@deck.gl/geo-layers`, `@deck.gl/layers`      |
-| `/terrain`                           | Terrarium DEM tiles: `ElevationGrid` (bilinear, `NaN` for missing ground), `loadElevationGrid` with an injectable decoder and `createTerrainTileStore`, `createTerrainTileCache`, tile ranges, Web Mercator and pixel conversions, `ElevationSource`, `CanopySource`; DOM-free terrain analysis (`slopeAspectGrid`, `aspectSector`, `shadeGrid`, `sunAngleAt`, `terrainAnalysisRgba`, `terrainAnalysisLegend`, `tileCellSizeMeters`, slope-class and aspect colours)                                                                                                                                                           | None                                                           |
+| `/terrain`                           | Terrarium DEM tiles: `ElevationGrid` (bilinear, `NaN` for missing ground), `loadElevationGrid` with an injectable decoder and `createTerrainTileStore`, `createTerrainTileCache`, tile ranges, Web Mercator and pixel conversions, `ElevationSource`, `CanopySource`; DOM-free terrain analysis (`slopeAspectGrid`, `aspectSector`, `shadeGrid`, `sunAngleAt`, `terrainAnalysisRgba`, `terrainAnalysisLegend`, `tileCellSizeMeters`, slope-class and aspect colours); relief views, skyline, landform, water level, ground block and red-cyan pictures                                                                                                                                                           | None                                                           |
 | `/indoor` | `createIndoorDirectory`, `openIndoorMapsDirectory`, `createIndoorRouter`, `indoorLinkFilter`, `floorJourney`, `distanceFromJourney`, `indoorOverview`, `selectIndoorJourney`, `decodeOpenIndoorDrawing`, `projectOpenIndoorPoint` | None |
 | `/hydrology` | `parseHydrologyGeoJSON`, `createStreamSegment`, `createFlowGauge`, `streamElevationProfile`, `isStreamSegment`, `hydrologyLocation`, `hydrologyKey` and feature types | None |
 | `/hydrology-analysis` | `extractDrainage`, `drainageLines`, `cellCenter`, `delineateWatershed`, `annualPeakFrequency`, `steadyInundation`, `screenInfrastructure` | None |
@@ -484,7 +484,8 @@ Tapping the map beside a front card closes the card (`closeOnBlankMapClick`).
 
 4. Size it with `height` (the full detent) and `initialVisibleHeight` (the
    compact one). Cards behind the front card follow the front card's height
-   whatever their own sizes.
+   whatever their own sizes. `headerAction` puts a small control, such as an (i),
+   beside the close button.
 
 Do not build a separate fixed bottom sheet for map content: it would sit outside
 the stack and cover or be covered by the others unpredictably. Modal dialogs
@@ -2354,6 +2355,82 @@ place), `visible`, `beforeId`, `minZoom` (default
 The tile maths is pure and exported for tests and other hosts:
 `terrainAnalysisMargins(kind, sun, size)`, `terrainAnalysisTilePlan(z, x, y,
 size, dem, margins)` and `TERRAIN_ANALYSIS_KINDS`.
+
+### Relief: fifteen views of bare ground
+
+`terrain/relief` works out pictures of a height model that show shapes a plain
+hillshade hides. It is DOM-free. `RELIEF_VIEWS` describes each view (label, what
+it shows, its colours) and `RELIEF_PRESETS` names settings worth starting from.
+
+- `reliefValues(raster, settings, crop?, quality?)` measures a `ReliefView` over
+  a grid with its cell size in metres; `reliefReach(settings, cellSizeMeters,
+  quality)` is how much ground it needs round what is drawn. `quality` `'light'`
+  looks along fewer directions, for phones.
+- `reliefRgba(values, look, elevations?)` colours them. A `ReliefLook` holds the
+  ramp, the range, contrast, an optional `water` level and an optional
+  `anaglyph` (red-cyan): none of them changes what is measured.
+- `reliefStretch` is the 2 to 98 per cent range of what is on show, and
+  `steadyRange` keeps a range while a new one is close to it.
+- `encodeReliefParams` / `decodeReliefParams` (`terrain/relief-params`) write and
+  read settings and look as a query string.
+- `softenRounding(raster, step)` smooths the steps of heights stored to a
+  fraction of a metre, never by more than the rounding. A DEM names the zoom its
+  full precision starts at as `fullPrecisionZoom`.
+
+`MapRelief` (from `/map`) draws them as tiles on the same protocol and worker as
+`MapTerrainAnalysis`: `dem`, `settings`, `look`, `quality`, `opacity`, `visible`,
+`beforeId`, `minZoom`, `id` (default `relief`). A tile's measured values stay in
+the worker, so a change of ramp, contrast or water level only recolours.
+`useReliefStretch({ dem, settings, quality, area })` gives the range for the
+ground on show, and `ReliefLegend` draws the key.
+
+### A lens over a map
+
+`MapLens` (from `/map`, inside a `<Map>`) is a round window with a map of its own
+that keeps to the ground under it. Its `children` are the layers seen through it.
+`place` is `{ x, y, diameter }` as shares of the map and pixels (`null` for the
+middle) and `onPlaceChange(place, done)` follows a drag; `dial` puts an angle's
+knob on the rim. It can be moved, sized and turned by keyboard, and asks only for
+the tiles in the circle. The map under it is held flat meanwhile. It keeps to the
+part of the map inside the camera padding, so a page that pads its camera for a
+bottom sheet has the lens move clear of the sheet, and back when it closes.
+
+### The ground's skyline
+
+`terrain/skyline` sweeps the horizon round a place, with the Earth's curve and
+refraction (`REFRACTION_CHOICES`). `planSkyline` chooses rings of DEM zooms
+within a tile budget (`SKYLINE_TILE_BUDGET`), `loadSkylineRing` reads one, and
+`computeSkyline(observer, rings, options)` gives altitude, distance, position and
+`SKYLINE_FLAG` doubts for each bearing; over the near rings alone it is a true
+answer for their range. `skylineAt` reads a bearing, `skylineLines` is GeoJSON,
+`seenGroundRgba` colours the ground seen or hidden, and `peakVisibility` judges
+named summits. "Visible" means some of the peak shows. Bare ground only.
+
+### Measuring a landform, and ground below a level
+
+`measureLandform` (`terrain/landform`) reads a mound, hollow, bank or slope at a
+point: height, size, area and direction, with the reasons to doubt them.
+`groundAtOrBelow` (`terrain/water-level`) is the ground at or below an elevation.
+It is not a flood model: nothing about how water would get there is considered.
+
+### Blocks of ground and red-cyan pictures
+
+`groundBlock(window, { shape, … })` (`terrain/ground-block`) is a closed solid with
+the ground on top, a flat base and walls, within `GROUND_BLOCK_VERTICES`;
+`checkClosedMesh` tests that it can be printed. `anaglyphRgba` (`terrain/anaglyph`)
+shifts a picture by its heights for red-cyan glasses.
+
+### The sky at any date
+
+`calculations/ancient-sky` (deep import) places the Sun, Moon and stars from
+4500 BC to today: `bodyPlace`, `bodyPath`, `yearArcs` (solstices and
+equinoxes), `lunarStandstill`, `seasons`, `lunarPhase`, both calendars, and
+`riseSetAgainst(skyline, body, options)` for rising and setting over real ground.
+`calculations/bright-stars` (deep import) is `brightStars()`, brightest first, from
+the Yale Bright Star Catalogue. For times of day now, use `sunPosition` and its
+neighbours.
+
+Parts of these are adapted from LiDAR Lens (MIT): see `NOTICE-LIDAR-LENS.md`.
 
 ## Measured sizes and folds
 
