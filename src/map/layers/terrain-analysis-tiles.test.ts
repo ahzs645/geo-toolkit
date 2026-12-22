@@ -5,6 +5,7 @@ import {
   tileCellSizeMeters,
   type TerrainAnalysisKind,
 } from '../../terrain/analysis.js'
+import { DEFAULT_RELIEF_SETTINGS, reliefLook, type ReliefSettings, type ReliefView } from '../../terrain/relief.js'
 import {
   assembleTerrainElevations,
   createDemTileLoader,
@@ -14,6 +15,7 @@ import {
   decodeTerrainAnalysisParams,
   demTileUrl,
   encodeTerrainAnalysisParams,
+  measureReliefStretch,
   parseTerrainAnalysisTileUrl,
   renderTerrainAnalysisTile,
   terrainAnalysisMargins,
@@ -345,6 +347,108 @@ describe('rendering a tile', () => {
     await expect(renderTerrainAnalysisTile(job('slope', 650), load, abort.signal)).rejects.toMatchObject({
       name: 'AbortError',
     })
+  })
+})
+
+describe('relief tiles', () => {
+  const dem: TerrainAnalysisDem = {
+    tiles: ['https://dem.example/{z}/{x}/{y}.webp'],
+    encoding: 'terrarium',
+    tileSize: 16,
+    maxZoom: 15,
+  }
+  const params = (view: ReliefView, more: Partial<ReliefSettings> = {}, range?: [number, number]) => ({
+    kind: 'relief' as const,
+    settings: { ...DEFAULT_RELIEF_SETTINGS, view, ...more },
+    look: { ...reliefLook(view), ...(range ? { range } : {}) },
+  })
+  const job = (tile: ReturnType<typeof params>, x = 5200): TerrainAnalysisTileJob => ({
+    dem,
+    z: 15,
+    x,
+    y: 10_700,
+    size: 16,
+    params: tile,
+  })
+
+  it('goes through the tile address and back', () => {
+    const tile = params('red-relief', { radius: 25 })
+    const url = terrainAnalysisTileUrl({ ...dem, fullPrecisionZoom: 19 }, 16, tile)
+    const read = parseTerrainAnalysisTileUrl(url.replace('{z}/{x}/{y}', '15/5200/10700'))
+    expect(read.dem.fullPrecisionZoom).toBe(19)
+    expect(read.params).toEqual(tile)
+  })
+
+  it('reads every tile a view reaches and none when only the colours change', async () => {
+    const { load, asked } = syntheticDem(16, hills)
+    const first = await renderTerrainAnalysisTile(job(params('local-relief', { radius: 1000 })), load)
+    const reads = asked.length
+    // Three times a 1 km blur at 45 m a cell: over four 16-cell tiles each way.
+    expect(reads).toBeGreaterThanOrEqual(81)
+    const again = await renderTerrainAnalysisTile(job(params('local-relief', { radius: 1000 }, [-9, 9])), load)
+    expect(asked).toHaveLength(reads)
+    expect(again!.data).not.toEqual(first!.data)
+  })
+
+  it('measures the contrast of the part of a map shown, from the tiles the map drew', async () => {
+    // 1 m up for each 8 cells east: every cell of a zoom 15 tile has the same slope but its own height.
+    const { load, asked } = syntheticDem(16, (x) => x / 8)
+    const tile = params('hillshade', { radius: 11 })
+    const bounds = { west: -122.87, east: -122.85, south: 53.27, north: 53.28 }
+    const request = { dem, settings: tile.settings, zoom: 15.2, size: 16, bounds }
+    const all = await measureReliefStretch(request, load)
+    const reads = asked.length
+    expect(all!.range).toBeNull() // One slope everywhere: nothing to stretch.
+    expect(all!.demZoom).toBe(15)
+    const inside = await measureReliefStretch({ ...request, round: true }, load)
+    expect(asked).toHaveLength(reads)
+    expect(inside!.ground![0]).toBeGreaterThanOrEqual(all!.ground![0])
+    // Without tiles past zoom 13 the answer says so.
+    const stops: DemTileLoad = (source, at, signal) => (at.z > 13 ? Promise.resolve(null) : load(source, at, signal))
+    const coarse = await measureReliefStretch({ ...request, settings: { ...tile.settings, exaggeration: 4 } }, stops)
+    expect(coarse).toMatchObject({ demZoom: 13, wantedZoom: 15 })
+    expect(await measureReliefStretch({ ...request, dem: { ...dem, tiles: ['x'] } }, async () => null)).toBeNull()
+  })
+
+  it('draws red-cyan tiles that meet without a seam', async () => {
+    const { load } = syntheticDem(16, hills)
+    const { load: loadWide } = syntheticDem(32, hills)
+    const tile = params('slope', { exaggeration: 1 }, [0, 4])
+    const look = { ...tile.look, anaglyph: { strength: 2, referenceElevation: 700 } }
+    const red = { ...tile, look }
+    // The same ground as one 32-pixel tile a zoom out, and as four 16-pixel tiles.
+    const whole = await renderTerrainAnalysisTile(
+      { dem: { ...dem, tileSize: 32, maxZoom: 14 }, z: 14, x: 2600, y: 5350, size: 32, params: red },
+      loadWide,
+    )
+    const parts = await Promise.all(
+      [0, 1, 2, 3].map((i) =>
+        renderTerrainAnalysisTile({ dem, z: 15, x: 5200 + (i % 2), y: 10_700 + (i >> 1), size: 16, params: red }, load),
+      ),
+    )
+    const plain = await renderTerrainAnalysisTile(job(tile), load)
+    expect(parts[0]!.data).toHaveLength(16 * 16 * 4)
+    expect(parts[0]!.data).not.toEqual(plain!.data)
+    let worst = 0
+    for (let row = 0; row < 32; row++)
+      for (let col = 0; col < 32; col++) {
+        const part = parts[(row >> 4) * 2 + (col >> 4)]!.data
+        for (let k = 0; k < 3; k++)
+          worst = Math.max(
+            worst,
+            Math.abs(whole!.data[(row * 32 + col) * 4 + k] - part[((row % 16) * 16 + (col % 16)) * 4 + k]),
+          )
+      }
+    // Cell sizes differ by a hair between the two (each tile takes its own middle latitude).
+    expect(worst).toBeLessThanOrEqual(3)
+  })
+
+  it('reads a coarser zoom where the finest has no tile', async () => {
+    const { load, asked } = syntheticDem(16, hills)
+    const stops: DemTileLoad = (source, at, signal) => (at.z > 13 ? Promise.resolve(null) : load(source, at, signal))
+    expect(await renderTerrainAnalysisTile(job(params('slope'), 5300), stops)).not.toBeNull()
+    expect(new Set(asked.map((at) => at.split('/')[0]))).toEqual(new Set(['13']))
+    expect(await renderTerrainAnalysisTile(job(params('slope'), 5400), async () => null)).toBeNull()
   })
 })
 

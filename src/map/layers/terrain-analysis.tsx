@@ -1,5 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
-import * as MapLibreGLRuntime from 'maplibre-gl'
+import { useSyncExternalStore, type ReactNode } from 'react'
 import {
   terrainAnalysisLegend,
   type SlopeClass,
@@ -9,16 +8,14 @@ import {
 import { LegendItem, MapGradientLegendItem } from '../../ui/map-panels.js'
 import { cn } from '../../utils.js'
 import { MapHandoffNote, MapRasterHandoff, useMapLayerHandoff } from '../map-raster-handoff.js'
+import { useTerrainTileProtocol } from './terrain-analysis-protocol.js'
 import {
-  createTerrainAnalysisRenderer,
-  createTerrainAnalysisTileHandler,
-  TERRAIN_ANALYSIS_PROTOCOL,
   terrainAnalysisTileUrl,
   type TerrainAnalysisDem,
-  type TerrainAnalysisRenderer,
-  type TerrainAnalysisRgbaImage,
   type TerrainAnalysisTileParams,
 } from './terrain-analysis-tiles.js'
+
+export { TERRAIN_ANALYSIS_RELEASE_MS } from './terrain-analysis-protocol.js'
 
 /** Below this zoom the analysis is off: a cell is too coarse for a slope to mean much. */
 export const DEFAULT_TERRAIN_ANALYSIS_MIN_ZOOM = 10
@@ -28,9 +25,6 @@ export const TERRAIN_ANALYSIS_OVERZOOM = 3
 
 /** `shadeTime={null}` follows the clock in steps of this, so the sun moves without a reload a frame. */
 export const TERRAIN_SHADE_NOW_STEP_MS = 5 * 60_000
-
-/** The worker and the protocol stay this long after the last layer goes, for a layer shown again. */
-export const TERRAIN_ANALYSIS_RELEASE_MS = 10_000
 
 export type MapTerrainAnalysisProps = {
   /** The elevation tiles, as `MapTerrain` takes them (Terrarium or Mapbox RGB). */
@@ -71,60 +65,6 @@ export type MapTerrainAnalysisProps = {
    * (`MapHandoffNote`). `false` for none, for a host that says it elsewhere.
    */
   handoffNote?: ReactNode | false
-}
-
-// One renderer and one protocol for the page: MapLibre's protocols are global.
-let shared: { renderer: TerrainAnalysisRenderer; users: number; release: ReturnType<typeof setTimeout> | null } | null =
-  null
-let registered = false
-
-function sharedRenderer() {
-  if (!shared) {
-    const startWorker = () =>
-      typeof Worker === 'undefined'
-        ? null
-        : new Worker(new URL('./terrain-analysis.worker.js', import.meta.url), { type: 'module' })
-    shared = { renderer: createTerrainAnalysisRenderer(startWorker), users: 0, release: null }
-  }
-  return shared
-}
-
-function toBitmap(image: TerrainAnalysisRgbaImage) {
-  if (typeof createImageBitmap !== 'function' || typeof ImageData === 'undefined') return Promise.resolve(image)
-  return createImageBitmap(new ImageData(image.data as Uint8ClampedArray<ArrayBuffer>, image.width, image.height))
-}
-
-const loadTile = createTerrainAnalysisTileHandler({ renderer: () => sharedRenderer().renderer, toBitmap })
-
-/** Registers the protocol (once however many layers ask) and holds the renderer. Returns the release. */
-function retainTerrainAnalysis(): () => void {
-  const entry = sharedRenderer()
-  entry.users++
-  if (entry.release) clearTimeout(entry.release)
-  entry.release = null
-  if (!registered) {
-    registered = true
-    MapLibreGLRuntime.addProtocol(
-      TERRAIN_ANALYSIS_PROTOCOL,
-      loadTile as unknown as Parameters<typeof MapLibreGLRuntime.addProtocol>[1],
-    )
-  }
-  let released = false
-  return () => {
-    if (released) return
-    released = true
-    if (--entry.users > 0) return
-    // Kept a while, so a layer turned off and on again finds the DEM tiles decoded.
-    entry.release = setTimeout(() => {
-      if (entry.users > 0 || shared !== entry) return
-      entry.renderer.dispose()
-      shared = null
-      if (registered) {
-        registered = false
-        MapLibreGLRuntime.removeProtocol(TERRAIN_ANALYSIS_PROTOCOL)
-      }
-    }, TERRAIN_ANALYSIS_RELEASE_MS)
-  }
 }
 
 const stepNow = () => Math.floor(Date.now() / TERRAIN_SHADE_NOW_STEP_MS) * TERRAIN_SHADE_NOW_STEP_MS
@@ -178,7 +118,7 @@ export function MapTerrainAnalysis({
   handoffNote = 'Computing the new terrain analysis. The map still shows the previous one.',
 }: MapTerrainAnalysisProps) {
   const time = useShadeTime(kind, shadeTime)
-  const [generation, setGeneration] = useState(0)
+  const generation = useTerrainTileProtocol()
   const spec: TerrainAnalysisDem = {
     tiles: dem.tiles,
     encoding: dem.encoding,
@@ -191,16 +131,6 @@ export function MapTerrainAnalysis({
   // Classes stay sharp when a tile is enlarged; the ramps and the shade blend.
   const resampling: 'linear' | 'nearest' = kind === 'elevation' || kind === 'shade' ? 'linear' : 'nearest'
   const handoff = useMapLayerHandoff(id, visible ? { key: `${generation}|${url}`, value: { url, resampling } } : null)
-
-  useEffect(() => {
-    const release = retainTerrainAnalysis()
-    // Tiles a failed worker held are asked for again from a new source, drawn on the page.
-    const unsubscribe = sharedRenderer().renderer.subscribe(() => setGeneration((n) => n + 1))
-    return () => {
-      unsubscribe()
-      release()
-    }
-  }, [])
 
   return (
     <>

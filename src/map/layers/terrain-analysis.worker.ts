@@ -9,6 +9,7 @@ import {
   createDemTileLoader,
   decodeDemImage,
   fetchDemTile,
+  measureReliefStretch,
   renderTerrainAnalysisTile,
   type TerrainAnalysisWorkerMessage,
   type TerrainAnalysisWorkerReply,
@@ -22,10 +23,15 @@ const scope = globalThis as unknown as {
 const load = createDemTileLoader({ fetchTile: fetchDemTile, decodeImage: decodeDemImage })
 const jobs = new Map<number, AbortController>()
 
-async function draw(id: number, message: Extract<TerrainAnalysisWorkerMessage, { type: 'tile' }>) {
+async function draw(id: number, message: Exclude<TerrainAnalysisWorkerMessage, { type: 'cancel' }>) {
   const controller = new AbortController()
   jobs.set(id, controller)
   try {
+    if (message.type === 'stretch') {
+      const stretch = await measureReliefStretch(message.request, load, controller.signal)
+      if (!controller.signal.aborted) scope.postMessage({ id, stretch })
+      return
+    }
     const image = await renderTerrainAnalysisTile(message.job, load, controller.signal)
     if (controller.signal.aborted) return
     if (!image) {
@@ -46,5 +52,5 @@ async function draw(id: number, message: Extract<TerrainAnalysisWorkerMessage, {
 scope.onmessage = (event) => {
   const message = event.data
   if (message.type === 'cancel') jobs.get(message.id)?.abort()
-  else if (message.type === 'tile') void draw(message.id, message)
+  else void draw(message.id, message)
 }

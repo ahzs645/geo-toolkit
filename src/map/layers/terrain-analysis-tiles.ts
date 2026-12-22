@@ -23,8 +23,47 @@ import {
   type TerrainAnalysisFilter,
   type TerrainAnalysisKind,
 } from '../../terrain/analysis.js'
-import { decodeTerrariumElevation, mercatorToLngLat } from '../../terrain/terrain.js'
+import {
+  assembleTerrainElevations,
+  decodeDemRgba,
+  demHeightStep,
+  demSourceTileUrl,
+  terrainAnalysisTilePlan,
+  wrapDemTile,
+  type DemTileLoad,
+  type TerrainAnalysisDem,
+  type TerrainAnalysisMargins,
+  type TerrainAnalysisTilePlan,
+} from '../../terrain/dem-grid.js'
+import {
+  reliefReach,
+  reliefRgba,
+  reliefStretch,
+  reliefValues,
+  softenRounding,
+  type ReliefLook,
+  type ReliefQuality,
+  type ReliefSettings,
+  type ReliefValues,
+} from '../../terrain/relief.js'
+import { anaglyphReach, anaglyphRgba } from '../../terrain/anaglyph.js'
+import { decodeReliefParams, encodeReliefParams, reliefMeasureKey } from '../../terrain/relief-params.js'
+import { mercatorToLngLat } from '../../terrain/terrain.js'
 import { createTerrainTileCache } from '../../terrain/terrainTileCache.js'
+
+export {
+  assembleTerrainElevations,
+  decodeDemPixel,
+  decodeDemRgba,
+  demSourceTileUrl as demTileUrl,
+  terrainAnalysisTilePlan,
+  wrapDemTile,
+  type DemEncoding,
+  type DemTileLoad,
+  type TerrainAnalysisDem,
+  type TerrainAnalysisMargins,
+  type TerrainAnalysisTilePlan,
+} from '../../terrain/dem-grid.js'
 
 export const TERRAIN_ANALYSIS_PROTOCOL = 'pgmaps-terrain-analysis'
 
@@ -52,19 +91,6 @@ export const TERRAIN_ANALYSIS_KINDS: readonly TerrainAnalysisKind[] = Object.fre
   'shade',
 ])
 
-export type DemEncoding = 'terrarium' | 'mapbox'
-
-/** The DEM a layer reads: an XYZ template, its encoding and its own zoom range. */
-export interface TerrainAnalysisDem {
-  tiles: string[]
-  encoding: DemEncoding
-  /** Pixels a side of one DEM tile. */
-  tileSize: number
-  /** The last zoom the DEM has tiles for; finer analysis tiles are cut from these. */
-  maxZoom: number
-  minZoom?: number
-}
-
 /** What one analysis tile shows: everything that changes its pixels. */
 export interface TerrainAnalysisTileParams {
   kind: TerrainAnalysisKind
@@ -76,6 +102,14 @@ export interface TerrainAnalysisTileParams {
   time?: number
 }
 
+/** A relief view (`terrain/relief.ts`) as a tile: what is measured, and how it is coloured. */
+export interface ReliefTileParams {
+  kind: 'relief'
+  settings: ReliefSettings
+  look: ReliefLook
+  quality?: ReliefQuality
+}
+
 export interface TerrainAnalysisTileJob {
   dem: TerrainAnalysisDem
   z: number
@@ -83,7 +117,7 @@ export interface TerrainAnalysisTileJob {
   y: number
   /** Pixels a side of the analysis tile. */
   size: number
-  params: TerrainAnalysisTileParams
+  params: TerrainAnalysisTileParams | ReliefTileParams
 }
 
 /** Straight-alpha RGBA pixels of one tile. */
@@ -117,7 +151,8 @@ const sectors = (aspects: readonly AspectSector[]) => ASPECT_SECTORS.filter((s) 
  * slope layer. `custom` takes the filter's defaults for fields not passed; `aspect` lists sectors
  * only when the filter names them.
  */
-export function encodeTerrainAnalysisParams(params: TerrainAnalysisTileParams): string {
+export function encodeTerrainAnalysisParams(params: TerrainAnalysisTileParams | ReliefTileParams): string {
+  if (params.kind === 'relief') return `k=relief&${encodeReliefParams(params)}`
   const { kind } = params
   if (!isKind(kind)) throw new Error(`Unknown terrain analysis kind: ${String(kind)}`)
   const filter = { ...DEFAULT_TERRAIN_ANALYSIS_FILTER, ...params.filter }
@@ -168,7 +203,7 @@ function readSectors(text: string | undefined): AspectSector[] {
 }
 
 /** Reads what `encodeTerrainAnalysisParams` wrote; throws on anything else. */
-export function decodeTerrainAnalysisParams(query: string): TerrainAnalysisTileParams {
+export function decodeTerrainAnalysisParams(query: string): TerrainAnalysisTileParams | ReliefTileParams {
   const fields = new Map<string, string>()
   for (const part of query.replace(/^\?/, '').split('&')) {
     if (!part) continue
@@ -176,6 +211,7 @@ export function decodeTerrainAnalysisParams(query: string): TerrainAnalysisTileP
     fields.set(at < 0 ? part : part.slice(0, at), at < 0 ? '' : part.slice(at + 1))
   }
   const kind = fields.get('k') ?? ''
+  if (kind === 'relief') return { kind, ...decodeReliefParams(fields) }
   if (!isKind(kind)) throw new Error(`Unknown terrain analysis kind: ${kind}`)
   switch (kind) {
     case 'slope': {
@@ -218,12 +254,13 @@ export function decodeTerrainAnalysisParams(query: string): TerrainAnalysisTileP
 function encodeDem(dem: TerrainAnalysisDem): string {
   const fields: Record<string, unknown> = { t: dem.tiles, e: dem.encoding, s: dem.tileSize, z: dem.maxZoom }
   if (dem.minZoom) fields.m = dem.minZoom
+  if (dem.fullPrecisionZoom) fields.p = dem.fullPrecisionZoom
   return encodeURIComponent(JSON.stringify(fields))
 }
 
 function decodeDem(text: string | undefined): TerrainAnalysisDem {
   const fields = JSON.parse(decodeURIComponent(text ?? '')) as Record<string, unknown>
-  const { t: tiles, e: encoding, s: tileSize, z: maxZoom, m: minZoom } = fields
+  const { t: tiles, e: encoding, s: tileSize, z: maxZoom, m: minZoom, p: fullPrecisionZoom } = fields
   if (
     !Array.isArray(tiles) ||
     !tiles.length ||
@@ -235,6 +272,7 @@ function decodeDem(text: string | undefined): TerrainAnalysisDem {
     throw new Error('Bad terrain analysis DEM')
   const dem: TerrainAnalysisDem = { tiles, encoding, tileSize, maxZoom }
   if (typeof minZoom === 'number') dem.minZoom = minZoom
+  if (typeof fullPrecisionZoom === 'number') dem.fullPrecisionZoom = fullPrecisionZoom
   return dem
 }
 
@@ -246,7 +284,7 @@ function decodeDem(text: string | undefined): TerrainAnalysisDem {
 export function terrainAnalysisTileUrl(
   dem: TerrainAnalysisDem,
   size: number,
-  params: TerrainAnalysisTileParams,
+  params: TerrainAnalysisTileParams | ReliefTileParams,
 ): string {
   return `${TERRAIN_ANALYSIS_PROTOCOL}://tile/${size}/{z}/{x}/{y}?${encodeTerrainAnalysisParams(params)}&d=${encodeDem(dem)}`
 }
@@ -265,14 +303,6 @@ export function parseTerrainAnalysisTileUrl(url: string): TerrainAnalysisTileJob
 
 // ---------------------------------------------------------------------------------------------
 // Which DEM cells a tile needs
-
-/** Cells of padding round a tile, at the analysis tile's own resolution. */
-export interface TerrainAnalysisMargins {
-  west: number
-  east: number
-  north: number
-  south: number
-}
 
 /**
  * The padding a kind needs: none for `elevation` (no neighbours read), one cell for the
@@ -301,194 +331,8 @@ export function terrainAnalysisMargins(
   return margins
 }
 
-/**
- * Where a padded analysis tile samples the DEM. DEM pixel `p` of the zoom-`demZoom` world has its
- * centre at `p`, so the cell `(col, row)` of the padded grid samples
- * `(originX + col × scale, originY + row × scale)`.
- */
-export interface TerrainAnalysisTilePlan {
-  z: number
-  x: number
-  y: number
-  size: number
-  demZoom: number
-  demTileSize: number
-  /** DEM pixels per analysis cell: 1 at the DEM's own resolution, ½ a zoom past its last. */
-  scale: number
-  margins: TerrainAnalysisMargins
-  /** The padded grid. */
-  width: number
-  height: number
-  originX: number
-  originY: number
-  /** DEM tiles the grid reads, unwrapped (x may run past the antimeridian). */
-  tiles: { minX: number; maxX: number; minY: number; maxY: number }
-  /** The DEM tiles under the tile itself, without its padding or the pixels it blends in from beside them. */
-  core: { minX: number; maxX: number; minY: number; maxY: number }
-}
-
-/** The DEM tiles cells `first..last` read: with the pixel past each (`reach`), or only the one under it. */
-function pixelSpan(origin: number, scale: number, first: number, last: number, tileSize: number, reach: boolean) {
-  const low = Math.floor(origin + first * scale),
-    high = (reach ? Math.ceil : Math.floor)(origin + last * scale)
-  return [Math.floor(low / tileSize), Math.floor(high / tileSize)] as const
-}
-
-/**
- * The DEM zoom and the cells an analysis tile `z/x/y` of `size` pixels reads: the DEM's own
- * zoom for the tile's resolution (`z + log2(size / dem.tileSize)`) up to its `maxZoom`, past which
- * the tile is cut from the last DEM tile and resampled; padded by `margins`.
- */
-export function terrainAnalysisTilePlan(
-  z: number,
-  x: number,
-  y: number,
-  size: number,
-  dem: Pick<TerrainAnalysisDem, 'tileSize' | 'maxZoom' | 'minZoom'>,
-  margins: TerrainAnalysisMargins,
-): TerrainAnalysisTilePlan {
-  if (!(size > 0) || !(dem.tileSize > 0)) throw new Error('Terrain analysis tile sizes must be positive')
-  const ideal = Math.floor(z + Math.log2(size / dem.tileSize) + 1e-9)
-  const demZoom = Math.max(dem.minZoom ?? 0, Math.min(dem.maxZoom, ideal))
-  const scale = (dem.tileSize * 2 ** demZoom) / (size * 2 ** z)
-  const width = size + margins.west + margins.east
-  const height = size + margins.north + margins.south
-  const originX = (x * size - margins.west + 0.5) * scale - 0.5
-  const originY = (y * size - margins.north + 0.5) * scale - 0.5
-  const T = dem.tileSize
-  const [minX, maxX] = pixelSpan(originX, scale, 0, width - 1, T, true)
-  const [minY, maxY] = pixelSpan(originY, scale, 0, height - 1, T, true)
-  const [coreMinX, coreMaxX] = pixelSpan(originX, scale, margins.west, margins.west + size - 1, T, false)
-  const [coreMinY, coreMaxY] = pixelSpan(originY, scale, margins.north, margins.north + size - 1, T, false)
-  return {
-    z,
-    x,
-    y,
-    size,
-    demZoom,
-    demTileSize: T,
-    scale,
-    margins,
-    width,
-    height,
-    originX,
-    originY,
-    tiles: { minX, maxX, minY, maxY },
-    core: { minX: coreMinX, maxX: coreMaxX, minY: coreMinY, maxY: coreMaxY },
-  }
-}
-
-/** The DEM tile address for an unwrapped tile column, or `null` off the top or bottom of the world. */
-export function wrapDemTile(demZoom: number, x: number, y: number): { z: number; x: number; y: number } | null {
-  const n = 2 ** demZoom
-  if (y < 0 || y >= n) return null
-  return { z: demZoom, x: ((x % n) + n) % n, y }
-}
-
-/**
- * The padded grid of elevations for a plan. `tile(x, y)` gives the DEM tile at unwrapped `x`,
- * `y` (null where there is none: off the world, missing or failed). Cells are bilinear between
- * the four DEM pixels round them, exact where they fall on a pixel; a cell beside a missing pixel
- * takes its nearest pixel, and is NaN when that is missing too.
- */
-export function assembleTerrainElevations(
-  plan: TerrainAnalysisTilePlan,
-  tile: (x: number, y: number) => ArrayLike<number> | null,
-): Float32Array {
-  const { width, height, scale, originX, originY, demTileSize: T, tiles } = plan
-  const across = tiles.maxX - tiles.minX + 1
-  const grid: (ArrayLike<number> | null)[] = []
-  for (let ty = tiles.minY; ty <= tiles.maxY; ty++)
-    for (let tx = tiles.minX; tx <= tiles.maxX; tx++) grid.push(tile(tx, ty))
-
-  // Per column and row: the tile index and the offset inside it for both pixels, and the weight.
-  const axis = (origin: number, count: number, minTile: number, stride: number) => {
-    const tile0 = new Int32Array(count),
-      tile1 = new Int32Array(count),
-      at0 = new Int32Array(count),
-      at1 = new Int32Array(count),
-      weight = new Float64Array(count)
-    for (let i = 0; i < count; i++) {
-      const position = origin + i * scale
-      let p0 = Math.floor(position)
-      let f = position - p0
-      if (f < 1e-9) f = 0
-      else if (f > 1 - 1e-9) {
-        p0 += 1
-        f = 0
-      }
-      const p1 = f === 0 ? p0 : p0 + 1
-      const t0 = Math.floor(p0 / T),
-        t1 = Math.floor(p1 / T)
-      tile0[i] = (t0 - minTile) * stride
-      tile1[i] = (t1 - minTile) * stride
-      at0[i] = p0 - t0 * T
-      at1[i] = p1 - t1 * T
-      weight[i] = f
-    }
-    return { tile0, tile1, at0, at1, weight }
-  }
-  const cols = axis(originX, width, tiles.minX, 1)
-  const rows = axis(originY, height, tiles.minY, across)
-  const out = new Float32Array(width * height)
-  const sample = (tileIndex: number, offset: number) => {
-    const data = grid[tileIndex]
-    return data ? data[offset] : NaN
-  }
-  for (let r = 0; r < height; r++) {
-    const ty0 = rows.tile0[r],
-      ty1 = rows.tile1[r],
-      oy0 = rows.at0[r] * T,
-      oy1 = rows.at1[r] * T,
-      fy = rows.weight[r]
-    for (let c = 0; c < width; c++) {
-      const tx0 = cols.tile0[c],
-        tx1 = cols.tile1[c],
-        ox0 = cols.at0[c],
-        ox1 = cols.at1[c],
-        fx = cols.weight[c]
-      const a = sample(ty0 + tx0, oy0 + ox0)
-      let value: number
-      if (fx === 0 && fy === 0) value = a
-      else {
-        const b = fx === 0 ? a : sample(ty0 + tx1, oy0 + ox1)
-        const d = fy === 0 ? a : sample(ty1 + tx0, oy1 + ox0)
-        const e = fx === 0 ? d : fy === 0 ? b : sample(ty1 + tx1, oy1 + ox1)
-        value = (a * (1 - fx) + b * fx) * (1 - fy) + (d * (1 - fx) + e * fx) * fy
-        if (!Number.isFinite(value)) value = presentOnly(a, b, d, e, fx, fy)
-      }
-      out[r * width + c] = value
-    }
-  }
-  return out
-}
-
-/** Bilinear over the pixels that are there, their weights scaled up to one; NaN with none. */
-function presentOnly(a: number, b: number, d: number, e: number, fx: number, fy: number): number {
-  let sum = 0,
-    weight = 0
-  const add = (value: number, w: number) => {
-    if (w > 0 && Number.isFinite(value)) {
-      sum += value * w
-      weight += w
-    }
-  }
-  add(a, (1 - fx) * (1 - fy))
-  add(b, fx * (1 - fy))
-  add(d, (1 - fx) * fy)
-  add(e, fx * fy)
-  return weight > 0 ? sum / weight : NaN
-}
-
 // ---------------------------------------------------------------------------------------------
 // One tile
-
-/** Loads DEM tile `z/x/y` (wrapped), `null` where the DEM has none. */
-export type DemTileLoad = (
-  dem: TerrainAnalysisDem,
-  tile: { z: number; x: number; y: number },
-  signal?: AbortSignal,
-) => Promise<ArrayLike<number> | null>
 
 /** The sun at a tile's centre at `time`. */
 export function terrainAnalysisTileSun(z: number, x: number, y: number, time: number): SunAngle {
@@ -510,8 +354,26 @@ export async function renderTerrainAnalysisTile(
 ): Promise<TerrainAnalysisRgbaImage | null> {
   if (signal?.aborted) throw abortError()
   const { dem, z, x, y, size, params } = job
+  if (params.kind === 'relief') return renderReliefTile(job, params, load, signal)
   const sun = params.kind === 'shade' ? terrainAnalysisTileSun(z, x, y, params.time ?? Date.now()) : null
   const plan = terrainAnalysisTilePlan(z, x, y, size, dem, terrainAnalysisMargins(params.kind, sun, size))
+  const elevations = await loadPlanElevations(plan, dem, load, signal)
+  if (!elevations) return null
+  const rgba = terrainAnalysisRgba(
+    params.kind,
+    { width: plan.width, height: plan.height, elevations, cellSizeMeters: tileCellSizeMeters(z, y, size) },
+    { filter: params.filter, slopeClasses: params.slopeClasses, sun: sun ?? undefined },
+  )
+  return cropTile(rgba, plan)
+}
+
+/** The padded grid a plan asks for, or null where the DEM has no tile under the map tile itself. */
+async function loadPlanElevations(
+  plan: TerrainAnalysisTilePlan,
+  dem: TerrainAnalysisDem,
+  load: DemTileLoad,
+  signal?: AbortSignal,
+): Promise<Float32Array | null> {
   const { tiles, core } = plan
   const loads: Promise<ArrayLike<number> | null>[] = []
   const keys: string[] = []
@@ -537,14 +399,195 @@ export async function renderTerrainAnalysisTile(
   for (let ty = core.minY; ty <= core.maxY; ty++)
     for (let tx = core.minX; tx <= core.maxX; tx++) if (byKey.get(`${tx}/${ty}`)) anyCore = true
   if (!anyCore) return null
+  return assembleTerrainElevations(plan, (tx, ty) => byKey.get(`${tx}/${ty}`) ?? null)
+}
 
-  const elevations = assembleTerrainElevations(plan, (tx, ty) => byKey.get(`${tx}/${ty}`) ?? null)
-  const rgba = terrainAnalysisRgba(
-    params.kind,
-    { width: plan.width, height: plan.height, elevations, cellSizeMeters: tileCellSizeMeters(z, y, size) },
-    { filter: params.filter, slopeClasses: params.slopeClasses, sun: sun ?? undefined },
+/** Measured relief tiles kept, so a change of contrast or colour only recolours them (about 1 MB each). */
+export const RELIEF_MEASURED_TILES = 32
+
+interface MeasuredRelief {
+  values: ReliefValues
+  /** The tile's own cells, softened, for a water level. */
+  elevations: Float32Array
+  demZoom: number
+}
+
+const measuredRelief = new Map<string, MeasuredRelief>()
+
+/** Passes of `softenRounding`, each reading one cell further out. */
+const SOFTEN_PASSES = 4
+
+/** Cells kept round a tile for a red-cyan picture, whose two eyes read a little to either side. */
+const ANAGLYPH_PAD = { across: anaglyphReach(), down: 1 }
+const NO_PAD = { across: 0, down: 0 }
+
+/**
+ * Measures one relief tile, or finds it measured. Where the DEM has no tile at the zoom asked for,
+ * the next coarser one is read: its detail stops at different zooms in different places.
+ */
+async function measureReliefTile(
+  { dem, z, x, y, size }: Omit<TerrainAnalysisTileJob, 'params'>,
+  { settings, quality }: Pick<ReliefTileParams, 'settings' | 'quality'>,
+  load: DemTileLoad,
+  signal?: AbortSignal,
+  pad = NO_PAD,
+): Promise<MeasuredRelief | null> {
+  const key = `${dem.tiles[0]}|${size}+${pad.across}/${z}/${x}/${y}|${reliefMeasureKey(settings, quality)}`
+  let measured = measuredRelief.get(key)
+  if (measured) measuredRelief.delete(key)
+  else {
+    const cell = tileCellSizeMeters(z, y, size)
+    const reach = reliefReach(settings, cell, quality) + (dem.fullPrecisionZoom ? SOFTEN_PASSES : 0)
+    const across = reach + pad.across,
+      down = reach + pad.down
+    const margins = { west: across, east: across, north: down, south: down }
+    let plan: TerrainAnalysisTilePlan | null = null
+    let elevations: Float32Array | null = null
+    for (let last = dem.maxZoom; !elevations && last >= (dem.minZoom ?? 0); last = plan.demZoom - 1) {
+      plan = terrainAnalysisTilePlan(z, x, y, size, { ...dem, maxZoom: last }, margins)
+      elevations = await loadPlanElevations(plan, dem, load, signal)
+    }
+    if (!plan || !elevations) return null
+    const raster = { width: plan.width, height: plan.height, elevations, cellSizeMeters: cell }
+    if (dem.fullPrecisionZoom)
+      raster.elevations = softenRounding(raster, demHeightStep(dem, plan.demZoom), SOFTEN_PASSES)
+    const crop = { col: reach, row: reach, width: size + 2 * pad.across, height: size + 2 * pad.down }
+    const own = new Float32Array(crop.width * crop.height)
+    for (let row = 0; row < crop.height; row++) {
+      const from = (row + reach) * plan.width + reach
+      own.set(raster.elevations.subarray(from, from + crop.width), row * crop.width)
+    }
+    measured = { values: reliefValues(raster, settings, { crop, quality }), elevations: own, demZoom: plan.demZoom }
+  }
+  measuredRelief.set(key, measured)
+  if (measuredRelief.size > RELIEF_MEASURED_TILES) measuredRelief.delete(measuredRelief.keys().next().value!)
+  return measured
+}
+
+async function renderReliefTile(
+  job: TerrainAnalysisTileJob,
+  params: ReliefTileParams,
+  load: DemTileLoad,
+  signal?: AbortSignal,
+): Promise<TerrainAnalysisRgbaImage | null> {
+  const { size } = job
+  const { anaglyph } = params.look
+  const pad = anaglyph ? ANAGLYPH_PAD : NO_PAD
+  const measured = await measureReliefTile(job, params, load, signal, pad)
+  if (!measured) return null
+  let data = reliefRgba(measured.values, params.look, measured.elevations)
+  if (anaglyph) {
+    const width = size + 2 * pad.across
+    const both = anaglyphRgba({
+      rgba: data,
+      elevations: measured.elevations,
+      width,
+      height: size + 2 * pad.down,
+      cellSizeMeters: tileCellSizeMeters(job.z, job.y, size),
+      ...anaglyph,
+    })
+    data = new Uint8ClampedArray(size * size * 4)
+    for (let row = 0; row < size; row++) {
+      const from = ((row + pad.down) * width + pad.across) * 4
+      data.set(both.subarray(from, from + size * 4), row * size * 4)
+    }
+  }
+  for (let i = 3; i < data.length; i += 4) if (data[i]) return { width: size, height: size, data }
+  return null
+}
+
+/** The view whose contrast is wanted: what a map shows, and which part of it. */
+export interface ReliefStretchRequest {
+  dem: TerrainAnalysisDem
+  settings: ReliefSettings
+  quality?: ReliefQuality
+  /** The map's zoom; the same tiles the map draws are measured. */
+  zoom: number
+  size: number
+  bounds: { west: number; south: number; east: number; north: number }
+  /** Only the cells inside the circle that fits the bounds, for a lens. */
+  round?: boolean
+}
+
+export interface ReliefStretch {
+  /** What `reliefStretch` gives for those cells; null with too few of them, or all alike. */
+  range: [low: number, high: number] | null
+  /** Heights of the ground shown, metres. */
+  ground: [low: number, high: number] | null
+  /** The coarsest elevation zoom read there, and the one the map asked for. */
+  demZoom: number
+  wantedZoom: number
+}
+
+/** Tiles read for one stretch at most, those nearest the middle first. */
+const STRETCH_TILES = 9
+/** Cells kept for one stretch at most, spread evenly. */
+const STRETCH_CELLS = 60_000
+
+/** The values on show in part of a map, for a contrast that suits them. Null with no ground there. */
+export async function measureReliefStretch(
+  { dem, settings, quality, zoom, size, bounds, round }: ReliefStretchRequest,
+  load: DemTileLoad,
+  signal?: AbortSignal,
+): Promise<ReliefStretch | null> {
+  const z = Math.max(0, Math.min(dem.maxZoom, Math.round(zoom + Math.log2(512 / size))))
+  const across = 2 ** z
+  const tileX = (lng: number) => ((lng + 180) / 360) * across
+  const tileY = (lat: number) => {
+    const s = Math.sin((lat * Math.PI) / 180)
+    return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * across
+  }
+  const west = tileX(bounds.west),
+    east = tileX(bounds.east),
+    north = tileY(bounds.north),
+    south = tileY(bounds.south)
+  const midX = (west + east) / 2,
+    midY = (north + south) / 2
+  const tiles: { x: number; y: number; far: number }[] = []
+  for (let y = Math.max(0, Math.floor(north)); y <= Math.min(across - 1, Math.floor(south)); y++)
+    for (let x = Math.floor(west); x <= Math.floor(east); x++)
+      tiles.push({ x, y, far: Math.hypot(x + 0.5 - midX, y + 0.5 - midY) })
+  tiles.sort((a, b) => a.far - b.far)
+  tiles.length = Math.min(tiles.length, STRETCH_TILES)
+  const wantedZoom = terrainAnalysisTilePlan(z, 0, 0, size, dem, { west: 0, east: 0, north: 0, south: 0 }).demZoom
+  const every = Math.max(1, Math.round(Math.sqrt(((east - west) * (south - north) * size * size) / STRETCH_CELLS)))
+  const values: number[] = []
+  let low = Infinity,
+    high = -Infinity,
+    demZoom = wantedZoom
+  const measured = await Promise.all(
+    tiles.map(({ x, y }) =>
+      measureReliefTile({ dem, z, x: ((x % across) + across) % across, y, size }, { settings, quality }, load, signal),
+    ),
   )
-  return cropTile(rgba, plan)
+  measured.forEach((tile, index) => {
+    if (!tile) return
+    const { x, y } = tiles[index]
+    let any = false
+    for (let row = 0; row < size; row += every)
+      for (let col = 0; col < size; col += every) {
+        const px = x + (col + 0.5) / size,
+          py = y + (row + 0.5) / size
+        if (px < west || px > east || py < north || py > south) continue
+        if (round && Math.hypot((px - midX) / (east - west), (py - midY) / (south - north)) > 0.5) continue
+        const cell = row * size + col
+        const height = tile.elevations[cell]
+        if (height !== height) continue
+        values.push(tile.values.value[cell])
+        if (height < low) low = height
+        if (height > high) high = height
+        any = true
+      }
+    if (any) demZoom = Math.min(demZoom, tile.demZoom)
+  })
+  if (!values.length) return null
+  const range = reliefStretch({
+    view: settings.view,
+    width: values.length,
+    height: 1,
+    value: Float32Array.from(values),
+  })
+  return { range, ground: [low, high], demZoom, wantedZoom }
 }
 
 /** The tile itself out of the padded RGBA, or `null` when every pixel is clear. */
@@ -563,27 +606,6 @@ function cropTile(rgba: Uint8ClampedArray, plan: TerrainAnalysisTilePlan): Terra
 
 // ---------------------------------------------------------------------------------------------
 // DEM tiles: fetch, decode, cache
-
-/** Elevations in metres from one decoded DEM pixel; alpha 0 is missing ground. */
-export function decodeDemPixel(encoding: DemEncoding, r: number, g: number, b: number, a = 255): number {
-  if (a === 0) return NaN
-  return encoding === 'mapbox' ? -10000 + (r * 65536 + g * 256 + b) * 0.1 : decodeTerrariumElevation(r, g, b)
-}
-
-/** Elevations from RGBA pixels of a DEM tile. */
-export function decodeDemRgba(encoding: DemEncoding, rgba: ArrayLike<number>): Float32Array {
-  const out = new Float32Array(rgba.length / 4)
-  for (let i = 0; i < out.length; i++) {
-    const o = i * 4
-    out[i] = decodeDemPixel(encoding, rgba[o], rgba[o + 1], rgba[o + 2], rgba[o + 3])
-  }
-  return out
-}
-
-export function demTileUrl(dem: TerrainAnalysisDem, tile: { z: number; x: number; y: number }): string {
-  const template = dem.tiles[(tile.x + tile.y) % dem.tiles.length]
-  return template.replace('{z}', String(tile.z)).replace('{x}', String(tile.x)).replace('{y}', String(tile.y))
-}
 
 export interface DemTileLoaderOptions {
   /** The tile's bytes, or `null` where the host has no tile (a 404). Throw for a failed read. */
@@ -610,7 +632,7 @@ export function createDemTileLoader({
   const slots = createRequestSlots(maxRequests)
   let requests = 0
   const load = async (dem: TerrainAnalysisDem, tile: { z: number; x: number; y: number }, signal?: AbortSignal) => {
-    const url = demTileUrl(dem, tile)
+    const url = demSourceTileUrl(dem, tile)
     const data = await cache.get(
       `${dem.encoding}|${url}`,
       async (active) => {
@@ -700,11 +722,13 @@ export async function decodeDemImage(bytes: Blob | ArrayBuffer): Promise<Uint8Cl
 
 export type TerrainAnalysisWorkerMessage =
   | { type: 'tile'; id: number; job: TerrainAnalysisTileJob }
+  | { type: 'stretch'; id: number; request: ReliefStretchRequest }
   | { type: 'cancel'; id: number }
 
 export type TerrainAnalysisWorkerReply = {
   id: number
   image?: ImageBitmap | TerrainAnalysisRgbaImage | null
+  stretch?: ReliefStretch | null
   error?: string
 }
 
@@ -713,6 +737,8 @@ export type TerrainAnalysisTileImage = ImageBitmap | TerrainAnalysisRgbaImage
 
 export interface TerrainAnalysisRenderer {
   render(job: TerrainAnalysisTileJob, signal?: AbortSignal): Promise<TerrainAnalysisTileImage | null>
+  /** `measureReliefStretch` where the tiles are measured, so what is on the map is not measured twice. */
+  stretch(request: ReliefStretchRequest, signal?: AbortSignal): Promise<ReliefStretch | null>
   /** Hears the worker failing and drawing moving to this thread. Returns the unsubscribe. */
   subscribe(listener: (reason: string) => void): () => void
   readonly mode: 'worker' | 'page'
@@ -738,18 +764,14 @@ export function createTerrainAnalysisRenderer(
   } catch {
     worker = null
   }
-  let local = renderHere
-  const here = (job: TerrainAnalysisTileJob, signal?: AbortSignal) => {
-    if (!local) {
-      const loader = createDemTileLoader({ fetchTile: fetchDemTile, decodeImage: decodeDemImage })
-      local = (next, nextSignal) => renderTerrainAnalysisTile(next, loader, nextSignal)
-    }
-    return local(job, signal)
-  }
+  let loadHere: DemTileLoad | null = null
+  const loader = () => (loadHere ??= createDemTileLoader({ fetchTile: fetchDemTile, decodeImage: decodeDemImage }))
+  const here = (job: TerrainAnalysisTileJob, signal?: AbortSignal) =>
+    renderHere ? renderHere(job, signal) : renderTerrainAnalysisTile(job, loader(), signal)
   let nextId = 1
   const pending = new Map<
     number,
-    { resolve: (image: TerrainAnalysisTileImage | null) => void; reject: (error: Error) => void }
+    { resolve: (reply: TerrainAnalysisWorkerReply) => void; reject: (error: Error) => void }
   >()
   const listeners = new Set<(reason: string) => void>()
 
@@ -774,13 +796,40 @@ export function createTerrainAnalysisRenderer(
       }
       pending.delete(event.data.id)
       if (event.data.error) reply.reject(new Error(event.data.error))
-      else reply.resolve(event.data.image ?? null)
+      else reply.resolve(event.data)
     }
     target.onerror = (event: ErrorEvent) => {
       event.preventDefault?.()
       fail(target, event.message || 'an error outside a tile')
     }
     target.onmessageerror = () => fail(target, 'a message the page could not read')
+  }
+
+  const ask = (
+    target: Worker,
+    message: (id: number) => TerrainAnalysisWorkerMessage,
+    signal?: AbortSignal,
+  ): Promise<TerrainAnalysisWorkerReply> => {
+    const id = nextId++
+    return new Promise((resolve, reject) => {
+      const onAbort = () => {
+        if (!pending.delete(id)) return
+        target.postMessage({ type: 'cancel', id } satisfies TerrainAnalysisWorkerMessage)
+        reject(abortError())
+      }
+      signal?.addEventListener('abort', onAbort, { once: true })
+      pending.set(id, {
+        resolve: (reply) => {
+          signal?.removeEventListener('abort', onAbort)
+          resolve(reply)
+        },
+        reject: (error) => {
+          signal?.removeEventListener('abort', onAbort)
+          reject(error)
+        },
+      })
+      target.postMessage(message(id))
+    })
   }
 
   return {
@@ -790,27 +839,12 @@ export function createTerrainAnalysisRenderer(
     render(job, signal) {
       if (signal?.aborted) return Promise.reject(abortError())
       if (!worker) return here(job, signal)
-      const id = nextId++
-      const target = worker
-      return new Promise((resolve, reject) => {
-        const onAbort = () => {
-          if (!pending.delete(id)) return
-          target.postMessage({ type: 'cancel', id } satisfies TerrainAnalysisWorkerMessage)
-          reject(abortError())
-        }
-        signal?.addEventListener('abort', onAbort, { once: true })
-        pending.set(id, {
-          resolve: (image) => {
-            signal?.removeEventListener('abort', onAbort)
-            resolve(image)
-          },
-          reject: (error) => {
-            signal?.removeEventListener('abort', onAbort)
-            reject(error)
-          },
-        })
-        target.postMessage({ type: 'tile', id, job } satisfies TerrainAnalysisWorkerMessage)
-      })
+      return ask(worker, (id) => ({ type: 'tile', id, job }), signal).then((reply) => reply.image ?? null)
+    },
+    stretch(request, signal) {
+      if (signal?.aborted) return Promise.reject(abortError())
+      if (!worker) return measureReliefStretch(request, loader(), signal)
+      return ask(worker, (id) => ({ type: 'stretch', id, request }), signal).then((reply) => reply.stretch ?? null)
     },
     subscribe(listener) {
       listeners.add(listener)
