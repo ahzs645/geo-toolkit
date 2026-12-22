@@ -82,4 +82,18 @@ describe('surveying a drawn area', () => {
     expect(batteryFlights(base, route, { speed: 8, battery: 60 })).toHaveLength(3)
     expect(batteryFlights(pointOnBearing(corner, 225, 9000), route, { speed: 8, battery: 12 })).toBeNull()
   })
+  it('counts the turns and the climbs against the battery', () => {
+    const base = ring([-50, -50])[0]
+    const { route } = surveyArea(box, { spacing: 60, start: base })
+    const plain = batteryFlights(base, route, { speed: 10, battery: 60 })!
+    const real = batteryFlights(base, route, { speed: 10, battery: 60, turn: 6, climb: 1 })!
+    // Five lines: four turns of two corners each, one climb and one descent.
+    expect(missionMinutes(real) - missionMinutes(plain)).toBeCloseTo((8 * 6) / 60 + 2, 5)
+    let aloft = 0
+    for (const phase of batteryFlights(base, route, { speed: 5, battery: 12, turn: 6, climb: 1 })!) {
+      aloft = phase.id.startsWith('change') ? 0 : aloft + phase.minutes
+      expect(aloft).toBeLessThanOrEqual(12 + 1e-6)
+    }
+    expect(() => batteryFlights(base, route, { speed: 5, battery: 12, turn: -1 })).toThrow(RangeError)
+  })
 })

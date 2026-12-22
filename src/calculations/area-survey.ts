@@ -185,6 +185,10 @@ export interface FlightOptions {
   battery: number
   /** Minutes on the ground between flights. */
   change?: number
+  /** Seconds lost at each turn, slowing, turning and speeding up again. Default 0. */
+  turn?: number
+  /** Minutes to climb to the survey's height at the start of each flight, and again to come down. Default 0. */
+  climb?: number
 }
 
 /**
@@ -195,23 +199,33 @@ export interface FlightOptions {
 export function batteryFlights(
   base: Point,
   route: readonly Point[],
-  { speed, transitSpeed = speed, battery, change = 5 }: FlightOptions,
+  { speed, transitSpeed = speed, battery, change = 5, turn = 0, climb = 0 }: FlightOptions,
 ): MissionPhase[] | null {
   if (route.length < 2) throw new RangeError('Expected a route')
   if (!(speed > 0) || !(transitSpeed > 0) || !(battery > 0)) throw new RangeError('Speeds and battery must be over 0')
+  if (!(turn >= 0) || !(climb >= 0)) throw new RangeError('Turns and climbs cannot take less than no time')
   const minutes = (metres: number, rate: number) => metres / rate / 60
+  /** Minutes lost at a corner of the route: none where it runs straight on. */
+  const corner = (i: number) => {
+    if (i < 1 || i >= route.length - 1) return 0
+    const bend = Math.abs(bearingTo(route[i - 1], route[i]) - bearingTo(route[i], route[i + 1])) % 360
+    return Math.min(bend, 360 - bend) > 30 ? turn / 60 : 0
+  }
   const flights: { path: CorridorPoint[]; minutes: number }[] = []
   let at: CorridorPoint = [route[0][0], route[0][1]]
   let next = 1
   while (next < route.length) {
-    let left = battery - minutes(metresBetween(base, at), transitSpeed)
+    let left = battery - 2 * climb - minutes(metresBetween(base, at), transitSpeed)
     const path = [at]
     let flown = 0
+    let turning = 0
     while (next < route.length) {
       const to = route[next]
       const leg = metresBetween(at, to)
-      if (minutes(leg, speed) + minutes(metresBetween(to, base), transitSpeed) <= left) {
-        left -= minutes(leg, speed)
+      const bend = corner(next)
+      if (minutes(leg, speed) + bend + minutes(metresBetween(to, base), transitSpeed) <= left) {
+        left -= minutes(leg, speed) + bend
+        turning += bend
         flown += leg
         at = [to[0], to[1]]
         path.push(at)
@@ -236,7 +250,7 @@ export function batteryFlights(
     }
     // A battery that adds next to nothing would go on for ever.
     if (flown < 20 && next < route.length) return null
-    flights.push({ path, minutes: minutes(lineLength(path), speed) })
+    flights.push({ path, minutes: minutes(lineLength(path), speed) + turning })
   }
   const many = flights.length > 1
   return flights.flatMap(({ path, minutes: survey }, i): MissionPhase[] => {
@@ -246,14 +260,14 @@ export function batteryFlights(
       {
         id: `out-${n}`,
         label: i ? 'Fly back out' : 'Fly out',
-        minutes: minutes(metresBetween(base, first), transitSpeed),
+        minutes: minutes(metresBetween(base, first), transitSpeed) + climb,
         path: [base, first],
       },
       { id: `survey-${n}`, label: many ? `Survey, part ${n}` : 'Survey', minutes: survey, path },
       {
         id: `return-${n}`,
         label: 'Return',
-        minutes: minutes(metresBetween(last, base), transitSpeed),
+        minutes: minutes(metresBetween(last, base), transitSpeed) + climb,
         path: [last, base],
       },
     ]
