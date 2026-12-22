@@ -2669,6 +2669,8 @@ Pieces for a page that watches a line, a site or a route: a reading against a th
 | `calculations/fire-spread` | Rate of spread by the Canadian Fire Behaviour Prediction equations for listed conifer fuels: `fireGrowth` by hour and bearing, `fireOutline` and `fireApproach` to a line |
 | `calculations/corridor-geometry` | `stationAlong`, `lineBetween`, `nearestOnLine`, `offsetLine`, `densifyLine`, `circleRing`, `surroundMask` in metres on short lines |
 | `calculations/mission-plan` | `surveyBox`, `surveyCorridor`, `flightPhases` and `missionAt`: a position, phase and share for any minute |
+| `calculations/area-survey` | `surveyArea`: back-and-forth passes over any simple polygon from a start point; `cameraPlan` and `scannerSpacing` for how far apart they go; `batteryFlights` splits the route by battery into mission phases |
+| `calculations/work-window` | `workHours` tests each hour against named limits, `workWindows` lists the open runs long enough for a job |
 | `calculations/watch-statement` | `parseStatement` and `printStatement` for `select max flow where place = 'coldwater'` and `watch flow at 'coldwater' above 166 m³/s` |
 | `calculations/piecewise-time` | `piecewiseTimeScale`: one axis whose scale changes at stated times |
 | `ui/horizon-timeline`, `ui/outlook-chart`, `ui/risk-matrix`, `ui/sparkline`, `ui/arc-gauge` | The matching React components |
@@ -2695,6 +2697,17 @@ export const River = () => (
 ```
 
 Times are hours on any axis, sorted. Values between samples are linear, so a sparse record can seem to cross a threshold between two observations: test the observations themselves when you compare against a record. A crossing time is `null` when the series never crosses. `crossingShare` is the share of the supplied runs that cross. It is a probability only as far as those runs are.
+
+```ts
+import { batteryFlights, cameraPlan, surveyArea } from '@pgmaps/geo-toolkit/calculations/area-survey'
+
+const camera = { sensorMm: [13.2, 8.8], focalMm: 8.8, pixels: [5472, 3648] } as const
+const { spacing } = cameraPlan(camera, 100, { side: 0.7, forward: 0.8 }) // metres between passes
+const { route } = surveyArea(corners, { spacing, start: launch })
+const phases = batteryFlights(launch, route, { speed: 10, battery: 24 }) // null when the area is out of reach
+```
+
+`surveyArea` leaves `bearing` to the direction with the fewest turns unless you give one, and throws a `RangeError` when the polygon's sides cross: test with `isSimpleRing` while someone is drawing. Holes are not supported, and passes over a concave area can cross ground outside it. Heights are above the ground and the ground is taken as level, so check relief separately. The phases work with `missionAt`. Nothing here checks airspace, obstacles or line of sight. A `WorkLimit` returns `null` for an hour it has no reading for, which closes that hour and lists the limit under `unknown`, not `broken`.
 
 `fireGrowth` returns metres travelled on each bearing, one row an hour, starting with zeros. It takes hourly temperature, humidity and wind and assumes flat ground, one fuel, cured fine fuel at its equilibrium moisture and no suppression, so it is a screening outlook and must not direct an evacuation. `fireOutline` grows every supplied point and closes narrow bays between them.
 
