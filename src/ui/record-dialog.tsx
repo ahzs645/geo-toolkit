@@ -2,7 +2,6 @@ import { useId, useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { cn } from '../utils.js'
 import { DialogShell, type DialogShellProps } from './dialog-shell.js'
-import { DialogClose } from './dialog.js'
 
 type RecordDialogProps = Omit<DialogShellProps, 'footer' | 'onClose'> & {
   onClose: () => void
@@ -18,8 +17,9 @@ type RecordDialogProps = Omit<DialogShellProps, 'footer' | 'onClose'> & {
 
 /**
  * The shared layout for "one record, its history, and where the data came
- * from" dialogs: `DialogShell` plus a footer with attribution, the source
- * link and Close.
+ * from" dialogs: `DialogShell` plus a footer with attribution and the source
+ * link. The title row's close button is the one way out it draws: that row stays
+ * pinned at every width, so a second Close in the footer only repeats it.
  */
 export function RecordDialog({
   source,
@@ -35,17 +35,11 @@ export function RecordDialog({
       {...props}
       onClose={onClose}
       footer={
-        <div className="flex flex-col gap-2 workspace-sm:flex-row workspace-sm:items-center workspace-sm:justify-between workspace-sm:gap-3">
-          {footerStart ?? (source && <div className="text-xs text-muted-foreground">Data from {source}</div>)}
-          {/* The source link takes the spare width so its longer label never wraps beside Close. */}
-          <div
-            className={cn(
-              'grid gap-2 workspace-sm:ml-auto workspace-sm:flex workspace-sm:gap-3',
-              sourceHref || footerActions ? 'grid-cols-[1fr_auto]' : 'grid-cols-1',
-            )}
-          >
+        (footerStart || source || footerActions || sourceHref) && (
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            {footerStart ?? (source && <div className="text-xs text-muted-foreground">Data from {source}</div>)}
             {(footerActions || sourceHref) && (
-              <div className="flex min-w-0 gap-2 workspace-sm:gap-3 [&>*]:flex-1 workspace-sm:[&>*]:flex-none">
+              <div className="ml-auto flex min-w-0 flex-wrap justify-end gap-2 workspace-sm:gap-3">
                 {footerActions}
                 {sourceHref && (
                   <a
@@ -59,14 +53,8 @@ export function RecordDialog({
                 )}
               </div>
             )}
-            <DialogClose
-              type="button"
-              className="inline-flex items-center justify-center rounded-lg border border-input bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground transition-colors hover:bg-accent"
-            >
-              Close
-            </DialogClose>
           </div>
-        </div>
+        )
       }
     />
   )

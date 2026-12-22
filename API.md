@@ -542,7 +542,9 @@ carries `data-sheet-wide` for host styling.
 `DialogShell` starts its visual close immediately, then invokes `onClose` and
 `onOpenChange(false)` after exit (immediately with reduced motion). Opening
 `onOpenChange(true)` remains immediate. Controlled reopening cancels pending
-closure. `RecordDialog`'s footer uses the same close lifecycle. Keep this callback
+closure. `RecordDialog` closes from the title row like any `DialogShell`; its footer
+holds only the attribution, source link and actions, and is left out when there are
+none. Keep this callback
 timing in mind when a host conditionally mounts dialogs.
 
 `RecordEntry` (`ui/record-dialog`) is one dated entry in a record's history: a
