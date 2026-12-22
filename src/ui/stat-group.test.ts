@@ -55,3 +55,24 @@ describe('stat tiles', () => {
     expect(entry).toMatch(/<dd class="-order-1[^"]*">of the landform<\/dd>/)
   })
 })
+
+describe('stat tiles', () => {
+  const grid = (columns: 2 | 3 | 4 | 5, size: 'sm' | 'md') =>
+    classOf(
+      renderToStaticMarkup(
+        createElement(StatGroup, { variant: 'tiles', columns, size, items: [{ label: 'Length', value: '12,356 m' }] }),
+      ),
+      'dl',
+    )
+
+  it('takes its columns from its own width, not the window', () => {
+    // Four fixed tiles in a 280 px sidebar on a desktop broke "Average" and "1,450 m" mid-word.
+    for (const size of ['sm', 'md'] as const) {
+      expect(grid(2, size)).toContain('grid-cols-2')
+      for (const columns of [3, 4, 5] as const) {
+        expect(grid(columns, size)).toContain('auto-fill')
+        expect(grid(columns, size)).not.toMatch(/workspace-sm:grid-cols/)
+      }
+    }
+  })
+})

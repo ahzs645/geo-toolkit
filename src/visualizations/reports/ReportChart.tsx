@@ -226,11 +226,7 @@ function Plot({ result, onSelect, colors = palette, measured }: ReportChartProps
                       }
                     : undefined
                 }
-                className={
-                  active
-                    ? 'cursor-pointer hover:opacity-75 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring'
-                    : ''
-                }
+                className={active ? 'cursor-pointer outline-none hover:opacity-75 focus-visible:opacity-60' : ''}
               >
                 <title>{name + ' · ' + caption}</title>
                 {matrix ? (

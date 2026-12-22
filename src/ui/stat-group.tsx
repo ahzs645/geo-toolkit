@@ -42,11 +42,25 @@ const toneClasses: Record<NonNullable<StatItem['tone']>, string> = {
   primary: 'text-primary',
 }
 
+/**
+ * Column counts that answer to the group's own width, never the window's: a 280 px sidebar on a wide
+ * screen has no room for four tiles. Each track is a full share of the row while the row is wider than
+ * the length in `(length - 100%)`; below it that term outgrows the share and the track becomes a half.
+ * (A grid cannot ask a container query about itself.)
+ */
 const columnClasses = {
-  2: 'grid-cols-2',
-  3: 'grid-cols-3',
-  4: 'grid-cols-2 workspace-sm:grid-cols-4',
-  5: 'grid-cols-2 workspace-sm:grid-cols-5',
+  sm: {
+    2: 'grid-cols-2',
+    3: 'grid-cols-[repeat(auto-fill,minmax(max(33.33%-0.75rem,min(50%-0.75rem,(13rem-100%)*999)),1fr))]',
+    4: 'grid-cols-[repeat(auto-fill,minmax(max(25%-0.75rem,min(50%-0.75rem,(24rem-100%)*999)),1fr))]',
+    5: 'grid-cols-[repeat(auto-fill,minmax(max(20%-0.75rem,min(50%-0.75rem,(30rem-100%)*999)),1fr))]',
+  },
+  md: {
+    2: 'grid-cols-2',
+    3: 'grid-cols-[repeat(auto-fill,minmax(max(33.33%-0.75rem,min(50%-0.75rem,(20rem-100%)*999)),1fr))]',
+    4: 'grid-cols-[repeat(auto-fill,minmax(max(25%-0.75rem,min(50%-0.75rem,(32rem-100%)*999)),1fr))]',
+    5: 'grid-cols-[repeat(auto-fill,minmax(max(20%-0.75rem,min(50%-0.75rem,(40rem-100%)*999)),1fr))]',
+  },
 } as const
 
 interface StatGroupProps {
@@ -60,8 +74,11 @@ interface StatGroupProps {
   size?: 'sm' | 'md'
   /** Tile text alignment. Defaults to centred for `sm`, start for `md`. */
   align?: 'start' | 'center'
-  /** Fixed column count; omit to fit as many tiles per row as the width allows. */
-  columns?: keyof typeof columnClasses
+  /**
+   * Most tiles in a row. 3, 4 and 5 step down to 2 where the group itself is too narrow for them.
+   * Omit to fit as many tiles per row as the width allows.
+   */
+  columns?: keyof (typeof columnClasses)['sm']
   /** Names the list for assistive technology when no heading does, e.g. "Comparison counts". */
   'aria-label'?: string
   className?: string
@@ -171,7 +188,7 @@ export function StatGroup({
         aria-label={ariaLabel}
         className={cn(
           'grid',
-          columns ? columnClasses[columns] : 'grid-cols-[repeat(auto-fit,minmax(4.75rem,1fr))]',
+          columns ? columnClasses[size][columns] : 'grid-cols-[repeat(auto-fit,minmax(4.75rem,1fr))]',
           size === 'sm' ? 'gap-2' : 'gap-1.5 workspace-sm:gap-3',
           className,
         )}

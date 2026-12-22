@@ -92,7 +92,7 @@ export function SelectableBarChart({
               title={item.tooltip ?? name}
               aria-pressed={active}
               onClick={() => onSelectionChange(active ? null : item.id)}
-              className="relative flex min-w-0 flex-1 flex-col items-center rounded-md pt-5 text-xs hover:bg-muted/50 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-ring aria-pressed:bg-accent"
+              className="relative flex min-w-0 flex-1 flex-col items-center rounded-md pt-5 text-xs outline-none hover:bg-muted/50 focus-visible:bg-muted aria-pressed:bg-accent"
             >
               <span className="relative flex w-full flex-1 justify-center">
                 {Measure ? (
@@ -164,7 +164,7 @@ function HorizontalBars({
             title={item.tooltip ?? name}
             aria-pressed={active}
             onClick={() => onSelectionChange(active ? null : item.id)}
-            className="grid min-h-7 grid-cols-[minmax(4.5rem,40%)_1fr_auto] items-center gap-2 rounded-md px-1.5 text-left text-xs hover:bg-muted/50 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-ring aria-pressed:bg-accent"
+            className="grid min-h-7 grid-cols-[minmax(4.5rem,40%)_1fr_auto] items-center gap-2 rounded-md px-1.5 text-left text-xs outline-none hover:bg-muted/50 focus-visible:bg-muted aria-pressed:bg-accent"
           >
             <span className="min-w-0">
               <span className="block truncate font-medium">{item.label}</span>
