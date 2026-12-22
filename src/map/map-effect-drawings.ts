@@ -1,5 +1,5 @@
 /** Effects for `MapEffects`: each function returns a drawing that takes its place and state from the map's frame. */
-import { bearingTo, circleRing, pointOnBearing } from '../calculations/corridor-geometry.js'
+import { bearingTo, circleRing, densifyLine, lineLength, pointOnBearing } from '../calculations/corridor-geometry.js'
 import type { MapEffect, MapEffectFrame, ScreenPoint } from './map-effects.js'
 
 type Point = readonly [lng: number, lat: number]
@@ -9,6 +9,9 @@ const noise = (seed: number) => {
   const value = Math.sin(seed * 127.1 + 311.7) * 43758.5453
   return value - Math.floor(value)
 }
+
+/** Points close enough together to lie on the terrain, about 160 of them at most. */
+const draped = (points: readonly Point[]) => densifyLine(points, Math.max(60, lineLength(points) / 160))
 
 /** Joins the points that are on screen; a gap where one is behind the camera. */
 function trace({ context, project }: MapEffectFrame, points: readonly Point[]) {
@@ -39,6 +42,7 @@ export interface MarchingLineOptions {
 /** Dashes that run along a line towards its end. */
 export function marchingLine(points: readonly Point[], options: MarchingLineOptions = {}): MapEffect {
   const { color = '#fff', width = 1.5, dash = [5, 5], speed = 14, opacity = 0.9, glow = 0 } = options
+  const path = draped(points)
   return (frame) => {
     const { context, time } = frame
     context.strokeStyle = color
@@ -48,20 +52,21 @@ export function marchingLine(points: readonly Point[], options: MarchingLineOpti
     context.lineDashOffset = -((time * speed) % (dash[0] + dash[1]))
     context.shadowColor = color
     context.shadowBlur = glow
-    trace(frame, points)
+    trace(frame, path)
     context.stroke()
   }
 }
 
 /** A slow pulse of light along a line, for a stretch that needs looking at. */
 export function glowingLine(points: readonly Point[], color: string, width = 3): MapEffect {
+  const path = draped(points)
   return (frame) => {
     const { context, time } = frame
     const pulse = 0.5 + 0.5 * Math.sin(time * 2.4)
     context.strokeStyle = color
     context.lineCap = 'round'
     context.lineJoin = 'round'
-    trace(frame, points)
+    trace(frame, path)
     context.globalAlpha = 0.16 + 0.2 * pulse
     context.lineWidth = width * 4
     context.stroke()

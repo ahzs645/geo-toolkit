@@ -2590,7 +2590,7 @@ Pieces for a page that watches a line, a site or a route: a reading against a th
 | --- | --- |
 | `calculations/watch` | `riskLevel`, `valueAt` and `crossingTime` for a series of `[hours, value]`; `crossingShare` over an ensemble and `likelihoodWords` for it; `applyResponses` for ramped effects of events and work; `riskScore` and `combinedExposure` |
 | `calculations/fire-spread` | Rate of spread by the Canadian Fire Behaviour Prediction equations for listed conifer fuels: `fireGrowth` by hour and bearing, `fireOutline` and `fireApproach` to a line |
-| `calculations/corridor-geometry` | `stationAlong`, `lineBetween`, `nearestOnLine`, `offsetLine`, `circleRing`, `surroundMask` in metres on short lines |
+| `calculations/corridor-geometry` | `stationAlong`, `lineBetween`, `nearestOnLine`, `offsetLine`, `densifyLine`, `circleRing`, `surroundMask` in metres on short lines |
 | `calculations/mission-plan` | `surveyBox`, `surveyCorridor`, `flightPhases` and `missionAt`: a position, phase and share for any minute |
 | `calculations/watch-statement` | `parseStatement` and `printStatement` for `select max flow where place = 'coldwater'` and `watch flow at 'coldwater' above 166 m³/s` |
 | `calculations/piecewise-time` | `piecewiseTimeScale`: one axis whose scale changes at stated times |

@@ -3,6 +3,7 @@ import { haversineKm } from './geo.js'
 import {
   bearingTo,
   circleRing,
+  densifyLine,
   lineBetween,
   lineLength,
   metresBetween,
@@ -49,5 +50,20 @@ describe('local corridor geometry', () => {
     expect(ring).toHaveLength(13)
     expect(ring[0]).toEqual(ring[12])
     expect(surroundMask(ring).geometry.coordinates).toHaveLength(2)
+  })
+
+  it('adds points without moving the line or its ends', () => {
+    const line: [number, number][] = [
+      [-121, 50],
+      [-120.99, 50],
+      [-120.99, 50.001],
+    ]
+    const dense = densifyLine(line, 100)
+    expect(dense[0]).toEqual(line[0])
+    expect(dense.at(-1)).toEqual(line[2])
+    expect(dense).toContainEqual(line[1])
+    expect(lineLength(dense)).toBeCloseTo(lineLength(line), 1)
+    expect(Math.max(...dense.slice(1).map((point, i) => metresBetween(dense[i], point)))).toBeLessThanOrEqual(100)
+    expect(() => densifyLine(line, 0)).toThrow(RangeError)
   })
 })

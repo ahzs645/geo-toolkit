@@ -65,6 +65,20 @@ export function lineBetween(line: readonly Point[], from: number, to: number): C
   return [start.point, ...inside, end.point]
 }
 
+/** The same line with a point at least every `metres`, so it follows the ground when each point is draped on terrain. */
+export function densifyLine(line: readonly Point[], metres: number): CorridorPoint[] {
+  if (!(metres > 0)) throw new RangeError('Expected a step above zero')
+  return line.flatMap((point, i): CorridorPoint[] => {
+    if (!i) return [[point[0], point[1]]]
+    const from = line[i - 1]
+    const steps = Math.max(1, Math.ceil(metresBetween(from, point) / metres))
+    return Array.from({ length: steps }, (_, k) => {
+      const t = (k + 1) / steps
+      return [from[0] + (point[0] - from[0]) * t, from[1] + (point[1] - from[1]) * t]
+    })
+  })
+}
+
 /** The closest point of a line, and how far away it is. */
 export function nearestOnLine(point: Point, line: readonly Point[]): LineStation & { distance: number } {
   if (line.length < 2) throw new RangeError('Expected a line of at least two points')
