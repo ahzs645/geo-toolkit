@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest'
 import {
   applyResponses,
   combinedExposure,
+  consequenceWords,
   crossingShare,
   crossingTime,
+  ensembleBand,
+  levelSpans,
   likelihoodWords,
   responseShare,
   riskLevel,
+  shareOver,
   valueAt,
   type WatchSample,
 } from './watch.js'
@@ -23,6 +27,33 @@ describe('watching a reading', () => {
     expect(valueAt(falling, -4)).toBe(4)
     expect(valueAt(falling, 90)).toBe(0)
     expect(valueAt([], 1)).toBeNaN()
+  })
+  it('cuts the time ahead where the level changes, end to end', () => {
+    const rule = { direction: 'below', high: 1, medium: 3 } as const
+    expect(levelSpans(falling, rule, 0, 20)).toEqual([
+      { from: 0, to: 5, level: 'low' },
+      { from: 5, to: 15, level: 'medium' },
+      { from: 15, to: 20, level: 'high' },
+    ])
+    expect(levelSpans(falling, rule, 6, 12)).toEqual([{ from: 6, to: 12, level: 'medium' }])
+    // Past the last sample the reading is held.
+    expect(levelSpans(falling, rule, 16, 40)).toEqual([{ from: 16, to: 40, level: 'high' }])
+    expect(levelSpans([], rule, 0, 20)).toEqual([])
+  })
+  it('counts the runs past a threshold and finds their middle', () => {
+    const runs = [0, 1, 2, 3, 4].map((value): WatchSample[] => [
+      [0, value],
+      [10, value + 10],
+    ])
+    expect(shareOver(runs, 3, 'above', [0, 10])).toEqual([
+      [0, 0.4],
+      [10, 1],
+    ])
+    expect(ensembleBand(runs, [0], [0.25, 0.75])).toEqual([[0, 1, 3]])
+    expect(ensembleBand([], [0])).toEqual([])
+  })
+  it('names a consequence, its ends included', () => {
+    expect([0, 0.42, 0.6, 1].map(consequenceWords)).toEqual(['Minor', 'Serious', 'Major', 'Severe'])
   })
   it('levels by the bad side of the threshold', () => {
     const rule = { direction: 'below', high: 1.5, medium: 4 } as const

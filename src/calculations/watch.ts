@@ -78,6 +78,73 @@ export function crossingShare(
   return crossed.length / members.length
 }
 
+/** A stretch of time a reading spends at one level. */
+export interface LevelSpan {
+  from: number
+  to: number
+  level: RiskLevel
+}
+
+/** The levels a series stands at between two times, end to end, cut where it passes a threshold. */
+export function levelSpans(series: readonly WatchSample[], rule: WatchRule, from: number, to: number): LevelSpan[] {
+  if (!series.length || !(to > from)) return []
+  const cuts = new Set([from, to])
+  const inside = (time: number) => time > from && time < to
+  series.forEach(([time, value], i) => {
+    if (inside(time)) cuts.add(time)
+    const next = series[i + 1]
+    if (!next) return
+    for (const threshold of [rule.high, rule.medium]) {
+      if (threshold === undefined || value === next[1]) continue
+      const share = (threshold - value) / (next[1] - value)
+      const at = time + share * (next[0] - time)
+      if (share > 0 && share < 1 && inside(at)) cuts.add(at)
+    }
+  })
+  const times = [...cuts].sort((a, b) => a - b)
+  const spans: LevelSpan[] = []
+  for (let i = 1; i < times.length; i++) {
+    const [start, end] = [times[i - 1], times[i]]
+    const level = riskLevel(valueAt(series, (start + end) / 2), rule)
+    const last = spans[spans.length - 1]
+    if (last?.level === level) last.to = end
+    else spans.push({ from: start, to: end, level })
+  }
+  return spans
+}
+
+/** The share of an ensemble standing past `threshold` at each time, as a series of its own. */
+export function shareOver(
+  members: readonly (readonly WatchSample[])[],
+  threshold: number,
+  direction: WatchRule['direction'],
+  times: readonly number[],
+): WatchSample[] {
+  if (!members.length) return []
+  return times.map((time) => [
+    time,
+    members.filter((member) => past(valueAt(member, time), threshold, direction)).length / members.length,
+  ])
+}
+
+/** Where the middle of an ensemble lies at each time. By default the middle 8 in 10. */
+export function ensembleBand(
+  members: readonly (readonly WatchSample[])[],
+  times: readonly number[],
+  [low, high]: readonly [low: number, high: number] = [0.1, 0.9],
+): [time: number, low: number, high: number][] {
+  if (!members.length) return []
+  return times.map((time) => {
+    const values = members.map((member) => valueAt(member, time)).sort((a, b) => a - b)
+    const pick = (share: number) => {
+      const at = share * (values.length - 1)
+      const under = Math.floor(at)
+      return values[under] + (at - under) * (values[Math.min(under + 1, values.length - 1)] - values[under])
+    }
+    return [time, pick(low), pick(high)]
+  })
+}
+
 /** The calibrated wording for a probability, on the IPCC's scale. */
 export function likelihoodWords(probability: number): string {
   if (!Number.isFinite(probability)) return 'Unknown'
@@ -141,6 +208,11 @@ export function applyResponses(
       return [time, Math.min(bounds[1], Math.max(bounds[0], valueAt(series, time) + change))]
     })
 }
+
+/** Words for a consequence, 0 to 1, from least to most. */
+export const consequenceNames = ['Minor', 'Moderate', 'Serious', 'Major', 'Severe'] as const
+export const consequenceWords = (consequence: number): (typeof consequenceNames)[number] =>
+  consequenceNames[Math.min(4, Math.max(0, Math.floor(consequence * 5)))]
 
 /** Likelihood and consequence, each 0 to 1. */
 export interface RiskPosition {

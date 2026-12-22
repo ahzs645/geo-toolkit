@@ -75,7 +75,7 @@ export function WatchExperience() {
               />
             </section>
             <RiskMatrix
-              height={220}
+              rowHeight={40}
               items={[
                 { id: 'river', label: 'River', likelihood: level === 'high' ? 0.95 : 0.5, consequence: 0.8, level },
               ]}

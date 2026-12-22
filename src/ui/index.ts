@@ -75,6 +75,8 @@ export * from './sparkline.js'
 export * from './arc-gauge.js'
 export * from './outlook-chart.js'
 export * from './risk-matrix.js'
+export * from './level-mark.js'
+export * from './level-strip.js'
 export * from './horizon-timeline.js'
 export {
   MapTimeline,
