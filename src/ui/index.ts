@@ -71,6 +71,11 @@ export * from './copy-button.js'
 export * from './notification.js'
 export * from './numeric-range-field.js'
 export * from './share-bars.js'
+export * from './sparkline.js'
+export * from './arc-gauge.js'
+export * from './outlook-chart.js'
+export * from './risk-matrix.js'
+export * from './horizon-timeline.js'
 export {
   MapTimeline,
   DEFAULT_TIMELINE_SPEEDS,

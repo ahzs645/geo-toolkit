@@ -6,6 +6,7 @@ import { ChartExperience } from './ChartExperience'
 import { ControlExperience } from './ControlExperience'
 import { EyeLevelExperience } from './EyeLevelExperience'
 import { TimelineExperience } from './TimelineExperience'
+import { WatchExperience } from './WatchExperience'
 import { lazy, Suspense, StrictMode, useCallback, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Map, MapFillLayer, MapPieClusterLayer } from '@pgmaps/geo-toolkit/map'
@@ -432,6 +433,8 @@ createRoot(document.getElementById('root')!).render(
       <DashboardExperience />
     ) : window.location.pathname === '/charts' ? (
       <ChartExperience />
+    ) : window.location.pathname === '/watch' ? (
+      <WatchExperience />
     ) : window.location.pathname === '/timeline' ? (
       <TimelineExperience />
     ) : window.location.pathname === '/eye-level' ? (

@@ -2582,6 +2582,49 @@ Use `routeCamera(route, turnMetres)` from `@pgmaps/geo-toolkit/calculations/rout
 
 Import `canopySamples` and `coniferMesh` from `@pgmaps/geo-toolkit/calculations/canopy`. Pass an iterable of local metric `LineReturn` values with explicit vegetation evidence, a grid `cell` size and `minHeight` in metres, and a positive integer `minReturns`. Each supported cell returns the observed point at the lower 95th percentile of relative height and its cell count. Empty cells stay empty. Sort or tile large scans off the UI thread. A representative canopy point is unsuitable for tree counts or clearance analysis. `coniferMesh(sides, tiers)` produces unindexed triangle attributes for positions, normals and RGB colour multipliers with +Z up. Instance at terrain elevation and scale by crown radius, radius and height.
 
+## Watching an asset
+
+Pieces for a page that watches a line, a site or a route: a reading against a threshold, where it is heading, what an intervention changes, and who is out there. They hold no data and know no hazard but fire. The host supplies the readings, the models, the wording and the decisions.
+
+| Import | What it does |
+| --- | --- |
+| `calculations/watch` | `riskLevel`, `valueAt` and `crossingTime` for a series of `[hours, value]`; `crossingShare` over an ensemble and `likelihoodWords` for it; `applyResponses` for ramped effects of events and work; `riskScore` and `combinedExposure` |
+| `calculations/fire-spread` | Rate of spread by the Canadian Fire Behaviour Prediction equations for listed conifer fuels: `fireGrowth` by hour and bearing, `fireOutline` and `fireApproach` to a line |
+| `calculations/corridor-geometry` | `stationAlong`, `lineBetween`, `nearestOnLine`, `offsetLine`, `circleRing`, `surroundMask` in metres on short lines |
+| `calculations/mission-plan` | `surveyBox`, `surveyCorridor`, `flightPhases` and `missionAt`: a position, phase and share for any minute |
+| `calculations/watch-statement` | `parseStatement` and `printStatement` for `select max flow where place = 'coldwater'` and `watch flow at 'coldwater' above 166 m³/s` |
+| `calculations/piecewise-time` | `piecewiseTimeScale`: one axis whose scale changes at stated times |
+| `ui/horizon-timeline`, `ui/outlook-chart`, `ui/risk-matrix`, `ui/sparkline`, `ui/arc-gauge` | The matching React components |
+| `map/map-effects`, `map/map-effect-drawings`, `map/map-spotlight` | Moving drawings over a map, and one lit area on a dimmed map |
+
+```tsx
+import { crossingTime, type WatchSample } from '@pgmaps/geo-toolkit/calculations/watch'
+import { OutlookChart } from '@pgmaps/geo-toolkit/ui/outlook-chart'
+
+const flow: WatchSample[] = [[-24, 40], [0, 124], [4, 170], [26, 239], [72, 90]]
+const hours = crossingTime(flow, 166, 'above', 0) // 3.65
+
+export const River = () => (
+  <OutlookChart
+    label="River flow"
+    unit="m³/s"
+    series={flow}
+    time={0}
+    now={0}
+    threshold={{ value: 166, label: 'Record of 166 m³/s' }}
+    formatTime={(time) => `${time} h`}
+  />
+)
+```
+
+Times are hours on any axis, sorted. Values between samples are linear, so a sparse record can seem to cross a threshold between two observations: test the observations themselves when you compare against a record. A crossing time is `null` when the series never crosses. `crossingShare` is the share of the supplied runs that cross. It is a probability only as far as those runs are.
+
+`fireGrowth` returns metres travelled on each bearing, one row an hour, starting with zeros. It takes hourly temperature, humidity and wind and assumes flat ground, one fuel, cured fine fuel at its equilibrium moisture and no suppression, so it is a screening outlook and must not direct an evacuation. `fireOutline` grows every supplied point and closes narrow bays between them.
+
+`HorizonTimeline` is controlled: the host owns the time, and while `playing` the control advances it by `hoursPerSecond`. Give it contiguous `segments`, each with the `share` of the width it takes. `RiskMatrix` places items by likelihood and consequence from 0 to 1; the likelihood rows are the word bands, which are not of equal width.
+
+`MapEffects` belongs inside `Map`. It runs `effects` on one canvas above the map and under its markers, never takes the pointer, and draws with the map's own frames as the camera moves. Each effect gets a 2D context, seconds and a `project` that returns null behind the camera. With reduced motion the seconds stand still and the drawing stays. Keep the array stable between renders. Everything drawn there is decoration to assistive technology, so state the same facts in text.
+
 ## Weather radar
 
 `/radar` reads what a radar viewer needs and draws nothing itself. Every module in it is DOM-free,
