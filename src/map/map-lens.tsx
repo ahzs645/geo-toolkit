@@ -13,7 +13,15 @@ import { useElementSize } from '../ui/use-element-size.js'
 import { cn } from '../utils.js'
 import { Map as LensMap } from './map.js'
 import { useMap } from './map-context.js'
-import { dialAngle, LENS_MIN_DIAMETER, lensMaxDiameter, placeLens, type LensPlace } from './map-lens-place.js'
+import {
+  dialAngle,
+  LENS_MIN_DIAMETER,
+  lensArea,
+  lensMaxDiameter,
+  placeLens,
+  type LensInsets,
+  type LensPlace,
+} from './map-lens-place.js'
 
 export { LENS_MAX_DIAMETER, LENS_MIN_DIAMETER, placeLens, type LensPlace } from './map-lens-place.js'
 
@@ -57,6 +65,9 @@ export interface LensView {
  * the lens follows in the same frame. Its map is only as large as the circle, so it asks for the
  * tiles in the circle and no others. The map under it is held flat while the lens is up: a tilted
  * view has no single scale to share.
+ *
+ * It keeps to the part of the map inside the map's camera padding, so a page that pads its camera
+ * for a sheet has the lens, and the ground in it, move clear of the sheet with no more to do.
  */
 export function MapLens({ children, place, onPlaceChange, onView, dial, label = 'Lens', className }: MapLensProps) {
   const { map: base } = useMap()
@@ -64,7 +75,9 @@ export function MapLens({ children, place, onPlaceChange, onView, dial, label = 
   const box = useElementSize(host)
   const [lens, setLens] = useState<MapLibreGL.Map | null>(null)
   const [bearing, setBearing] = useState(0)
-  const circle = placeLens(place, box.width, box.height)
+  const [covered, setCovered] = useState<LensInsets | null>(null)
+  const area = lensArea(box.width, box.height, covered)
+  const circle = placeLens(place, box.width, box.height, covered)
   const latest = useRef({ circle, onView })
   latest.current = { circle, onView }
 
@@ -105,10 +118,22 @@ export function MapLens({ children, place, onPlaceChange, onView, dial, label = 
     if (!base) return
     const turned = () => setBearing(base.getBearing())
     turned()
+    // The padding eases with the camera, and the circle with the padding.
+    const padded = () => {
+      const { top = 0, right = 0, bottom = 0, left = 0 } = base.getPadding()
+      setCovered((now) =>
+        now && now.top === top && now.right === right && now.bottom === bottom && now.left === left
+          ? now
+          : { top, right, bottom, left },
+      )
+    }
+    padded()
+    base.on('move', padded)
     base.on('move', follow)
     base.on('rotate', turned)
     base.on('moveend', report)
     return () => {
+      base.off('move', padded)
       base.off('move', follow)
       base.off('rotate', turned)
       base.off('moveend', report)
@@ -133,11 +158,16 @@ export function MapLens({ children, place, onPlaceChange, onView, dial, label = 
   }, [report, x, y, diameter])
 
   const change = (next: { x: number; y: number; diameter: number }, done: boolean) => {
-    if (!box.width || !box.height) return
+    if (!area.width || !area.height) return
     dragging.current = !done
-    onPlaceChange({ x: next.x / box.width, y: next.y / box.height, diameter: next.diameter }, done)
+    const x = (next.x - area.left) / area.width,
+      y = (next.y - area.top) / area.height
+    onPlaceChange({ x, y, diameter: next.diameter }, done)
     if (done) requestAnimationFrame(report)
   }
+
+  const withinX = (x: number) => Math.min(area.left + area.width, Math.max(area.left, x))
+  const withinY = (y: number) => Math.min(area.top + area.height, Math.max(area.top, y))
 
   type Handle = 'move' | 'size' | 'dial'
   const session = useRef<{ id: number; handle: Handle; dx: number; dy: number } | null>(null)
@@ -153,15 +183,18 @@ export function MapLens({ children, place, onPlaceChange, onView, dial, label = 
       change(
         {
           ...circle,
-          x: Math.min(box.width, Math.max(0, px + drag.dx)),
-          y: Math.min(box.height, Math.max(0, py + drag.dy)),
+          x: withinX(px + drag.dx),
+          y: withinY(py + drag.dy),
         },
         done,
       )
     else {
       const across = 2 * Math.hypot(px - circle.x, py - circle.y)
       change(
-        { ...circle, diameter: Math.min(lensMaxDiameter(box.width, box.height), Math.max(LENS_MIN_DIAMETER, across)) },
+        {
+          ...circle,
+          diameter: Math.min(lensMaxDiameter(area.width, area.height), Math.max(LENS_MIN_DIAMETER, across)),
+        },
         done,
       )
     }
@@ -204,8 +237,8 @@ export function MapLens({ children, place, onPlaceChange, onView, dial, label = 
     change(
       {
         ...circle,
-        x: Math.min(box.width, Math.max(0, circle.x + dx)),
-        y: Math.min(box.height, Math.max(0, circle.y + dy)),
+        x: withinX(circle.x + dx),
+        y: withinY(circle.y + dy),
       },
       true,
     )
@@ -233,7 +266,7 @@ export function MapLens({ children, place, onPlaceChange, onView, dial, label = 
 
   if (!circle) return <div ref={host} className="pointer-events-none absolute inset-0" />
   const r = circle.diameter / 2
-  const most = lensMaxDiameter(box.width, box.height)
+  const most = lensMaxDiameter(area.width, area.height)
   const dialTurn = dial ? ((dial.degrees - bearing) * Math.PI) / 180 : 0
   const handle =
     'pointer-events-auto absolute grid h-11 w-11 -translate-x-1/2 -translate-y-1/2 touch-none select-none place-items-center rounded-full outline-none [&>span]:grid [&>span]:h-7 [&>span]:w-7 [&>span]:place-items-center [&>span]:rounded-full [&>span]:border [&>span]:border-border [&>span]:bg-background [&>span]:text-foreground [&>span]:shadow-md focus-visible:[&>span]:ring-2 focus-visible:[&>span]:ring-ring'

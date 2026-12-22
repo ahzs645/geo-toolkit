@@ -484,7 +484,8 @@ Tapping the map beside a front card closes the card (`closeOnBlankMapClick`).
 
 4. Size it with `height` (the full detent) and `initialVisibleHeight` (the
    compact one). Cards behind the front card follow the front card's height
-   whatever their own sizes.
+   whatever their own sizes. `headerAction` puts a small control, such as an (i),
+   beside the close button.
 
 Do not build a separate fixed bottom sheet for map content: it would sit outside
 the stack and cover or be covered by the others unpredictably. Modal dialogs
@@ -2390,7 +2391,9 @@ that keeps to the ground under it. Its `children` are the layers seen through it
 `place` is `{ x, y, diameter }` as shares of the map and pixels (`null` for the
 middle) and `onPlaceChange(place, done)` follows a drag; `dial` puts an angle's
 knob on the rim. It can be moved, sized and turned by keyboard, and asks only for
-the tiles in the circle. The map under it is held flat meanwhile.
+the tiles in the circle. The map under it is held flat meanwhile. It keeps to the
+part of the map inside the camera padding, so a page that pads its camera for a
+bottom sheet has the lens move clear of the sheet, and back when it closes.
 
 ### The ground's skyline
 

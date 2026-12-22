@@ -19,23 +19,46 @@ export interface LensPlace {
 export const lensMaxDiameter = (width: number, height: number): number =>
   Math.max(LENS_MIN_DIAMETER, Math.min(LENS_MAX_DIAMETER, Math.min(width, height) - 2 * LENS_MARGIN))
 
+/** Pixels at the map's edges that something else covers, such as a phone's bottom sheet. */
+export interface LensInsets {
+  top: number
+  right: number
+  bottom: number
+  left: number
+}
+
+/** The part of a map a lens is placed in: all of it, less what is covered. */
+export function lensArea(width: number, height: number, covered?: Partial<LensInsets> | null) {
+  const left = Math.max(0, covered?.left ?? 0),
+    top = Math.max(0, covered?.top ?? 0)
+  return {
+    left,
+    top,
+    width: Math.max(0, width - left - Math.max(0, covered?.right ?? 0)),
+    height: Math.max(0, height - top - Math.max(0, covered?.bottom ?? 0)),
+  }
+}
+
 /**
- * The circle in pixels: kept in size limits, and with its middle on the map, so it can hang over an
- * edge but always be caught. Null before the map has a size. With no place, two thirds of the
- * map's short side, in the middle.
+ * The circle in pixels: kept in size limits, and with its middle on the open part of the map, so it
+ * can hang over an edge but always be caught. Null before the map has a size. With no place, two
+ * thirds of the map's short side, in the middle. A place is a share of the open part, so a lens
+ * moves clear of a sheet that opens and goes back when it closes.
  */
 export function placeLens(
   place: LensPlace | null,
   width: number,
   height: number,
+  covered?: Partial<LensInsets> | null,
 ): { x: number; y: number; diameter: number } | null {
-  if (!(width > 0 && height > 0)) return null
-  const most = lensMaxDiameter(width, height)
+  const area = lensArea(width, height, covered)
+  if (!(area.width > 0 && area.height > 0)) return null
+  const most = lensMaxDiameter(area.width, area.height)
   const share = (value: number) => (Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0.5)
   const wanted = place && Number.isFinite(place.diameter) ? place.diameter : (Math.min(width, height) * 2) / 3
   return {
-    x: share(place?.x ?? 0.5) * width,
-    y: share(place?.y ?? 0.5) * height,
+    x: area.left + share(place?.x ?? 0.5) * area.width,
+    y: area.top + share(place?.y ?? 0.5) * area.height,
     diameter: Math.round(Math.min(most, Math.max(LENS_MIN_DIAMETER, wanted))),
   }
 }
