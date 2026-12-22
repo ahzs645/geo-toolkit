@@ -79,7 +79,10 @@ export function MapLens({ children, place, onPlaceChange, onView, dial, label = 
   const area = lensArea(box.width, box.height, covered)
   const circle = placeLens(place, box.width, box.height, covered)
   const latest = useRef({ circle, onView })
-  latest.current = { circle, onView }
+  // First of the layout effects, so the ones below read this render's circle.
+  useLayoutEffect(() => {
+    latest.current = { circle, onView }
+  })
 
   // Both maps drawn in one frame: the lens never trails the ground beside it.
   const follow = useCallback(() => {
@@ -244,25 +247,30 @@ export function MapLens({ children, place, onPlaceChange, onView, dial, label = 
     )
   }
   /** Arrow, page and end keys of a slider with these limits. */
-  const slide = (value: number, low: number, high: number, step: number, set: (next: number) => void) => ({
-    onKeyDown: (event: KeyboardEvent) => {
-      const big = step * 5
-      const next = {
-        ArrowLeft: value - step,
-        ArrowDown: value - step,
-        ArrowRight: value + step,
-        ArrowUp: value + step,
-        PageDown: value - big,
-        PageUp: value + big,
-        Home: low,
-        End: high,
-      }[event.key]
-      if (next === undefined) return
-      event.preventDefault()
-      event.stopPropagation()
-      set(next)
-    },
-  })
+  const slide = (
+    event: KeyboardEvent,
+    value: number,
+    low: number,
+    high: number,
+    step: number,
+    set: (next: number) => void,
+  ) => {
+    const big = step * 5
+    const next = {
+      ArrowLeft: value - step,
+      ArrowDown: value - step,
+      ArrowRight: value + step,
+      ArrowUp: value + step,
+      PageDown: value - big,
+      PageUp: value + big,
+      Home: low,
+      End: high,
+    }[event.key]
+    if (next === undefined) return
+    event.preventDefault()
+    event.stopPropagation()
+    set(next)
+  }
 
   if (!circle) return <div ref={host} className="pointer-events-none absolute inset-0" />
   const r = circle.diameter / 2
@@ -346,9 +354,11 @@ export function MapLens({ children, place, onPlaceChange, onView, dial, label = 
           title="Drag to resize"
           className={cn(handle, 'cursor-nwse-resize')}
           style={{ left: r * (1 + Math.SQRT1_2), top: r * (1 + Math.SQRT1_2) }}
-          {...slide(circle.diameter, LENS_MIN_DIAMETER, most, 20, (next) =>
-            change({ ...circle, diameter: Math.min(most, Math.max(LENS_MIN_DIAMETER, next)) }, true),
-          )}
+          onKeyDown={(event) =>
+            slide(event, circle.diameter, LENS_MIN_DIAMETER, most, 20, (next) =>
+              change({ ...circle, diameter: Math.min(most, Math.max(LENS_MIN_DIAMETER, next)) }, true),
+            )
+          }
           {...handlers('size')}
         >
           <span>
@@ -369,7 +379,9 @@ export function MapLens({ children, place, onPlaceChange, onView, dial, label = 
             title={`${dial.label}: drag round the rim`}
             className={cn(handle, 'cursor-grab active:cursor-grabbing')}
             style={{ left: r + r * Math.sin(dialTurn), top: r - r * Math.cos(dialTurn) }}
-            {...slide(dial.degrees, 0, 359, 5, (next) => dial.onChange((next + 360) % 360, true))}
+            onKeyDown={(event) =>
+              slide(event, dial.degrees, 0, 359, 5, (next) => dial.onChange((next + 360) % 360, true))
+            }
             {...handlers('dial')}
           >
             <span>{dial.icon}</span>

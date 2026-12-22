@@ -72,7 +72,10 @@ export function useReliefStretch({ dem, settings, quality, tileSize = 512, area 
   }>({ answer: null, failed: false })
   const ask = area ? JSON.stringify([generation, demSpec(dem), key, tileSize, area]) : null
   const latest = useRef({ dem, settings, quality, tileSize, area })
-  latest.current = { dem, settings, quality, tileSize, area }
+  // Before the effect that reads it.
+  useEffect(() => {
+    latest.current = { dem, settings, quality, tileSize, area }
+  })
   useEffect(() => {
     if (!ask) return
     const abort = new AbortController()
