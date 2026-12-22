@@ -2625,6 +2625,37 @@ Times are hours on any axis, sorted. Values between samples are linear, so a spa
 
 `MapEffects` belongs inside `Map`. It runs `effects` on one canvas above the map and under its markers, never takes the pointer, and draws with the map's own frames as the camera moves. Each effect gets a 2D context, seconds and a `project` that returns null behind the camera. With reduced motion the seconds stand still and the drawing stays. Keep the array stable between renders. Everything drawn there is decoration to assistive technology, so state the same facts in text.
 
+## Solid models
+
+`calculations/solid-models` builds small models as plain triangles, in metres, x east (or right), y north (or forward) and z up. It draws nothing and needs no 3D library. A model's `attributes` go straight into the `mesh` of a deck.gl `SimpleMeshLayer`, which the host installs.
+
+| Export | What it does |
+| --- | --- |
+| `solidModel` | Collects faces, boxes and tapered tubes into one mesh |
+| `towerSolid` | A transmission support from `calculations/power-lines`, its arms along x |
+| `tubeSolid`, `stackSolid` | A unit cylinder along +x and a unit chimney, to scale to size |
+| `droneSolid`, `pickupSolid`, `excavatorSolid` | Vehicles, nose towards +y |
+| `tubePieces` | A line as straight pieces of tube over the ground, with the orientation of each |
+| `metresPerPixel`, `displayScale` | How large to draw something so that it can be seen from far away |
+
+```ts
+import { SimpleMeshLayer } from '@deck.gl/mesh-layers'
+import { displayScale, towerSolid } from '@pgmaps/geo-toolkit/calculations/solid-models'
+import { powerRoute } from '@pgmaps/geo-toolkit/calculations/power-lines'
+
+const route = powerRoute(supports)
+const towers = new SimpleMeshLayer({
+  id: 'towers',
+  data: route.map((_, i) => i),
+  mesh: towerSolid(route[0]),
+  getPosition: (i) => [...route[i].point, ground[i]],
+  getOrientation: (i) => [0, (-route[i].axis * 180) / Math.PI, 0],
+  sizeScale: displayScale(40, 34, latitude, zoom, 20),
+})
+```
+
+Thin members vanish when a tower is a few pixels tall, so give `towerSolid` a larger `thickness` and `detailed: false` for a far view. `tubePieces` leaves out a piece where `ground` returns null, as it does before terrain has loaded. A model drawn larger than life should say so on the page.
+
 ## Weather radar
 
 `/radar` reads what a radar viewer needs and draws nothing itself. Every module in it is DOM-free,
