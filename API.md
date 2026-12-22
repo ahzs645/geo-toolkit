@@ -542,8 +542,18 @@ carries `data-sheet-wide` for host styling.
 `DialogShell` starts its visual close immediately, then invokes `onClose` and
 `onOpenChange(false)` after exit (immediately with reduced motion). Opening
 `onOpenChange(true)` remains immediate. Controlled reopening cancels pending
-closure. `RecordDialog`'s footer uses the same close lifecycle. Keep this callback
+closure. `RecordDialog` closes from the title row like any `DialogShell`; its footer
+holds only the attribution, source link and actions, and is left out when there are
+none. Keep this callback
 timing in mind when a host conditionally mounts dialogs.
+
+`RecordEntry` (`ui/record-dialog`) is one dated entry in a record's history: a
+title, a line of facts, an optional marker and `aside`. Given `children` it opens
+in place (`defaultOpen` to start open); without them it is a plain row.
+
+`MAP_CHROME_SURFACE` (`ui/map-overlay`) holds the two surfaces map chrome is
+drawn on: `control` (zoom, scale, status, chips) and `panel` (legend, timeline).
+Use it for a host's own chrome so corners, borders and shadows match.
 
 `DialogShell expandable` (and `PanelDialog`) adds a *Full screen* button beside
 the close button. The panel then fills the window, or the embedding workspace,

@@ -6,7 +6,7 @@ import * as MapLibreGL from 'maplibre-gl'
 import { Minus, Plus, Locate, LocateFixed, Maximize, Loader2 } from 'lucide-react'
 
 import { cn } from '../utils.js'
-import { MAP_CONTROLS_OPEN_Z, MAP_OVERLAY_Z } from '../ui/map-overlay.js'
+import { MAP_CHROME_SURFACE, MAP_CONTROLS_OPEN_Z, MAP_OVERLAY_Z } from '../ui/map-overlay.js'
 import { useMap } from './map-context.js'
 import { ScaleMark } from './ScaleMark.js'
 import { greatCircleMeters, scaleBarFor, type ScaleBar } from './map-scale.js'
@@ -435,7 +435,8 @@ function MapScaleBar({ position = 'bottom-left', maxWidth = 100, hideAbovePitch 
     <div
       data-map-chrome=""
       className={cn(
-        'pointer-events-none absolute rounded bg-background/80 px-1.5 pb-1 pt-0.5 text-3xs leading-3 text-foreground shadow-sm',
+        'pointer-events-none absolute px-1.5 pb-1 pt-0.5 text-3xs leading-3 text-foreground',
+        MAP_CHROME_SURFACE.control,
         MAP_OVERLAY_Z.controls,
         positionClasses[position],
         mobilePanelAwarePositionClasses[position],

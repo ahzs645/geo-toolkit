@@ -94,8 +94,8 @@ for (const viewport of [
           await Promise.all(node.getAnimations().map((animation) => animation.finished))
         })
         const exit = await dialog.evaluate(async (node, type) => {
-          const close = [...node.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
-            type === 'record' ? button.textContent?.trim() === 'Close' : button.ariaLabel === 'Dismiss shell',
+          const close = [...node.querySelectorAll<HTMLButtonElement>('button')].find(
+            (button) => button.ariaLabel === `Dismiss ${type}`,
           )!
           // Duplicate close requests must still notify the mounting host once.
           close.click()

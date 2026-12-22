@@ -29,7 +29,7 @@ import { useMediaQuery } from '../workspace/useMediaQuery.js'
 import { useWorkspaceInteractions } from '../workspace/workspace-context.js'
 import { MOBILE_MAP_SHEET_COLLAPSE_EVENT } from '../workspace/workspace-events.js'
 import { useVisibleMapPanel } from '../workspace/visible-map-panels.js'
-import { MAP_OVERLAY_Z } from './map-overlay.js'
+import { MAP_CHROME_SURFACE, MAP_OVERLAY_Z } from './map-overlay.js'
 
 export interface MapTimelineWindowOption {
   value: TimelineWindowSize
@@ -375,7 +375,7 @@ export function MapTimeline({
     const targets = mapCornerTargets(root.parentElement)
     const sync = () => {
       const height = Math.ceil(root.getBoundingClientRect().height)
-      for (const target of targets) target.style.setProperty('--map-timeline-height', `calc(${height}px + 0.625rem)`)
+      for (const target of targets) target.style.setProperty('--map-timeline-height', `calc(${height}px + 0.5rem)`)
     }
     sync()
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sync)
@@ -697,12 +697,12 @@ export function MapTimeline({
       className={cn(
         placement === 'map-overlay'
           ? cn(
-              'absolute inset-x-2.5 mx-auto bottom-[calc(var(--map-mobile-sheet-visible-height,0px)_+_var(--map-safe-bottom-offset,0px)_+_0.625rem)]',
+              'absolute inset-x-2 mx-auto bottom-[calc(var(--map-mobile-sheet-visible-height,0px)_+_var(--map-safe-bottom-offset,0px)_+_0.5rem)]',
               picker ? 'max-w-[36rem]' : 'max-w-[64rem]',
               MAP_OVERLAY_Z.passiveOverlay,
             )
           : 'relative w-full',
-        'rounded-xl border border-border bg-background/95 shadow-xl backdrop-blur',
+        MAP_CHROME_SURFACE.panel,
         density === 'full' ? 'px-3 pb-2 pt-2.5' : 'px-2.5 pb-1.5 pt-2',
         className,
       )}
