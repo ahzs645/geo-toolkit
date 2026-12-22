@@ -62,7 +62,7 @@ export function XYPlot({
   }
   return (
     <div
-      className="relative min-w-0 [--gk-tooltip-bg:hsl(var(--popover))] [--gk-tooltip-fg:hsl(var(--popover-foreground))] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="relative min-w-0 [--gk-tooltip-bg:hsl(var(--popover))] [--gk-tooltip-fg:hsl(var(--popover-foreground))] outline-none"
       style={{ height }}
       role="group"
       data-testid="xy-plot"

@@ -82,7 +82,7 @@ export function OutlookChart(props: OutlookChartProps) {
   return (
     <div
       ref={box}
-      className={cn('relative select-none text-foreground', className)}
+      className={cn('relative select-none text-foreground outline-none', className)}
       style={{ height }}
       onPointerMove={(event) => setHover(under(event))}
       onPointerLeave={() => setHover(null)}
