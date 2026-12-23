@@ -2617,6 +2617,53 @@ The host can style the floating readout with `renderLabel` and use
 Pass `preview ?? limit` to the calculation when non-null. Clear the filter by
 setting `limit` to null. Both release and cancellation send a null preview.
 
+## Route searches on a road network
+
+`/calculations` finds routes over a whole region's roads in a browser, and gives back what the search
+looked at so a map can show it. The host supplies the roads, their classes and what each costs.
+
+- A build script writes the file with `encodeRoadNetwork({ nodes, edges, classes, names, meta })`: gzip
+  it. An edge is the road between two junctions, with its bends, stated length in metres, class, name
+  and, when every edge has them, a height at each point. `decodeRoadNetwork(bytes)` reads it back into typed
+  arrays. Positions keep five decimals, about a metre.
+- An **arc** is an edge in one direction: `edge * 2` from its start to its end, `edge * 2 + 1` back.
+  `arcCost(arc)` returns any non-negative cost (seconds, say), or `Infinity` to close that direction.
+- `nearestRoadNode(network, [lon, lat])` returns the junction and its straight-line distance. Cut long
+  roads into edges of a few kilometres when building, or a place beside one is far from its junctions.
+- `roadRoutes(network, from, to, arcCost, options)` returns the best route, then real alternatives: at
+  most `count` (3), no dearer than `maxStretch` (1.4) times the best, sharing no more than `maxShared`
+  (0.6) of their cost with roads already chosen. They are the plateaus of the two search trees, so each is
+  the best way from some point on it to both ends. `routes` is empty when nothing connects.
+- `roadRouteLine(network, arcs)` returns the line with the distance and height at each point.
+- `roadSearchWave(network, search, arcCost)` returns the roads both searches reached before they met, each
+  with when. Give it to `MapNetworkWave`.
+
+```tsx
+const search = useMemo(() => roadRoutes(network, from, to, seconds), [network, from, to])
+const wave = useMemo(() => roadSearchWave(network, search, seconds), [network, search])
+<MapNetworkWave wave={wave} leaving={found} onArrive={() => setFound(true)} color="#cbd5e1" headColor="#ffffff" />
+```
+
+`MapNetworkWave` (from `/map`) draws tens of thousands of pieces on the graphics card and repaints only
+while the front moves or fades. A new `wave` object starts it again, so memoize it. With reduced motion
+the whole network shows at once and `onArrive` follows straight away. It needs a flat map. A page
+hidden from view draws no frames, so do not let the host's own work wait on `onArrive` alone.
+
+### Layer keys and a readout at the pointer
+
+`KeySwatch` (from `/ui`) puts a layer's colours in one short bar: `gradient`, `steps`, `dots`, `dashes`,
+`line`, `area` or `hatch`, with what each end means beside it. Use it in a list of layers, where
+`ScaleLegend` has no room.
+
+`LayerCard` (from `/ui`) says what a layer is before it is turned on: a picture, its name and key, what it
+shows and short facts such as its source. Use it beside a hovered row or in a pane beside a search. The
+picture is inert, so it can be a small live map.
+
+`MapCursorReadout` (from `/map`) is a pill beside the pointer. `read(place, signal)` returns text, null or
+a promise. Keep it stable: a new function reads the same place again. Set `delayMs` when it asks a
+server. The last answer stays until the next arrives. It is a pointer's extra and hidden from a screen
+reader, so offer the same facts elsewhere.
+
 ## Magnetic declination, bearings and travel times
 
 These `/calculations` entry points are pure maths with no runtime peers, so a phone app can use them too.
