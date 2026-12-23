@@ -2655,6 +2655,10 @@ hidden from view draws no frames, so do not let the host's own work wait on `onA
 `line`, `area` or `hatch`, with what each end means beside it. Use it in a list of layers, where
 `ScaleLegend` has no room.
 
+`LayerCard` (from `/ui`) says what a layer is before it is turned on: a picture, its name and key, what it
+shows and short facts such as its source. Use it beside a hovered row or in a pane beside a search. The
+picture is inert, so it can be a small live map.
+
 `MapCursorReadout` (from `/map`) is a pill beside the pointer. `read(place, signal)` returns text, null or
 a promise. Keep it stable: a new function reads the same place again. Set `delayMs` when it asks a
 server. The last answer stays until the next arrives. It is a pointer's extra and hidden from a screen
