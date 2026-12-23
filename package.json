@@ -27,6 +27,14 @@
       "types": "./dist/analysis/index.d.ts",
       "import": "./dist/analysis/index.js"
     },
+    "./catalogue": {
+      "types": "./dist/catalogue/index.d.ts",
+      "default": "./dist/catalogue/index.js"
+    },
+    "./credentials": {
+      "types": "./dist/credentials/index.d.ts",
+      "default": "./dist/credentials/index.js"
+    },
     "./calculations": {
       "types": "./dist/calculations/index.d.ts",
       "default": "./dist/calculations/index.js"
