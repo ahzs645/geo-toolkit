@@ -17,6 +17,8 @@ not a promise that every historical module is stable.
 | `/analysis`                          | Layer overlays that keep attributes (`clipLayer`, `intersectLayers`, `eraseLayer`, `identityLayers`, `unionLayers`, `updateLayer`, `dissolveLayer`); cruise plot layouts (`cruiseGrid`, `cruiseLine`); neighbouring polygons (`buildQueenContiguity`, `weightsForValues`); grid operations (`slopePercent`, `burnPolygon`, `burnLine`, `distanceToMarked`, `costDistance`, `inverseDistance`, `focal3`, `labelPatches`); `gridContours`; surface grids and water flow (`fillDepressions`, `conditionDrainageSurface`, `flowDirections`, `flowAccumulation`, `extractStreams`, `routeSurface`)                                                                                                                                                                                                                                                                                           |
 | `/vector-files`, `/bc-albers`        | `createVectorFiles(loadGdal)`: list and read the layers of File Geodatabases, shapefiles, GeoPackages, GeoJSON, KML and zips of them, and write a File Geodatabase; `detectDatasets`, `expandZips`; `lngLatToAlbers`, `albersToLngLat`, `trueNorthAt`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | GDAL as WebAssembly, supplied by the application (gdal3.js); not downloaded to read most File Geodatabases               |
 | `/file-geodatabase`                  | `FileGeodatabase` (`layerNames`, `layer`, `read` with fields, boxes, heights, curve deviation, progress and an abort signal), `blobSource`, `DamagedGeodatabase`, `UnsupportedGeodatabase`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | None                                                                                                                     |
+| `/catalogue`                         | BC Data Catalogue: `searchCatalogue`, `catalogueRecord`, `readRecord` (licence, audience, `access` and the ways in, best first); `browseServer`, `serviceLayers`, `loadLayer` for the features of a WFS or ArcGIS REST layer in a box; `ServiceError`; `LayerSource`, `LoadedLayer`, `ServiceAccess`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `/credentials`                       | `createCredentials`: one credential per service origin, in memory (ArcGIS token, OAuth bearer, HTTP basic, API-key header), with an optional gateway and persistence; `arcgisSignIn`, `serviceOrigin`; `Credential`, `CredentialSummary`, `CredentialGateway`, `CredentialPersistence`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `/calculations`                      | `scoreRecords`, `normalizeValues`, coverage, drivers, sensitivity, geographic (`haversineKm`, `greatCircleArc`, `geometryBounds`, `featureCollectionBounds`), timeline and join helpers (`crosswalkResolver`, `groupByJoin`, `groupValue`, `joinDiagnostics`, `canEncodeAsArea`); sun and moon (`sunPosition`, `solarEvents`, `skyLightAt`, `moonPhase`, `moonPosition`, `moonTimes`, `zonedTime`, `zonedClock`); GPS tracks (`parseTrackFile`, `parseGpx`, `parseTcx`, `parseFit`, `trackStats`, `trackProgress`, `simplifyTrack`, `trackToGpx`); magnetic declination (`magneticField`, `magneticDeclination`), bearings (`normalizeBearing`, `trueToMagnetic`, `magneticToTrue`, `bearingInReference`, `formatBearing`, `cardinalDirection`) and Munter travel times (`munterHours`, `profileTravelTime`, `calibrateMunterRate`, `formatDuration`); their configuration/result types | None                                                                                                                     |
 | `/index-lab`                         | Index Lab state/results, normalization/coverage and spatial/derived recipes; their types                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | None                                                                                                                     |
 | `/index-lab/react`                   | `IndexLab`, `useIndexLabController`, controls, result lists/cards and metric library components                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | React, React DOM                                                                                                         |
@@ -218,6 +220,69 @@ const { features, unreadable } = await gdb.read('Blocks', { fields: ['NAME'], bo
 Check `unreadable`: those features are returned without a shape. Tables the geodatabase does not list itself (a
 network dataset's or a raster's internal ones) are not shown. Layers compressed in ArcGIS Pro (`.cdf`) must be
 uncompressed there first; `UnsupportedGeodatabase` says so. Dates have no time zone, as stored.
+
+## Finding and loading British Columbia's public layers
+
+`/catalogue` searches the [BC Data Catalogue](https://catalogue.data.gov.bc.ca) and reads a layer straight from the
+service that publishes it. It has no key and no server of its own:
+
+```ts
+import { searchCatalogue, serviceLayers, loadLayer } from '@pgmaps/geo-toolkit/catalogue'
+
+const { records, total } = await searchCatalogue('cutblock', { layersOnly: true, signal })
+const record = records[0] // .licence, .audience, .access, .accessNote, .modified, .resources
+if (record.access === 'open') {
+  const [layer] = await serviceLayers(record.resources[0].source!, { signal })
+  const read = await loadLayer(layer.source, { box: [1200000, 1000000, 1205000, 1005000], boxEpsg: 3005, signal })
+  read.features // GeoJSON features in BC Albers metres (`epsg: 4326` for longitude and latitude)
+  if (read.truncated) console.log(`${read.features.features.length} of ${read.matched ?? 'more'}`)
+}
+```
+
+- Show `licence` and `accessNote` beside a layer. "Access Only" is not an open licence: the publisher allows looking at
+  the data, not copying it.
+- `access` follows the record's audience, not what a server answers. `restricted` and `not-downloadable` records say
+  who may have the data; `order-only` ones are prepared and emailed by the catalogue; `files` are direct downloads,
+  whose hosts mostly do not let a page read them, so link to them. A `restricted` resource keeps its `source` for people
+  who can sign in to it.
+- `loadLayer` reads 1,000 features at a time up to `maxFeatures` (5,000) and says when there were more. A longitude and
+  latitude box is widened to the BC Albers box around it, because DataBC's WFS does not finish the other kind.
+- Features are told apart by `OBJECTID`: the ids DataBC's WFS writes change with every request. A layer without one is
+  read in a single page. An answer in another coordinate system, or lying elsewhere, is an error.
+- DataBC's servers let a page read them by its `Referer`. The requests here send the page's origin even when the page's
+  own policy is `no-referrer`; a browser set to send none is refused, and that comes out as `unreachable`.
+- `browseServer` lists what any WFS or ArcGIS Server address offers, a level at a time, for a connection a person types.
+- Failures are a `ServiceError` with a `code` (`sign-in`, `forbidden`, `unreachable`, `timeout`, `service`,
+  `unsupported`); a stopped request is an `AbortError`.
+
+## Services that need signing in
+
+`/credentials` holds what a person types, for as long as the page is open, and adds it to requests for that service's
+exact origin only:
+
+```ts
+import { arcgisSignIn, createCredentials } from '@pgmaps/geo-toolkit/credentials'
+
+const credentials = createCredentials()
+await credentials.set('https://maps.example.org/geo/wfs', { kind: 'basic', username, password })
+const server = 'https://gis.example.org/arcgis/rest/services'
+await credentials.set(server, await arcgisSignIn(server, { username, password })) // a token, not the password
+await loadLayer(source, { box, boxEpsg: 3005, access: credentials })
+await credentials.forget(server) // also stops requests still using it
+```
+
+- A request with a credential goes over https (or to this computer), with no cookies and no cache, and does not follow
+  redirects. The credential is a header, never part of an address.
+- `list()`, `JSON.stringify`, `String` and every error name the service and never the secret. `redact(text)` takes stored
+  secrets out of other text, such as what a server echoes. Keep the credential out of your own state and commands: pass
+  the store, or the service's address.
+- Nothing is saved. `persistence` hands the secrets to storage the application chooses and protects; `restore()` brings
+  them back.
+- The service must allow the page and the header by CORS. For one that does not, and for sign-ins a page cannot take
+  part in (IDIR and BCeID), pass `gateway: { origins, fetch }`: the application's own server signs the person in, and
+  this store then refuses to hold a credential for those origins.
+- An OAuth sign-in window needs a client id registered to the application, so it is the application's to run; store the
+  access token it returns as `arcgis-token` or `bearer`, with its `expires`.
 
 ## Hydrology analysis
 
