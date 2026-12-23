@@ -43,6 +43,10 @@
       "types": "./dist/grids/index.d.ts",
       "default": "./dist/grids/index.js"
     },
+    "./file-geodatabase": {
+      "types": "./dist/file-geodatabase/index.d.ts",
+      "default": "./dist/file-geodatabase/index.js"
+    },
     "./terrain": {
       "types": "./dist/terrain/index.d.ts",
       "default": "./dist/terrain/index.js"

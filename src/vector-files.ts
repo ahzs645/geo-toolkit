@@ -1,13 +1,15 @@
 /**
- * GIS files in the browser, through GDAL compiled to WebAssembly: File Geodatabase folders, shapefiles,
- * GeoPackages, GeoJSON, KML and zips of any of them, and a File Geodatabase ArcGIS Pro can open back out.
+ * GIS files in the browser: File Geodatabase folders, shapefiles, GeoPackages, GeoJSON, KML and zips of any of
+ * them, and a File Geodatabase ArcGIS Pro can open back out.
  *
- * GDAL is large and its files are served by the application, so the application hands in the function that
+ * File Geodatabases are read by this package's own reader (`file-geodatabase`), and GDAL is only downloaded for
+ * the few it leaves to GDAL, for the other formats and for writing. GDAL is large and its files are served by the application, so the application hands in the function that
  * loads it (`createVectorFiles(load)`); the interface is what gdal3.js offers. It mounts its inputs with
  * WORKERFS, which reads the browser's File objects lazily, so a 100 MB .gdb is not copied into memory.
  * Each mount replaces the last, so every input is mounted together and re-mounted when the set changes
  * (or after an export used the mount for its own files).
  */
+import { listGeodatabase, readGeodatabase } from './file-geodatabase/layers.js'
 import type { PickedFile } from './ui/picked-files.js'
 import { zipEntryNames } from './zip-entries.js'
 
@@ -326,8 +328,9 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
     return handle
   }
 
-  function listLayers(all: DetectedDataset[], dataset: DetectedDataset): Promise<LayerInfo[]> {
-    return exclusive(() => listLayersNow(all, dataset))
+  async function listLayers(all: DetectedDataset[], dataset: DetectedDataset): Promise<LayerInfo[]> {
+    const own = dataset.kind === 'gdb' ? await listGeodatabase(dataset) : null
+    return own ?? exclusive(() => listLayersNow(all, dataset))
   }
 
   async function listLayersNow(all: DetectedDataset[], dataset: DetectedDataset): Promise<LayerInfo[]> {
@@ -371,26 +374,29 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
    * named. With `boxes`, only features touching one of them are read, through the layer's spatial index: a
    * layer for a whole region never has to be loaded.
    */
-  function readLayer(
+  async function readLayer(
     all: DetectedDataset[],
     dataset: DetectedDataset,
     layer: string,
     options: ReadOptions,
   ): Promise<GeoJSON.FeatureCollection> {
-    return exclusive(() => readLayerNow(all, dataset, layer, options))
+    const target = options.targetEpsg ?? BC_ALBERS
+    // Millimetres, or about a tenth of one in degrees.
+    const precision = options.precision ?? (target === 4326 ? 9 : 3)
+    const own = dataset.kind === 'gdb' ? await readGeodatabase(dataset, layer, target, precision, options) : null
+    return own ?? exclusive(() => readLayerNow(all, dataset, layer, target, precision, options))
   }
 
   async function readLayerNow(
     all: DetectedDataset[],
     dataset: DetectedDataset,
     layer: string,
+    target: number,
+    precision: number,
     options: ReadOptions,
   ): Promise<GeoJSON.FeatureCollection> {
     const gdal = await load()
     const handle = await datasetHandle(gdal, all, dataset)
-    const target = options.targetEpsg ?? BC_ALBERS
-    // Millimetres, or about a tenth of one in degrees.
-    const precision = options.precision ?? (target === 4326 ? 9 : 3)
     const base = [
       '-preserve_fid',
       '-dim',
