@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { cn } from '../utils.js'
+import { inertProps } from './inert-props.js'
 
 export interface LayerCardProps {
   /** A picture of the layer: a small still map, a photo. Hidden from a screen reader and never focused. */
@@ -37,7 +38,11 @@ export function LayerCard({
   return (
     <div className={cn('flex min-h-0 flex-col text-sm', className)} data-testid="layer-preview">
       {picture != null && (
-        <div className={cn('relative shrink-0 overflow-hidden bg-muted', pictureClassName)} aria-hidden="true" inert>
+        <div
+          className={cn('relative shrink-0 overflow-hidden bg-muted', pictureClassName)}
+          aria-hidden="true"
+          {...inertProps(true)}
+        >
           {picture}
         </div>
       )}
