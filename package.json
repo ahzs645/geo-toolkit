@@ -180,7 +180,9 @@
     "class-variance-authority": "^0.7.1",
     "@radix-ui/react-slot": "^1.2.4",
     "jsts": "^2.12.1",
-    "polyclip-ts": "^0.16.8"
+    "jszip": "^3.10.2",
+    "polyclip-ts": "^0.16.8",
+    "proj4": "^2.20.9"
   },
   "peerDependencies": {
     "react": "^18.3.1 || ^19.0.0",
