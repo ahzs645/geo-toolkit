@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gridContours, MAX_SHEET_CONTOUR_SEGMENTS } from './contours.js'
+import { contourLines, gridContours, MAX_SHEET_CONTOUR_SEGMENTS } from './contours.js'
 
 const ramp = (width: number, height: number, step: number) => ({
   width,
@@ -37,5 +37,72 @@ describe('fixed-interval contours', () => {
       0,
     )
     expect(segments).toBeLessThanOrEqual(MAX_SHEET_CONTOUR_SEGMENTS)
+  })
+})
+
+describe('contour lines as features', () => {
+  const grid = (rows: number[][]) => ({
+    width: rows[0].length,
+    height: rows.length,
+    values: Float64Array.from(rows.flat()),
+  })
+  const length = (line: [number, number][]) =>
+    line.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot(x - line[i][0], y - line[i][1]), 0)
+  const cone = (size: number, top: number) => ({
+    width: size,
+    height: size,
+    values: Float64Array.from(
+      { length: size * size },
+      (_, i) => top - Math.hypot((i % size) - (size - 1) / 2, Math.floor(i / size) - (size - 1) / 2),
+    ),
+  })
+
+  it('draws one closed circle a level on a cone, as long as geometry says', () => {
+    const lines = contourLines(cone(101, 50.5), { interval: 10 })
+    expect(lines.map((l) => l.level)).toEqual(expect.arrayContaining([10, 20, 30, 40, 50]))
+    for (const { level, line } of lines.filter((l) => l.level >= 10 && l.level < 50)) {
+      expect(line[0]).toEqual(line[line.length - 1])
+      expect(length(line) / (2 * Math.PI * (50.5 - level))).toBeCloseTo(1, 2)
+    }
+  })
+  it('counts from the base contour, applies the z factor first and never widens the interval', () => {
+    const levels = (options: Parameters<typeof contourLines>[1]) =>
+      contourLines(ramp(10, 5, 5), options).map((l) => l.level)
+    expect(levels({ interval: 10 })).toEqual([10, 20, 30, 40])
+    expect(levels({ interval: 10, base: 3 })).toEqual([3, 13, 23, 33, 43])
+    expect(levels({ interval: 10, zFactor: 0.5 })).toEqual([10, 20])
+    expect(levels({ interval: 0.5 })).toHaveLength(90)
+  })
+  it('puts a middle value in every four samples, so saddles join one way only', () => {
+    const lines = contourLines(grid([[10, 0], [0, 10]]), { interval: 5 }) // prettier-ignore
+    expect(lines).toHaveLength(2)
+    expect(lines.every(({ line }) => line.length === 3)).toBe(true)
+    // The mean, 5, counts as above the level: the high corners are joined, and each line rounds a low one.
+    const corner = ({ line }: { line: [number, number][] }) =>
+      line.every(([x, y]) => x >= y) ? 'top right' : 'bottom left'
+    expect(lines.map(corner).sort()).toEqual(['bottom left', 'top right'])
+  })
+  it('makes no lines of no length where a level equals a sample', () => {
+    expect(contourLines(grid([[0, 0, 0], [0, 10, 0], [0, 0, 0]]), { interval: 10 }).filter((l) => l.level === 10)).toEqual([]) // prettier-ignore
+    const block = contourLines(grid([[9, 9, 9, 9], [9, 10, 10, 9], [9, 10, 10, 9], [9, 9, 9, 9]]), { interval: 10 }) // prettier-ignore
+    expect(block).toHaveLength(1)
+    expect(length(block[0].line)).toBeCloseTo(4)
+  })
+  it('keeps higher ground on the right and stops at missing values and edges', () => {
+    const [open] = contourLines(ramp(4, 6, 1), { interval: 1.5 })
+    expect(open.line[0][1]).toBe(5)
+    expect(open.line[open.line.length - 1][1]).toBe(0)
+    const holed = ramp(4, 6, 1)
+    holed.values[2 * 4 + 1] = NaN
+    expect(contourLines(holed, { interval: 1.5 }).filter((l) => l.level === 1.5)).toHaveLength(2)
+  })
+  it('splits long lines and refuses settings it cannot use', () => {
+    const whole = contourLines(cone(41, 20.5), { interval: 10 })
+    const parts = contourLines(cone(41, 20.5), { interval: 10, maxVertices: 12 })
+    expect(parts.every((l) => l.line.length <= 12)).toBe(true)
+    const total = (lines: typeof whole) => lines.reduce((sum, l) => sum + length(l.line), 0)
+    expect(total(parts)).toBeCloseTo(total(whole), 8)
+    expect(() => contourLines(ramp(3, 3, 1), { interval: 0 })).toThrow('positive')
+    expect(() => contourLines(ramp(3, 3, 1), { interval: 1, zFactor: 0 })).toThrow('z factor')
   })
 })
