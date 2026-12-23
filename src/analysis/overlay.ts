@@ -77,9 +77,16 @@ const DIMENSIONS: Record<string, Dimension> = {
   MultiPolygon: 2,
 }
 
+/** 1 / 1e-9 is a hair under 1e9, which would leave its noise in every coordinate. */
+function grid(step: number): PrecisionModel {
+  const perUnit = 1 / step,
+    whole = Math.round(perUnit)
+  return new PrecisionModel(Math.abs(perUnit - whole) < whole * 1e-9 ? whole : perUnit)
+}
+
 function start({ resolution = METRE_RESOLUTION }: OverlayOptions): Run {
   if (!(resolution > 0) || !Number.isFinite(resolution)) throw new Error('The overlay resolution must be positive.')
-  const grids = [10, 100, 1000].map((times) => new PrecisionModel(1 / (resolution * times)))
+  const grids = [10, 100, 1000].map((times) => grid(resolution * times))
   return { resolution, grids, repaired: [], skipped: [] }
 }
 
@@ -154,10 +161,7 @@ function prepareShape(geometry: GeoJSONGeometry | null, layer: string, id: Featu
     run.repaired.push({ layer, id })
     g = rebuilt
   }
-  const snapped = keep(
-    GeometryPrecisionReducer.reduce(g, new PrecisionModel(1 / run.resolution)),
-    DIMENSIONS[geometry.type],
-  )
+  const snapped = keep(GeometryPrecisionReducer.reduce(g, grid(run.resolution)), DIMENSIONS[geometry.type])
   return snapped ?? skip('The shape is smaller than the coordinate grid.')
 }
 

@@ -216,3 +216,18 @@ describe('dissolve', () => {
     expect(() => dissolveLayer(stands, { fields: ['X'] })).toThrow('Stands has no field X.')
   })
 })
+
+it('leaves clean decimals on the degree grid', () => {
+  const box = (w: number, s: number, e: number, n: number) => ({
+    type: 'Feature' as const,
+    properties: {},
+    geometry: { type: 'Polygon' as const, coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] }, // prettier-ignore
+  })
+  const { collection } = intersectLayers(
+    { name: 'A', features: [box(-118.19, 33.9812, -118.1735, 33.99)] },
+    { name: 'B', features: [box(-118.1768, 33.97, -118.16, 33.9842)] },
+    { resolution: DEGREE_RESOLUTION },
+  )
+  const corners = (collection.features[0].geometry as GeoJSON.Polygon).coordinates[0].flat()
+  expect([...new Set(corners)].sort((a, b) => a - b)).toEqual([-118.1768, -118.1735, 33.9812, 33.9842])
+})
