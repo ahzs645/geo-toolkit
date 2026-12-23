@@ -381,3 +381,37 @@ describe('sunAngleAt', () => {
     expect(sun.altitudeDegrees).toBeGreaterThan(30)
   })
 })
+
+describe("Horn's slope and aspect", () => {
+  // Rises 1 m per 10 m to the east and 2 m per 10 m to the north.
+  const plane = (width: number, height: number) =>
+    Array.from({ length: width * height }, (_, i) => (i % width) + 2 * (height - 1 - Math.floor(i / width)))
+  const horn = (elevations: number[], width: number, height: number) =>
+    slopeAspectGrid({ width, height, elevations, cellSizeMeters: 10 }, { method: 'horn', flatBelowDegrees: 0 })
+
+  it("gives a plane's slope and downhill direction, and nothing in the outer cells", () => {
+    const { slopeDegrees, aspectDegrees } = horn(plane(5, 4), 5, 4)
+    expect(slopeDegrees[6]).toBeCloseTo((Math.atan(Math.hypot(0.1, 0.2)) * 180) / Math.PI, 4)
+    expect(aspectDegrees[6]).toBeCloseTo((Math.atan2(-0.1, -0.2) * 180) / Math.PI + 360, 4)
+    expect(slopeDegrees[0]).toBeNaN()
+    expect(slopeDegrees[9]).toBeNaN()
+  })
+
+  it('weights the diagonal cells, which the four-neighbour method does not read', () => {
+    const z = [0, 0, 8, 0, 0, 0, 0, 0, 0]
+    expect(Math.tan((horn(z, 3, 3).slopeDegrees[4] * Math.PI) / 180)).toBeCloseTo(Math.hypot(0.1, 0.1), 5)
+    expect(slopeAspectGrid({ width: 3, height: 3, elevations: z, cellSizeMeters: 10 }).slopeDegrees[4]).toBe(0)
+  })
+
+  it('carries on past one missing neighbour, not two, and gives level ground no aspect', () => {
+    const z = plane(3, 3)
+    z[0] = NaN
+    // A corner left out of a plane changes the mean of its side, so only a value is promised here.
+    expect(horn(z, 3, 3).slopeDegrees[4]).toBeGreaterThan(0)
+    z[2] = NaN
+    expect(horn(z, 3, 3).slopeDegrees[4]).toBeNaN()
+    const level = horn(new Array(9).fill(5), 3, 3)
+    expect(level.slopeDegrees[4]).toBe(0)
+    expect(level.aspectDegrees[4]).toBeNaN()
+  })
+})

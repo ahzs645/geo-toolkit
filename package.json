@@ -23,6 +23,10 @@
       "types": "./dist/editing/index.d.ts",
       "default": "./dist/editing/index.js"
     },
+    "./analysis": {
+      "types": "./dist/analysis/index.d.ts",
+      "import": "./dist/analysis/index.js"
+    },
     "./calculations": {
       "types": "./dist/calculations/index.d.ts",
       "default": "./dist/calculations/index.js"
