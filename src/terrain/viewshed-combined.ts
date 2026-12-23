@@ -33,7 +33,8 @@ export function computeCombinedViewshed(
 ): ViewshedResult {
   combinedViewshedBounds(settings, observers) // Validate the bounded observer budget even with an explicit footprint.
   if (settings.heightA !== settings.heightB) throw new Error('Combined road views use one observer height.')
-  let merged = previous ? structuredClone(previous.result) : null
+  // Only the cells are merged in place; settings and counts are replaced below.
+  let merged: ViewshedResult | null = previous ? { ...previous.result, cells: previous.result.cells.slice() } : null
   for (let index = previous?.observerCount ?? 0; index < observers.length; index++) {
     const next = computeViewshed(source, { ...settings, observer: observers[index] }, resolution, size, false, {
       bounds,
