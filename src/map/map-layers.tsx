@@ -77,3 +77,4 @@ export {
   type ReliefLegendProps,
 } from './layers/relief.js'
 export { HydrologyLayer, type HydrologyLayerProps } from './layers/hydrology.js'
+export { MapNetworkWave, type MapNetworkWaveProps } from './layers/network-wave.js'
