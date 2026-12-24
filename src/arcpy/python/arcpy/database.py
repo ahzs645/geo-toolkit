@@ -1,8 +1,8 @@
 """Layers a script opens through a database connection.
 
-Scripts build a path such as "<any connection>.sde/WHSE_X.Y". No database is reached. A layer of the project with the
-table's name takes its place, whatever the connection is called and whatever feature dataset stands between, and for a few
-tables the open BC layer that holds the same things."""
+Scripts build a path such as "<any connection>.sde/WHSE_X.Y". No database is reached. A table the app read from one before
+the run comes first. Otherwise a layer of the project with the table's name takes its place, whatever the connection is called
+and whatever feature dataset stands between, and for a few tables the open BC layer that holds the same things."""
 import re
 
 from .app import APP
@@ -29,10 +29,12 @@ def table(path):
 
 
 def look(path):
-    """The project's layer that takes the place of a database table."""
+    """What this run has in the place of a database table."""
     name = table(path)
     if not name:
         return None
+    if plain(name) in state.tables:
+        return state.tables[plain(name)]
     layers = {plain(l.name): l.data for l in state.layers.values() if l.listed}
     # A layer added by its short name counts too: the part after the schema.
     for want in (plain(name), plain(name.split(".")[-1])):
@@ -71,4 +73,4 @@ def elsewhere(path):
 
 
 def connected():
-    return any(l.listed for l in state.layers.values())
+    return bool(state.tables) or any(l.listed for l in state.layers.values())

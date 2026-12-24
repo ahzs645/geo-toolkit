@@ -2,7 +2,7 @@
 import { expect, it as test } from 'vitest'
 import type { ToolCode } from './code.js'
 import python from './python-files.mjs'
-import { scan } from './scan.js'
+import { databaseTables, scan } from './scan.js'
 import { supportedBy } from './supported.js'
 import { readModel } from './tool-model.js'
 
@@ -13,6 +13,22 @@ const names = (s: ReturnType<typeof read>) => s.uses.map((u) => (u.ok ? '' : '!'
 
 const outside = (module: string) =>
   `It needs the Python module ${module}, which this app does not have. If ${module}.py is a script of its author’s office, import the folder or ZIP that holds it too.`
+
+test('the tables of a database are found by their schema, only in a script that reads one', () => {
+  const code = [
+    "db = arcpy.GetParameterAsText(0) + r'\\login.sde'",
+    "blocks = os.path.join(db, 'TREES.SV_BLOCK')",
+    "roads = db + r'\\TREES.SET\\TREES.ROAD_SHAPE'",
+    "fields = ['TREES.SV_BLOCK.OBJECTID', 'SHAPE@']",
+    "# old = db + 'TREES.GONE'",
+    'arcpy.AddMessage(os.path.join(db, name))',
+  ].join('\n')
+  // TREES.SET is a feature dataset: only the database can tell.
+  expect(databaseTables(code)).toEqual(['TREES.SV_BLOCK', 'TREES.SET', 'TREES.ROAD_SHAPE'])
+  expect(databaseTables("x = 'WHSE_CADASTRE.PMBC_PARCELS'")).toEqual(['WHSE_CADASTRE.PMBC_PARCELS'])
+  expect(databaseTables("x = r'FOREST.some_dataset\\FOREST.ROAD_SHAPE'")).toEqual(['FOREST.ROAD_SHAPE'])
+  expect(databaseTables("x = CONFIG.LAYERS['TREES.SV_BLOCK']")).toEqual([])
+})
 
 test('the page reads what the stand-in has from its source', () => {
   for (const tool of [

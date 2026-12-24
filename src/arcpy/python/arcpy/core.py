@@ -259,7 +259,7 @@ def raster_named(item):
 
 
 def known(item):
-    return str(item).lower() in state.layers or key(item).lower() in state.data or database.look(item) is not None or raster_named(item) is not None
+    return str(item).lower() in state.layers or key(item).lower() in state.data or database.look(key(item)) is not None or raster_named(item) is not None
 
 
 def as_layer(item):
@@ -296,7 +296,7 @@ def find(item):
         for g in item:
             d.add({}, g.shape)
         return d, list(d.rows)
-    d = state.data.get(key(item).lower()) or database.look(item) or raster_named(item)
+    d = state.data.get(key(item).lower()) or database.look(key(item)) or raster_named(item)
     if not d:
         raise ExecuteError("ERROR 000732: %s does not exist or is not supported%s" % (item, database.hint(item)))
     return d, list(d.rows)

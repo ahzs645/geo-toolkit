@@ -205,11 +205,16 @@ def Merge(inputs, output, field_mappings=None, add_source="NO_SOURCE_INFO", fiel
     return Result(out.path)
 
 
-@tool("management.Append", fixed={k: () for k in ("subtype", "expression", "match_fields", "update_geometry", "enforce_domains", "feature_service_mode", "candidate_fields", "skip_options", "truncate_table")})
+@tool("management.Append", fixed={k: () for k in ("subtype", "match_fields", "update_geometry", "enforce_domains", "feature_service_mode", "candidate_fields", "skip_options", "truncate_table")})
 def Append(inputs, target, schema_type="TEST", field_mapping=None, subtype=None, expression=None, match_fields=None, update_geometry=None, enforce_domains=None, feature_service_mode=None, candidate_fields=None, skip_options=None, truncate_table=None):
     out, _ = edit(target)
     test = choice(schema_type, "TEST", "NO_TEST") == "TEST"
     found = [find(i) for i in listed(inputs)]
+    if expression:
+        given, found = found, []
+        for item, (d, ids) in zip(listed(inputs), given):
+            keep = set((layer_of(item) or Layer("", d)).within_query(expression))
+            found.append((d, [i for i in ids if i in keep]))
     maps = mappings(field_mapping, [d for d, _ in found]) if not test else None
     for d, ids in found:
         if d.shape != out.shape:

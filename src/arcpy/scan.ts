@@ -541,3 +541,20 @@ function look(path: string[], has: Supported): { path: string[]; ok: boolean; to
     }
   return { path: [first], ok: false, tool: false }
 }
+
+/** Schema names of Python and arcpy themselves that look like a database's in capitals. */
+const notSchemas = /^(SHAPE|OID|GP[A-Z]+|DE[A-Z]*)$/
+/**
+ * The database tables a script names as SCHEMA.TABLE, in the order it names them. A script that reads a database says
+ * so with a connection file or one of BC's schemas; in any other, nothing is taken for a table. Some of what is found
+ * can be a feature dataset, so ask the database which of them it has.
+ */
+export function databaseTables(code: string): string[] {
+  const text = code.replace(/^[ \t]*#.*$/gm, '')
+  if (!/\.sde\b|DatabaseConnection/i.test(text) && !/\b(WHSE_[A-Z_]+|FORESTVIEW|FOREST|BCTS_SPATIAL)\.[A-Z]/.test(text))
+    return []
+  const found = new Set<string>()
+  for (const [, schema, table] of text.matchAll(/(?<![\w.])([A-Z][A-Z0-9_]{2,})\.([A-Z][A-Z0-9_$]{2,})(?![\w$])/g))
+    if (!notSchemas.test(schema)) found.add(schema + '.' + table)
+  return [...found]
+}

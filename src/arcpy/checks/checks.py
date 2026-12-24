@@ -501,6 +501,39 @@ def the_lists_the_page_reads_are_true():
     assert all("." in n for n in TOOLS)
 
 
+@check
+def tables_read_from_a_database_stand_apart_from_the_layers():
+    """A script that copies a table under its own name finds its copy, not the whole table; an empty table keeps its kind of shape."""
+    code = """
+import arcpy, os
+db = arcpy.GetParameterAsText(0)
+assert arcpy.Exists(db)
+gdb = arcpy.management.CreateFileGDB("out", "A1.gdb")[0]
+table = os.path.join(db, "TREES.SET", "TREES.BLOCKS")
+arcpy.env.workspace = gdb
+for n in (1, 2):
+    if arcpy.Exists("BLOCKS"):
+        arcpy.management.Append(table, "BLOCKS", "", "", "", "SEQ = %d" % n)
+    else:
+        arcpy.analysis.Select(table, "BLOCKS", "SEQ = %d" % n)
+print(arcpy.Describe(table).name, len(list(arcpy.da.SearchCursor("BLOCKS", ["SEQ"]))), len(list(arcpy.da.SearchCursor(table, ["SEQ"]))))
+print(arcpy.Describe(db + "/TREES.ROADS").shapeType, arcpy.Exists(db + "/TREES.NOTES"), arcpy.Exists("ROADS"))
+arcpy.env.workspace = db
+print(len(list(arcpy.da.SearchCursor("TREES.NOTES", ["SEQ", "NOTE"]))))
+arcpy.management.DeleteRows("TREES.NOTES")
+"""
+    tables = [
+        layer("TREES.BLOCKS", [(box(X + n * 200, Y, 100, 100), {"SEQ": n}) for n in (1, 2, 3)]),
+        {"name": "TREES.ROADS", "epsg": 3005, "shape": "Polyline", "fields": [{"name": "SEQ", "type": "Long"}], "features": []},
+        {"name": "TREES.NOTES", "epsg": 3005, "table": True, "fields": [{"name": "SEQ", "type": "Long"}, {"name": "NOTE", "type": "Text"}], "features": [{"geometry": None, "properties": {"SEQ": 1, "NOTE": "a"}}]},
+    ]
+    r = script(code, layers=[], tables=tables, params=[{"name": "db", "type": "DEWorkspace", "direction": "Input", "value": r"C:\Links\trees.sde"}])
+    text = "\n".join(m for _, m in r["messages"])
+    assert r["ok"], text
+    assert "TREES.BLOCKS 2 3" in text and "Polyline True False" in text, text
+    assert "changed TREES.NOTES" in text and "nothing was written to the database" in text, text
+
+
 bad = 0
 CHECKS += calls.CHECKS + habits.CHECKS
 if importlib.util.find_spec("scipy") and importlib.util.find_spec("rasterio"):

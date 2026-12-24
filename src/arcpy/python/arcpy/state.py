@@ -83,7 +83,7 @@ class State:
         self.reset()
 
     def reset(self):
-        self.data, self.layers, self.places, self.messages, self.calls, self.created, self.params = {}, {}, {}, [], [], [], []
+        self.data, self.layers, self.tables, self.places, self.messages, self.calls, self.created, self.params = {}, {}, {}, {}, [], [], [], []
         self.skipped, self.missing, self.depth, self.pending, self.windowed = [], [], 0, [], False
 
     def made(self, d):

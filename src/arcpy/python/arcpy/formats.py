@@ -355,5 +355,5 @@ def CreateDatabaseConnection(out_folder_path, out_name, database_platform=None, 
     path = state.file(path)
     with open(path, "w"):
         pass  # an empty file, for scripts that look for it or remove it
-    state.say(1, APP + " does not connect to databases. The login was not used, and layers of the project take the place of the tables.")
+    state.say(1, "A tool in " + APP + " makes no database connection of its own, and the login was not used. The layers this run was given take the place of the tables.")
     return Result(path)
