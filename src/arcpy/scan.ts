@@ -551,7 +551,8 @@ const notSchemas = /^(SHAPE|OID|GP[A-Z]+|DE[A-Z]*)$/
  */
 export function databaseTables(code: string): string[] {
   const text = code.replace(/^[ \t]*#.*$/gm, '')
-  if (!/\.sde\b|DatabaseConnection|\b(WHSE_[A-Z_]+|FORESTVIEW|BCTS_SPATIAL)\./i.test(text)) return []
+  if (!/\.sde\b|DatabaseConnection/i.test(text) && !/\b(WHSE_[A-Z_]+|FORESTVIEW|FOREST|BCTS_SPATIAL)\.[A-Z]/.test(text))
+    return []
   const found = new Set<string>()
   for (const [, schema, table] of text.matchAll(/(?<![\w.])([A-Z][A-Z0-9_]{2,})\.([A-Z][A-Z0-9_$]{2,})(?![\w$])/g))
     if (!notSchemas.test(schema)) found.add(schema + '.' + table)

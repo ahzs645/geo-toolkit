@@ -26,6 +26,7 @@ test('the tables of a database are found by their schema, only in a script that 
   // TREES.SET is a feature dataset: only the database can tell.
   expect(databaseTables(code)).toEqual(['TREES.SV_BLOCK', 'TREES.SET', 'TREES.ROAD_SHAPE'])
   expect(databaseTables("x = 'WHSE_CADASTRE.PMBC_PARCELS'")).toEqual(['WHSE_CADASTRE.PMBC_PARCELS'])
+  expect(databaseTables("x = r'FOREST.some_dataset\\FOREST.ROAD_SHAPE'")).toEqual(['FOREST.ROAD_SHAPE'])
   expect(databaseTables("x = CONFIG.LAYERS['TREES.SV_BLOCK']")).toEqual([])
 })
 
