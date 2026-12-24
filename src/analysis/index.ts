@@ -1,5 +1,10 @@
 // Spatial analysis on plain arrays and GeoJSON: layer overlays, neighbours, grids, contours and water flow.
 export * from './overlay.js'
+export * from './units.js'
+export * from './measures.js'
+export * from './buffer.js'
+export * from './summarize.js'
+export * from './relate.js'
 export * from './contiguity.js'
 export * from './contours.js'
 export * from './grid.js'
