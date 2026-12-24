@@ -1466,7 +1466,9 @@ fullscreen/zoom preservation, container resizing and independent workspace state
 
 `/visualizations/table-chart` turns rows `{ id, values }` into bars, and
 `/visualizations/table-chart-layout` places them for SVG, canvas or print. Neither
-draws anything, so a page keeps its own look.
+draws anything, so a page keeps its own look. `tableSeries` hands the bars to
+`CartesianPlot`, and `tableFigure` from `/visualizations/table-figure` to
+`renderChartSvg` and the chart editor. The code and its tests are GraphKit's.
 
 ```ts
 import { chartData, shareOf } from '@pgmaps/geo-toolkit/visualizations/table-chart'
