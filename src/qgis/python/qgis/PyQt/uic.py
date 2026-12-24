@@ -282,6 +282,8 @@ class _Reader:
                 setter = getattr(type(made), f'set{name[0].upper()}{name[1:]}', None)
                 if setter:
                     setter(made, v)
+        if not margins and type(parent) is QtWidgets.QWidget and parent._pos and not parent._in_layout and not parent.isWindow():
+            margins = dict.fromkeys(('left', 'top', 'right', 'bottom'), 0)  # a layout placed by hand on a form has none
         if margins:
             made.setContentsMargins(*(margins.get(k, 9) for k in ('left', 'top', 'right', 'bottom')))
         owner = parent

@@ -1056,6 +1056,8 @@ class QWidget(QObject):
                        height=f'{r.height()}px')
             box = self.parent()
             if isinstance(box, QGroupBox) and box._layout is None:  # placed by hand: the box is as tall as they need
+                # Qt measures from the box's top, a page from under its title.
+                _dom.style(self.el, top=f'calc({r.y()}px - {"1.35em" if box._title else "0px"})')
                 box._reach = max(box._reach, r.y() + r.height() + 8)
                 _dom.style(box.el, min_height=f'{box._reach}px')
 

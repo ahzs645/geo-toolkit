@@ -212,6 +212,14 @@ export function createPage({ places, document = globalThis.document, openUrl }: 
       const room = area()
       if (width > 0) frame.style.width = `${Math.min(width, room.w - 8)}px`
       if (height > 0) frame.style.height = `${Math.min(height + bar.offsetHeight, room.h - 8)}px`
+      // A window is never shorter than its contents need: what is written in a form may be, with other fonts.
+      if (!frame.style.height) return
+      const layouts = Array.from(el.querySelectorAll<HTMLElement>('.qt-layout'))
+      for (let turn = 0; turn < 3; turn++) {
+        const short = Math.max(0, ...layouts.map((l) => l.scrollHeight - l.clientHeight))
+        if (short < 2 || frame.offsetHeight >= room.h - 8) break
+        frame.style.height = `${Math.min(frame.offsetHeight + short, room.h - 8)}px`
+      }
     }
     raise()
     const room = area()
