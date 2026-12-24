@@ -186,6 +186,9 @@ export function createPage({ places, document = globalThis.document, openUrl }: 
     frame.setAttribute('aria-label', title || 'Window')
     if (modal) frame.setAttribute('aria-modal', 'true')
     frame.tabIndex = -1
+    // The dialog itself answers Escape and Enter, so it has the focus where none of its fields do.
+    if (el.tabIndex < 0) el.tabIndex = -1
+    frame.addEventListener('focus', () => el.focus({ preventScroll: true }))
     const { bar, text } = titled(title, icon, close)
     const grip = document.createElement('div')
     grip.className = 'qt-grip'

@@ -81,5 +81,16 @@ for top in (50, 20):
     QWidget(box).setGeometry(QRect(0, top, 601, 22))
 box.el.style.minHeight`)
   expect(height).toBe('80px')
+  // Escape closes a window that has nothing to type in.
+  await qgis.run(`
+from qgis.PyQt.QtWidgets import QDialog, QLabel, QVBoxLayout
+window = QDialog()
+QVBoxLayout(window).addWidget(QLabel('About'))
+window.show()`)
+  const shown = () => document.querySelectorAll('.qt-window').length
+  expect(shown()).toBe(1)
+  document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await wait()
+  expect(shown()).toBe(0)
   await qgis.close()
 }, 60_000)

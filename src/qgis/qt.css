@@ -59,6 +59,7 @@
 }
 .qt-window > .qt-widget {
   flex: 1 1 auto;
+  outline: none;
   min-height: 0;
   overflow: auto;
   display: flex;
