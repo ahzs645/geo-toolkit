@@ -169,12 +169,15 @@ export interface HatchTile extends HatchRgbaImage {
  * A tile that repeats seamlessly, about `targetPx` device pixels a side, for `fill-pattern`, anchored
  * at the field's origin. A contour field is blended with itself to repeat, so its waves are somewhat
  * calmer than in an export; a patch field wraps its patch lattice instead, so it is drawn as in an
- * export, two patches across at least (and so possibly larger than asked).
+ * export, two patches across at least (and so possibly larger than asked). A ridge field has no
+ * repeating tile, and asking for one is an error.
  */
 export function organicHatchTile(
   recipe: OrganicHatchRecipe,
   { pixelsPerUnit, background, targetPx = 512 }: HatchRasterOptions & { targetPx?: number },
 ): HatchTile {
+  if (recipe.style === 'ridge')
+    throw new Error('The ridge hatch never repeats, so it has no tile; draw chunks or map tiles of it instead.')
   if (recipe.style === 'patch') return patchTile(recipe, { pixelsPerUnit, background, targetPx })
   const unitPx = pixelsPerUnit * recipe.scale
   const side = Math.max(8, Math.min(MAX_HATCH_IMAGE_PX, Math.round(targetPx)))

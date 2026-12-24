@@ -327,7 +327,7 @@ const parentStrokes = new Map<string, OrganicHatchStroke[]>()
 
 /**
  * The field's strokes meeting a tile's window. An enlarged patch tile (k > 1) takes them from the
- * field-zoom tile it lies in, made once and kept: the patch field draws the same strokes in any
+ * field-zoom tile it lies in, made once and kept: the patch and ridge fields draw the same strokes in any
  * window (`patchHatchStrokes`), and a stroke drawn by a bitwise or does not depend on its order, so
  * the tile is the same picture, while the margin each window reads round itself is paid once for
  * the k × k tiles rather than for each.
@@ -347,7 +347,8 @@ function fieldStrokesForTile(
 ): OrganicHatchStroke[] {
   const s = recipe.scale
   const window = { x: left / s, y: top / s, width: tileSize / k / s, height: tileSize / k / s }
-  if (k === 1 || recipe.style !== 'patch') return recipeFieldStrokes(recipe, window, { maxStrokes: Infinity })
+  if (k === 1 || (recipe.style !== 'patch' && recipe.style !== 'ridge'))
+    return recipeFieldStrokes(recipe, window, { maxStrokes: Infinity })
   const px = Math.floor(x / k)
   const py = Math.floor(y / k)
   const key = `${JSON.stringify(recipe)}|${anchor[0]},${anchor[1]}|${tileSize}|${fieldWorld}|${px},${py}`
@@ -383,7 +384,8 @@ function strokeMeets(stroke: OrganicHatchStroke, window: { x: number; y: number;
 
 /** About how far a stroke reaches from its middle, in pattern units. */
 function recipeReach(recipe: OrganicHatchRecipe): number {
-  return recipe.bandHeight + recipe.strokeWidth
+  // A ridge's stroke can run through two rows.
+  return recipe.bandHeight * (recipe.style === 'ridge' ? 2 : 1) + recipe.strokeWidth
 }
 
 /** The land's box met with the coverage's grown by `reach`, for whole strokes. */

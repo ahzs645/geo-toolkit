@@ -66,7 +66,7 @@ export interface GrowingInkOptions {
 /** How long a tile that arrives late takes to grow into the level its neighbours show, ms. */
 const SETTLE_MS = 320
 /** Marks can stand this far outside their own tile, CSS pixels. */
-const OVERHANG = 56
+const OVERHANG = 96
 const MAX_TILES_KEPT = 220
 const MAX_COVER = 140
 const ATTEMPTS = 3
@@ -97,8 +97,10 @@ const float SEGMENTS = 4.0;
 void main() {
   float e = ease(u_growth);
   bool fresh = a_meta.z > 127.0;
+  bool thickens = !fresh && a_meta.z > 63.0;
   float g = fresh ? grown(a_meta.w / 256.0) : 1.0;
-  float width = fresh ? a_meta.y * (0.35 + 0.65 * g) : mix(a_meta.x, a_meta.y, e);
+  float width = fresh ? a_meta.y * (0.35 + 0.65 * g)
+    : thickens ? a_meta.y * grown(a_meta.w / 256.0) : mix(a_meta.x, a_meta.y, e);
   width *= u_balance / 64.0;
   if (g <= 0.0 || width < 0.02 || clipped(a_place.xy)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec2 p0 = mix(a_a.xy, a_b.zw, e) / 32.0;

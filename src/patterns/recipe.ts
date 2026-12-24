@@ -25,22 +25,30 @@ import {
   patchHatchStrokes,
   type PatchHatchOptions,
 } from './patch-hatch.js'
+import { DEFAULT_RIDGE_HATCH, RIDGE_HATCH_LIMITS, ridgeHatchStrokes } from './ridge-hatch.js'
 
-/** Version 1 recipes draw the contour field; version 2 names its `style`, and only it can say `patch`. */
+/**
+ * Version 1 recipes draw the contour field; version 2 names its `style`, `contour` or `patch`;
+ * version 3 is `ridge`. A reader older than a style refuses the recipe rather than drawing another.
+ */
 export const ORGANIC_HATCH_RECIPE_VERSION = 1
 export const PATCH_HATCH_RECIPE_VERSION = 2
+export const RIDGE_HATCH_RECIPE_VERSION = 3
+
+export type OrganicHatchStyle = 'contour' | 'patch' | 'ridge'
 
 /** The patch field's own settings (`patch-hatch.ts`). */
 export type PatchSettings = Pick<PatchHatchOptions, 'patchSize' | 'lean' | 'leanBias' | 'seam' | 'join'>
 
 export interface OrganicHatchRecipe extends OrganicHatchOptions {
   type: 'organic-hatch'
-  version: typeof ORGANIC_HATCH_RECIPE_VERSION | typeof PATCH_HATCH_RECIPE_VERSION
+  version: typeof ORGANIC_HATCH_RECIPE_VERSION | typeof PATCH_HATCH_RECIPE_VERSION | typeof RIDGE_HATCH_RECIPE_VERSION
   /**
    * `contour` (version 1 and the default): one continuous banded field. `patch`: the field drawn
-   * patch by patch, as the page 8 reference is (`patch-hatch.ts`), with `patch` settings.
+   * patch by patch (`patch-hatch.ts`), with `patch` settings. `ridge`: rows standing behind one
+   * another like hills, strokes running from line to line, as page 8 is drawn (`ridge-hatch.ts`).
    */
-  style?: 'contour' | 'patch'
+  style?: OrganicHatchStyle
   patch?: PatchSettings
   /** Lower-case `#rrggbb`. */
   color: string
@@ -62,7 +70,7 @@ const HEX = /^#[0-9a-f]{6}$/i
 
 /**
  * A recipe from partial values, filling the rest from the default hatch of its style. Values are
- * not checked. A contour recipe is version 1, with no `style`; a patch recipe is version 2.
+ * not checked. A contour recipe is version 1, with no `style`; a patch recipe is version 2, a ridge recipe version 3.
  */
 export function organicHatchRecipe(
   values: Partial<Omit<OrganicHatchRecipe, 'type' | 'version' | 'patch'>> & { patch?: Partial<PatchSettings> } = {},
@@ -81,6 +89,21 @@ export function organicHatchRecipe(
       ...values,
       style: 'patch',
       patch: { patchSize, lean, leanBias, seam, ...values.patch },
+    }
+  }
+  if (values.style === 'ridge') {
+    const ridge: Partial<OrganicHatchRecipe> = { ...values, patch: undefined }
+    delete ridge.patch
+    return {
+      type: 'organic-hatch',
+      version: RIDGE_HATCH_RECIPE_VERSION,
+      ...DEFAULT_RIDGE_HATCH,
+      color: '#bcc454',
+      opacity: 1,
+      origin: [0, 0],
+      scale: 1,
+      ...ridge,
+      style: 'ridge',
     }
   }
   const contour: Partial<OrganicHatchRecipe> = { ...values, patch: undefined }
@@ -114,16 +137,22 @@ export function parseOrganicHatchRecipe(value: unknown, label = 'Hatch pattern')
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${label} must be an object.`)
   const raw = value as Record<string, unknown>
   if (raw.type !== 'organic-hatch') throw new Error(`${label} has an unknown pattern type.`)
-  if (raw.version !== ORGANIC_HATCH_RECIPE_VERSION && raw.version !== PATCH_HATCH_RECIPE_VERSION)
+  if (
+    raw.version !== ORGANIC_HATCH_RECIPE_VERSION &&
+    raw.version !== PATCH_HATCH_RECIPE_VERSION &&
+    raw.version !== RIDGE_HATCH_RECIPE_VERSION
+  )
     throw new Error(
-      `${label} is version ${String(raw.version)}; this reader understands versions ${ORGANIC_HATCH_RECIPE_VERSION} and ${PATCH_HATCH_RECIPE_VERSION}.`,
+      `${label} is version ${String(raw.version)}; this reader understands versions ${ORGANIC_HATCH_RECIPE_VERSION} to ${RIDGE_HATCH_RECIPE_VERSION}.`,
     )
   if (raw.version === ORGANIC_HATCH_RECIPE_VERSION && (raw.style !== undefined || raw.patch !== undefined))
     throw new Error(`${label} names a style, which needs version ${PATCH_HATCH_RECIPE_VERSION}.`)
   if (raw.version === PATCH_HATCH_RECIPE_VERSION && raw.style !== 'contour' && raw.style !== 'patch')
     throw new Error(`${label} has an unknown style; version 2 draws "contour" or "patch".`)
-  const style = raw.style === 'patch' ? 'patch' : 'contour'
-  const L = style === 'patch' ? PATCH_HATCH_LIMITS : ORGANIC_HATCH_LIMITS
+  if (raw.version === RIDGE_HATCH_RECIPE_VERSION && (raw.style !== 'ridge' || raw.patch !== undefined))
+    throw new Error(`${label} has an unknown style; version 3 draws "ridge", which has no patch settings.`)
+  const style: OrganicHatchStyle = raw.style === 'patch' || raw.style === 'ridge' ? raw.style : 'contour'
+  const L = style === 'patch' ? PATCH_HATCH_LIMITS : style === 'ridge' ? RIDGE_HATCH_LIMITS : ORGANIC_HATCH_LIMITS
   const seed = numberIn(raw, 'seed', label, L.seed)
   if (!Number.isInteger(seed)) throw new Error(`${label} seed must be a whole number.`)
   if (typeof raw.color !== 'string' || !HEX.test(raw.color)) throw new Error(`${label} colour must use #RRGGBB.`)
@@ -142,7 +171,7 @@ export function parseOrganicHatchRecipe(value: unknown, label = 'Hatch pattern')
     }
   }
   const recipe = organicHatchRecipe({
-    ...(style === 'patch' ? { style, patch } : {}),
+    ...(style === 'patch' ? { style, patch } : style === 'ridge' ? { style } : {}),
     seed,
     spacing: numberIn(raw, 'spacing', label, L.spacing),
     bandHeight: numberIn(raw, 'bandHeight', label, L.bandHeight),
@@ -190,6 +219,7 @@ export function recipeFieldStrokes(
   window: HatchWindow,
   limits?: { maxStrokes?: number },
 ): OrganicHatchStroke[] {
+  if (recipe.style === 'ridge') return ridgeHatchStrokes(window, recipeHatchOptions(recipe), limits).strokes
   return recipe.style === 'patch'
     ? patchHatchStrokes(window, recipePatchOptions(recipe), limits).strokes
     : organicHatchStrokes(window, recipeHatchOptions(recipe), limits).strokes
@@ -233,6 +263,7 @@ export function recipeStrokes(
 export type OrganicHatchPresetId =
   | 'northern-bc-reference'
   | 'page-8-reference'
+  | 'page-8-ridges'
   | 'fine-forest'
   | 'broad-waves'
   | 'calm-lines'
@@ -241,7 +272,8 @@ export type OrganicHatchPresetId =
  * Art-directed starting points. `northern-bc-reference` is the Rainforest to Rockies field at its
  * artboard size. `page-8-reference` is the patch field fitted to the northern hatch of the brand
  * guidelines' page 8 at its 1536 px width: strokes 3 apart, 8.6 long, bands of 11, a third of the
- * area inked, leaning a median 6° and a tenth of them past 26°. The others are general treatments
+ * area inked, leaning a median 6° and a tenth of them past 26°. `page-8-ridges` is the ridge field,
+ * which also has that drawing's white lines, wedges and breaks, and is the nearest to it. The others are general treatments
  * sized for points on a printed sheet.
  */
 export const ORGANIC_HATCH_PRESETS: Readonly<
@@ -254,6 +286,10 @@ export const ORGANIC_HATCH_PRESETS: Readonly<
   'page-8-reference': {
     label: 'Page 8 reference (patches)',
     recipe: organicHatchRecipe({ style: 'patch', color: '#bcc454' }),
+  },
+  'page-8-ridges': {
+    label: 'Page 8 ridges',
+    recipe: organicHatchRecipe({ style: 'ridge', color: '#bcc454' }),
   },
   'fine-forest': {
     label: 'Fine forest',

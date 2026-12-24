@@ -11,13 +11,14 @@
  * anything again (`MapGrowingInkLayer`). `growingHatchStrokes` does the same on the CPU.
  *
  * The field is a pure function of the recipe and the level: rows wave with a displacement that gains
- * one finer wave at each level, and strokes stand square to their rows (`contour`) or lean by
- * patch (`patch`). Coverage ∩ land decides only where ink falls, as for the other hatches. No DOM or
+ * one finer wave at each level, and strokes stand square to their rows (`contour`), lean by patch
+ * (`patch`) or run from one hill's line to the next (`ridge`, `ridge-hatch.ts`). Coverage ∩ land decides only where ink falls, as for the other hatches. No DOM or
  * network access.
  */
 import type { HatchEdge, HatchTileAreas, LngLatRings } from './hatch-tiles.js'
 import { mercatorUnit } from './hatch-tiles.js'
 import type { OrganicHatchRecipe } from './recipe.js'
+import { ridgeField } from './ridge-hatch.js'
 
 /** CSS pixels a side of a tile at its own level; at the level before it is half that on screen. */
 export const GROWING_TILE_SIZE = 512
@@ -33,6 +34,8 @@ export const GROWING_STROKE_BYTES = 32
 const WAVES = [12, 13, 9, 4, 2] as const
 /** Land and coverage are sampled this far outside a tile, CSS pixels. */
 const MASK_MARGIN = 48
+/** The same for ridges, whose lines roll further. */
+const RIDGE_MARGIN = 128
 
 export interface GrowingTileId {
   /** The level: the zoom at which the tile's strokes have reached the recipe's spacing. */
@@ -117,22 +120,24 @@ export function inkRegionContains(region: InkRegion, x: number, y: number): bool
 
 /** Where ink may fall over a tile and its margin, one byte a CSS pixel; null when nowhere. */
 interface InkMask {
+  margin: number
+  side: number
   land: Uint8Array | null
   coverage: Uint8Array | null
 }
-const MASK_SIDE = GROWING_TILE_SIZE + 2 * MASK_MARGIN
 
 /** Fills `mask` where the region covers it: 'none', 'all' (nothing written) or 'some'. */
-function fillRegion(region: InkRegion, id: GrowingTileId, mask: Uint8Array): 'none' | 'all' | 'some' {
+function fillRegion(region: InkRegion, id: GrowingTileId, mask: Uint8Array, margin: number): 'none' | 'all' | 'some' {
+  const side = GROWING_TILE_SIZE + 2 * margin
   const pixel = 1 / (GROWING_TILE_SIZE * 2 ** id.z)
-  const ox = id.x / 2 ** id.z - MASK_MARGIN * pixel
-  const oy = id.y / 2 ** id.z - MASK_MARGIN * pixel
+  const ox = id.x / 2 ** id.z - margin * pixel
+  const oy = id.y / 2 ** id.z - margin * pixel
   const { bounds, edges, starts, members } = region
-  const right = ox + MASK_SIDE * pixel
-  if (right < bounds[0] || ox > bounds[2] || oy > bounds[3] || oy + MASK_SIDE * pixel < bounds[1]) return 'none'
+  const right = ox + side * pixel
+  if (right < bounds[0] || ox > bounds[2] || oy > bounds[3] || oy + side * pixel < bounds[1]) return 'none'
   const crossings: number[] = []
   let filled = 0
-  for (let row = 0; row < MASK_SIDE; row++) {
+  for (let row = 0; row < side; row++) {
     const y = oy + (row + 0.5) * pixel
     if (y < bounds[1] || y >= bounds[3]) continue
     const band = Math.min(starts.length - 2, Math.max(0, Math.floor((y - region.top) / region.bandHeight)))
@@ -150,26 +155,27 @@ function fillRegion(region: InkRegion, id: GrowingTileId, mask: Uint8Array): 'no
     if (crossings.length % 2) crossings.push(Infinity)
     for (let k = 0; k < crossings.length; k += 2) {
       const from = Math.max(0, Math.ceil((crossings[k] - ox) / pixel - 0.5))
-      const to = Math.min(MASK_SIDE - 1, Math.floor((crossings[k + 1] - ox) / pixel - 0.5))
+      const to = Math.min(side - 1, Math.floor((crossings[k + 1] - ox) / pixel - 0.5))
       if (to < from) continue
-      mask.fill(1, row * MASK_SIDE + from, row * MASK_SIDE + to + 1)
+      mask.fill(1, row * side + from, row * side + to + 1)
       filled += to - from + 1
     }
   }
-  return filled === 0 ? 'none' : filled === MASK_SIDE * MASK_SIDE ? 'all' : 'some'
+  return filled === 0 ? 'none' : filled === side * side ? 'all' : 'some'
 }
 
-function inkMask(areas: PreparedInkAreas, id: GrowingTileId): InkMask | null {
-  const land = new Uint8Array(MASK_SIDE * MASK_SIDE)
-  const onLand = fillRegion(areas.land, id, land)
+function inkMask(areas: PreparedInkAreas, id: GrowingTileId, margin: number): InkMask | null {
+  const side = GROWING_TILE_SIZE + 2 * margin
+  const land = new Uint8Array(side * side)
+  const onLand = fillRegion(areas.land, id, land, margin)
   if (onLand === 'none') return null
   let coverage: Uint8Array | null = null
   if (areas.coverage) {
-    const mask = new Uint8Array(MASK_SIDE * MASK_SIDE)
+    const mask = new Uint8Array(side * side)
     let best: 'none' | 'all' | 'some' = 'none'
     // Each polygon is even-odd on its own; together they are a union, so each fills the same mask.
     for (const polygon of areas.coverage) {
-      const result = fillRegion(polygon, id, mask)
+      const result = fillRegion(polygon, id, mask, margin)
       if (result === 'all') {
         best = 'all'
         break
@@ -179,14 +185,14 @@ function inkMask(areas: PreparedInkAreas, id: GrowingTileId): InkMask | null {
     if (best === 'none') return null
     if (best === 'some') coverage = mask
   }
-  return { land: onLand === 'all' ? null : land, coverage }
+  return { margin, side, land: onLand === 'all' ? null : land, coverage }
 }
 
-const maskAt = (mask: Uint8Array | null, x: number, y: number): boolean => {
+const maskAt = ({ margin, side }: InkMask, mask: Uint8Array | null, x: number, y: number): boolean => {
   if (!mask) return true
-  const px = Math.floor(x) + MASK_MARGIN
-  const py = Math.floor(y) + MASK_MARGIN
-  return px >= 0 && py >= 0 && px < MASK_SIDE && py < MASK_SIDE && mask[py * MASK_SIDE + px] === 1
+  const px = Math.floor(x) + margin
+  const py = Math.floor(y) + margin
+  return px >= 0 && py >= 0 && px < side && py < side && mask[py * side + px] === 1
 }
 
 /** Counter-based randomness, 0–1, the same for a lattice cell in whichever tile it is drawn. */
@@ -345,7 +351,7 @@ function inkedRun(s: Stroke, mask: InkMask, edge: HatchEdge): [number, number] |
   if (!mask.land && !mask.coverage) return [0, 1]
   if (
     edge === 'whole' &&
-    !maskAt(mask.coverage, 0.25 * s[0] + 0.5 * s[2] + 0.25 * s[4], 0.25 * s[1] + 0.5 * s[3] + 0.25 * s[5])
+    !maskAt(mask, mask.coverage, 0.25 * s[0] + 0.5 * s[2] + 0.25 * s[4], 0.25 * s[1] + 0.5 * s[3] + 0.25 * s[5])
   )
     return null
   const coverage = edge === 'whole' ? null : mask.coverage
@@ -357,7 +363,7 @@ function inkedRun(s: Stroke, mask: InkMask, edge: HatchEdge): [number, number] |
     const u = 1 - t
     const x = u * u * s[0] + 2 * u * t * s[2] + t * t * s[4]
     const y = u * u * s[1] + 2 * u * t * s[3] + t * t * s[5]
-    if (maskAt(mask.land, x, y) && maskAt(coverage, x, y)) {
+    if (maskAt(mask, mask.land, x, y) && maskAt(mask, coverage, x, y)) {
       run++
       if (run > best) {
         best = run
@@ -374,7 +380,8 @@ export interface GrowingHatchTile {
   /**
    * Each record, little-endian: 12 Int16 (`from`, then `to`: start, control and end, x then y, in
    * 1/`GROWING_INK_UNITS` CSS pixels from the tile's corner), then 8 bytes: width at `from` and at
-   * `to` (1/64 CSS pixel), 255 when the stroke is new in this level, its own share of the growth's
+   * `to` (1/64 CSS pixel), how it comes (0: it was there; 255: new in this level, growing from its
+   * middle; 100: new, whole from the start and thickening from nothing), its own share of the growth's
    * timing, its place in the tile (x and y, 1/256 of a side), and two spare.
    */
   data: ArrayBuffer
@@ -391,7 +398,8 @@ export function growingHatchTile(
   id: GrowingTileId,
   { edge = 'cut', shade }: GrowingHatchOptions = {},
 ): GrowingHatchTile | null {
-  const mask = inkMask(areas, id)
+  if (recipe.style === 'ridge') return growingRidgeTile(areas, recipe, id, { edge, shade })
+  const mask = inkMask(areas, id, MASK_MARGIN)
   if (!mask) return null
   const now = levelField(recipe, id.z)
   const before = levelField(recipe, id.z - 1)
@@ -472,11 +480,113 @@ export function growingHatchTile(
       const b = count * GROWING_STROKE_BYTES + 24
       bytes[b] = Math.min(255, Math.round(fromWidth * 64))
       bytes[b + 1] = Math.min(255, Math.round(toWidth * 64))
-      bytes[b + 2] = fromRun ? 0 : 255
+      bytes[b + 2] = fromRun ? 0 : GROWS
       bytes[b + 3] = Math.floor(growingRandom(recipe.seed, id.z, column, row, 30) * 256)
       bytes[b + 4] = Math.floor((c * 256) / columns)
       bytes[b + 5] = Math.floor((r * 256) / rows)
       count++
+    }
+  }
+  return count ? { data: data.slice(0, count * GROWING_STROKE_BYTES), count } : null
+}
+
+/** What a stroke's record says of how it comes in (`GrowingHatchTile`). */
+const GROWS = 255
+const THICKENS = 100
+
+/**
+ * A tile of the ridge field. The white lines have to stay lines all the way through a level, so
+ * every stroke, new ones included, reaches from line to line at every moment: a new stroke stands
+ * from the start where the parent field would have put one between two columns, and thickens there.
+ * Where a row is hidden by a nearer ridge at one end of the level, it opens from (or closes to) the
+ * point where it vanishes, and its twin has the whole of the stroke they came from.
+ */
+function growingRidgeTile(
+  areas: PreparedInkAreas,
+  recipe: OrganicHatchRecipe,
+  id: GrowingTileId,
+  { edge = 'cut', shade }: GrowingHatchOptions,
+): GrowingHatchTile | null {
+  const mask = inkMask(areas, id, RIDGE_MARGIN)
+  if (!mask) return null
+  const scale = recipe.scale || 1
+  const columns = Math.max(4, Math.round(GROWING_TILE_SIZE / (recipe.spacing * scale)))
+  const rows = Math.max(4, Math.round(GROWING_TILE_SIZE / (recipe.bandHeight * scale)))
+  const spacing = GROWING_TILE_SIZE / columns
+  const rowHeight = GROWING_TILE_SIZE / rows
+  const left = id.x * GROWING_TILE_SIZE
+  const top = id.y * GROWING_TILE_SIZE
+  const world = 1 / (GROWING_TILE_SIZE * 2 ** id.z)
+  const { seed, curvature } = recipe
+  const field = (level: number, x0: number, x1: number) =>
+    ridgeField({ seed, rowHeight, spacing, curvature, scale, level }, { x0, x1 })
+  const now = field(id.z, left, left + GROWING_TILE_SIZE)
+  const before = field(id.z - 1, left / 2, (left + GROWING_TILE_SIZE) / 2)
+  const thick = recipe.strokeWidth * scale
+  const width = (s: Stroke) => (shade ? thick * shadeWidth(shade((s[2] + left) * world, (s[3] + top) * world)) : thick)
+  const local = (s: Stroke | null, size: number) => s && (s.map((v, k) => v * size - (k % 2 ? top : left)) as Stroke)
+  const point = ([x, y]: [number, number], size: number) => local([x, y, x, y, x, y], size)!
+
+  const data = new ArrayBuffer(columns * rows * GROWING_STROKE_BYTES)
+  const shorts = new Int16Array(data)
+  const bytes = new Uint8Array(data)
+  let count = 0
+  const add = (c: number, r: number, from: Stroke, to: Stroke, w0: number, w1: number, comes: number) => {
+    const at = count * (GROWING_STROKE_BYTES / 2)
+    for (let k = 0; k < 6; k++) {
+      shorts[at + k] = Math.round(from[k] * GROWING_INK_UNITS)
+      shorts[at + 6 + k] = Math.round(to[k] * GROWING_INK_UNITS)
+    }
+    const b = count * GROWING_STROKE_BYTES + 24
+    bytes[b] = Math.min(255, Math.round(w0 * 64))
+    bytes[b + 1] = Math.min(255, Math.round(w1 * 64))
+    bytes[b + 2] = comes
+    bytes[b + 3] = Math.floor(growingRandom(seed, id.z, id.x * columns + c, id.y * rows + r, 30) * 256)
+    bytes[b + 4] = Math.floor((c * 256) / columns)
+    bytes[b + 5] = Math.floor((r * 256) / rows)
+    count++
+  }
+
+  const strokes: (Stroke | null)[] = []
+  for (let c = 0; c < columns; c++) {
+    const column = id.x * columns + c
+    const fresh = (column & 1) === 1
+    // A row more at either end: a tile can begin or end between a row and its twin.
+    for (let r = -1; r <= rows; r++) strokes[r + 1] = now.stroke(column, id.y * rows + r)
+    let parentRow = NaN
+    let parent: Stroke | null = null
+    let parentRun: [number, number] | null = null
+    for (let r = 0; r < rows; r++) {
+      const row = id.y * rows + r
+      const to = local(strokes[r + 1], 1)
+      const twin = strokes[r + (row & 1 ? 0 : 2)] !== null
+      // Hidden here: its twin has the parent, or, with both hidden, the upper one closes it.
+      if (!to && (twin || fresh || row & 1)) continue
+      if (row >> 1 !== parentRow) {
+        parentRow = row >> 1
+        parent = local(before.stroke(column / 2, parentRow), 2)
+        parentRun = parent && inkedRun(parent, mask, edge)
+      }
+      const half = !to || !twin ? [0, 1] : row & 1 ? [0.5, 1] : [0, 0.5]
+      const t0 = parentRun ? Math.max(parentRun[0], half[0]) : 1
+      const t1 = parentRun ? Math.min(parentRun[1], half[1]) : 0
+      const from = parent && t1 - t0 > 0.02 ? part(parent, t0, t1) : null
+      if (!to) {
+        if (from) add(c, r, from, point(now.place(column, row), 1), width(parent!), 0, 0)
+        continue
+      }
+      const run = inkedRun(to, mask, edge)
+      if (run) {
+        const end = part(to, run[0], run[1])
+        if (from) add(c, r, from, end, fresh ? 0 : width(parent!), width(to), fresh ? THICKENS : 0)
+        // Its row was hidden before (it opens from there), or its ground was not inked (it grows).
+        else if (!parent) add(c, r, point(before.place(column / 2, parentRow), 2), end, 0, width(to), 0)
+        else add(c, r, end, end, 0, width(to), GROWS)
+      } else if (from && !fresh) {
+        const mx = (from[0] + 2 * from[2] + from[4]) / 4
+        const my = (from[1] + 2 * from[3] + from[5]) / 4
+        add(c, r, from, [mx, my, mx, my, mx, my], width(parent!), 0, 0)
+      }
     }
   }
   return count ? { data: data.slice(0, count * GROWING_STROKE_BYTES), count } : null
@@ -516,7 +626,8 @@ export function growingHatchStrokes(tile: GrowingHatchTile, growth: number): Gro
   for (let i = 0; i < tile.count; i++) {
     const at = i * (GROWING_STROKE_BYTES / 2)
     const b = i * GROWING_STROKE_BYTES + 24
-    const fresh = bytes[b + 2] === 255
+    const fresh = bytes[b + 2] === GROWS
+    const thickens = bytes[b + 2] === THICKENS
     const grown = fresh ? markGrowth(growth, bytes[b + 3] / 256) : 1
     if (grown <= 0) continue
     const p = [0, 1, 2, 3, 4, 5].map(
@@ -527,7 +638,11 @@ export function growingHatchStrokes(tile: GrowingHatchTile, growth: number): Gro
     const points = p.map((v, k) => (k % 2 ? my + (v - my) * grown : mx + (v - mx) * grown)) as Stroke
     const width =
       balance *
-      (fresh ? (bytes[b + 1] / 64) * (0.35 + 0.65 * grown) : ((1 - eased) * bytes[b] + eased * bytes[b + 1]) / 64)
+      (fresh
+        ? (bytes[b + 1] / 64) * (0.35 + 0.65 * grown)
+        : thickens
+          ? (bytes[b + 1] / 64) * markGrowth(growth, bytes[b + 3] / 256)
+          : ((1 - eased) * bytes[b] + eased * bytes[b + 1]) / 64)
     if (width > 0.01) out.push({ points, width })
   }
   return out

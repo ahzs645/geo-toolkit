@@ -43,7 +43,7 @@ const children = ({ z, x, y }: { z: number; x: number; y: number }) =>
   [0, 1, 2, 3].map((i) => ({ z: z + 1, x: 2 * x + (i & 1), y: 2 * y + (i >> 1) }))
 
 describe('growing hatch', () => {
-  for (const style of ['contour', 'patch'] as const) {
+  for (const style of ['contour', 'patch', 'ridge'] as const) {
     const recipe = organicHatchRecipe({ style })
 
     it(`ends a ${style} level as the next one starts, so a zoom never redraws it`, () => {
@@ -89,6 +89,24 @@ describe('growing hatch', () => {
       expect(Math.max(...tones) / Math.min(...tones)).toBeLessThan(1.2)
     })
   }
+
+  it('stands every new ridge stroke from line to line from the start, so the white lines hold at half zooms', () => {
+    const tile = growingHatchTile(inland, organicHatchRecipe({ style: 'ridge' }), tileAt(-123, 53, 9))!
+    const shorts = new Int16Array(tile.data)
+    const bytes = new Uint8Array(tile.data)
+    const heights = { old: [] as number[], fresh: [] as number[] }
+    for (let i = 0; i < tile.count; i++) {
+      const [w0, , comes] = bytes.subarray(i * GROWING_STROKE_BYTES + 24)
+      // Growing from the middle, as the other fields' new strokes do, would leave loose dashes.
+      expect(comes).not.toBe(255)
+      const height = shorts[(i * GROWING_STROKE_BYTES) / 2 + 5] - shorts[(i * GROWING_STROKE_BYTES) / 2 + 1]
+      if (comes) expect(w0).toBe(0)
+      if (comes || w0) heights[comes ? 'fresh' : 'old'].push(height)
+    }
+    const mean = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length
+    expect(heights.fresh.length).toBeGreaterThan(2000)
+    expect(Math.abs(mean(heights.fresh) / mean(heights.old) - 1)).toBeLessThan(0.03)
+  })
 
   it('draws the same tile every time, and none where there is no land', () => {
     const recipe = organicHatchRecipe({})

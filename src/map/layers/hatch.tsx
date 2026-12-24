@@ -244,7 +244,7 @@ export function MapHatchLayer({
   const layerKey = id ?? `hatch-${uid}`
   const pixelRatio = typeof window === 'undefined' ? 1 : Math.min(2, window.devicePixelRatio || 1)
   const key = areaKey(areas)
-  const fieldZoom = maxFieldZoom ?? (recipe.style === 'patch' ? 13 : 10)
+  const fieldZoom = maxFieldZoom ?? (recipe.style === 'patch' || recipe.style === 'ridge' ? 13 : 10)
   const tileZoom = Math.max(fieldZoom, maxZoom)
   const fieldAnchor = useMemo(() => anchor ?? hatchAnchor(areas), [anchor, areas])
   const bounds = useMemo(() => hatchBounds(areas), [areas])
