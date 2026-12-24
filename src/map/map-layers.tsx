@@ -43,6 +43,14 @@ export {
   type MapHatchStatus,
 } from './layers/hatch.js'
 export { HATCH_WORKER_MAX_RESTARTS } from './layers/hatch-tile-renderer.js'
+export { MapGrowingInkLayer, type MapGrowingInkLayerProps } from './layers/growing-ink.js'
+export {
+  GROWING_STAMP_BYTES,
+  type GrowingInkStatus,
+  type GrowingMarks,
+  type GrowingMarksTile,
+  type StampSheet,
+} from './layers/growing-ink-renderer.js'
 export { MapPolygonLabels, type MapPolygonLabelsProps } from './layers/polygon-labels.js'
 export { inLayerZoomRange, type MapLayerZoomRange } from './layers/zoom.js'
 export {
