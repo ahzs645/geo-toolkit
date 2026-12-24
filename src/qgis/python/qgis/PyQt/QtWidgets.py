@@ -1054,6 +1054,10 @@ class QWidget(QObject):
         if not self.isWindow() and not self._in_layout:
             _dom.style(self.el, position='absolute', left=f'{r.x()}px', top=f'{r.y()}px', width=f'{r.width()}px',
                        height=f'{r.height()}px')
+            box = self.parent()
+            if isinstance(box, QGroupBox) and box._layout is None:  # placed by hand: the box is as tall as they need
+                box._reach = max(box._reach, r.y() + r.height() + 8)
+                _dom.style(box.el, min_height=f'{box._reach}px')
 
     def move(self, *a):
         self._pos = (a[0].x(), a[0].y()) if len(a) == 1 else a
@@ -3714,6 +3718,7 @@ class _ComboModel(QAbstractListModel):
 class QGroupBox(QWidget):
     toggled, clicked = pyqtSignal(bool), pyqtSignal(bool)
     _tag, _class = 'fieldset', 'qt-group'
+    _reach = 0
 
     def __init__(self, *a, **kw):
         super().__init__(next((v for v in a if isinstance(v, QObject)), None), **kw)

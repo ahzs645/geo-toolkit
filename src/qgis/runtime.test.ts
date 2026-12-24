@@ -67,3 +67,19 @@ it('shares layers, their selection and what a plugin makes with the application'
   expect(await qgis.readLayer(made.id)).toBeNull()
   await qgis.close()
 }, 60_000)
+
+it('keeps widgets that a plugin places by hand inside their group box', async () => {
+  const qgis = await startQgis({
+    pyodide: (await loadPyodide()) as unknown as PyodideLike,
+    host: { places: {}, packages: false },
+  })
+  const height = await qgis.run(`
+from qgis.PyQt.QtCore import QRect
+from qgis.PyQt.QtWidgets import QGroupBox, QWidget
+box = QGroupBox('Advanced')
+for top in (50, 20):
+    QWidget(box).setGeometry(QRect(0, top, 601, 22))
+box.el.style.minHeight`)
+  expect(height).toBe('80px')
+  await qgis.close()
+}, 60_000)

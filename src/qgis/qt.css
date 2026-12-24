@@ -658,11 +658,15 @@
 
 /* Groups, tabs and pages */
 .qt-group {
+  position: relative;
   min-width: 0;
   margin: 0;
   padding: 4px 0 0;
   border: 1px solid var(--qt-line);
   border-radius: var(--qt-radius);
+}
+.qt-group > .qt-widget {
+  max-width: 100%;
 }
 .qt-group > legend {
   margin-left: 8px;
