@@ -256,6 +256,8 @@ export function createGrowingInkLayer(options: GrowingInkOptions): GrowingInkLay
   let drawnCount = 0
   let fallbackCount = 0
   let stood = new Map<string, 'before' | 'after'>()
+  /** The tiles whose ground the last frame left empty: only these fade in when they arrive. */
+  let bare = new Set<string>()
   const matrix = new Float32Array(16)
   const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -567,6 +569,7 @@ export function createGrowingInkLayer(options: GrowingInkOptions): GrowingInkLay
       let waiting = 0
       let moving = false
       const stand = new Map<string, 'before' | 'after'>()
+      const empty = new Set<string>()
       // Stamps overlap southwards, so tiles are drawn north to south.
       const order = marks === 'stamps' ? [...cover].sort((a, b) => a.y - b.y || a.x - b.x) : cover
       for (const id of order) {
@@ -577,8 +580,11 @@ export function createGrowingInkLayer(options: GrowingInkOptions): GrowingInkLay
             entry.drawn = true
             const was = stood.get(key)
             // From the level before it a tile starts at its beginning; from the level after, at its end.
-            entry.shown = was === 'after' ? 1 : was === 'before' ? 0 : ready(previous, id) || still ? null : 0
-            entry.alpha = was || ready(previous, id) || still ? 1 : 0
+            // One made ahead takes over ground that another level, or a previous set, has covered: it
+            // stands whole at once, or crossing a zoom level would blank the view and fade it in again.
+            const wasBare = bare.has(key) && !still
+            entry.shown = was === 'after' ? 1 : was === 'before' || wasBare ? 0 : null
+            entry.alpha = wasBare ? 0 : 1
           }
           if (entry.alpha < 1) entry.alpha = Math.min(1, entry.alpha + elapsed / (SETTLE_MS * 0.7))
           if (entry.shown !== null) {
@@ -607,8 +613,10 @@ export function createGrowingInkLayer(options: GrowingInkOptions): GrowingInkLay
           }
           stand.set(key, 'after')
         } else if (drawBefore(id, main, zoom)) stand.set(key, 'before')
+        else empty.add(key)
       }
       stood = stand
+      bare = empty
       gl.bindVertexArray(null)
 
       // What is in view first, then the level before it (a zoom out) and the level after (a zoom in).
