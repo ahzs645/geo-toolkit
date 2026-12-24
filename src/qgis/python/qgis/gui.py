@@ -1221,6 +1221,15 @@ class QgsVertexMarker(QgsMapCanvasItem):
         super().__init__(canvas)
         self._at, self._kind, self._px, self._colour, self._fill, self._w = QgsPointXY(), 2, 10, QColor(255, 0, 0), QColor(0, 0, 0, 0), 1
 
+    @property
+    def _pos(self):
+        """Its centre on the canvas, so that items attached to it go where it goes."""
+        return self.toCanvasCoordinates(self._at)
+
+    @_pos.setter
+    def _pos(self, _):
+        pass
+
     def setCenter(self, p):
         self._at = QgsPointXY(p)
         self.update()
@@ -1255,13 +1264,12 @@ class QgsVertexMarker(QgsMapCanvasItem):
         return self._fill
 
     def boundingRect(self):
-        c, s = self.toCanvasCoordinates(self._at), (self._px + self._w) / 2
-        return QRectF(c.x() - s, c.y() - s, 2 * s, 2 * s)
+        s = (self._px + self._w) / 2
+        return QRectF(-s, -s, 2 * s, 2 * s)
 
     def paint(self, p, *_):
         kind = ('', 'cross', 'x', 'box', 'circle', 'triangle', 'triangle', 'rhombus', 'triangle')[self._kind]
-        c = self.toCanvasCoordinates(self._at)
-        _Icon.draw(p, kind, c.x(), c.y(), self._px, self._colour, self._fill if self._fill.alpha() else None, self._w)
+        _Icon.draw(p, kind, 0, 0, self._px, self._colour, self._fill if self._fill.alpha() else None, self._w)
 
 
 class QgsRubberBand(QgsMapCanvasItem):

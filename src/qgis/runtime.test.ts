@@ -94,3 +94,27 @@ window.show()`)
   expect(shown()).toBe(0)
   await qgis.close()
 }, 60_000)
+
+it('moves what a plugin attaches to a map marker with the marker', async () => {
+  const qgis = await startQgis({
+    pyodide: (await loadPyodide()) as unknown as PyodideLike,
+    host: { places: {}, packages: false },
+  })
+  const offsets = await qgis.run(`
+from qgis.core import QgsPointXY
+from qgis.gui import QgsVertexMarker
+from qgis.PyQt.QtWidgets import QGraphicsRectItem
+from qgis.utils import iface
+marker = QgsVertexMarker(iface.mapCanvas())
+box = QGraphicsRectItem(marker)
+box.setPos(9, -4)
+seen = []
+for x, y in ((40, 25), (10, 60)):
+    marker.setCenter(QgsPointXY(x, y))
+    at = marker.toCanvasCoordinates(marker.center())
+    middle = marker.sceneBoundingRect().center()
+    seen.append((round(box.scenePos().x() - at.x(), 6), round(box.scenePos().y() - at.y(), 6), round(middle.x() - at.x(), 6), at.x() != 0))
+str(seen)`)
+  expect(offsets).toBe('[(9.0, -4.0, 0.0, True), (9.0, -4.0, 0.0, True)]')
+  await qgis.close()
+}, 60_000)
