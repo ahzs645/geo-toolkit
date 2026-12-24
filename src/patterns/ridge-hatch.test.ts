@@ -71,6 +71,39 @@ describe('ridge hatch', () => {
     expect(bare).toBeLessThanOrEqual(4)
   })
 
+  it('ends its strokes at the lines on steep slopes too, so none runs over another', () => {
+    const at = ({ start, end }: OrganicHatchStroke, t: number) => [
+      start.x + (end.x - start.x) * t,
+      start.y + (end.y - start.y) * t,
+    ]
+    let over = 0
+    let all = 0
+    for (const seed of [8, 77, 5]) {
+      const { strokes } = ridgeHatchStrokes({ x: 0, y: 0, width: 700, height: 500 }, { seed })
+      all += strokes.length
+      const cells = new Map<string, number[][]>()
+      strokes.forEach((stroke, index) => {
+        for (let t = 0; t <= 1; t += 0.05) {
+          const [x, y] = at(stroke, t)
+          const key = `${Math.floor(x / 3)}/${Math.floor(y / 3)}`
+          cells.set(key, [...(cells.get(key) ?? []), [x, y, index]])
+        }
+      })
+      strokes.forEach((stroke, index) => {
+        const touching = [0, 0.05, 0.1, 0.9, 0.95, 1].some((t) => {
+          const [x, y] = at(stroke, t)
+          for (let i = -1; i <= 1; i++)
+            for (let j = -1; j <= 1; j++)
+              for (const [a, b, other] of cells.get(`${Math.floor(x / 3) + i}/${Math.floor(y / 3) + j}`) ?? [])
+                if (other !== index && Math.hypot(a - x, b - y) < 0.6) return true
+          return false
+        })
+        if (touching) over++
+      })
+    }
+    expect(over / all).toBeLessThan(0.0025)
+  })
+
   it('is a recipe of its own version, which an older reader refuses', () => {
     const { recipe } = ORGANIC_HATCH_PRESETS['page-8-ridges']
     expect(recipe).toMatchObject({ version: 3, style: 'ridge' })

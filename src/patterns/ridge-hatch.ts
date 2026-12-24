@@ -271,6 +271,21 @@ export function ridgeField(
     )
   }
 
+  /**
+   * The height at which a stroke leaning through `middle` at `x` meets a line. Each step follows the
+   * line's own slope: going straight back to the line overshoots where a steep line and a stroke
+   * stand square, and strokes would run into the next row.
+   */
+  const meet = (line: Float64Array, x: number, middle: number, lean: number, from: number) => {
+    let y = from
+    for (let i = 0; i < 3; i++) {
+      const at = x + lean * (y - middle)
+      const slope = (sample(line, at + step) - sample(line, at - step)) / (2 * step)
+      y += (sample(line, at) - y) / Math.max(0.6, 1 - slope * lean)
+    }
+    return y
+  }
+
   /** The stroke standing in a row at a place, from the row's ridge to `foot`. */
   const between = (
     x: number,
@@ -286,12 +301,8 @@ export function ridgeField(
     const middle = (top + bottom) / 2
     const lean = leanAt(x, row, head, foot, middle, height)
     // Where the leaning stroke meets each line, not where the lines are straight above and below it.
-    let start = top
-    let end = bottom
-    for (let i = 0; i < 2; i++) {
-      start = sample(head, x + lean * (start - middle))
-      end = sample(foot, x + lean * (end - middle))
-    }
+    let start = meet(head, x, middle, lean, top)
+    let end = meet(foot, x, middle, lean, bottom)
     // The gaps are measured along the stroke, so a row down a steep slope keeps its strokes.
     const upright = scale / Math.sqrt(1 + lean * lean)
     start += upright * (shape.gap + shape.ragged * (rand(4) - 0.3))
