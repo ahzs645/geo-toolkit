@@ -154,7 +154,20 @@ export function createMapHost({ map, readRaster, createMap, beforeId, font }: Ma
   const layers = new Map<string, Kept>()
   let order: QgisLayerOrder = []
   const undo: (() => void)[] = []
-  const ready = (m: MapLibreMap) => (m.isStyleLoaded() ? Promise.resolve() : new Promise<void>((r) => void m.once('styledata', () => r()))) // prettier-ignore
+  let usable = false
+  /** Once the map's style is there. Later a map calls it "not loaded" while any layer's data comes in, which is no reason to wait. */
+  const ready = () =>
+    new Promise<void>((done) => {
+      const events = ['styledata', 'sourcedata', 'idle'] as const
+      const look = () => {
+        usable ||= !!map.isStyleLoaded()
+        if (!usable) return
+        for (const e of events) map.off(e, look)
+        done()
+      }
+      for (const e of events) map.on(e, look)
+      look()
+    })
 
   // Styling: one map layer for each drawing step of the symbols, its values chosen by the feature's symbol number.
   const pick = (values: (string | number)[]): ExpressionSpecification | string | number =>
@@ -430,8 +443,11 @@ export function createMapHost({ map, readRaster, createMap, beforeId, font }: Ma
     if (kept.data && kept.style) drawVector(kept)
   }
 
-  async function show(news: { layers: QgisLayerNews[]; order: QgisLayerOrder }) {
-    await ready(map)
+  type News = { layers: QgisLayerNews[]; order: QgisLayerOrder }
+  let shown: Promise<unknown> = Promise.resolve()
+  /** One message after the other: each says only what changed. */
+  const show = (news: News) => (shown = shown.then(ready).then(() => apply(news)).catch((e) => console.error(e))) // prettier-ignore
+  function apply(news: News) {
     order = news.order
     const visible = new Map(order.map((o) => [o.id, o.visible]))
     const again = new Set<Kept>()
