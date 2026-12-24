@@ -19,6 +19,8 @@ class NotInBrowser(AttributeError):
 
 
 def absent(name, why=''):
+    if name.endswith('.then'):  # JavaScript asking whether an object is a promise
+        raise AttributeError(name)
     missing[name] = missing.get(name, 0) + 1
     raise NotInBrowser(f'{name} is not available in the browser yet' + (f': {why}' if why else ''))
 
@@ -50,9 +52,23 @@ def placeholder(name):
     return _placeholders[name]
 
 
+def _known():
+    """The names QGIS 3.44 and 4.4 and their Qt have, module by module. Others don't exist there either, so asking for one
+    fails the way it does on the desktop: plugins tell QGIS and Qt versions apart by that."""
+    import os
+
+    with open(os.path.join(os.path.dirname(__file__), '_names.txt'), encoding='utf-8') as f:
+        return {line.split(' ', 1)[0]: set(line.split()[1:]) for line in f}
+
+
+_names = _known()
+
+
 def module_getattr(module, prefixes=('Q',)):
+    names = _names.get(module)
+
     def __getattr__(name):
-        if name.startswith(prefixes):
+        if name.startswith(prefixes) and not name.startswith('__') and (names is None or name in names):
             return placeholder(f'{module}.{name}')
         raise AttributeError(f'module {module!r} has no attribute {name!r}')
 

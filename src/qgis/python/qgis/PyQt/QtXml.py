@@ -1,6 +1,7 @@
 """QDomDocument over Python's own XML parser."""
 from xml.dom import minidom
 
+from .._enums import complete
 from .._host import Checked, module_getattr
 
 
@@ -240,3 +241,5 @@ class QDomDocument(QDomNode):
 
 
 __getattr__ = module_getattr(__name__)
+
+complete(globals())

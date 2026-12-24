@@ -16,10 +16,18 @@ def initInterface(*_):
     """Makes the window plugins see, once."""
     global iface
     if iface is None:
-        from .core import QgsApplication
+        from .core import QgsApplication, QgsCoordinateReferenceSystem, QgsProject
 
         QgsApplication.instance()
+        p = QgsProject.instance()
+        if not p.crs().isValid():
+            p.setCrs(QgsCoordinateReferenceSystem('EPSG:4326'), True)
+            p._follow = True
         iface = QgisInterface()
+        from ._toolbox import Toolbox
+
+        iface._toolbox = Toolbox(iface)
+        iface._add('processing', '', iface._toolbox.action)
     return iface
 
 
@@ -116,6 +124,9 @@ def showPluginHelp(packageName=None, filename='index', section=''):
 
 
 def pluginDirectory(name):
+    for root in plugin_paths:
+        if os.path.isdir(os.path.join(root, name)):
+            return os.path.join(root, name)
     return os.path.dirname(sys.modules[name].__file__)
 
 
@@ -128,6 +139,29 @@ def qgsfunction(*a, **kw):
 
     return f(*a, **kw)
 
+
+class OverrideCursor:
+    """`with OverrideCursor(Qt.WaitCursor):`"""
+
+    def __init__(self, cursor):
+        self.cursor = cursor
+
+    def __enter__(self):
+        from .PyQt.QtWidgets import QApplication
+
+        QApplication.setOverrideCursor(self.cursor)
+
+    def __exit__(self, *_):
+        from .PyQt.QtWidgets import QApplication
+
+        QApplication.restoreOverrideCursor()
+        return False
+
+
+def showWarning(message, category, filename, lineno, *_):
+    from .core import Qgis, QgsMessageLog
+
+    QgsMessageLog.logMessage(f'{category.__name__}: {message} ({filename}:{lineno})', 'Python warning', Qgis.MessageLevel.Warning)
 
 
 def spatialite_connect(*_, **__):
@@ -142,10 +176,14 @@ installErrorHook = uninstallErrorHook
 
 
 def __getattr__(name):
-    if name in ('QGis',):
-        from .core import Qgis
+    if name in ('HOME_PLUGIN_PATH', 'home_plugin_path'):
+        return plugin_paths[0] if plugin_paths else ''
+    if name in ('Qgis', 'QgsMessageLog', 'QgsMessageOutput', 'QgsMessageBar'):  # plugins import these from here too
+        from . import core, gui
 
-        return Qgis
-    if name.startswith('__'):
-        raise AttributeError(name)
+        return getattr(gui if name == 'QgsMessageBar' else core, name)
+    if name in ('QCoreApplication', 'QUrl', 'QLocale', 'QThread', 'QT_VERSION_STR', 'QApplication', 'QPushButton', 'QDesktopServices'):
+        from .PyQt import Qt
+
+        return getattr(Qt, name)
     raise AttributeError(f'module qgis.utils has no attribute {name!r}')

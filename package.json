@@ -55,6 +55,11 @@
       "types": "./dist/file-geodatabase/index.d.ts",
       "default": "./dist/file-geodatabase/index.js"
     },
+    "./qgis": {
+      "types": "./dist/qgis/index.d.ts",
+      "default": "./dist/qgis/index.js"
+    },
+    "./qgis/qt.css": "./dist/qgis/qt.css",
     "./terrain": {
       "types": "./dist/terrain/index.d.ts",
       "default": "./dist/terrain/index.js"
@@ -262,7 +267,8 @@
     "@vitejs/plugin-react": "^6.0.1",
     "vite": "^8.0.3",
     "three": "0.186.1",
-    "@types/three": "0.186.0"
+    "@types/three": "0.186.0",
+    "pyodide": "314.0.8"
   },
   "license": "MIT",
   "engines": {

@@ -282,8 +282,8 @@ class QgsMapLayer(QObject):
     def undoStack(self):
         from ..PyQt.QtWidgets import QUndoStack
 
-        self.__dict__.setdefault('_undo', None)
-        self._undo = self._undo or QUndoStack(self)
+        if self.__dict__.get('_undo') is None:
+            self._undo = QUndoStack(self)
         return self._undo
 
     def loadNamedStyle(self, path, *_):
@@ -551,7 +551,8 @@ class QgsVectorDataProvider(_Source, QgsDataProvider):
         return QgsFeatureIterator(make)
 
     def addFeatures(self, features, *_):
-        ok, made = self._store.add(features)
+        self._store.error = ''
+        ok, made = self._store.add(features, strict=self._of._provider_name == 'memory')
         if self._store.error:
             self._errors.append(self._store.error)
         out = []
@@ -725,6 +726,64 @@ def _as_request(q):
     return q if isinstance(q, QgsFeatureRequest) else QgsFeatureRequest() if q is None else QgsFeatureRequest(q)
 
 
+class _Step:
+    """One change to a layer being edited: the rows it touched as they were before (None: not there), and the columns."""
+
+    def __init__(self, layer):
+        self.layer, self.rows, self.fields = layer, {}, None
+
+    def id(self):
+        return -1
+
+    def text(self):
+        return ''
+
+    def isObsolete(self):
+        return False
+
+    def undo(self):
+        self._swap()
+
+    redo = undo
+
+    def _swap(self):
+        layer = self.layer
+        e = layer._edit
+        now = {i: e._rows.get(i) for i in self.rows if i is not None}
+        for i, r in self.rows.items():
+            if r is not None:
+                e._rows[i] = r
+            else:
+                e._rows.pop(i, None)
+        if any(r is None for r in now.values()):  # rows that come back go where they were
+            e._rows = {i: e._rows[i] for i in sorted(e._rows, key=lambda i: (i < 0, abs(i)))}
+        if self.fields:
+            e.fields, self.fields = self.fields, e.fields
+            for i, r in e._rows.items():
+                if layer._store.rows.get(i) is not r:
+                    r._f = e.fields
+            layer.updateFields()
+        was, self.rows = self.rows, now
+        e.changed()
+        stack = layer.undoStack()
+        e.touched = stack.index() != stack.cleanIndex()
+        for i, new in was.items():
+            old = now.get(i)
+            if new is None and old is not None:
+                layer.featureDeleted.emit(i)
+                layer.modifySelection([], [i])
+            elif old is None and new is not None:
+                layer.featureAdded.emit(i)
+            elif new is not None and not self.fields:
+                if new._g is not old._g:
+                    layer.geometryChanged.emit(i, new.geometry())
+                for k, v in enumerate(new._a):
+                    if v != old._a[k]:
+                        layer.attributeValueChanged.emit(i, k, v)
+        layer.layerModified.emit()
+        layer._changed('data')
+
+
 class QgsVectorLayerEditBuffer(QObject):
     def __init__(self, layer):
         super().__init__(layer)
@@ -825,6 +884,8 @@ class QgsVectorLayer(_Source, QgsMapLayer):
         self._aliases, self._macros = {}, []
         if path or providerLib == 'memory':
             self._load(path, providerLib)
+        if providerLib == 'memory' and self._ok and 'uid=' not in path:  # so that two layers never share a source
+            self._source += f"{'&' if '?' in path else '?'}uid={{{uuid.uuid4()}}}"
 
     def _load(self, path, provider):
         try:
@@ -1255,7 +1316,8 @@ class QgsVectorLayer(_Source, QgsMapLayer):
         self._edit = e = _Store(s.wkb, s.crs, QgsFields(s.fields))
         e._rows, e.next, e.touched, e._tree, e._extent = dict(s.rows), s.next, False, s._tree, s._extent
         self._new_id = -2
-        self._steps = []
+        self._step = None
+        self.undoStack().clear()
         self.editingStarted.emit()
         return True
 
@@ -1265,22 +1327,40 @@ class QgsVectorLayer(_Source, QgsMapLayer):
     def isModified(self):
         return self._edit is not None and self._edit.touched
 
+    def _note(self, fid):
+        """Keeps a row as it is before this step changes it. Whether it still had to be kept."""
+        if self._step is None:
+            self._step = _Step(self)
+        rows = self._step.rows
+        if fid in rows:
+            return False
+        rows[fid] = self._edit._rows.get(fid)
+        return True
+
     def _own(self, fid):
-        """This session's own copy of a row."""
+        """A row this step may change."""
         e = self._edit
-        r = e._rows.get(fid)
-        if r is None:
-            return None
-        if self._store.rows.get(fid) is r:
-            r = e._rows[fid] = QgsFeature(r)
-            r._f = e.fields
+        old = r = e._rows.get(fid)
+        if r is not None and self._note(fid):
+            r = e._rows[fid] = QgsFeature(old)
+            r._f, r._g = e.fields, old._g  # a changed shape is always a new one
         return r
+
+    def _own_all(self):
+        """The same for the whole table, whose columns are about to change."""
+        for i in list(self._edit._rows):
+            self._own(i)
+        self._note(None)
+        self._step.fields = self._step.fields or QgsFields(self._edit.fields)
 
     def _modified(self, shape=True):
         if shape:
             self._edit.changed()
         else:
             self._edit.version += 1
+        if self._step is not None:
+            step, self._step = self._step, None
+            self.undoStack()._add(step)
         self._edit.touched = True
         self.layerModified.emit()
         self._changed('data')
@@ -1297,6 +1377,7 @@ class QgsVectorLayer(_Source, QgsMapLayer):
             kind = QgsWkbTypes.geometryType(self.wkbType())
             if int(r._g.type()) != int(kind):
                 return False
+        self._note(r._id)
         self._edit._rows[r._id] = r
         f._id = r._id
         self._modified()
@@ -1313,7 +1394,8 @@ class QgsVectorLayer(_Source, QgsMapLayer):
         if r is None:
             return False
         r._a = (list(f._a) + [NULL] * len(self._edit.fields))[:len(self._edit.fields)]
-        r._g = QgsGeometry(f._g) if f._g is not None else None
+        if f._g is None or r._g is None or not f._g.equals(r._g):
+            r._g = QgsGeometry(f._g) if f._g is not None else None
         self._modified()
         return True
 
@@ -1324,7 +1406,10 @@ class QgsVectorLayer(_Source, QgsMapLayer):
         if self._edit is None:
             return False
         ids = [ids] if isinstance(ids, int) else list(ids)
-        gone = [i for i in ids if self._edit._rows.pop(i, None) is not None]
+        gone = [i for i in dict.fromkeys(ids) if i in self._edit._rows]
+        for i in gone:
+            self._note(i)
+            del self._edit._rows[i]
         if gone:
             self._modified()
             for i in gone:
@@ -1401,9 +1486,10 @@ class QgsVectorLayer(_Source, QgsMapLayer):
     def addAttribute(self, field):
         if self._edit is None or not field.name():
             return False
-        for i, r in list(self._edit._rows.items()):
-            self._own(i)
+        self._own_all()
         ok = self._edit.add_fields([field])
+        if not ok:
+            self._step = None
         if ok:
             self._modified(False)
             self.updateFields()
@@ -1416,8 +1502,7 @@ class QgsVectorLayer(_Source, QgsMapLayer):
     def deleteAttributes(self, ids):
         if self._edit is None:
             return False
-        for i in list(self._edit._rows):
-            self._own(i)
+        self._own_all()
         self._edit.drop_fields(ids)
         self._modified(False)
         self.updateFields()
@@ -1428,6 +1513,7 @@ class QgsVectorLayer(_Source, QgsMapLayer):
     def renameAttribute(self, i, name):
         if self._edit is None or name in self._edit.fields:
             return False
+        self._own_all()
         self._edit.fields.rename(i, name)
         self._modified(False)
         self.updateFields()
@@ -1450,6 +1536,7 @@ class QgsVectorLayer(_Source, QgsMapLayer):
         s.changed()
         self._selected = [i for i in self._selected if i in s._rows]
         touched, self._edit = e.touched, None
+        self.undoStack().clear()
         self.updateFields()
         self.afterCommitChanges.emit()
         self.editingStopped.emit()
@@ -1470,6 +1557,11 @@ class QgsVectorLayer(_Source, QgsMapLayer):
             from ._project import QgsVectorFileWriter
 
             QgsVectorFileWriter._write(self, path.removeprefix('file://'), 'CSV' if path.lower().endswith('.csv') else 'GeoJSON')
+        elif path.lower().endswith(('.gpkg', '.shp', '.dbf')) and self._provider_name == 'ogr':
+            from ._project import QgsVectorFileWriter
+
+            shp = path.lower().endswith(('.shp', '.dbf'))
+            QgsVectorFileWriter._write(self, path, 'ESRI Shapefile' if shp else 'GPKG', getattr(self._store, 'table', ''), 1)
         elif _host.bridge is not None and getattr(_host.bridge, 'saveLayer', None):
             _host.bridge.saveLayer(self._source, self._provider_name, self._as_json())
 
@@ -1483,6 +1575,7 @@ class QgsVectorLayer(_Source, QgsMapLayer):
             return False
         self.beforeRollBack.emit()
         self._edit = None
+        self.undoStack().clear()
         self._selected = [i for i in self._selected if i in self._store.rows]
         self.updateFields()
         self.afterRollBack.emit()
@@ -1493,18 +1586,19 @@ class QgsVectorLayer(_Source, QgsMapLayer):
     def beginEditCommand(self, text):
         if self._edit is None:
             return
-        e = self._edit
-        self._steps.append((text, {i: r if self._store.rows.get(i) is r else QgsFeature(r) for i, r in e._rows.items()}, e.touched))
+        self.undoStack().beginMacro(text)
         self.editCommandStarted.emit(text)
 
     def endEditCommand(self):
+        self.undoStack().endMacro()
         self.editCommandEnded.emit()
 
     def destroyEditCommand(self):
-        if self._edit is not None and self._steps:
-            _, self._edit._rows, self._edit.touched = self._steps.pop()
-            self._edit.changed()
-            self._changed('data')
+        stack = self.undoStack()
+        if self._edit is not None and stack._open:
+            stack.endMacro()
+            stack.command(stack.index() - 1).setObsolete(True)
+            stack.undo()
         self.editCommandDestroyed.emit()
 
     def _changed(self, what):
@@ -1908,6 +2002,22 @@ scoped(QgsRaster, 'IdentifyFormat', IdentifyFormatUndefined=0, IdentifyFormatVal
 scoped(QgsRaster, 'ColorInterpretation', UndefinedColor=0, GrayIndex=1, PaletteIndex=2, RedBand=3, GreenBand=4, BlueBand=5, AlphaBand=6)
 
 
+def picked(count, start, cell, first, step, wanted):
+    """Which of a raster's `count` rows (or columns) each of `wanted` steps takes, -1 past its ends. Finer or as fine: the one under the middle.
+    Coarser: QGIS first thins the cells it needs to about that size, then takes the one under the middle of those."""
+    a, b = max(0, math.floor((first - start) / cell + 1e-9)), min(count - 1, math.floor((first + step * wanted - start) / cell + 1e-9))
+    n = b - a + 1
+    if n < 1:
+        return [-1] * wanted
+    kept = max(1, math.floor(n * cell / step + 0.5)) if step > cell * (1 + 1e-9) else n
+    out = []
+    for i in range(wanted):
+        k = math.floor((first + (i + 0.5) * step - start - a * cell) / (n * cell / kept) + 1e-9)
+        at = a + math.floor((k + 0.5) * n / kept + 1e-9) if 0 <= k < kept else -1
+        out.append(at if 0 <= at < count else -1)
+    return out
+
+
 class QgsRasterDataProvider(QgsDataProvider):
     """A raster's numbers. The page hands over windows of a band; the last ones used are kept."""
 
@@ -2048,12 +2158,10 @@ class QgsRasterDataProvider(QgsDataProvider):
             c0, r0 = round(x0), round(y0)
             if c0 >= 0 and r0 >= 0 and c0 + width <= w and r0 + height <= h:
                 return QgsRasterBlock(kind, width, height, self._read(band, c0, r0, width, height), nd)
-        out = []
-        for r in range(height):
-            y = math.floor((e[3] - extent.yMaximum() + (r + 0.5) * dy) / py)
-            for c in range(width):
-                x = math.floor((extent.xMinimum() + (c + 0.5) * dx - e[0]) / px)
-                v = self._cell(band, x, y) if 0 <= x < w and 0 <= y < h else None
+        cols, rows, out = picked(w, 0, px, extent.xMinimum() - e[0], dx, width), picked(h, 0, py, e[3] - extent.yMaximum(), dy, height), []
+        for y in rows:
+            for x in cols:
+                v = self._cell(band, x, y) if x >= 0 and y >= 0 else None
                 out.append(blank if v is None else v)
         return QgsRasterBlock(kind, width, height, out, nd if nd is not None else None)
 
@@ -2100,6 +2208,12 @@ class QgsRasterDataProvider(QgsDataProvider):
     setZoomedOutResamplingMethod = setMaxOversampling = enableProviderResampling = setEditable = setZoomedInResamplingMethod
 
 
+def _file(name):
+    from .._raster import file_path
+
+    return file_path(name)
+
+
 class QgsRasterLayer(QgsMapLayer):
     _kind = Qgis.LayerType.Raster
     subsetStringChanged = pyqtSignal()
@@ -2124,16 +2238,18 @@ class QgsRasterLayer(QgsMapLayer):
             import os
 
             data = None
-            if os.path.isfile(src):
+            if os.path.isfile(_file(src)):
                 from pyodide.ffi import to_js
 
-                with open(src, 'rb') as f:
+                with open(_file(src), 'rb') as f:
                     data = to_js(f.read())
             got = _host.bridge.openRaster(src, self._provider_name, data)
             if hasattr(got, 'then'):
                 got = _host.wait_for(got)
             if got:
                 self._info = json.loads(got)
+                for b in self._info['bands']:
+                    b['nodata'] = float(b['nodata']) if b.get('nodata') is not None else None
                 self._crs, self._ok = QgsCoordinateReferenceSystem(self._info.get('crs') or None), True
         if self._ok:
             self._provider = QgsRasterDataProvider(self, self._info)
@@ -2249,6 +2365,20 @@ class QgsPluginLayer(QgsMapLayer):
 
     def pluginLayerType(self):
         return self._provider_name
+
+
+class QgsPluginLayerType:
+    def __init__(self, name):
+        self._name = name
+
+    def name(self):
+        return self._name
+
+    def createLayer(self, uri=''):
+        return None
+
+    def showLayerProperties(self, layer):
+        return False
 
 
 class QgsAnnotationLayer(QgsMapLayer):

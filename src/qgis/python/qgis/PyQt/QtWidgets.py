@@ -1,17 +1,16 @@
 """Widgets as page elements. Layouts become CSS boxes and grids; the page's stylesheet (qt.css) draws them."""
-import math
 import os
 import re
 
 from .. import _dom, _host
-from .._enums import scoped
+from .._enums import complete, scoped
 from .._host import Checked, module_getattr
 from .QtCore import (QAbstractItemModel, QAbstractListModel, QCoreApplication, QDate, QDateTime, QEvent, QItemSelectionModel,
-                     QModelIndex, QObject, QPoint, QPointF, QRect, QRectF, QSize, QStringListModel, Qt, QTime, QTimer, QUrl,
-                     pyqtSignal)
-from .QtGui import (QBrush, QClipboard, QCloseEvent, QColor, QContextMenuEvent, QCursor, QFont, QFontMetrics, QHideEvent,
-                    QIcon, QKeyEvent, QKeySequence, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPalette, QPen, QPixmap,
-                    QPolygonF, QResizeEvent, QShowEvent, QStandardItem, QStandardItemModel, QTransform, QValidator, QWheelEvent)
+                     QMimeData, QModelIndex, QObject, QPoint, QPointF, QRect, QRectF, QSize, QSizeF, QStringListModel, Qt, QTime, QUrl,
+                     _skipped, pyqtSignal)
+from .QtGui import (QBrush, QClipboard, QCloseEvent, QColor, QContextMenuEvent, QCursor, QDragEnterEvent,
+                    QDragLeaveEvent, QDragMoveEvent, QDropEvent, QFont, QFontMetrics, QHideEvent, QIcon, QKeyEvent, QKeySequence, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPalette, QPen, QPixmap,
+                    QResizeEvent, QShowEvent, QStandardItem, QStandardItemModel, QTextCursor, QTransform, QValidator, QWheelEvent)
 
 MAX = 16777215
 
@@ -81,6 +80,8 @@ class QSpacerItem(Checked):
     def _grows(self, vertical):
         return bool(int(self._policy._v if vertical else self._policy._h) & 2)
 
+    _gives = _grows
+
     def changeSize(self, *_):
         pass
 
@@ -102,6 +103,9 @@ class QLayout(QObject):
         super().__init__(parent if isinstance(parent, QLayout) else None, **kw)
         if isinstance(parent, QWidget):
             parent.setLayout(self)
+
+    def layout(self):
+        return self
 
     def _adopt(self, thing):
         owner = self._widget()
@@ -199,6 +203,12 @@ class QLayout(QObject):
     def _grows(self, vertical):
         return any(_grows(i._w, vertical) for i in self._items)
 
+    def _gives(self, vertical):
+        """Whether it may get bigger than it asks for when nothing beside it wants the space: a row of buttons may not get higher."""
+        across = isinstance(self, QBoxLayout) and self._vertical != vertical
+        here = [i._w for i in self._items if not (across and isinstance(i._w, QSpacerItem))]
+        return self._grows(vertical) or bool(here) and (all if across else any)(_gives(w, vertical) for w in here)
+
     def _settle(self):
         for i in self._items:
             if isinstance(i._w, (QLayout, QWidget)):
@@ -217,6 +227,10 @@ scoped(QLayout, 'SizeConstraint', _='SetDefaultConstraint SetNoConstraint SetMin
 
 def _grows(thing, vertical):
     return thing._grows(vertical) if thing is not None else False
+
+
+def _gives(thing, vertical):
+    return thing._gives(vertical) if thing is not None else False
 
 
 def _align(el, flags):
@@ -256,7 +270,9 @@ class QBoxLayout(QLayout):
         thing, vertical = item._w, self._vertical
         own = item._stretch or (_policy(thing, vertical) if isinstance(thing, QWidget) else 0)
         grow = own or (1 if _grows(thing, vertical) else 0)
-        _dom.style(thing.el, flex_grow=str(grow), flex_shrink='1' if grow else '0' if vertical else '1')
+        if not grow and not any(i._stretch or _grows(i._w, vertical) for i in self._items):
+            grow = 1 if _gives(thing, vertical) else 0
+        _dom.style(thing.el, flex_grow=str(grow), flex_shrink='1' if grow or not vertical else '0')
 
     def _settle(self):
         super()._settle()
@@ -282,10 +298,13 @@ class QBoxLayout(QLayout):
         self._insert(at, QSpacerItem(n, n, QSizePolicy.Fixed, QSizePolicy.Fixed))
 
     def addStretch(self, stretch=0):
-        self._insert(-1, QSpacerItem(0, 0, QSizePolicy.Expanding, QSizePolicy.Expanding), stretch)
+        self._insert(-1, self._spring(), stretch)
+
+    def _spring(self):
+        return QSpacerItem(0, 0, *(QSizePolicy.Minimum, QSizePolicy.Expanding)[::1 if self._vertical else -1])
 
     def insertStretch(self, at, stretch=0):
-        self._insert(at, QSpacerItem(0, 0, QSizePolicy.Expanding, QSizePolicy.Expanding), stretch)
+        self._insert(at, self._spring(), stretch)
 
     def addSpacerItem(self, item):
         self._insert(-1, item)
@@ -350,11 +369,14 @@ class QGridLayout(QLayout):
     def _tracks(self):
         def sizes(axis, count, given, vertical):
             out = []
+            wants = any(given.values()) or any(_grows(i._w, vertical) for i in self._items)
             for n in range(count):
                 here = [i._w for i in self._items if i._at[axis] == n and i._at[axis + 2] == 1]
                 if not vertical and not here:
                     here = [i._w for i in self._items if i._at[axis] <= n < i._at[axis] + i._at[axis + 2]]
                 grow = given.get(n) or (0 if any(given.values()) else any(_grows(w, vertical) for w in here))
+                if not grow and vertical and not wants:
+                    grow = bool(here) and all(_gives(w, vertical) for w in here)
                 out.append(f'minmax(0, {int(grow)}fr)' if grow and not vertical else f'{int(grow)}fr' if grow else 'auto')
             return ' '.join(out)
 
@@ -505,6 +527,16 @@ def _later_settle(layout):
 
 # QWidget
 
+
+class _Drag:
+    """What is being dragged on this page. The browser carries it; what it is stays here."""
+
+    now = None
+
+    def __init__(self, view, mime, actions, default, cells=()):
+        self.view, self.mime, self.actions, self.default, self.cells, self.moved = view, mime, actions, default, cells, False
+
+
 _DOM_EVENTS = {
     'mousePressEvent': ('pointerdown', QMouseEvent, QEvent.MouseButtonPress),
     'mouseReleaseEvent': ('pointerup', QMouseEvent, QEvent.MouseButtonRelease),
@@ -532,11 +564,13 @@ class QWidget(QObject):
         self.__dict__.update(el=None, _policy=QSizePolicy(*cls._hint), _layout=None, _flags=Qt.Widget, _in_layout=False,
                              _hidden=None, _enabled=True, _title='', _icon=None, _font=None, _size=None, _wired=set(),
                              _cursor=None, _modal=False, _attrs=set(), _shown_once=False, _win=None, _palette=None,
-                             _tracking=False, _canvas=None, _ratio=1, _sheet='', _menu_policy=Qt.DefaultContextMenu,
+                             _drops=False, _drop_wired=False, _came=None, _drag_ok=False, _tracking=False, _canvas=None, _ratio=1, _sheet='', _menu_policy=Qt.DefaultContextMenu,
                              _actions=[], _pos=None, _hint_text='', _min=(0, 0), _max=(MAX, MAX))
         return self
 
     def __init__(self, parent=None, flags=None, **kw):
+        if _skipped(self, QWidget.__init__, [v for v in (parent, flags) if v is not None], kw):
+            return
         if isinstance(parent, Qt.WindowType):
             parent, flags = None, parent
         if self.el is None:
@@ -588,15 +622,98 @@ class QWidget(QObject):
                 made._dx, made._dy = -_notches(e.deltaX, e), -_notches(e.deltaY, e)
             if self._filtered(made):
                 e.preventDefault()
-                return
+                return True
+            if kind.startswith('key'):
+                return False
             getattr(self, method)(made)
-            if made.isAccepted() and kind in ('wheel', 'contextmenu'):
+            if made.isAccepted() and kind == 'wheel':
                 e.preventDefault()
 
-        _dom.listen(self.el, kind, run)
+        if kind == 'wheel':
+            _dom.listen(self.el, kind, first=run)
+        elif kind.startswith('key'):  # a filter can swallow the key, what the widget does with it can wait
+            _dom.listen(self.el, kind, lambda e: getattr(self, method)(event._of(code, e)), first=run)
+        else:
+            _dom.listen(self.el, kind, run, first=_dom.prevent if kind == 'contextmenu' else None)
 
     def _filtered(self, event):
         return any(f.eventFilter(self, event) for f in list(self._filters))
+
+    # Dropping
+
+    def setAcceptDrops(self, on):
+        self._drops = bool(on)
+        if on and not self._drop_wired:
+            self._drop_wired = True
+            for kind, method, event in (('dragenter', 'dragEnterEvent', QDragEnterEvent), ('dragover', 'dragMoveEvent', QDragMoveEvent),
+                                        ('dragleave', 'dragLeaveEvent', None), ('drop', 'dropEvent', QDropEvent)):
+                act = lambda e, method=method, event=event: self._drag_event(e, method, event)
+                if kind == 'drop':
+                    _dom.listen(self.el, kind, act, first=self._drop_first)
+                else:
+                    _dom.listen(self.el, kind, first=act)
+
+    def acceptDrops(self):
+        return self._drops
+
+    def _drop_first(self, e):
+        if not self._drops:
+            return True
+        e.preventDefault()
+        e.stopPropagation()
+        self._came = None if _Drag.now else _host.bridge.dropped(e)
+
+    def _drag_event(self, e, method, event):
+        if not self._drops:
+            return
+        if event is None:
+            made = QDragLeaveEvent()
+            if not self._filtered(made):
+                getattr(self, method)(made)
+            return
+        drag = _Drag.now
+        if drag is None:  # from outside the page: files or text
+            mime, came = QMimeData(), self._came if method == 'dropEvent' else _host.bridge.dropped(e)
+            if came is None:
+                return
+            if came.some:
+                names = ['/files/dropped']
+                if method == 'dropEvent':
+                    names = _host.wait_for(_host.bridge.keepFiles(came.files))
+                mime.setUrls([QUrl.fromLocalFile(n) for n in names])
+            else:
+                mime.setText(came.text)
+            drag = _Drag(None, mime, Qt.CopyAction, Qt.CopyAction)
+        made = event(QPoint(int(e.offsetX), int(e.offsetY)), drag.actions, drag.mime)
+        made._from, made._raw, made._act, made._proposed = drag.view, e, drag.default, drag.default
+        if method != 'dropEvent':
+            made.ignore()
+        if not self._filtered(made):
+            getattr(self, method)(made)
+        ok = made.isAccepted()
+        if method == 'dragMoveEvent' and type(self).dragMoveEvent is QWidget.dragMoveEvent:
+            ok = self._drag_ok
+        if method == 'dragEnterEvent':
+            self._drag_ok = ok
+        if ok and method != 'dropEvent':
+            e.preventDefault()
+            e.stopPropagation()
+        if method == 'dropEvent':
+            _Drag.now = None
+            if ok and drag.view is not None:
+                drag.view._dragged(drag, made.dropAction())
+
+    def dragEnterEvent(self, event):
+        pass
+
+    def dragMoveEvent(self, event):
+        pass
+
+    def dragLeaveEvent(self, event):
+        pass
+
+    def dropEvent(self, event):
+        event.ignore()
 
     def installEventFilter(self, watcher):
         super().installEventFilter(watcher)
@@ -631,7 +748,6 @@ class QWidget(QObject):
     def changeEvent(self, event):
         pass
 
-    dragEnterEvent = dragMoveEvent = dragLeaveEvent = dropEvent = _ignore
 
     # Painting
 
@@ -738,7 +854,7 @@ class QWidget(QObject):
         if self._win is None:
             w, h = self._size or self._hint_size()
             if _dom.real():
-                from pyodide.ffi import create_proxy, to_js
+                from pyodide.ffi import create_proxy
 
                 self._win = _host.bridge.openWindow(self.el, self._title, self._icon.url() if self._icon else '', int(w), int(h),
                                                     self._modal, create_proxy(lambda: self.close()))
@@ -826,6 +942,7 @@ class QWidget(QObject):
             self._close_window()
         if self._hidden is None or self._hidden is False:
             _dom.style(self.el, display='')
+        _dom.style(self.el, position='', left='', top='')
 
     def setLayout(self, layout):
         if self._layout is not None:
@@ -853,6 +970,13 @@ class QWidget(QObject):
         inner = self._layout
         return bool(inner is not None and inner._grows(vertical))
 
+    def _gives(self, vertical):
+        p = int(self._policy._v if vertical else self._policy._h)
+        if self._hidden or not p & 1 or self._max[1 if vertical else 0] < MAX:
+            return False
+        inner = self._layout
+        return inner is None or inner._gives(vertical) or not inner._items
+
     # Looks and texts
 
     def _px(self, name, value):
@@ -860,11 +984,11 @@ class QWidget(QObject):
 
     def setMinimumWidth(self, w):
         self._min = (w, self._min[1])
-        self._px('min_width', w)
+        _dom.style(self.el, min_width=f'{int(w)}px' if w else '')
 
     def setMinimumHeight(self, h):
         self._min = (self._min[0], h)
-        self._px('min_height', h)
+        _dom.style(self.el, min_height=f'{int(h)}px' if h else '')
 
     def setMaximumWidth(self, w):
         self._max = (w, self._max[1])
@@ -1072,8 +1196,19 @@ class QWidget(QObject):
         pass
 
     setWindowOpacity = setWindowRole = setWindowFilePath = setAutoFillBackground = setWindowModified
-    setLocale = setInputMethodHints = setAcceptDrops = setUpdatesEnabled = setLayoutDirection = setBackgroundRole = setWindowState
-    setForegroundRole = setMask = grabGesture = setGraphicsEffect = setTabletTracking = setSizeIncrement = setWindowState
+    setLocale = setInputMethodHints = setUpdatesEnabled = setLayoutDirection = setBackgroundRole = setWindowState
+    setForegroundRole = setMask = grabGesture = setTabletTracking = setSizeIncrement = setWindowState
+
+    def setGraphicsEffect(self, effect):
+        self.__dict__['_effect'] = effect
+        if effect is not None:
+            effect._on = self
+            effect._show()
+        else:
+            _dom.style(self.el, opacity='', filter='')
+
+    def graphicsEffect(self):
+        return self.__dict__.get('_effect')
 
     def windowModality(self):
         return Qt.ApplicationModal if self._modal else Qt.NonModal
@@ -1129,6 +1264,12 @@ class QWidget(QObject):
 
     def style(self):
         return QApplication.style()
+
+    def backgroundRole(self):
+        return QPalette.ColorRole.Window
+
+    def foregroundRole(self):
+        return QPalette.ColorRole.WindowText
 
     def palette(self):
         return self._palette or QPalette()
@@ -1195,7 +1336,6 @@ class QWidget(QObject):
             self._wired.add('ctx')
 
             def run(e):
-                e.preventDefault()
                 at = QPoint(round(e.offsetX), round(e.offsetY))
                 if self._menu_policy == Qt.CustomContextMenu:
                     self.customContextMenuRequested.emit(at)
@@ -1204,7 +1344,7 @@ class QWidget(QObject):
                     m.addActions(self._actions)
                     m.popup(QPoint(round(e.clientX), round(e.clientY)))
 
-            _dom.listen(self.el, 'contextmenu', run)
+            _dom.listen(self.el, 'contextmenu', run, first=_dom.prevent)
 
     def addAction(self, action):
         self._actions.append(action)
@@ -1324,6 +1464,18 @@ class QLabel(QFrame):
         if text:
             self.setText(text)
 
+    def heightForWidth(self, w):
+        if not _dom.real():
+            return -1
+        old = self.el.style.width
+        self.el.style.width = f'{int(w)}px'
+        h = self.el.scrollHeight
+        self.el.style.width = old
+        return h
+
+    def hasHeightForWidth(self):
+        return self.wordWrap()
+
     def setText(self, text):
         self._text = '' if text is None else str(text)
         self._map = None
@@ -1332,14 +1484,13 @@ class QLabel(QFrame):
             _dom.rich(self.el, self._text)
             if 'links' not in self._wired:
                 self._wired.add('links')
-                _dom.listen(self.el, 'click', self._link)
+                _dom.listen(self.el, 'click', self._link, first=lambda e: _dom.prevent(e) if e and e.target.closest('a') else None)
         else:
             self.el.textContent = _amp(self._text) if self._buddy else self._text
 
     def _link(self, e):
         link = e.target.closest('a') if e else None
         if link:
-            e.preventDefault()
             url = link.getAttribute('href') or ''
             if self._open:
                 from .QtGui import QDesktopServices
@@ -1395,6 +1546,21 @@ class QLabel(QFrame):
     def pixmap(self, *_):
         return self._map
 
+    def setMovie(self, movie):
+        self._film = movie
+        if movie is not None:
+            movie._shown.append(self)
+            self._play(movie)
+
+    def movie(self):
+        return self.__dict__.get('_film')
+
+    def _play(self, movie):
+        p, size = movie.currentPixmap(), movie._size
+        self.el.replaceChildren()
+        if movie._on and not p.isNull():
+            self.el.append(_picture(p.url(), *((size.width(), size.height()) if size else (p.width(), p.height()))))
+
 
 def _picture(url, w=16, h=16):
     img = _dom.make('img', 'qt-picture', alt='')
@@ -1419,6 +1585,7 @@ class QAction(QObject):
 
     def __init__(self, *a, **kw):
         self._text = self._tip = self._about = self._keys = ''
+        parent = kw.pop('parent', None)
         self._icon, self._checkable, self._checked, self._enabled, self._visible = QIcon(), False, False, True, True
         self._data = self._menu = self._group = self._widget = None
         self._sep, self._users = False, []
@@ -1427,7 +1594,7 @@ class QAction(QObject):
                 self._icon = v
             elif isinstance(v, str):
                 self._text = v
-        super().__init__(next((v for v in a if isinstance(v, QObject)), None), **kw)
+        super().__init__(next((v for v in a if isinstance(v, QObject)), parent), **kw)
         if isinstance(self._parent, QActionGroup):
             self._parent.addAction(self)
 
@@ -1849,6 +2016,19 @@ class _Bar(QWidget):
         self.el.append(_dom.make('span', 'qt-separator'))
         return a
 
+    def _before(self, before, action):
+        """Moves the action just added at the end to where it was asked for."""
+        if before in self._actions[:-1] and before.__dict__.get('_shown_as') is not None:
+            self._actions.insert(self._actions.index(before), self._actions.pop())
+            before._shown_as.el.before(action._shown_as.el)
+        return action
+
+    def insertAction(self, before, action):
+        return self._before(before, self.addAction(action))
+
+    def insertSeparator(self, before):
+        return self.addSeparator()
+
     def widgetForAction(self, a):
         return a.__dict__.get('_shown_as')
 
@@ -1869,7 +2049,7 @@ class QMenuBar(_Bar):
 
     def insertMenu(self, before, menu):
         self.addMenu(menu)
-        return menu._me
+        return self._before(before, menu._me)
 
 
 class QToolBar(_Bar):
@@ -1890,6 +2070,9 @@ class QToolBar(_Bar):
         self._actions.append(a)
         self.el.append(w.el)
         return a
+
+    def insertWidget(self, before, w):
+        return self._before(before, self.addWidget(w))
 
     def setIconSize(self, *_):
         pass
@@ -2055,6 +2238,20 @@ class QPushButton(QAbstractButton):
         return self.__dict__.get('_menu')
 
 
+class QCommandLinkButton(QPushButton):
+    def __init__(self, *a, **kw):
+        words = [v for v in a if isinstance(v, str)]
+        super().__init__(*words[:1], *(v for v in a if not isinstance(v, str)), **kw)
+        self.setDescription(words[1] if len(words) > 1 else '')
+
+    def setDescription(self, text):
+        self._more = text
+        self.setToolTip(text)
+
+    def description(self):
+        return self._more
+
+
 class QToolButton(QAbstractButton):
     triggered = pyqtSignal(object)
     _class, _hint = 'qt-button qt-tool', (0, 0)
@@ -2075,9 +2272,10 @@ class QToolButton(QAbstractButton):
             self.el.setAttribute('aria-label', _amp(self._text))
         if self._menu is not None:
             more = _dom.make('span', 'qt-menu-arrow', '▾')
+            more.setAttribute('aria-hidden', 'true')
             self.el.append(more)
             if int(self._mode) == 1:
-                _dom.listen(more, 'click', lambda e: (e.stopPropagation(), self.showMenu()))
+                _dom.listen(more, 'click', lambda e: self.showMenu(), first=_dom.stop)
 
     def _click(self):
         if self._act is not None and int(self._mode) != 2:
@@ -2267,7 +2465,7 @@ class QLineEdit(QWidget):
         self.el.setAttribute('spellcheck', 'false')
         _dom.listen(self.el, 'input', lambda e: self._typed())
         _dom.listen(self.el, 'change', lambda e: self._finish())
-        _dom.listen(self.el, 'keydown', self._key)
+        _dom.listen(self.el, 'keydown', self._key, first=lambda e: _dom.stop(e) if e and e.key == 'Enter' and self.returnPressed._slots else None)
         text = next((v for v in a if isinstance(v, str)), '')
         if text:
             self.setText(text)
@@ -2289,8 +2487,6 @@ class QLineEdit(QWidget):
 
     def _key(self, e):
         if e is not None and e.key == 'Enter':
-            if self.returnPressed._slots:
-                e.stopPropagation()
             self.returnPressed.emit()
             self._settled = None
             self._finish()
@@ -2335,7 +2531,7 @@ class QLineEdit(QWidget):
         return self.__dict__.get('_echo', QLineEdit.Normal)
 
     def setMaxLength(self, n):
-        self.el.maxLength = n
+        self.el.removeAttribute('maxlength') if n < 0 else self.el.setAttribute('maxlength', str(n))
 
     def setValidator(self, v):
         self._check = v
@@ -2421,6 +2617,17 @@ class QCompleter(QObject):
 
                 _host.bridge.offer(el, to_js(words))
 
+    def popup(self):
+        """The browser draws the list of suggestions; this one takes a plugin's settings for it."""
+        self.__dict__.setdefault('_list', QListView())
+        return self._list
+
+    def widget(self):
+        return None
+
+    def completionPrefix(self):
+        return ''
+
     def setCaseSensitivity(self, *_):
         pass
 
@@ -2442,7 +2649,7 @@ class QTextEdit(QFrame):
         self._view = _dom.make('div', 'qt-rich')
         self.el.append(self._area, self._view)
         _dom.listen(self._area, 'input', lambda e: self.textChanged.emit())
-        _dom.listen(self._view, 'click', self._link)
+        _dom.listen(self._view, 'click', self._link, first=lambda e: _dom.prevent(e) if e and e.target.closest('a') else None)
         self._show(None)
         text = next((v for v in a if isinstance(v, str)), '')
         if text:
@@ -2458,7 +2665,6 @@ class QTextEdit(QFrame):
     def _link(self, e):
         link = e.target.closest('a') if e else None
         if link:
-            e.preventDefault()
             self._open_link(link.getAttribute('href') or '')
 
     def _open_link(self, url):
@@ -2538,7 +2744,25 @@ class QTextEdit(QFrame):
     setTabChangesFocus = setTextInteractionFlags = setWordWrapMode = setHorizontalScrollBarPolicy = setAcceptRichText
     setVerticalScrollBarPolicy = setTabStopWidth = setTabStopDistance = setUndoRedoEnabled = setOverwriteMode = setAcceptRichText
     setMaximumBlockCount = setCenterOnScroll = setSizeAdjustPolicy = setCursorWidth = setAcceptRichText
-    setTextCursor = moveCursor = ensureCursorVisible = setBackgroundVisible = setAcceptRichText
+    ensureCursorVisible = setBackgroundVisible = setCurrentCharFormat = setFontPointSize = setTextColor = setTextBackgroundColor = setAcceptRichText
+
+    def textCursor(self):
+        c = QTextCursor(self)
+        if self._html is None and _dom.real():
+            c._from, c._at = self._area.selectionStart or 0, self._area.selectionEnd or 0
+        return c
+
+    def setTextCursor(self, c):
+        if self._html is None and _dom.real():
+            self._area.setSelectionRange(c.selectionStart(), c.selectionEnd())
+        if c.atEnd():
+            for area in (self._area, self._view):
+                area.scrollTop = area.scrollHeight
+
+    def moveCursor(self, how, mode=0):
+        c = self.textCursor()
+        c.movePosition(how, mode)
+        self.setTextCursor(c)
 
     def setAlignment(self, *_):
         pass
@@ -2616,7 +2840,18 @@ class _Document(Checked):
     def setDefaultStyleSheet(self, *_):
         pass
 
-    setDocumentMargin = setModified = setMaximumBlockCount = setDefaultFont = setDefaultStyleSheet
+    setDocumentMargin = setModified = setMaximumBlockCount = setDefaultFont = setDefaultTextOption = setTextWidth = setIndentWidth = setDefaultStyleSheet
+    setPageSize = setUndoRedoEnabled = addResource = setDefaultStyleSheet
+
+    def toHtml(self, *_):
+        return self._e.toHtml()
+
+    def clear(self):
+        self._e.clear()
+
+    def size(self):
+        el = self._e._view if self._e._html is not None else self._e._area
+        return QSizeF(el.scrollWidth, el.scrollHeight) if _dom.real() else QSizeF(200, 20 * self.blockCount())
 
     def blockCount(self):
         return self.toPlainText().count('\n') + 1
@@ -2675,7 +2910,7 @@ class QAbstractSpinBox(QWidget):
         _dom.listen(down, 'click', lambda e: self._bump(-1))
         _dom.listen(self._input, 'change', lambda e: self._typed(True))
         _dom.listen(self._input, 'input', lambda e: self._typed(False))
-        _dom.listen(self._input, 'keydown', self._arrow)
+        _dom.listen(self._input, 'keydown', self._arrow, first=lambda e: _dom.prevent(e) if e and e.key in ('ArrowUp', 'ArrowDown') else None)
         self._ro = False
         for k, v in kw.items():
             getattr(self, k).connect(v) if isinstance(getattr(type(self), k, None), pyqtSignal) else getattr(
@@ -2683,7 +2918,6 @@ class QAbstractSpinBox(QWidget):
 
     def _arrow(self, e):
         if e is not None and e.key in ('ArrowUp', 'ArrowDown'):
-            e.preventDefault()
             self._bump(1 if e.key == 'ArrowUp' else -1)
 
     def _bump(self, n):
@@ -3338,7 +3572,7 @@ class QComboBox(QWidget):
             self._edit.textChanged.connect(self.editTextChanged.emit)
             self._edit.textEdited.connect(self._typed)
             wrap = _dom.make('span', 'qt-combo-wrap')
-            if self.el.parentNode is not None:
+            if self.el.parentNode:  # JavaScript's null isn't None
                 self.el.parentNode.insertBefore(wrap, self.el)
             wrap.append(self.el, self._edit.el)
             self._select, self.el = self.el, wrap
@@ -3383,7 +3617,9 @@ class QComboBox(QWidget):
             self._edit.setCompleter(c)
 
     def completer(self):
-        return self._edit.completer() if self._edit else None
+        if self._edit is not None and self._edit.completer() is None:
+            self._edit.setCompleter(QCompleter(self.model(), self))
+        return self._edit.completer() if self._edit is not None else None
 
     def model(self):
         if self._model is None:
@@ -3677,6 +3913,216 @@ scoped(QTabWidget, 'TabPosition', _='North South West East')
 scoped(QTabWidget, 'TabShape', Rounded=0, Triangular=1)
 
 
+# Undo
+
+
+class QUndoCommand(Checked):
+    def __init__(self, text='', parent=None):
+        text, parent = ('', text) if isinstance(text, QUndoCommand) else (text, parent)
+        self._text, self._kids, self._gone = text, [], False
+        if parent is not None:
+            parent._kids.append(self)
+
+    def text(self):
+        return self._text
+
+    actionText = text
+
+    def setText(self, text):
+        self._text = text
+
+    def id(self):
+        return -1
+
+    def mergeWith(self, other):
+        return False
+
+    def redo(self):
+        for k in self._kids:
+            k.redo()
+
+    def undo(self):
+        for k in reversed(self._kids):
+            k.undo()
+
+    def childCount(self):
+        return len(self._kids)
+
+    def child(self, i):
+        return self._kids[i] if 0 <= i < len(self._kids) else None
+
+    def isObsolete(self):
+        return self._gone
+
+    def setObsolete(self, on):
+        self._gone = on
+
+
+class QUndoStack(QObject):
+    indexChanged = pyqtSignal(int)
+    cleanChanged = pyqtSignal(bool)
+    canUndoChanged = pyqtSignal(bool)
+    canRedoChanged = pyqtSignal(bool)
+    undoTextChanged = pyqtSignal(str)
+    redoTextChanged = pyqtSignal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._all, self._at, self._clean, self._open, self._limit = [], 0, 0, [], 0
+
+    def _tell(self, clean, index=True):
+        if index:
+            self.indexChanged.emit(self._at)
+            self._show()
+        if clean != self.isClean():
+            self.cleanChanged.emit(not clean)
+
+    def _show(self):
+        self.canUndoChanged.emit(self.canUndo())
+        self.undoTextChanged.emit(self.undoText())
+        self.canRedoChanged.emit(self.canRedo())
+        self.redoTextChanged.emit(self.redoText())
+
+    def push(self, command):
+        command.redo()
+        self._add(command)
+
+    def _add(self, command):
+        """Takes in a command whose work is done."""
+        if self._open:
+            self._open[-1]._kids.append(command)
+            return
+        was = self.isClean()
+        del self._all[self._at:]
+        if self._clean > self._at:
+            self._clean = -1
+        last = self._all[-1] if self._all else None
+        if last is not None and command.id() != -1 and last.id() == command.id() and self._clean != self._at and last.mergeWith(command):
+            if last.isObsolete():
+                self._all.pop()
+        elif not command.isObsolete():
+            self._all.append(command)
+            if self._limit and len(self._all) > self._limit:
+                del self._all[0]
+                self._clean -= self._clean >= 0
+        self._at = len(self._all)
+        self._tell(was)
+
+    def beginMacro(self, text):
+        self._open.append(QUndoCommand(text))
+        if len(self._open) == 1:
+            self._show()
+
+    def endMacro(self):
+        if self._open:
+            command = self._open.pop()
+            self._add(command)
+
+    def undo(self):
+        if not self.canUndo():
+            return
+        was = self.isClean()
+        self._at -= 1
+        self._all[self._at].undo()
+        self._drop()
+        self._tell(was)
+
+    def redo(self):
+        if not self.canRedo():
+            return
+        was = self.isClean()
+        self._all[self._at].redo()
+        self._at += 1
+        self._tell(was)
+
+    def _drop(self):
+        if self._all[self._at].isObsolete():
+            del self._all[self._at]
+
+    def setIndex(self, i):
+        while self._at > max(i, 0):
+            self.undo()
+        while self._at < min(i, len(self._all)):
+            self.redo()
+
+    def clear(self):
+        was = self.isClean()
+        self._all, self._at, self._clean, self._open = [], 0, 0, []
+        self._tell(was)
+
+    def count(self):
+        return len(self._all) + bool(self._open)
+
+    __len__ = count
+
+    def __bool__(self):
+        return True
+
+    def index(self):
+        return self._at
+
+    def canUndo(self):
+        return not self._open and self._at > 0
+
+    def canRedo(self):
+        return not self._open and self._at < len(self._all)
+
+    def text(self, i):
+        return self._all[i].text() if 0 <= i < len(self._all) else ''
+
+    def undoText(self):
+        return self.text(self._at - 1) if self.canUndo() else ''
+
+    def redoText(self):
+        return self.text(self._at) if self.canRedo() else ''
+
+    def command(self, i):
+        return self._all[i] if 0 <= i < len(self._all) else None
+
+    def isClean(self):
+        return not self._open and self._clean == self._at
+
+    def setClean(self):
+        was = self.isClean()
+        self._clean = self._at
+        self._tell(was, False)
+
+    def resetClean(self):
+        was = self.isClean()
+        self._clean = -1
+        self._tell(was, False)
+
+    def cleanIndex(self):
+        return self._clean
+
+    def undoLimit(self):
+        return self._limit
+
+    def setUndoLimit(self, n):
+        if not self._all:
+            self._limit = n
+
+    def isActive(self):
+        return True
+
+    def setActive(self, on=True):
+        pass
+
+    def _action(self, parent, word, prefix, do, can, may, text, renamed):
+        a = QAction(f'{prefix or word} {text()}'.strip(), parent)
+        a.setEnabled(can())
+        a.triggered.connect(lambda *_: do())
+        may.connect(a.setEnabled)
+        renamed.connect(lambda t: a.setText(f'{prefix or word} {t}'.strip()))
+        return a
+
+    def createUndoAction(self, parent, prefix=''):
+        return self._action(parent, 'Undo', prefix, self.undo, self.canUndo, self.canUndoChanged, self.undoText, self.undoTextChanged)
+
+    def createRedoAction(self, parent, prefix=''):
+        return self._action(parent, 'Redo', prefix, self.redo, self.canRedo, self.canRedoChanged, self.redoText, self.redoTextChanged)
+
+
 class QStackedWidget(QFrame):
     currentChanged = pyqtSignal(int)
     _class = 'qt-widget qt-stack'
@@ -3745,6 +4191,11 @@ class QToolBox(QTabWidget):
         return self.addTab(w, *a)
 
     setItemText = QTabWidget.setTabText
+
+    def setFrameShape(self, *_):
+        pass
+
+    setFrameShadow = setFrameStyle = setLineWidth = setFrameShape
 
 
 class QScrollArea(QFrame):
@@ -3862,27 +4313,150 @@ class QSplitter(QFrame):
 # Windows
 
 
+class QFontComboBox(QComboBox):
+    """The lettering a browser can count on: a page isn't told what else the computer has."""
+
+    currentFontChanged = pyqtSignal(object)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.addItems(['Sans Serif', 'Serif', 'Monospace', 'Arial', 'Courier New', 'Georgia', 'Times New Roman', 'Trebuchet MS', 'Verdana'])
+        self.currentTextChanged.connect(lambda *_: self.currentFontChanged.emit(self.currentFont()))
+
+    def currentFont(self):
+        return QFont(self.currentText())
+
+    def setCurrentFont(self, font):
+        name = QFont(font).family()
+        if self.findText(name) < 0:
+            self.addItem(name)
+        self.setCurrentIndex(self.findText(name))
+
+
+class QGraphicsEffect(QObject):
+    """A change to how a widget is drawn."""
+
+    enabledChanged = pyqtSignal(bool)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._on, self._active = None, True
+
+    def setEnabled(self, on):
+        self._active = on
+        self._show()
+
+    def isEnabled(self):
+        return self._active
+
+    def _show(self):
+        if self._on is not None:
+            _dom.style(self._on.el, **(self._look() if self._active else {'opacity': '', 'filter': ''}))
+
+
+class QGraphicsOpacityEffect(QGraphicsEffect):
+    opacityChanged = pyqtSignal(float)
+    _opacity = 0.7
+
+    def setOpacity(self, v):
+        self._opacity = v
+        self._show()
+        self.opacityChanged.emit(v)
+
+    def opacity(self):
+        return self._opacity
+
+    def _look(self):
+        return {'opacity': str(self._opacity)}
+
+
+class QGraphicsBlurEffect(QGraphicsEffect):
+    _radius = 5.0
+
+    def setBlurRadius(self, v):
+        self._radius = v
+        self._show()
+
+    def blurRadius(self):
+        return self._radius
+
+    def _look(self):
+        return {'filter': f'blur({self._radius / 2}px)'}
+
+
+class QGraphicsDropShadowEffect(QGraphicsBlurEffect):
+    _radius, _by = 1.0, (8.0, 8.0)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._colour = QColor(63, 63, 63, 180)
+
+    def setOffset(self, *a):
+        self._by = (a[0].x(), a[0].y()) if not isinstance(a[0], (int, float)) else (a[0], a[-1])
+        self._show()
+
+    def setXOffset(self, v):
+        self.setOffset(v, self._by[1])
+
+    def setYOffset(self, v):
+        self.setOffset(self._by[0], v)
+
+    def xOffset(self):
+        return self._by[0]
+
+    def yOffset(self):
+        return self._by[1]
+
+    def setColor(self, c):
+        self._colour = QColor(c)
+        self._show()
+
+    def color(self):
+        return self._colour
+
+    def _look(self):
+        c = self._colour
+        return {'filter': f'drop-shadow({self._by[0]}px {self._by[1]}px {self._radius / 2}px rgba({c.red()}, {c.green()}, {c.blue()}, {c.alphaF()}))'}
+
+
+class QSizeGrip(QWidget):
+    """The corner a window is resized by: the page's windows have their own."""
+
+
 class QDialog(QWidget):
     accepted, rejected, finished = pyqtSignal(), pyqtSignal(), pyqtSignal(int)
     _class = 'qt-widget qt-dialog'
     _window_by_default = True
 
     def __init__(self, parent=None, flags=None, **kw):
+        if not isinstance(self, QDialog):  # a plugin's dock started as a dialog: Qt goes by what it is
+            next(k for k in type(self).__mro__ if k.__module__.startswith('qgis.')).__init__(self, *(() if parent is None else (parent,)), **kw)
+            return
         self._result, self._gate = 0, None
         super().__init__(parent, flags, **kw)
-        _dom.listen(self.el, 'keydown', self._dialog_key)
+        _dom.listen(self.el, 'keydown', self._dialog_key, first=self._dialog_first)
 
-    def _dialog_key(self, e):
-        if e is None or e.defaultPrevented:
-            return
+    def _default_button(self):
+        return next((b for b in self.findChildren(QPushButton) if b.isDefault() and b.isEnabled()), None)
+
+    def _dialog_first(self, e):
+        """True unless Escape or Enter is this dialog's to act on."""
+        if e is None:
+            return None
+        if e.defaultPrevented or e.key not in ('Escape', 'Enter'):
+            return True
         if e.key == 'Escape':
             e.stopPropagation()
+        elif e.target.tagName not in ('INPUT', 'SELECT', 'DIV') or self._default_button() is None:
+            return True
+        else:
+            e.preventDefault()
+
+    def _dialog_key(self, e):
+        if e is not None and e.key == 'Escape':
             self.reject()
-        elif e.key == 'Enter' and e.target.tagName in ('INPUT', 'SELECT', 'DIV'):
-            b = next((b for b in self.findChildren(QPushButton) if b.isDefault() and b.isEnabled()), None)
-            if b is not None:
-                e.preventDefault()
-                b.click()
+        elif e is not None and e.key == 'Enter' and self._default_button() is not None:
+            self._default_button().click()
 
     def exec(self):
         self._modal = True
@@ -4577,7 +5151,9 @@ class QDockWidget(QWidget):
         if self._dock is None and _dom.real():
             from pyodide.ffi import create_proxy
 
-            self._dock = _host.bridge.addDock(self.el, self._title, int(area), create_proxy(lambda: self.close()))
+            window = self._parent
+            within = window._dock_side(int(area)) if isinstance(window, QMainWindow) and not window._in_layout else None
+            self._dock = _host.bridge.addDock(self.el, self._title, int(area), create_proxy(lambda: self.close()), within)
         self._dock = self._dock or True
         self.show()
 
@@ -4693,7 +5269,8 @@ class QMainWindow(QWidget):
     def __init__(self, parent=None, flags=None):
         super().__init__(parent, flags)
         self._bars, self._middle, self._status = _dom.make('div', 'qt-bars'), None, None
-        self.el.append(self._bars)
+        self._room, self._sides = _dom.make('div', 'qt-room'), {}
+        self.el.append(self._bars, self._room)
         self._menubar = None
 
     def setCentralWidget(self, w):
@@ -4704,9 +5281,14 @@ class QMainWindow(QWidget):
         w._in_layout = True
         w._embed()
         w.el.className += ' qt-fill'
-        self.el.append(w.el)
-        if self._status is not None:
-            self.el.append(self._status.el)
+        self._room.append(w.el)
+
+    def _dock_side(self, area):
+        """Where this window's own docks go. QGIS's window leaves that to the page."""
+        if area not in self._sides:
+            self._sides[area] = _dom.make('div', f'qt-side qt-side-{area}')
+            self._room.append(self._sides[area])
+        return self._sides[area]
 
     def centralWidget(self):
         return self._middle
@@ -4719,11 +5301,15 @@ class QMainWindow(QWidget):
     def setMenuBar(self, b):
         self._menubar = b
         b._in_layout = True
-        self._bars.append(b.el)
+        b._embed()
+        _dom.style(b.el, width='', height='')
+        self._bars.prepend(b.el)
 
     def addToolBar(self, *a):
         bar = next((v for v in a if isinstance(v, QToolBar)), None) or QToolBar(next(v for v in a if isinstance(v, str)), self)
         QObject.setParent(bar, self)
+        bar._embed()
+        _dom.style(bar.el, width='', height='')
         self._bars.append(bar.el)
         return bar
 
@@ -4737,9 +5323,12 @@ class QMainWindow(QWidget):
 
     def setStatusBar(self, b):
         self._status = b
+        b._embed()
+        _dom.style(b.el, width='', height='')
         self.el.append(b.el)
 
     def addDockWidget(self, area, dock, *_):
+        QObject.setParent(dock, self)
         dock._place(area)
 
     def removeDockWidget(self, dock):
@@ -4823,6 +5412,8 @@ class QHeaderView(QWidget):
     sectionClicked, sectionDoubleClicked = pyqtSignal(int), pyqtSignal(int)
     sectionResized, sectionMoved = pyqtSignal(int, int, int), pyqtSignal(int, int, int)
     sortIndicatorChanged = pyqtSignal(int, object)
+    geometriesChanged, sectionCountChanged = pyqtSignal(), pyqtSignal(int, int)
+    sectionPressed, sectionEntered, sectionHandleDoubleClicked = pyqtSignal(int), pyqtSignal(int), pyqtSignal(int)
 
     def __init__(self, way=Qt.Horizontal, parent=None):
         super().__init__(None)
@@ -4937,6 +5528,7 @@ class QAbstractItemView(QFrame):
         self._heads[Qt.Horizontal]._hidden = not self._head
         self._heads[Qt.Vertical]._hidden = not self._side
         self._due, self._rows, self._shown = False, [], 0
+        self._drags, self._within, self._drop_act = False, False, Qt.IgnoreAction
         super().__init__(parent)
         self._table = _dom.make('table', '', role='treegrid' if self._tree else 'grid')
         self._thead, self._tbody = _dom.make('thead'), _dom.make('tbody')
@@ -4944,7 +5536,8 @@ class QAbstractItemView(QFrame):
         self.el.append(self._table)
         self.el.setAttribute('tabindex', '0')
         _dom.listen(self.el, 'scroll', lambda e: self._more())
-        _dom.listen(self.el, 'keydown', self._move)
+        _dom.listen(self.el, 'keydown', self._move, first=self._move_first)
+        _dom.listen(self.el, 'dragstart', first=self._drag_start)
         for k, v in kw.items():
             getattr(self, f'set{k[0].upper()}{k[1:]}')(v)
 
@@ -5098,7 +5691,7 @@ class QAbstractItemView(QFrame):
         if check is not None and flags & Qt.ItemIsUserCheckable:
             box = _dom.make('input', type='checkbox')
             box.checked, box.indeterminate, box.disabled = int(check) == 2, int(check) == 1, not flags & 32
-            _dom.listen(box, 'click', lambda e: e.stopPropagation())
+            _dom.listen(box, 'click', first=_dom.stop)
             _dom.listen(box, 'change', lambda e: m.setData(i, Qt.Checked if box.checked else Qt.Unchecked, Qt.CheckStateRole))
             td.append(box)
         icon = m.data(i, Qt.DecorationRole)
@@ -5130,6 +5723,8 @@ class QAbstractItemView(QFrame):
             td.title = re.sub(r'<[^>]+>', '', str(tip))
         if not flags & 32:
             td.setAttribute('aria-disabled', 'true')
+        if self._drags and flags & 4:
+            td.draggable = True
         _dom.listen(td, 'pointerdown', lambda e: self._press(i, n, e))
         _dom.listen(td, 'click', lambda e: self._clicked(i))
         _dom.listen(td, 'dblclick', lambda e: self._twice(i, td))
@@ -5141,7 +5736,7 @@ class QAbstractItemView(QFrame):
         b.setAttribute('aria-label', 'Collapse' if is_open else 'Expand')
         _dom.style(b, margin_left=f'{depth * 16}px')
         if kids:
-            _dom.listen(b, 'click', lambda e: (e.stopPropagation() if e else None, self.setExpanded(i, not is_open)))
+            _dom.listen(b, 'click', lambda e: self.setExpanded(i, not is_open), first=_dom.stop)
         td.insertBefore(b, td.childNodes[0]) if len(td.childNodes) else td.append(b)
 
     def _mark(self):
@@ -5169,7 +5764,7 @@ class QAbstractItemView(QFrame):
 
     def _press(self, i, n, e=None):
         flags = int(self._model.flags(i))
-        if e is not None and e.button == 2 and i in self._sel._sel:
+        if e is not None and i in self._sel._sel and (e.button == 2 or self._drags and not (e.ctrlKey or e.metaKey or e.shiftKey)):
             return
         self.pressed.emit(i)
         if self._mode == 0 or not flags & 1 or not flags & 32:
@@ -5242,11 +5837,10 @@ class QAbstractItemView(QFrame):
             self._stale()
 
         def key(e):
-            e.stopPropagation()
             if e.key in ('Enter', 'Escape'):
                 finish(e.key == 'Enter')
 
-        _dom.listen(box, 'keydown', key)
+        _dom.listen(box, 'keydown', key, first=_dom.stop)
         _dom.listen(box, 'blur', lambda e: finish(True))
 
     def edit(self, i, *_):
@@ -5255,11 +5849,16 @@ class QAbstractItemView(QFrame):
                 lead = 0 if self._heads[Qt.Vertical]._hidden else 1
                 self._edit(i, self._tbody.childNodes[n].childNodes[lead + self._columns().index(i.column())])
 
+    def _move_first(self, e):
+        if e:
+            if e.key not in ('ArrowDown', 'ArrowUp') or not self._rows or e.target.tagName in ('INPUT', 'SELECT', 'TEXTAREA'):
+                return True
+            e.preventDefault()
+
     def _move(self, e):
         step = {'ArrowDown': 1, 'ArrowUp': -1}.get(e.key) if e else None
-        if step is None or not self._rows or e.target.tagName in ('INPUT', 'SELECT', 'TEXTAREA'):
+        if step is None:
             return
-        e.preventDefault()
         now = self._sel._cur
         at = next((n for n, (i, _, _) in enumerate(self._rows) if now.isValid() and self._key(i) == self._key(
             now.sibling(now.row(), 0) if self._tree else now) and i.row() == now.row()), -1 if step > 0 else 0)
@@ -5329,13 +5928,136 @@ class QAbstractItemView(QFrame):
     def setItemDelegateForColumn(self, c, d):
         self._delegates[c] = d
 
+    def itemDelegateForColumn(self, c):
+        return self._delegates.get(c)
+
     def itemDelegate(self, *_):
         return self._delegates.get(None)
 
-    def setIconSize(self, *_):
+    def setIconSize(self, size):
+        self.__dict__['_icons'] = size
+
+    def iconSize(self):
+        return self.__dict__.get('_icons') or QSize(16, 16)
+
+    def setDropIndicatorShown(self, *_):
         pass
 
-    setDragEnabled = setDragDropMode = setDropIndicatorShown = setDefaultDropAction = setDragDropOverwriteMode = setIconSize
+    setDragDropOverwriteMode = setDropIndicatorShown
+
+    # Dragging and dropping
+
+    def setDragEnabled(self, on):
+        if bool(on) != self._drags:
+            self._drags = bool(on)
+            self._stale()
+
+    def dragEnabled(self):
+        return self._drags
+
+    def setDragDropMode(self, mode):
+        mode = int(mode)
+        self._within = mode == 4
+        self.setDragEnabled(mode in (1, 3, 4))
+        self.setAcceptDrops(mode in (2, 3, 4))
+
+    def dragDropMode(self):
+        drops = self.acceptDrops()
+        return QAbstractItemView.DragDropMode(4 if self._within and self._drags and drops else self._drags + 2 * drops)
+
+    def setDefaultDropAction(self, action):
+        self._drop_act = action
+
+    def defaultDropAction(self):
+        return self._drop_act
+
+    def startDrag(self, actions):
+        """What the pointer picked up; None when the model gives nothing to drag."""
+        m, cells = self._model, [i for i in self._sel._sel if int(self._model.flags(i)) & 4]
+        mime = m.mimeData(cells) if cells else None
+        if mime is None:
+            return None
+        act = self._drop_act if int(self._drop_act) & int(actions) else Qt.CopyAction if int(actions) & 1 else Qt.MoveAction
+        return _Drag(self, mime, actions, act, cells)
+
+    def _drag_start(self, e):
+        _Drag.now = self.startDrag(self._model.supportedDragActions()) if self._drags and self._model else None
+        if _Drag.now is None:
+            e.preventDefault()
+
+    def _dragged(self, drag, action):
+        """What was dragged away with a move is taken out here, whole rows at a time."""
+        if int(action) != 2 or drag.moved:
+            return
+        wide, rows = self._model.columnCount(QModelIndex()), {}
+        for i in drag.cells:
+            rows.setdefault((i.row(), self._key(i.parent()) if self._tree and i.parent().isValid() else None), []).append(i)
+        for (r, _), cells in sorted(rows.items(), key=lambda kv: -kv[0][0]):
+            if len(cells) >= wide:
+                self._model.removeRows(r, 1, cells[0].parent() if self._tree else QModelIndex())
+        self._sel._choose([])
+
+    def _spot(self, pos, event=None):
+        """Where a drop lands: (row, column, parent), before or after a row, on it, or at the end."""
+        hit = event and _dom.real() and _host.bridge.cellAt(self._tbody, event)
+        if not hit:
+            return -1, -1, QModelIndex()
+        n, share = int(hit[0]), hit[1]
+        i = self._rows[n][0]
+        onto = int(self._model.flags(i)) & 8 and not (self._within and not self._tree)
+        if onto and 0.25 <= share <= 0.75:
+            return -1, -1, i
+        return i.row() + (share > 0.5), i.column(), i.parent() if self._tree else QModelIndex()
+
+    def dragEnterEvent(self, event):
+        if self._model is not None and (not self._within or event.source() is self) and self._model.canDropMimeData(
+                event.mimeData(), Qt.MoveAction if self._within else event.dropAction(), -1, -1, QModelIndex()):
+            event.accept()
+        else:
+            event.ignore()
+
+    dragMoveEvent = dragEnterEvent
+
+    def dropEvent(self, event):
+        m, drag = self._model, _Drag.now
+        if self._within and event.source() is not self:
+            return event.ignore()
+        action = Qt.MoveAction if self._within else event.dropAction()
+        if m is None or not int(m.supportedDropActions()) & int(action):
+            return event.ignore()
+        row, column, parent = self._spot(event.pos(), event._raw)
+        if drag is not None and drag.view is self and int(action) == 2 and isinstance(m, QStandardItemModel):
+            drag.moved = self._shift(drag, row, parent)  # the same items, so a plugin's references stay good
+            done = drag.moved
+        else:
+            done = m.dropMimeData(event.mimeData(), action, row, column, parent)
+        if done:
+            event.setDropAction(action)
+            event.accept()
+        else:
+            event.ignore()
+
+    def _shift(self, drag, row, parent):
+        m = self._model
+        items = [m.itemFromIndex(i) for i in drag.cells if i.column() == 0]
+        into = m._node(parent)
+        up = into
+        while up is not None:
+            if up in items:
+                return False
+            up = up._up
+        row = len(into._kids) if row < 0 else row
+        for item in items:
+            home, r = item._up, item.row()
+            cells = home.takeRow(r)
+            row -= home is into and r < row
+            into.insertRow(row, cells)
+            row += 1
+        self._sel._choose([i.index() for i in items])
+        return True
+
+    def dragLeaveEvent(self, event):
+        pass
     setHorizontalScrollMode = setVerticalScrollMode = setAutoScroll = setTextElideMode = setWordWrap = setIconSize
     setHorizontalScrollBarPolicy = setVerticalScrollBarPolicy = setSizeAdjustPolicy = setTabKeyNavigation = setIconSize
     setCornerButtonEnabled = setGridStyle = setRowHeight = resizeRowsToContents = resizeRowToContents = setIconSize
@@ -5412,6 +6134,11 @@ class QAbstractItemView(QFrame):
 
     def horizontalHeader(self):
         return self._heads[Qt.Horizontal]
+
+    def setHorizontalHeader(self, head):
+        self._stale()  # the table keeps drawing its own headings
+
+    setVerticalHeader = setHeader = setHorizontalHeader
 
     def verticalHeader(self):
         return self._heads[Qt.Vertical]
@@ -5513,6 +6240,13 @@ class QListView(QAbstractItemView):
         pass
 
     setViewMode = setFlow = setResizeMode = setMovement = setGridSize = setWrapping = setModelColumn = setLayoutMode = setSpacing
+    setUniformItemSizes = setBatchSize = setWordWrap = setSelectionRectVisible = setItemAlignment = setSpacing
+
+    def sizeHintForRow(self, r):
+        return 22 if 0 <= r < self.model().rowCount(QModelIndex()) else -1
+
+    def sizeHintForColumn(self, c):
+        return 120
 
     def setRowHidden(self, r, on):
         super().setRowHidden(r, on)
@@ -5758,7 +6492,7 @@ class _OwnItems:
 
 class QTableWidget(_OwnItems, QTableView):
     itemClicked, itemDoubleClicked, itemChanged, itemPressed, itemActivated, itemEntered = (pyqtSignal(object) for _ in range(6))
-    cellClicked, cellDoubleClicked, cellChanged, cellPressed, cellActivated = (pyqtSignal(int, int) for _ in range(5))
+    cellClicked, cellDoubleClicked, cellChanged, cellPressed, cellActivated, cellEntered = (pyqtSignal(int, int) for _ in range(6))
     itemSelectionChanged = pyqtSignal()
     currentCellChanged = pyqtSignal(int, int, int, int)
     currentItemChanged = pyqtSignal(object, object)
@@ -5979,7 +6713,7 @@ class QTableWidgetSelectionRange:
 class QListWidgetItem(QTableWidgetItem):
     def __init__(self, *a):
         super().__init__(*a)
-        self._flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsUserCheckable
+        self._flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsUserCheckable | Qt.ItemIsDragEnabled
         view = next((v for v in a if isinstance(v, QListWidget)), None)
         if view is not None:
             view.addItem(self)
@@ -6110,7 +6844,7 @@ class QTreeWidgetItem(QTableWidgetItem):
 
     def __init__(self, *a):
         super().__init__()
-        self._flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsUserCheckable
+        self._flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsUserCheckable | Qt.ItemIsDragEnabled | Qt.ItemIsDropEnabled
         self._cells = [self]
         self._kind = next((v for v in a if type(v) is int), 0)
         for v in a:
@@ -6586,6 +7320,24 @@ class _Screen(Checked):
         return 96.0
 
     logicalDotsPerInchX = physicalDotsPerInch = logicalDotsPerInch
+
+
+class QDesktopWidget(_Screen):
+    def screenGeometry(self, *_):
+        return self.geometry()
+
+    availableGeometry = screenGeometry
+
+    def screenNumber(self, *_):
+        return 0
+
+    primaryScreen = screenNumber
+
+    def screenCount(self):
+        return 1
+
+
+QWIDGETSIZE_MAX = 16777215
 
 
 class QApplication(QCoreApplication):
@@ -7137,4 +7889,13 @@ class QGraphicsView(QFrame):
         return QPointF((p.x() - self.width() / 2) / k + r.center().x(), (p.y() - self.height() / 2) / k + r.center().y())
 
 
-__getattr__ = module_getattr(__name__)
+_missing = module_getattr(__name__)
+
+
+def __getattr__(name):
+    if name == 'qApp':
+        return QCoreApplication._app or QApplication([])
+    return _missing(name)
+
+
+complete(globals())

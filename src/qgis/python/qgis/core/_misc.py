@@ -4,6 +4,8 @@ import math
 import os
 import statistics
 import time
+import zipfile
+from bisect import bisect_left
 
 from .. import _host
 from .._enums import scoped
@@ -15,7 +17,8 @@ from ..PyQt.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkReque
 from ..PyQt.QtWidgets import QApplication
 from ._crs import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsCoordinateTransformContext
 from ._data import QgsFeature, QgsFields, _geojson
-from ._enums import DATE, DATETIME, DOUBLE, INT, LONG, STRING, TIME, Named, Qgis, QgsUnitTypes, QgsWkbTypes
+from ._enums import (BOOL, BYTES, DATE, DATETIME, DOUBLE, INT, LIST, LONG, MAP, STRING, TIME, Named, Qgis, QgsUnitTypes,
+                     QgsWkbTypes)
 from ._expression import QgsExpressionContext
 from ._geometry import QgsGeometry, QgsPointXY, QgsRectangle, _from_json
 
@@ -426,7 +429,11 @@ class QgsApplication(QApplication):
     def processingRegistry():
         from ._processing import QgsProcessingRegistry
 
-        QgsApplication._registry = QgsApplication._registry or QgsProcessingRegistry()
+        if QgsApplication._registry is None:
+            QgsApplication._registry = QgsProcessingRegistry()
+            from .._native import add_to  # QGIS starts with its own algorithms
+
+            add_to(QgsApplication._registry)
         return QgsApplication._registry
 
     @staticmethod
@@ -553,15 +560,26 @@ class QgsApplication(QApplication):
 
     @staticmethod
     def dataItemProviderRegistry():
-        return _Registry('QgsDataItemProviderRegistry')
+        QgsApplication._items = QgsApplication.__dict__.get('_items') or QgsDataItemProviderRegistry()
+        return QgsApplication._items
 
     @staticmethod
-    def pluginLayerRegistry():
-        return _Registry('QgsPluginLayerRegistry')
+    def libexecPath():
+        return '/usr/lib/qgis/'
 
     @staticmethod
     def rendererRegistry():
         return _Registry('QgsRendererRegistry')
+
+    @staticmethod
+    def projectStorageRegistry():
+        QgsApplication._stores = QgsApplication.__dict__.get('_stores') or QgsProjectStorageRegistry()
+        return QgsApplication._stores
+
+    @staticmethod
+    def pluginLayerRegistry():
+        QgsApplication._kinds = QgsApplication.__dict__.get('_kinds') or QgsPluginLayerRegistry()
+        return QgsApplication._kinds
 
     @staticmethod
     def fieldFormatterRegistry():
@@ -569,7 +587,7 @@ class QgsApplication(QApplication):
 
     @staticmethod
     def layoutItemRegistry():
-        return _Registry('QgsLayoutItemRegistry')
+        return QgsLayoutItemRegistry()
 
 
 class _Registry(QObject):
@@ -760,6 +778,24 @@ class QgsNetworkAccessManager(QNetworkAccessManager):
     @staticmethod
     def setTimeout(ms):
         QgsNetworkAccessManager._timeout = ms
+
+    _before = {}
+
+    @staticmethod
+    def setRequestPreprocessor(fn):
+        key = str(id(fn))
+        QgsNetworkAccessManager._before[key] = fn
+        return key
+
+    @staticmethod
+    def removeRequestPreprocessor(key):
+        QgsNetworkAccessManager._before.pop(key, None)
+
+    def _start(self, verb, request, data=None):
+        request = request if isinstance(request, QNetworkRequest) else QNetworkRequest(request)
+        for fn in list(self._before.values()):
+            fn(request)
+        return super()._start(verb, request, data)
 
     @staticmethod
     def _asked(request, authcfg):
@@ -1121,6 +1157,15 @@ class _Provider(Checked):
 
     def querySublayers(self, uri, *_):
         out = []
+        path = str(uri).split('|')[0]
+        if path.lower().endswith('.gpkg') and os.path.exists(path):
+            from ._files import sublayers
+
+            for s in sublayers(path):
+                d = QgsProviderSublayerDetails()
+                d._v.update(s, providerKey=self._k)
+                out.append(d)
+            return out
         read = getattr(_host.bridge, 'sublayers', None) if _host.bridge is not None else None
         if read:
             for s in json.loads(_host.wait_for(read(uri)) if hasattr(read, 'then') else read(uri)):
@@ -1333,6 +1378,69 @@ class QgsAggregateCalculator(Checked):
         return _total(names[int(aggregate)], got, self._sep), ok
 
 
+def cells_in(provider, band, box):
+    """(column, row, value) of the cells whose middle lies in a box; None where there is no data."""
+    e, w, h = provider.extent(), provider.xSize(), provider.ySize()
+    dx, dy = e.width() / w, e.height() / h
+    c0, c1 = max(0, math.ceil((box.xMinimum() - e.xMinimum()) / dx - 0.5)), min(w - 1, math.floor((box.xMaximum() - e.xMinimum()) / dx - 0.5))
+    r0, r1 = max(0, math.ceil((e.yMaximum() - box.yMaximum()) / dy - 0.5)), min(h - 1, math.floor((e.yMaximum() - box.yMinimum()) / dy - 0.5))
+    if c1 < c0 or r1 < r0:
+        return
+    none = provider._i['bands'][band - 1].get('nodata') if provider.useSourceNoDataValue(band) else None
+    by, more = provider.bandScale(band), provider.bandOffset(band)
+    for top in range(r0, r1 + 1, 256):
+        high = min(256, r1 + 1 - top)
+        values = provider._read(band, c0, top, c1 - c0 + 1, high)
+        for k, v in enumerate(values):
+            yield c0 + k % (c1 - c0 + 1), top + k // (c1 - c0 + 1), None if v is None or v != v or v == none else v * by + more
+
+
+def spans(rings, y):
+    """Where a horizontal line is inside: pairs of x."""
+    xs = []
+    for ring in rings:
+        for (ax, ay, *_), (bx, by, *_) in zip(ring, ring[1:]):
+            if (ay > y) != (by > y):
+                xs.append(ax + (y - ay) * (bx - ax) / (by - ay))
+    return sorted(xs)
+
+
+def middles_in(geometry, provider, band):
+    """The values of the cells whose middle is inside a polygon; one exactly on its outline is outside."""
+    e, dx, dy = provider.extent(), provider.extent().width() / provider.xSize(), provider.extent().height() / provider.ySize()
+    rings, line, at, flat = geometry._lines(), None, (), ()
+    for c, r, v in cells_in(provider, band, geometry.boundingBox()):
+        if r != line:
+            line, y = r, e.yMaximum() - (r + 0.5) * dy
+            at = spans(rings, y)
+            flat = [sorted((p[0], q[0])) for ring in rings for p, q in zip(ring, ring[1:]) if p[1] == q[1] == y]
+        x = e.xMinimum() + (c + 0.5) * dx
+        i = bisect_left(at, x)
+        if i % 2 and at[i] != x and not any(a <= x <= b for a, b in flat):
+            yield v
+
+
+def zone(geometry, provider, band):
+    """The cells a polygon covers: (value, share). By their middles; a zone too small to hold any counts the shares it covers."""
+    e, dx = provider.extent(), provider.extent().width() / provider.xSize()
+    dy = e.height() / provider.ySize()
+    box = geometry.boundingBox()
+    out = [(v, 1.0) for v in middles_in(geometry, provider, band) if v is not None]
+    if len(out) > 1:
+        return out
+    out = []
+    wide = QgsRectangle(box.xMinimum() - dx / 2, box.yMinimum() - dy / 2, box.xMaximum() + dx / 2, box.yMaximum() + dy / 2)
+    for c, r, v in cells_in(provider, band, wide):
+        if v is None:
+            continue
+        x, y = e.xMinimum() + c * dx, e.yMaximum() - r * dy
+        both = geometry.intersection(QgsGeometry.fromRect(QgsRectangle(x, y - dy, x + dx, y)))
+        share = both.area() / (dx * dy) if not both.isEmpty() else 0
+        if share > 0:
+            out.append((v, share))
+    return out
+
+
 class QgsZonalStatistics(Checked):
     """Statistics of a raster's cells in each polygon of a layer (the cells whose middle is inside)."""
 
@@ -1348,37 +1456,6 @@ class QgsZonalStatistics(Checked):
     _names = {1: ('count', 'count'), 2: ('sum', 'sum'), 4: ('mean', 'mean'), 8: ('median', 'median'), 16: ('stdev', 'stDev'), 32: ('min', 'min'),
               64: ('max', 'max'), 128: ('range', 'range'), 256: ('minority', 'minority'), 512: ('majority', 'majority'), 1024: ('variety', 'variety'),
               2048: ('variance', None)}
-
-    @staticmethod
-    def _of(g, provider, band):
-        """(value, weight) of the cells in a polygon: middles inside, or for tiny shapes the covered share of the cells."""
-        box, e = g.boundingBox(), provider.extent()
-        w, h = e.width() / provider.xSize(), e.height() / provider.ySize()
-        c0, c1 = max(0, int((box.xMinimum() - e.xMinimum()) / w)), min(provider.xSize(), int((box.xMaximum() - e.xMinimum()) / w) + 1)
-        r0, r1 = max(0, int((e.yMaximum() - box.yMaximum()) / h)), min(provider.ySize(), int((e.yMaximum() - box.yMinimum()) / h) + 1)
-        rings = [r for part in g._parts_xy() for r in part] if hasattr(g, '_parts_xy') else [
-            r for part in (g.asMultiPolygon() if g.isMultipart() else [g.asPolygon()]) for r in part]
-        out = []
-        for r in range(r0, r1):
-            y = e.yMaximum() - (r + 0.5) * h
-            xs = sorted(a.x() + (y - a.y()) * (b.x() - a.x()) / (b.y() - a.y()) for ring in rings for a, b in zip(ring, ring[1:]) if (
-                a.y() > y) != (b.y() > y))
-            for x0, x1 in zip(xs[::2], xs[1::2]):
-                for c in range(max(c0, math.ceil((x0 - e.xMinimum()) / w - 0.5)), min(c1, math.floor((x1 - e.xMinimum()) / w - 0.5) + 1)):
-                    v = provider._cell(band, c, r)
-                    if v is not None:
-                        out.append((v, 1.0))
-        if len(out) <= 1:
-            out = []
-            for r in range(r0, r1):
-                for c in range(c0, c1):
-                    v = provider._cell(band, c, r)
-                    cell = QgsGeometry.fromRect(QgsRectangle(e.xMinimum() + c * w, e.yMaximum() - (r + 1) * h, e.xMinimum() + (c + 1) * w,
-                                                             e.yMaximum() - r * h))
-                    part = g.intersection(cell).area() / (w * h) if v is not None and g.intersects(cell) else 0
-                    if part > 0:
-                        out.append((v, part))
-        return out
 
     def calculateStatistics(self, feedback=None, *_):
         from ._data import QgsField
@@ -1397,7 +1474,7 @@ class QgsZonalStatistics(Checked):
             if g.isNull():
                 continue
             g.transform(ct)
-            cells = self._of(g, p, self._band)
+            cells = zone(g, p, self._band)
             s = QgsStatisticalSummary()
             s.calculate([v for v, _ in cells])
             count, total_v = sum(w for _, w in cells), sum(v * w for v, w in cells)
@@ -1572,6 +1649,12 @@ class QgsPropertyDefinition(Checked):
     def __init__(self, *a):
         self._a = a
 
+    def name(self):
+        return self._a[0] if self._a else ''
+
+    def description(self):
+        return next((v for v in self._a[1:] if isinstance(v, str)), '')
+
 
 class QgsRasterMinMaxOrigin(Named):
     _start = dict(limits=0, extent=0, statAccuracy=1, cumulativeCutLower=0.02, cumulativeCutUpper=0.98, stdDevFactor=2.0)
@@ -1739,13 +1822,13 @@ class QgsMapSettings(Checked):
         return self.layerTransform(layer).transformBoundingBox(r)
 
     def outputExtentToLayerExtent(self, layer, r):
-        return self.layerTransform(layer).transformBoundingBox(r, QgsCoordinateTransform.TransformDirection.ReverseTransform)
+        return self.layerTransform(layer).transformBoundingBox(r, QgsCoordinateTransform.ReverseTransform)
 
     def layerToMapCoordinates(self, layer, p):
         return self.layerTransform(layer).transform(p) if isinstance(p, QgsPointXY) else self.layerExtentToOutputExtent(layer, p)
 
     def mapToLayerCoordinates(self, layer, p):
-        return self.layerTransform(layer).transform(p, QgsCoordinateTransform.TransformDirection.ReverseTransform)
+        return self.layerTransform(layer).transform(p, QgsCoordinateTransform.ReverseTransform)
 
     def backgroundColor(self):
         return self._bg
@@ -1891,7 +1974,7 @@ class _Rows(QAbstractItemModel):
 class QgsMapLayerModel(_Rows):
     """The project's layers by name."""
 
-    LayerIdRole, LayerRole, EmptyRole, AdditionalRole = 256, 257, 258, 259
+    LayerIdRole, LayerRole, EmptyRole, AdditionalRole = 257, 258, 259, 260
 
     def __init__(self, *a):
         super().__init__(a[-1] if a and isinstance(a[-1], QObject) else None)
@@ -1996,14 +2079,13 @@ class QgsMapLayerProxyModel(QSortFilterProxyModel):
         return True if x is None or isinstance(x, str) else self.acceptsLayer(x)
 
 
-scoped(QgsMapLayerProxyModel, 'Filter', RasterLayer=1, NoGeometry=2, PointLayer=4, LineLayer=8, PolygonLayer=16, HasGeometry=28, VectorLayer=30,
-       WritableLayer=32, PluginLayer=64, MeshLayer=128, VectorTileLayer=256, PointCloudLayer=512, AnnotationLayer=1024, TiledSceneLayer=2048,
-       SpatialLayer=0x1fdd, All=0xffff, flag=True)
-QgsMapLayerProxyModel.Filters = Qgis.LayerFilters = Qgis.LayerFilter = QgsMapLayerProxyModel.Filter
+QgsMapLayerProxyModel.Filter = QgsMapLayerProxyModel.Filters = Qgis.LayerFilters = Qgis.LayerFilter
+for _k, _v in Qgis.LayerFilter.__members__.items():
+    setattr(QgsMapLayerProxyModel, _k, _v)
 
 
 class QgsFieldModel(_Rows):
-    FieldNameRole, FieldIndexRole, ExpressionRole, IsExpressionRole = 256, 257, 258, 259
+    FieldNameRole, FieldIndexRole, ExpressionRole, IsExpressionRole = 257, 258, 259, 260
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -2090,4 +2172,599 @@ scoped(QgsFieldProxyModel, 'Filter', String=1, Int=2, LongLong=4, Double=8, Nume
        HideReadOnly=65536, AllTypes=0xffff, flag=True)
 QgsFieldProxyModel.Filters = QgsFieldProxyModel.Filter
 
-__all__ = [n for n in dir() if n.startswith('Qgs') and n not in ('QgsUnitTypes', 'QgsWkbTypes', 'QgsFeature')]
+
+class QgsVariantUtils(Checked):
+    @staticmethod
+    def isNull(v, *_):
+        return v is None or v == NULL or bool(getattr(v, 'isNull', None) and v.isNull())
+
+    @staticmethod
+    def typeToDisplayString(t, sub=0):
+        return {STRING: 'Text (string)', INT: 'Integer (32 bit)', LONG: 'Integer (64 bit)', DOUBLE: 'Decimal (double)', BOOL: 'Boolean', DATE: 'Date',
+                TIME: 'Time', DATETIME: 'Date & Time', BYTES: 'Binary Object (BLOB)', MAP: 'Map', LIST: 'List'}.get(int(t), '')
+
+
+
+class QgsZipUtils:
+    @staticmethod
+    def isZipFile(name):
+        return str(name).lower().endswith(('.zip', '.qgz'))
+
+    @staticmethod
+    def files(path):
+        with zipfile.ZipFile(path) as z:
+            return z.namelist()
+
+    @staticmethod
+    def unzip(path, folder, checkConsistency=True):
+        """(worked, the files it wrote)"""
+        try:
+            with zipfile.ZipFile(path) as z:
+                z.extractall(folder)
+                return True, [os.path.join(folder, n) for n in z.namelist() if not n.endswith('/')]
+        except (OSError, zipfile.BadZipFile) as e:
+            QgsMessageLog.logMessage(f'{path}: {e}', 'Zip', Qgis.MessageLevel.Warning)
+            return False, []
+
+    @staticmethod
+    def zip(path, files, overwrite=False):
+        if not files or os.path.exists(path) and not overwrite:
+            return False
+        with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
+            for f in files:
+                z.write(f, os.path.basename(f))
+        return True
+
+
+class QgsProjectStorage(Checked):
+    """The base of plugins' own places for projects."""
+
+    class Metadata:
+        def __init__(self):
+            self.name, self.lastModified = '', None
+
+    def type(self):  # noqa: A003
+        return ''
+
+    def visibleName(self):
+        return ''
+
+    def isSupportedUri(self, uri):
+        return uri.startswith(self.type() + ':')
+
+    def filePath(self, uri):
+        return ''
+
+
+class QgsProjectStorageRegistry(Checked):
+    def __init__(self):
+        self._all = []
+
+    def registerProjectStorage(self, storage):
+        self._all.append(storage)
+
+    def unregisterProjectStorage(self, storage):
+        self._all.remove(storage)
+
+    def projectStorages(self):
+        return list(self._all)
+
+    def projectStorageFromType(self, name):
+        return next((s for s in self._all if s.type() == name), None)
+
+    def projectStorageFromUri(self, uri):
+        return next((s for s in self._all if s.isSupportedUri(uri)), None)
+
+
+class QgsPluginLayerRegistry(Checked):
+    def __init__(self):
+        self._all = {}
+
+    def addPluginLayerType(self, kind):
+        fresh = kind.name() not in self._all
+        self._all.setdefault(kind.name(), kind)
+        return fresh
+
+    def removePluginLayerType(self, name):
+        return self._all.pop(name, None) is not None
+
+    def pluginLayerType(self, name):
+        return self._all.get(name)
+
+    def pluginLayerTypes(self):
+        return list(self._all)
+
+    def createLayer(self, name, uri=''):
+        kind = self._all.get(name)
+        return kind and (kind.createLayer(uri) if uri else kind.createLayer())
+
+
+class QgsLayoutItemRegistry(_Registry):
+    """The kinds of parts a print layout has. There are no layouts here yet: plugins' own kinds are kept."""
+
+    def __init__(self):
+        super().__init__('QgsLayoutItemRegistry')
+
+
+scoped(QgsLayoutItemRegistry, 'ItemType', LayoutItem=65636, LayoutGroup=65637, LayoutPage=65638, LayoutMap=65639, LayoutPicture=65640, LayoutLabel=65641,
+       LayoutLegend=65642, LayoutShape=65643, LayoutPolygon=65644, LayoutPolyline=65645, LayoutScaleBar=65646, LayoutFrame=65647, LayoutHtml=65648,
+       LayoutAttributeTable=65649, LayoutTextTable=65650, Layout3DMap=65651, LayoutManualTable=65652, LayoutMarker=65653, LayoutElevationProfile=65654,
+       PluginItem=75650)
+
+
+class QgsLayoutItemAbstractMetadata(Checked):
+    """The base of plugins' own parts for print layouts: what they are called. There is no layout window to add them in."""
+
+    def __init__(self, type, visibleName, visiblePluralName=''):  # noqa: A002,N803
+        self._type, self._shown, self._many = type, visibleName, visiblePluralName
+
+    def type(self):  # noqa: A003
+        return self._type
+
+    def visibleName(self):
+        return self._shown
+
+    def visiblePluralName(self):
+        return self._many or self._shown
+
+
+class QgsSettingsTreeNode(Checked):
+    def __init__(self, key='', parent=None):
+        self._key, self._up, self._kids = key, parent, []
+
+    def key(self):
+        return self._key
+
+    def parent(self):
+        return self._up
+
+    def completeKey(self):
+        return (self._up.completeKey() if self._up else '/') + (self._key + '/' if self._key else '')
+
+    def createChildNode(self, key):
+        node = next((n for n in self._kids if isinstance(n, QgsSettingsTreeNode) and n._key == key), None)
+        if node is None:
+            self._kids.append(node := QgsSettingsTreeNode(key, self))
+        return node
+
+    def createNamedListNode(self, key, options=0):
+        node = self.createChildNode(key)
+        node._listed = True
+        return node
+
+    def childrenNodes(self):
+        return [n for n in self._kids if isinstance(n, QgsSettingsTreeNode)]
+
+    def childrenSettings(self):
+        return [n for n in self._kids if not isinstance(n, QgsSettingsTreeNode)]
+
+    def childNode(self, key):
+        return next((n for n in self.childrenNodes() if n._key == key), None)
+
+    def childSetting(self, key):
+        return next((n for n in self.childrenSettings() if n.name() == key), None)
+
+
+class QgsSettingsTree(Checked):
+    _root = QgsSettingsTreeNode()
+
+    @staticmethod
+    def treeRoot():
+        return QgsSettingsTree._root
+
+    @staticmethod
+    def node(key):
+        return QgsSettingsTree._root.childNode(key)
+
+    @staticmethod
+    def createPluginTreeNode(pluginName):  # noqa: N803
+        return QgsSettingsTree._root.createChildNode('plugins').createChildNode(pluginName)
+
+    @staticmethod
+    def unregisterPluginTreeNode(pluginName):  # noqa: N803
+        up = QgsSettingsTree._root.createChildNode('plugins')
+        up._kids = [k for k in up._kids if k._key != pluginName]
+
+
+class QgsSettingsEntryBase(Checked):
+    """One stored setting with its place, kind and default."""
+
+    _as = None
+
+    def __init__(self, name, parent=None, defaultValue=None, description='', options=0, *_):  # noqa: N803
+        self._name, self._up, self._start, self._about = name, parent, defaultValue, description
+        if isinstance(parent, QgsSettingsTreeNode):
+            parent._kids = [k for k in parent._kids if getattr(k, '_name', None) != name] + [self]
+
+    def name(self):
+        return self._name
+
+    def parent(self):
+        return self._up
+
+    def description(self):
+        return self._about
+
+    def key(self, dynamicKeyPartList=()):  # noqa: N803
+        up = self._up.completeKey() if isinstance(self._up, QgsSettingsTreeNode) else f'/plugins/{self._up}/' if self._up else '/'
+        text = up + self._name
+        parts = [dynamicKeyPartList] if isinstance(dynamicKeyPartList, str) else list(dynamicKeyPartList or ())
+        for i, p in enumerate(parts, 1):
+            text = text.replace(f'%{i}', str(p)) if f'%{i}' in text else text
+        return text
+
+    def value(self, dynamicKeyPartList=(), *_):  # noqa: N803
+        got = QgsSettings().value(self.key(dynamicKeyPartList), self._start)
+        if self._as is bool and isinstance(got, str):
+            return got.lower() in ('true', '1')
+        return got if self._as is None or got is None else self._as(got)
+
+    def valueWithDefaultOverride(self, default, dynamicKeyPartList=()):  # noqa: N803
+        return self.value(dynamicKeyPartList) if self.exists(dynamicKeyPartList) else default
+
+    def setValue(self, value, dynamicKeyPartList=()):  # noqa: N803
+        QgsSettings().setValue(self.key(dynamicKeyPartList), value)
+        return True
+
+    def defaultValue(self):
+        return self._start
+
+    def exists(self, dynamicKeyPartList=()):  # noqa: N803
+        return QgsSettings().contains(self.key(dynamicKeyPartList))
+
+    def remove(self, dynamicKeyPartList=()):  # noqa: N803
+        QgsSettings().remove(self.key(dynamicKeyPartList))
+
+
+class QgsSettingsEntryString(QgsSettingsEntryBase):
+    _as = str
+
+
+class QgsSettingsEntryBool(QgsSettingsEntryBase):
+    _as = bool
+
+
+class QgsSettingsEntryInteger(QgsSettingsEntryBase):
+    _as = int
+
+
+class QgsSettingsEntryDouble(QgsSettingsEntryBase):
+    _as = float
+
+
+class QgsSettingsEntryStringList(QgsSettingsEntryBase):
+    _as = list
+
+
+class QgsPdfRenderer(Checked):
+    @staticmethod
+    def isAvailable():
+        return False
+
+
+class QgsDataItemProvider(Checked):
+    """The base of plugins' own branches in QGIS's Browser panel. The page has no such panel, so they are kept and not shown."""
+
+    def name(self):
+        return ''
+
+    def dataProviderKey(self):
+        return ''
+
+    def capabilities(self):
+        return 0
+
+    def createDataItem(self, path, parentItem):
+        return None
+
+    def createDataItems(self, path, parentItem):
+        return []
+
+    def handlesDirectoryPath(self, path):
+        return False
+
+
+class QgsDataItemProviderRegistry(QObject):
+    providerAdded, providerWillBeRemoved = pyqtSignal(object), pyqtSignal(object)
+
+    def __init__(self):
+        super().__init__(None)
+        self._all = []
+
+    def addProvider(self, p):
+        self._all.append(p)
+        self.providerAdded.emit(p)
+
+    def removeProvider(self, p):
+        if p in self._all:
+            self.providerWillBeRemoved.emit(p)
+            self._all.remove(p)
+
+    def providers(self):
+        return list(self._all)
+
+    def provider(self, name):
+        return next((p for p in self._all if p.name() == name), None)
+
+
+class QgsDataItem(QObject):
+    """One line of the Browser panel."""
+
+    connectionsChanged, stateChanged = pyqtSignal(str), pyqtSignal(object, object)
+
+    def __init__(self, kind=0, parent=None, name='', path='', providerKey=''):  # noqa: N803
+        super().__init__(parent)
+        self._v = dict(name=name, path=path, providerKey=providerKey, icon=QIcon(), toolTip='', sortKey=None, state=0)
+        self._sort, self._kids, self._can = kind, None, 0
+
+    def type(self):  # noqa: A003
+        return self._sort
+
+    def children(self):
+        return list(self._kids or [])
+
+    def createChildren(self):
+        return []
+
+    def populate(self, *_):
+        self._kids = list(self.createChildren()) if self._kids is None else self._kids
+
+    def depopulate(self):
+        self._kids = None
+
+    def refresh(self, *_):
+        self.depopulate()
+        self.populate()
+
+    def addChildItem(self, item, refresh=False):
+        self._kids = [*(self._kids or []), item]
+
+    def deleteChildItem(self, item):
+        self._kids = [k for k in self._kids or [] if k is not item]
+
+    def hasChildren(self):
+        return True
+
+    def rowCount(self):
+        return len(self._kids or [])
+
+    def setCapabilities(self, v):
+        self._can = v
+
+    setCapabilitiesV2 = setCapabilities
+
+    def capabilities2(self):
+        return self._can
+
+    def setIconName(self, name):
+        self._v['icon'] = QgsApplication.getThemeIcon(name)
+
+    def actions(self, parent):
+        return []
+
+    def menus(self, parent):
+        return []
+
+    def handleDoubleClick(self):
+        return False
+
+    def equal(self, other):
+        return type(self) is type(other) and self.path() == other.path()
+
+
+for _n in ('name', 'path', 'providerKey', 'icon', 'toolTip', 'sortKey', 'state'):
+    setattr(QgsDataItem, _n, lambda self, n=_n: self._v[n])
+    setattr(QgsDataItem, 'set' + _n[0].upper() + _n[1:], lambda self, v, *_, n=_n: self._v.__setitem__(n, v))
+scoped(QgsDataItem, 'Type', Collection=0, Directory=1, Layer=2, Error=3, Favorites=4, Project=5, Custom=6, Fields=7, Field=8)
+scoped(QgsDataItem, 'State', NotPopulated=0, Populating=1, Populated=2)
+
+
+class QgsDataCollectionItem(QgsDataItem):
+    def __init__(self, parent=None, name='', path='', providerKey=''):  # noqa: N803
+        super().__init__(0, parent, name, path, providerKey)
+
+    def addChild(self, item):
+        self.addChildItem(item)
+
+    @staticmethod
+    def iconDir():
+        return QIcon()
+
+    iconDataCollection = openDirIcon = homeDirIcon = iconDir
+
+
+class QgsLayerItem(QgsDataItem):
+    def __init__(self, parent=None, name='', path='', uri='', layerType=0, providerKey=''):  # noqa: N803
+        super().__init__(2, parent, name, path, providerKey)
+        self._uri, self._layer_kind = uri, layerType
+
+    def uri(self):
+        return self._uri
+
+    def layerName(self):
+        return self.name()
+
+    def hasChildren(self):
+        return False
+
+
+scoped(QgsLayerItem, 'LayerType', NoType=0, Vector=1, Raster=2, Point=3, Line=4, Polygon=5, TableLayer=6, Database=7, Table=8, Plugin=9, Mesh=10,
+       VectorTile=11, PointCloud=12, TiledScene=13)
+
+
+class QgsProjectBadLayerHandler(Checked):
+    """The base of plugins' own answers to layers that don't open. Project files aren't read here, so it is never asked."""
+
+    def handleBadLayers(self, layers):
+        pass
+
+
+class QgsGeocoderContext(Checked):
+    def __init__(self, transformContext=None):
+        from ._crs import QgsCoordinateReferenceSystem, QgsCoordinateTransformContext
+        from ._geometry import QgsGeometry
+
+        self._c, self._area, self._crs = transformContext or QgsCoordinateTransformContext(), QgsGeometry(), QgsCoordinateReferenceSystem()
+
+    def transformContext(self):
+        return self._c
+
+    def setTransformContext(self, v):
+        self._c = v
+
+    def areaOfInterest(self):
+        return self._area
+
+    def setAreaOfInterest(self, v):
+        self._area = v
+
+    def areaOfInterestCrs(self):
+        return self._crs
+
+    def setAreaOfInterestCrs(self, v):
+        self._crs = v
+
+
+class QgsGeocoderResult(Checked):
+    def __init__(self, identifier='', geometry=None, crs=None):
+        from ._crs import QgsCoordinateReferenceSystem
+        from ._geometry import QgsGeometry, QgsRectangle
+
+        self._v = dict(identifier=identifier, geometry=geometry or QgsGeometry(), crs=crs or QgsCoordinateReferenceSystem(), viewport=QgsRectangle(), description='',
+                       group='', additionalAttributes={}, error='')
+
+    @staticmethod
+    def errorResult(text):
+        r = QgsGeocoderResult()
+        r._v['error'] = text
+        return r
+
+    def isValid(self):
+        return not self._v['error'] and not self._v['geometry'].isNull()
+
+
+for _n in ('identifier', 'geometry', 'crs', 'viewport', 'description', 'group', 'additionalAttributes', 'error'):
+    setattr(QgsGeocoderResult, _n, lambda self, n=_n: self._v[n])
+    if _n not in ('identifier', 'error'):
+        setattr(QgsGeocoderResult, 'set' + _n[0].upper() + _n[1:], lambda self, v, n=_n: self._v.__setitem__(n, v))
+
+
+class QgsGeocoderInterface(Checked):
+    """The base of plugins' address searches."""
+
+    def flags(self):
+        return QgsGeocoderInterface.Flag(0)
+
+    def geocodeFeature(self, feature, context, feedback=None):
+        return []
+
+    def geocodeString(self, text, context, feedback=None):
+        return []
+
+    def appendedFields(self):
+        from ._data import QgsFields
+
+        return QgsFields()
+
+    def wkbType(self):
+        from ._enums import Qgis
+
+        return Qgis.WkbType.Unknown
+
+
+scoped(QgsGeocoderInterface, 'Flag', GeocodesStrings=1, GeocodesFeatures=2, flag=True)
+
+
+class QgsNewsFeedParser(QObject):
+    """QGIS's news and the plugins' own: a list of messages from an address, less the ones closed before."""
+
+    fetched, entryAdded, entryDismissed, entryUpdated, imageFetched = pyqtSignal(object), pyqtSignal(object), pyqtSignal(object), pyqtSignal(object), pyqtSignal(int, object)
+
+    class Entry:
+        def __init__(self):
+            self.key, self.title, self.imageUrl, self.image, self.content, self.link, self.sticky, self.expiry = 0, '', '', None, '', None, False, None
+
+    def __init__(self, feedUrl, authcfg='', parent=None):  # noqa: N803
+        super().__init__(parent)
+        self._url, self._auth, self._entries = feedUrl, authcfg, []
+        self._shut = 'app/news-feed/closed/' + self.keyForFeed(feedUrl.toString())
+
+    @staticmethod
+    def keyForFeed(url):
+        return ''.join(c if c.isalnum() else '_' for c in url)
+
+    def authcfg(self):
+        return self._auth
+
+    def entries(self):
+        return list(self._entries)
+
+    def _closed(self):
+        return [int(v) for v in str(QgsSettings().value(self._shut, '') or '').split(',') if v]
+
+    def dismissEntry(self, key):
+        gone = next((e for e in self._entries if e.key == key), None)
+        if gone is not None:
+            self._entries.remove(gone)
+            QgsSettings().setValue(self._shut, ','.join(map(str, [*self._closed(), key])))
+            self.entryDismissed.emit(gone)
+
+    def dismissAll(self):
+        for e in self.entries():
+            self.dismissEntry(e.key)
+
+    def fetch(self):
+        from ..PyQt.QtNetwork import QNetworkRequest
+
+        self._reply = QgsNetworkAccessManager.instance().get(QNetworkRequest(self._url))
+        self._reply.finished.connect(self._came)
+
+    def _came(self):
+        import json
+
+        from ..PyQt.QtCore import QUrl
+
+        try:
+            rows = json.loads(bytes(self._reply.readAll()).decode() or '[]')
+        except ValueError:
+            rows = []
+        closed, had = self._closed(), {e.key for e in self._entries}
+        for r in rows if isinstance(rows, list) else []:
+            if r.get('pk') in closed or r.get('pk') in had:
+                continue
+            e = QgsNewsFeedParser.Entry()
+            e.key, e.title, e.content, e.imageUrl, e.link, e.sticky = r.get('pk'), r.get('title') or '', r.get('content') or '', r.get('image') or '', QUrl(r.get('url') or ''), bool(r.get('sticky'))
+            self._entries.append(e)
+            self.entryAdded.emit(e)
+        self.fetched.emit(self.entries())
+
+
+# Small functions
+
+
+def qgsDoubleNear(a, b, epsilon=2.220446049250313e-15):
+    if math.isnan(a) or math.isnan(b):
+        return math.isnan(a) and math.isnan(b)
+    return a == b if math.isinf(a) or math.isinf(b) else -epsilon <= a - b <= epsilon
+
+
+qgsFloatNear = qgsDoubleNear
+
+
+def qgsDoubleNearSig(a, b, significantDigits=10):
+    (ma, ea), (mb, eb) = math.frexp(a), math.frexp(b)
+    return ea == eb and round(ma * 10 ** significantDigits) == round(mb * 10 ** significantDigits)
+
+
+def qgsDoubleToString(a, precision=17):
+    text = f'{a:.{precision}f}'
+    text = text.rstrip('0').rstrip('.') if '.' in text else text
+    return '0' if text == '-0' else text
+
+
+def qgsRound(number, places=0):
+    by = 10.0 ** places
+    return math.copysign(math.floor(abs(number) * by + 0.5) / by, number)
+
+
+__all__ = [n for n in dir() if n.startswith(('Qgs', 'qgs')) and n not in ('QgsUnitTypes', 'QgsWkbTypes', 'QgsFeature')]

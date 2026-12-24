@@ -3,9 +3,9 @@ import copy as _copy
 import math
 
 from .. import _dom, _host
-from .._enums import scoped
+from .._enums import complete, scoped
 from .._host import Checked, module_getattr
-from .QtCore import (QAbstractItemModel, QByteArray, QEvent, QLineF, QModelIndex, QObject, QPoint, QPointF, QRect, QRectF,
+from .QtCore import (QAbstractItemModel, QByteArray, QEvent, QModelIndex, QObject, QPoint, QPointF, QRect, QRectF,
                      QSize, QSizeF, Qt, QUrl, pyqtSignal, resource)
 
 _GLOBAL = {2: '#000000', 3: '#ffffff', 4: '#808080', 5: '#a0a0a4', 6: '#c0c0c0', 7: '#ff0000', 8: '#00ff00', 9: '#0000ff',
@@ -54,6 +54,10 @@ class QColor(Checked):
             self.setNamedColor(v)
         elif isinstance(v, int):
             self._c = (v >> 16 & 255, v >> 8 & 255, v & 255, 255)
+
+    @staticmethod
+    def colorNames():
+        return sorted([*_NAMES, 'transparent'])
 
     def setNamedColor(self, text):
         t = text.strip().lower().replace(' ', '')
@@ -138,10 +142,12 @@ class QColor(Checked):
 
     def getHsv(self):
         h, s, v = colorsys.rgb_to_hsv(*(n / 255 for n in self._c[:3]))
-        return (-1 if s == 0 else round(h * 360) % 360, round(s * 255), round(v * 255), self._c[3])
+        return (-1 if s == 0 else int(int(h * 36000 + 0.5) % 36000 / 100), round(s * 255), round(v * 255), self._c[3])
 
     def hue(self):
         return self.getHsv()[0]
+
+    hsvHue = hslHue = hue
 
     def saturation(self):
         return self.getHsv()[1]
@@ -150,7 +156,7 @@ class QColor(Checked):
         return self.getHsv()[2]
 
     def lightness(self):
-        return round((max(self._c[:3]) + min(self._c[:3])) / 2)
+        return (max(self._c[:3]) + min(self._c[:3]) + 1) // 2
 
     def lightnessF(self):
         return self.lightness() / 255
@@ -158,16 +164,21 @@ class QColor(Checked):
     def setHsv(self, h, s, v, a=255):
         self._c, self._ok = (*(round(n * 255) for n in colorsys.hsv_to_rgb(max(h, 0) / 360, s / 255, v / 255)), a), True
 
+    def _brighter(self, up, down):
+        """Qt's own sums, in its 16-bit colours, so that every shade comes out as it does there."""
+        r, g, b = (n * 257 / 65535 for n in self._c[:3])
+        h, s, v = colorsys.rgb_to_hsv(r, g, b)
+        h, s, v = int(h * 36000 + 0.5) % 36000 / 6000, int(s * 65535 + 0.5), int(v * 65535 + 0.5) * up // down
+        if v > 65535:
+            s, v = max(0, s - (v - 65535)), 65535
+        rgb = colorsys.hsv_to_rgb(h / 6, s / 65535, v / 65535)
+        return QColor(*((int(n * 65535 + 0.5) + 128) // 257 for n in rgb), self._c[3])
+
     def lighter(self, f=150):
-        h, s, v, a = self.getHsv()
-        v = v * f / 100
-        if v > 255:
-            s, v = max(0, s - (v - 255)), 255
-        return QColor.fromHsv(h, round(s), round(v), a)
+        return self._brighter(f, 100) if f > 0 else QColor(self)
 
     def darker(self, f=200):
-        h, s, v, a = self.getHsv()
-        return QColor.fromHsv(h, s, round(v * 100 / f), a)
+        return self._brighter(100, f) if f > 0 else QColor(self)
 
     def __eq__(self, o):
         return isinstance(o, QColor) and self._c == o._c
@@ -491,6 +502,8 @@ class QPixmap(Checked):
         elif a and isinstance(a[0], QPixmap):
             self.__dict__.update(a[0].__dict__)
         elif a:
+            if isinstance(a[0], (list, tuple)):  # an XPM picture
+                a = a[0][0].split()
             self._w, self._h = (a[0].width(), a[0].height()) if isinstance(a[0], QSizeF) else (int(a[0]), int(a[1]))
 
     def load(self, path, *_):
@@ -587,6 +600,176 @@ class QImage(QPixmap):
 
 scoped(QImage, 'Format', Format_Invalid=0, Format_Mono=1, Format_Indexed8=3, Format_RGB32=4, Format_ARGB32=5,
        Format_ARGB32_Premultiplied=6, Format_RGB888=13, Format_RGBA8888=17, Format_Grayscale8=24)
+
+
+class QTextCursor(Checked):
+    """A place in a text box. Text is plain here: formats are taken and not shown."""
+
+    def __init__(self, edit=None):
+        self._e, self._at, self._from = edit, 0, 0
+        if isinstance(edit, QTextCursor):
+            self._e, self._at, self._from = edit._e, edit._at, edit._from
+
+    def _text(self):
+        return self._e.toPlainText()
+
+    def position(self):
+        return self._at
+
+    def anchor(self):
+        return self._from
+
+    def selectionStart(self):
+        return min(self._at, self._from)
+
+    def selectionEnd(self):
+        return max(self._at, self._from)
+
+    def hasSelection(self):
+        return self._at != self._from
+
+    def selectedText(self):
+        return self._text()[self.selectionStart():self.selectionEnd()].replace('\n', '\u2029')
+
+    def clearSelection(self):
+        self._from = self._at
+
+    def atEnd(self):
+        return self._at >= len(self._text())
+
+    def atStart(self):
+        return self._at == 0
+
+    def setPosition(self, at, mode=0):
+        self._at = max(0, min(int(at), len(self._text())))
+        if not int(mode):
+            self._from = self._at
+
+    def movePosition(self, how, mode=0, n=1):
+        t, at, M = self._text(), self._at, QTextCursor.MoveOperation
+        for _ in range(n):
+            start = t.rfind('\n', 0, at) + 1
+            end = t.find('\n', at)
+            end = len(t) if end < 0 else end
+            if how in (M.Start, M.End):
+                at = 0 if how == M.Start else len(t)
+            elif how in (M.StartOfLine, M.StartOfBlock):
+                at = start
+            elif how in (M.EndOfLine, M.EndOfBlock):
+                at = end
+            elif how in (M.PreviousCharacter, M.Left):
+                at = max(0, at - 1)
+            elif how in (M.NextCharacter, M.Right):
+                at = min(len(t), at + 1)
+            elif how in (M.StartOfWord, M.WordLeft, M.PreviousWord):
+                while at > 0 and (t[at - 1].isalnum() or t[at - 1] == '_'):
+                    at -= 1
+            elif how in (M.EndOfWord, M.WordRight, M.NextWord):
+                while at < len(t) and (t[at].isalnum() or t[at] == '_'):
+                    at += 1
+            elif how in (M.Down, M.NextBlock):
+                if end == len(t):
+                    return False
+                stop = t.find('\n', end + 1)
+                at = end + 1 if how == M.NextBlock else min(end + 1 + at - start, len(t) if stop < 0 else stop)
+            elif how in (M.Up, M.PreviousBlock):
+                if start == 0:
+                    return False
+                up = t.rfind('\n', 0, start - 1) + 1
+                at = up if how == M.PreviousBlock else min(up + at - start, start - 1)
+        self._at = at
+        if not int(mode):
+            self._from = at
+        return True
+
+    def select(self, what):
+        S, M = QTextCursor.SelectionType, QTextCursor.MoveOperation
+        first, last = {S.WordUnderCursor: (M.StartOfWord, M.EndOfWord), S.Document: (M.Start, M.End)}.get(what, (M.StartOfLine, M.EndOfLine))
+        self.movePosition(first)
+        self.movePosition(last, 1)
+
+    def _put(self, new):
+        t, a, b = self._text(), self.selectionStart(), self.selectionEnd()
+        self._e.setPlainText(t[:a] + new + t[b:])
+        self._at = self._from = a + len(new)
+
+    def insertText(self, text, *_):
+        self._put(text)
+
+    def insertBlock(self, *_):
+        self._put('\n')
+
+    def insertHtml(self, html):
+        if self._e._html is not None or '<' in html:
+            self._e.append(html)
+        else:
+            self._put(html)
+
+    def removeSelectedText(self):
+        self._put('')
+
+    def deleteChar(self):
+        if not self.hasSelection():
+            self.movePosition(QTextCursor.MoveOperation.NextCharacter, 1)
+        self._put('')
+
+    def deletePreviousChar(self):
+        if not self.hasSelection():
+            self.movePosition(QTextCursor.MoveOperation.PreviousCharacter, 1)
+        self._put('')
+
+    def blockNumber(self):
+        return self._text().count('\n', 0, self._at)
+
+    def columnNumber(self):
+        return self._at - (self._text().rfind('\n', 0, self._at) + 1)
+
+    positionInBlock = columnNumber
+
+    def _nothing(self, *_):
+        pass
+
+    beginEditBlock = endEditBlock = setCharFormat = mergeCharFormat = setBlockFormat = mergeBlockFormat = joinPreviousEditBlock = _nothing
+
+
+scoped(QTextCursor, 'MoveMode', MoveAnchor=0, KeepAnchor=1)
+scoped(QTextCursor, 'MoveOperation', NoMove=0, Start=1, Up=2, StartOfLine=3, StartOfBlock=4, StartOfWord=5, PreviousBlock=6, PreviousCharacter=7, PreviousWord=8,
+       Left=9, WordLeft=10, End=11, Down=12, EndOfLine=13, EndOfWord=14, EndOfBlock=15, NextBlock=16, NextCharacter=17, NextWord=18, Right=19, WordRight=20,
+       NextCell=21, PreviousCell=22, NextRow=23, PreviousRow=24)
+scoped(QTextCursor, 'SelectionType', WordUnderCursor=0, LineUnderCursor=1, BlockUnderCursor=2, Document=3)
+
+
+class QImageWriter(Checked):
+    def __init__(self, path='', kind=None):
+        self._path = path
+
+    @staticmethod
+    def supportedImageFormats():
+        return [QByteArray(n) for n in (b'jpeg', b'jpg', b'png', b'webp')]
+
+    def write(self, image):
+        return image.save(self._path)
+
+
+class QImageReader(Checked):
+    def __init__(self, path=''):
+        self._path = path
+
+    @staticmethod
+    def supportedImageFormats():
+        return [QByteArray(n) for n in (b'gif', b'jpeg', b'jpg', b'png', b'svg', b'webp')]
+
+    def read(self):
+        return QImage(self._path)
+
+    def canRead(self):
+        return not self.read().isNull()
+
+    def size(self):
+        return self.read().size()
+
+    def setAutoTransform(self, *_):
+        pass
 
 
 class QIcon(Checked):
@@ -737,6 +920,10 @@ class QTransform(Checked):
         p = a[0]
         if isinstance(p, QPolygonF):
             return type(p)(self.map(q) for q in p)
+        if isinstance(p, QPainterPath):
+            return p._through(self)
+        if hasattr(p, 'p1'):
+            return type(p)(self.map(p.p1()), self.map(p.p2()))
         return QPointF(A * p.x() + C * p.y() + E, B * p.x() + D * p.y() + F)
 
     def inverted(self):
@@ -793,10 +980,68 @@ class QPainterPath(Checked):
         self._rule = rule
 
     def elementCount(self):
-        return len(self._ops)
+        return len(self._elements())
 
     def currentPosition(self):
         return QPointF(*self._ops[-1][-2:]) if self._ops else QPointF()
+
+    def _curves(self):
+        """The path in moves, lines and cubic curves only."""
+        k, x, y, start = 0.5522847498307936, 0.0, 0.0, (0.0, 0.0)
+        for op, *n in self._ops:
+            if op == 'rect':
+                a, b, w, h = n
+                yield from (('moveTo', a, b), ('lineTo', a + w, b), ('lineTo', a + w, b + h), ('lineTo', a, b + h), ('closePath',))
+                x, y, start = a, b, (a, b)
+            elif op == 'ellipse':
+                a, b, p, q = n[:4]
+                yield 'moveTo', a + p, b
+                for c, s in ((1, 0), (0, 1), (-1, 0), (0, -1)):
+                    c1, s1 = -s, c
+                    yield ('bezierCurveTo', a + p * (c + k * c1), b + q * (s + k * s1), a + p * (c1 + k * c), b + q * (s1 + k * s), a + p * c1, b + q * s1)
+                yield ('closePath',)
+                x, y, start = a + p, b, (a + p, b)
+            elif op == 'quadraticCurveTo':
+                a, b, c, d = n
+                yield 'bezierCurveTo', x + (a - x) * 2 / 3, y + (b - y) * 2 / 3, c + (a - c) * 2 / 3, d + (b - d) * 2 / 3, c, d
+                x, y = c, d
+            elif op == 'closePath':
+                yield (op,)
+                x, y = start
+            else:
+                yield (op, *n)
+                x, y = n[-2:]
+                start = (x, y) if op == 'moveTo' else start
+
+    def _through(self, t):
+        out = QPainterPath()
+        out._rule = self._rule
+        out._ops = [(op, *(v for i in range(0, len(n), 2) for v in t.map(n[i], n[i + 1]))) for op, *n in self._curves()]
+        return out
+
+    def translated(self, *a):
+        d = a[0] if len(a) == 1 else QPointF(*a)
+        return self._through(QTransform().translate(d.x(), d.y()))
+
+    def translate(self, *a):
+        self._ops = self.translated(*a)._ops
+
+    def elementAt(self, i):
+        return self._elements()[i]
+
+    def _elements(self):
+        out, start = [], (0.0, 0.0)
+        for op, *n in self._curves():
+            if op == 'closePath':
+                if out and (out[-1].x, out[-1].y) != start:
+                    out.append(QPainterPath.Element(*start, 1))
+                continue
+            start = tuple(n) if op == 'moveTo' else start
+            out += [QPainterPath.Element(n[j], n[j + 1], {'moveTo': 0, 'lineTo': 1}.get(op, 2 if j == 0 else 3)) for j in range(0, len(n), 2)]
+        return out
+
+    def toFillPolygon(self, *_):
+        return QPolygonF([QPointF(e.x, e.y) for e in self._elements() if int(e.type) != 2])
 
     def boundingRect(self):
         pts = [QPointF(*op[i:i + 2]) for op in self._ops for i in range(1, len(op) - 1, 2) if op[0] not in ('rect', 'ellipse')]
@@ -808,6 +1053,26 @@ class QPainterPath(Checked):
                 x, y, rx, ry = op[1:5]
                 out = out.united(QRectF(x - rx, y - ry, 2 * rx, 2 * ry))
         return out
+
+
+scoped(QPainterPath, 'ElementType', MoveToElement=0, LineToElement=1, CurveToElement=2, CurveToDataElement=3)
+
+
+class _PathElement:
+    def __init__(self, x=0.0, y=0.0, kind=0):
+        self.x, self.y, self.type = x, y, QPainterPath.ElementType(kind)
+
+    def isMoveTo(self):
+        return int(self.type) == 0
+
+    def isLineTo(self):
+        return int(self.type) == 1
+
+    def isCurveTo(self):
+        return int(self.type) == 2
+
+
+QPainterPath.Element = _PathElement
 
 
 def _ellipse(a):
@@ -1238,6 +1503,65 @@ class QEnterEvent(QMouseEvent):
     pass
 
 
+class QDropEvent(QEvent):
+    """Something dragged over a widget or let go on it."""
+
+    def __init__(self, pos, actions, mime, buttons=Qt.NoButton, modifiers=Qt.NoModifier, kind=QEvent.Drop):
+        super().__init__(kind)
+        self._p, self._acts, self._mime, self._mods, self._from = QPointF(pos), actions, mime, modifiers, None
+        self._proposed = self._act = Qt.MoveAction if int(actions) == 2 else Qt.CopyAction
+
+    def pos(self):
+        return self._p.toPoint()
+
+    def position(self):
+        return self._p
+
+    posF = position
+
+    def mimeData(self):
+        return self._mime
+
+    def possibleActions(self):
+        return self._acts
+
+    def proposedAction(self):
+        return self._proposed
+
+    def acceptProposedAction(self):
+        self._act = self._proposed
+        self.accept()
+
+    def dropAction(self):
+        return self._act
+
+    def setDropAction(self, action):
+        self._act = action
+
+    def source(self):
+        return self._from
+
+    def keyboardModifiers(self):
+        return self._mods
+
+    modifiers = keyboardModifiers
+
+
+class QDragMoveEvent(QDropEvent):
+    def __init__(self, pos, actions, mime, buttons=Qt.NoButton, modifiers=Qt.NoModifier, kind=QEvent.DragMove):
+        super().__init__(pos, actions, mime, buttons, modifiers, kind)
+
+
+class QDragEnterEvent(QDragMoveEvent):
+    def __init__(self, pos, actions, mime, buttons=Qt.NoButton, modifiers=Qt.NoModifier):
+        super().__init__(pos, actions, mime, buttons, modifiers, QEvent.DragEnter)
+
+
+class QDragLeaveEvent(QEvent):
+    def __init__(self):
+        super().__init__(QEvent.DragLeave)
+
+
 class QContextMenuEvent(QMouseEvent):
     pass
 
@@ -1430,7 +1754,7 @@ QRegExpValidator = QRegularExpressionValidator
 class QStandardItem(Checked):
     def __init__(self, *a):
         self._d, self._kids, self._up, self._own = {}, [], None, None
-        self._flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsEditable
+        self._flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsEditable | Qt.ItemIsDragEnabled | Qt.ItemIsDropEnabled
         for v in a:
             if isinstance(v, str):
                 self._d[0] = v
@@ -1717,7 +2041,53 @@ class QStandardItemModel(QAbstractItemModel):
         item.setData(value, role)
         return True
 
+    def supportedDropActions(self):
+        return Qt.CopyAction | Qt.MoveAction
+
+    def mimeTypes(self):
+        return [*super().mimeTypes(), 'application/x-qstandarditemmodeldatalist']
+
+    def mimeData(self, indexes):
+        made = super().mimeData(indexes)
+        if made is not None:
+            made.setData('application/x-qstandarditemmodeldatalist', b'')
+            made._items = [(i.row(), i.column(), self.itemFromIndex(i)) for i in indexes]
+        return made
+
+    def itemData(self, index):
+        item = self.itemFromIndex(index)
+        return dict(item._d) if item is not None else {}
+
+    def insertRows(self, row, n, parent=None):
+        node = self._node(parent)
+        for r in range(row, row + n):
+            node.insertRow(r, [type(self)._item() for _ in range(max(self.columnCount(), 1))])
+        return True
+
+    def dropMimeData(self, mime, action, row, column, parent):
+        items = mime.__dict__.get('_items')
+        if items is None:
+            return super().dropMimeData(mime, action, row, column, parent)
+
+        def copied(item):
+            made = item.clone()
+            for kids in item._kids:
+                made.appendRow([copied(k) if k is not None else type(item)() for k in kids])
+            return made
+
+        node, rows = self._node(parent), {}
+        row = len(node._kids) if row < 0 else row
+        left = min(c for _, c, _ in items)
+        for r, c, item in items:
+            rows.setdefault(r, {})[c - left] = item
+        for n, r in enumerate(sorted(rows)):
+            wide = max(self.columnCount(), max(rows[r]) + 1)
+            node.insertRow(row + n, [copied(rows[r][c]) if rows[r].get(c) is not None else type(self)._item() for c in range(wide)])
+        return True
+
     def flags(self, index):
+        if not index.isValid():
+            return Qt.ItemIsDropEnabled
         item = self.itemFromIndex(index)
         return item.flags() if item else Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsEditable
 
@@ -1741,7 +2111,16 @@ class QStandardItemModel(QAbstractItemModel):
 
     def setHorizontalHeaderItem(self, c, item):
         self._cols = max(self._cols, c + 1)
+        self.__dict__.setdefault('_tops', {})[c] = item
         self.setHeaderData(c, Qt.Horizontal, item.text())
+
+    def horizontalHeaderItem(self, c):
+        if c not in self.__dict__.setdefault('_tops', {}):
+            text = self.headerData(c, Qt.Horizontal, Qt.DisplayRole)
+            if text is None or c >= self.columnCount():
+                return None
+            self._tops[c] = QStandardItem(str(text))
+        return self._tops[c]
 
     def findItems(self, text, flags=Qt.MatchExactly, column=0):
         same = (lambda t: text.lower() in t.lower()) if int(flags) & 7 == 1 else (lambda t: t == text)
@@ -1756,6 +2135,107 @@ class QStandardItemModel(QAbstractItemModel):
         self.layoutChanged.emit()
 
 
+def _font_names(data):
+    """The family names a TrueType or OpenType file gives itself."""
+    count, out = int.from_bytes(data[4:6], 'big'), []
+    for i in range(count):
+        at = 12 + 16 * i
+        if data[at:at + 4] == b'name':
+            t = int.from_bytes(data[at + 8:at + 12], 'big')
+            n, text = int.from_bytes(data[t + 2:t + 4], 'big'), t + int.from_bytes(data[t + 4:t + 6], 'big')
+            for k in range(n):
+                platform, _, _, what, size, off = (int.from_bytes(data[t + 6 + 12 * k + 2 * j:t + 8 + 12 * k + 2 * j], 'big') for j in range(6))
+                if what == 1:
+                    raw = data[text + off:text + off + size]
+                    name = raw.decode('utf-16-be' if platform in (0, 3) else 'latin-1', 'replace')
+                    if name not in out:
+                        out.append(name)
+    return out
+
+
+class QFontDatabase(Checked):
+    _own = []
+
+    @staticmethod
+    def addApplicationFont(path):
+        data = resource(path)
+        return QFontDatabase.addApplicationFontFromData(data) if data else -1
+
+    @staticmethod
+    def addApplicationFontFromData(data):
+        data = bytes(data)
+        names = _font_names(data) if data[:4] in (b'\0\1\0\0', b'OTTO', b'true') else []
+        if not names:
+            return -1
+        if _dom.real():
+            from js import FontFace
+            from pyodide.ffi import to_js
+
+            for n in names:
+                face = FontFace.new(n, to_js(data))
+                _host.bridge.document.fonts.add(face)
+                face.load()
+        QFontDatabase._own.append(names)
+        return len(QFontDatabase._own) - 1
+
+    @staticmethod
+    def applicationFontFamilies(i):
+        return QFontDatabase._own[i] if 0 <= i < len(QFontDatabase._own) else []
+
+    @staticmethod
+    def removeApplicationFont(i):
+        return 0 <= i < len(QFontDatabase._own)
+
+    @staticmethod
+    def families(*_):
+        return sorted({n for names in QFontDatabase._own for n in names} | {'monospace', 'sans-serif', 'serif', 'system-ui'})
+
+    @staticmethod
+    def systemFont(kind):
+        return QFont('monospace' if kind == QFontDatabase.SystemFont.FixedFont else 'system-ui')
+
+    def hasFamily(self, name):
+        return name in self.families()
+
+    def styles(self, name):
+        return ['Regular', 'Italic', 'Bold', 'Bold Italic']
+
+
+scoped(QFontDatabase, 'SystemFont', GeneralFont=0, FixedFont=1, TitleFont=2, SmallestReadableFont=3)
+
+
+class QTextOption(Checked):
+    def __init__(self, align=Qt.AlignLeft):
+        self._v = dict(alignment=align, wrapMode=1, flags=0, tabStopDistance=80.0, textDirection=0)
+
+    def alignment(self):
+        return self._v['alignment']
+
+    def wrapMode(self):
+        return self._v['wrapMode']
+
+    def flags(self):
+        return self._v['flags']
+
+    def setAlignment(self, v):
+        self._v['alignment'] = v
+
+    def setWrapMode(self, v):
+        self._v['wrapMode'] = v
+
+    def setFlags(self, v):
+        self._v['flags'] = v
+
+    def setTabStopDistance(self, v):
+        self._v['tabStopDistance'] = v
+
+    def setTextDirection(self, v):
+        self._v['textDirection'] = v
+
+
+scoped(QTextOption, 'WrapMode', NoWrap=0, WordWrap=1, ManualWrap=2, WrapAnywhere=3, WrapAtWordBoundaryOrAnywhere=4)
+
+
 def _late(name):
     """QAction moved from QtWidgets to QtGui in Qt 6; it is found in both."""
     if name in ('QAction', 'QActionGroup', 'QShortcut'):
@@ -1767,3 +2247,94 @@ def _late(name):
 
 _missing = module_getattr(__name__)
 __getattr__ = _late
+
+complete(globals())
+
+
+def qRgba(r, g, b, a):
+    return (a & 255) << 24 | (r & 255) << 16 | (g & 255) << 8 | b & 255
+
+
+def qRgb(r, g, b):
+    return qRgba(r, g, b, 255)
+
+
+def qRed(c):
+    return c >> 16 & 255
+
+
+def qGreen(c):
+    return c >> 8 & 255
+
+
+def qBlue(c):
+    return c & 255
+
+
+def qAlpha(c):
+    return c >> 24 & 255
+
+
+def qGray(*a):
+    r, g, b = a if len(a) == 3 else (qRed(a[0]), qGreen(a[0]), qBlue(a[0]))
+    return (r * 11 + g * 16 + b * 5) // 32
+
+
+class QMovie(QObject):
+    """A moving picture (GIF): a label shows it, and the browser plays it."""
+
+    frameChanged, started, finished, stateChanged = pyqtSignal(int), pyqtSignal(), pyqtSignal(), pyqtSignal(object)
+
+    def __init__(self, *a):
+        super().__init__(next((v for v in a if isinstance(v, QObject)), None))
+        self._on, self._size, self._shown = False, None, []
+        self.setFileName(next((v for v in a if isinstance(v, str)), ''))
+
+    def setFileName(self, name):
+        self._name, self._picture = name, QPixmap(name) if name else QPixmap()
+
+    def fileName(self):
+        return self._name
+
+    def isValid(self):
+        return not self._picture.isNull()
+
+    def currentPixmap(self):
+        return self._picture
+
+    currentImage = currentPixmap
+
+    def setScaledSize(self, size):
+        self._size = size
+        self._show()
+
+    def scaledSize(self):
+        return self._size or QSize()
+
+    def start(self):
+        self._on = True
+        self._show()
+        self.started.emit()
+
+    def stop(self):
+        self._on = False
+        self._show()
+
+    def setPaused(self, on):
+        self._on = not on
+
+    def state(self):
+        return QMovie.MovieState(2 if self._on else 0)
+
+    def _show(self):
+        for label in self._shown:
+            label._play(self)
+
+    def setSpeed(self, *_):
+        pass
+
+    setCacheMode = jumpToFrame = setBackgroundColor = setSpeed
+
+
+scoped(QMovie, 'MovieState', NotRunning=0, Paused=1, Running=2)
+scoped(QMovie, 'CacheMode', CacheNone=0, CacheAll=1)

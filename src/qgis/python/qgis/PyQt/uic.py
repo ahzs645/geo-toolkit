@@ -33,6 +33,9 @@ def _enum(text, owner=None):
 
 class _Reader:
     def __init__(self, source, folder='', translate=None, package=''):
+        if isinstance(source, (str, os.PathLike)) and not os.path.exists(source):  # Windows and macOS find a name whatever its capitals
+            near = os.path.dirname(source) or '.'
+            source = next((os.path.join(near, n) for n in (os.listdir(near) if os.path.isdir(near) else ()) if n.lower() == os.path.basename(source).lower()), source)
         self.root = ElementTree.parse(source).getroot()
         self.folder, self.package, self.context = folder, package, self.root.findtext('class') or ''
         self.custom = {c.findtext('class'): (c.findtext('extends') or 'QWidget', c.findtext('header') or '')
@@ -47,14 +50,21 @@ class _Reader:
             found = m.__dict__.get(name)
             if found:
                 return found
-        from .. import gui
+        from .. import gui, utils
 
+        if name in ('QWebEngineView', 'QWebView'):
+            from . import _web
+
+            return getattr(_web, name)
         if name in self.custom:
             header = self.custom[name][1]
             module = header.removesuffix('.h').replace('/', '.')
             found = gui.__dict__.get(name)
             if found:
                 return found
+            top = module.split('.')[0]
+            if top in utils.plugins_metadata_parser or top in sys.modules and top != 'qgis':  # the plugin's own
+                return getattr(importlib.import_module(module), name)
             tries = [module, *([f'{self.package}.{module}'] if self.package else [])]
             if self.folder and self.folder not in sys.path:
                 sys.path.append(self.folder)
@@ -204,6 +214,12 @@ class _Reader:
                 self.properties(child, a)
             elif child.tag == 'actiongroup':
                 self.keep(child.get('name'), QtWidgets.QActionGroup(self.top))
+        if el.find('addaction') is not None:
+            self.later.append(lambda: self.actions(el, w))  # a form's actions come after its widgets
+        self.headers(attributes, w)
+        return w
+
+    def actions(self, el, w):
         for a in el.findall('addaction'):
             n = a.get('name')
             if n == 'separator':
@@ -211,8 +227,6 @@ class _Reader:
             elif n in self.named:
                 t = self.named[n]
                 w.addAction(t.menuAction() if isinstance(t, QtWidgets.QMenu) else t)
-        self.headers(attributes, w)
-        return w
 
     def headers(self, attributes, w):
         for name, a in attributes.items():

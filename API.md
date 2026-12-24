@@ -17,6 +17,7 @@ not a promise that every historical module is stable.
 | `/analysis`                          | Layer overlays that keep attributes (`clipLayer`, `intersectLayers`, `eraseLayer`, `identityLayers`, `unionLayers`, `updateLayer`, `dissolveLayer`); cruise plot layouts (`cruiseGrid`, `cruiseLine`); neighbouring polygons (`buildQueenContiguity`, `weightsForValues`); grid operations (`slopePercent`, `burnPolygon`, `burnLine`, `distanceToMarked`, `costDistance`, `inverseDistance`, `focal3`, `labelPatches`); contours (`gridContours` for printed sheets, `contourLines` as features at exactly the interval asked for, `contourPolygons` for the areas between them); surface grids and water flow (`fillDepressions`, `conditionDrainageSurface`, `flowDirections`, `flowAccumulation`, `extractStreams`, `routeSurface`)                                                                                                                                                 |
 | `/vector-files`, `/bc-albers`        | `createVectorFiles(loadGdal)`: list and read the layers of File Geodatabases, shapefiles, GeoPackages, GeoJSON, KML and zips of them, and write a File Geodatabase; `detectDatasets`, `expandZips`; `lngLatToAlbers`, `albersToLngLat`, `trueNorthAt`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | GDAL as WebAssembly, supplied by the application (gdal3.js); not downloaded to read most File Geodatabases               |
 | `/file-geodatabase`                  | `FileGeodatabase` (`layerNames`, `layer`, `read` with fields, boxes, heights, curve deviation, progress and an abort signal), `blobSource`, `DamagedGeodatabase`, `UnsupportedGeodatabase`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | None                                                                                                                     |
+| `/qgis` | [QGIS plugins, unmodified](#running-qgis-plugins): `startQgis`, `QgisHost`, `OfferedLayer`, `OfferedRaster`, `readPluginZip`, `readMetadata`, `openGeoTiff`, `canWait`; `/qgis/qt.css` | Pyodide 314 or later, supplied by the application; `maplibre-gl` for the map |
 | `/catalogue`                         | BC Data Catalogue: `searchCatalogue`, `catalogueRecord`, `readRecord` (licence, audience, `access` and the ways in, best first); `browseServer`, `serviceLayers`, `loadLayer` for the features of a WFS or ArcGIS REST layer in a box; `ServiceError`; `LayerSource`, `LoadedLayer`, `ServiceAccess`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `/credentials`                       | `createCredentials`: one credential per service origin, in memory (ArcGIS token, OAuth bearer, HTTP basic, API-key header), with an optional gateway and persistence; `arcgisSignIn`, `serviceOrigin`; `Credential`, `CredentialSummary`, `CredentialGateway`, `CredentialPersistence`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `/calculations`                      | `scoreRecords`, `normalizeValues`, coverage, drivers, sensitivity, geographic (`haversineKm`, `greatCircleArc`, `geometryBounds`, `featureCollectionBounds`), timeline and join helpers (`crosswalkResolver`, `groupByJoin`, `groupValue`, `joinDiagnostics`, `canEncodeAsArea`); sun and moon (`sunPosition`, `solarEvents`, `skyLightAt`, `moonPhase`, `moonPosition`, `moonTimes`, `zonedTime`, `zonedClock`); GPS tracks (`parseTrackFile`, `parseGpx`, `parseTcx`, `parseFit`, `trackStats`, `trackProgress`, `simplifyTrack`, `trackToGpx`); magnetic declination (`magneticField`, `magneticDeclination`), bearings (`normalizeBearing`, `trueToMagnetic`, `magneticToTrue`, `bearingInReference`, `formatBearing`, `cardinalDirection`) and Munter travel times (`munterHours`, `profileTravelTime`, `calibrateMunterRate`, `formatDuration`); their configuration/result types | None                                                                                                                     |
@@ -220,6 +221,54 @@ const { features, unreadable } = await gdb.read('Blocks', { fields: ['NAME'], bo
 Check `unreadable`: those features are returned without a shape. Tables the geodatabase does not list itself (a
 network dataset's or a raster's internal ones) are not shown. Layers compressed in ArcGIS Pro (`.cdf`) must be
 uncompressed there first; `UnsupportedGeodatabase` says so. Dates have no time zone, as stored.
+
+## Running QGIS plugins
+
+`/qgis` runs QGIS plugins in the page, unmodified. A plugin is Python written against QGIS's and Qt's classes; here
+those classes are answered by Python that draws Qt's windows with HTML and gets its map, data, files, projections and
+geometry from the page. The plugin doesn't know or care where the data comes from: the application supplies it.
+
+The application loads [Pyodide](https://pyodide.org) (314 or later) and passes it in:
+
+```ts
+import { loadPyodide } from 'pyodide'
+import { startQgis } from '@pgmaps/geo-toolkit/qgis'
+import '@pgmaps/geo-toolkit/qgis/qt.css'
+
+const qgis = await startQgis({
+  pyodide: await loadPyodide({ indexURL: '/pyodide/' }),
+  host: {
+    places: { windows: main, bars, messages, status, docks: { right } }, // elements for windows, menus and panels
+    map, // a MapLibre map
+    openLayer: (uri, provider) => (uri === 'stands' ? { geojson: stands, crs: 'EPSG:3005' } : null),
+    error: (message, traceback) => report(message, traceback),
+  },
+})
+await qgis.addLayer('Stands', { geojson: stands, save: (rows) => keep(rows) })
+const facts = await qgis.addPlugin(zip) // name, version, licence, compiled libraries it carries
+await qgis.startPlugin(facts.id)
+```
+
+`QgisHost` lists everything an application can supply; only `places` is required. Layers go in with `addLayer` and
+`addRaster`, or are found by `openLayer` and `openRaster` when a plugin opens an address of its own. GeoPackage,
+shapefile, GeoJSON, CSV, KML and GeoTIFF files that the person picks or a plugin writes are read and written here,
+through `qgis.core` and through `osgeo.ogr`, `osr` and `gdal`. Files a plugin saves are downloaded unless `saved`
+takes them, and settings last for the visit unless `settings` keeps them.
+
+**Trust.** Plugins are not sandboxed: they run with the page's rights and can reach whatever its scripts can. Start only
+plugins the person chose, never from a link alone, and don't run them on a page that holds credentials they shouldn't
+see.
+
+**Licences.** This package contains no QGIS or Qt code, icons or help text, and no plugins. Most QGIS plugins are GPL:
+let people bring their own copy, or read the licence (`facts.licence`) before passing one on.
+
+**What it can't do.** A call that isn't there fails with `NotInBrowser` and its exact name, and `qgis.missing()` counts
+them. Programs a plugin starts, compiled libraries, databases and print layouts don't work. Servers must allow requests
+from other sites (CORS). A plugin that opens a dialog and waits for it needs a browser with WebAssembly stack switching
+(`qgis.canWait`). NumPy and the like come from Pyodide when a plugin imports them, and a few pure Python packages from
+PyPI, unless `packages` is `false`. QGIS's icons are GPL, so give your own through `themeIcon` or buttons show their text.
+
+`src/qgis/conformance.test.ts` compares the answers with those of QGIS 3.44 and GDAL; it also lists the differences.
 
 ## Finding and loading British Columbia's public layers
 

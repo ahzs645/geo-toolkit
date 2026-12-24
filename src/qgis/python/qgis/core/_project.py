@@ -385,7 +385,9 @@ class QgsRelationManager(QObject):
 
 
 class _Empty(QObject):
-    """Managers of things this layer doesn't have (print layouts, themes...): there are none."""
+    """Managers of things this layer doesn't have (print layouts, reports...): there are none."""
+
+    layoutAdded, layoutAboutToBeRemoved, layoutRemoved, layoutRenamed = pyqtSignal(str), pyqtSignal(str), pyqtSignal(str), pyqtSignal(object, str)
 
     def __init__(self, what):
         super().__init__(None)
@@ -524,8 +526,10 @@ class QgsProject(QgsMapLayerStore):
     legendLayersAdded = pyqtSignal(object)
     readProject = pyqtSignal(object)
     writeProject = pyqtSignal(object)
+    readProjectWithContext = pyqtSignal(object, object)
     projectSaved = pyqtSignal()
     cleared = pyqtSignal()
+    removeAll = pyqtSignal()
     aboutToBeCleared = pyqtSignal()
     crsChanged = pyqtSignal()
     ellipsoidChanged = pyqtSignal(str)
@@ -596,8 +600,8 @@ class QgsProject(QgsMapLayerStore):
 
     def addMapLayers(self, layers, addToLegend=True, takeOwnership=True):
         new = super().addMapLayers(layers)
-        if not self._crs.isValid() and new and new[0].crs().isValid() and _host.bridge is None:
-            self.setCrs(new[0].crs(), True)
+        if self.__dict__.get('_follow') and new and new[0].crs().isValid() and len(self._layers) == len(new):
+            self.setCrs(new[0].crs(), True)  # the desktop's setting: the first layer decides the map's system
         for x in new:
             x._project = self
             self._note(x, 'added')
@@ -674,6 +678,7 @@ class QgsProject(QgsMapLayerStore):
         return self._crs
 
     def setCrs(self, crs, adjustEllipsoid=False):
+        self._follow = False
         self._crs = QgsCoordinateReferenceSystem(crs)
         if adjustEllipsoid and self._crs.isValid():
             self.setEllipsoid(self._crs.ellipsoidAcronym())
@@ -761,6 +766,7 @@ class QgsProject(QgsMapLayerStore):
 
     def clear(self):
         self.aboutToBeCleared.emit()
+        self.removeAll.emit()
         self.removeAllMapLayers()
         self._root.removeAllChildren()
         self._entries, self._vars, self._file, self._title = {}, {}, '', ''
@@ -775,6 +781,9 @@ class QgsProject(QgsMapLayerStore):
 
     def error(self):
         return ''
+
+    def setBadLayerHandler(self, handler):
+        self._bad = handler
 
     def customVariables(self):
         return dict(self._vars)
@@ -1014,6 +1023,20 @@ class QgsVectorFileWriter(QgsFeatureSink):
             data = _csv(layer).encode()
         elif driver == 'KML':
             data = _kml(layer, name or os.path.splitext(os.path.basename(path))[0]).encode()
+        elif driver == 'GPKG':
+            from ._files import write_gpkg
+
+            write_gpkg(layer, path, name or os.path.splitext(os.path.basename(path))[0], mode)
+            _wrote(path)
+            return
+        elif driver == 'ESRI Shapefile':
+            from ._files import write_shp
+
+            write_shp(layer, path, 1)
+            for ext in ('.shp', '.shx', '.dbf', '.prj', '.cpg'):
+                if os.path.exists(os.path.splitext(path)[0] + ext):
+                    _wrote(os.path.splitext(path)[0] + ext)
+            return
         else:
             make = getattr(_host.bridge, 'writeLayer', None) if _host.bridge is not None else None
             if not make:

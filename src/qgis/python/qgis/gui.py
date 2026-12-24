@@ -1,21 +1,21 @@
 """qgis.gui for the browser: the map canvas over the page's own map, map tools, rubber bands, and QGIS's extra widgets."""
 import json
 import math
-import os
 
 from . import _dom, _host
-from ._enums import scoped
-from .PyQt.QtCore import NULL, QAbstractItemModel, QEvent, QModelIndex, QObject, QPointF, QRectF, QSize, Qt, QUrl, pyqtSignal
-from .PyQt.QtGui import QBrush, QColor, QCursor, QIcon, QMouseEvent, QPainter, QPainterPath, QPen, QPolygonF
+from ._enums import complete, scoped
+from .PyQt.QtCore import NULL, QAbstractItemModel, QModelIndex, QObject, QPointF, QRectF, QSize, Qt, pyqtSignal
+from .PyQt.QtGui import QBrush, QColor, QCursor, QFont, QIcon, QMouseEvent, QPainter, QPainterPath, QPen, QPolygonF
 from .PyQt.QtWidgets import (QAction, QCheckBox, QColorDialog, QComboBox, QDateTimeEdit, QDialog, QDialogButtonBox, QDockWidget, QDoubleSpinBox,
-                             QFileDialog, QFrame, QGraphicsItem, QGraphicsPixmapItem, QGraphicsScene, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
-                             QLineEdit, QMenu, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox, QTextEdit,
-                             QToolButton, QTreeView, QVBoxLayout, QWidget)
-from .core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsCsException, QgsExpression, QgsExpressionContext,
-                   QgsFeature, QgsFeatureRequest, QgsFieldProxyModel, QgsGeometry, QgsGradientColorRamp, QgsLayerTreeGroup, QgsLayerTreeLayer,
+                             QFileDialog, QFontComboBox, QFrame, QGraphicsItem, QGraphicsScene, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
+                             QLineEdit, QMenu, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSlider, QSpinBox, QTextEdit,
+                             QStackedWidget, QToolButton, QTreeView, QVBoxLayout, QWidget)
+from .core import (Qgis, QgsAbstractGeocoderLocatorFilter, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsCsException, QgsExpression, QgsExpressionContext,
+                   QgsFeature, QgsFeatureRequest, QgsFieldProxyModel, QgsGeometry, QgsLayerTreeGroup, QgsLayerTreeLayer,
                    QgsMapLayer, QgsMapLayerProxyModel, QgsMapSettings, QgsMapToPixel, QgsPointXY, QgsProject, QgsProperty, QgsRectangle,
-                   QgsRenderContext, QgsVectorLayer, QgsWkbTypes)
+                   QgsRenderContext, QgsTextFormat, QgsVectorLayer, QgsWkbTypes)
 from .core._enums import Named
+from .core._style import _drawn
 
 _WEB = 6378137.0 * math.pi  # half the width of the web map, in its metres
 
@@ -45,7 +45,7 @@ class _PageMapToPixel(QgsMapToPixel):
 
     def toMapCoordinates(self, *p):
         q = QgsMapToPixel.toMapCoordinates(self, *p)
-        return self._ct.transform(q, QgsCoordinateTransform.TransformDirection.ReverseTransform) if self._ct is not None else q
+        return self._ct.transform(q, QgsCoordinateTransform.ReverseTransform) if self._ct is not None else q
 
     toMapCoordinatesF = toMapPoint = toMapCoordinates
 
@@ -166,6 +166,9 @@ class QgsMapCanvas(QWidget):
         return self.getCoordinateTransform().mapUnitsPerPixel()
 
     def extent(self):
+        asked = self.__dict__.get('_asked')
+        if asked and asked[1] == self._view and asked[2] == self._crs:
+            return QgsRectangle(asked[0])
         t, w, h = self.getCoordinateTransform(), self._view['width'], self._view['height']
         try:
             pts = [t.toMapCoordinates(x, y) for x, y in ((0, 0), (w / 2, 0), (w, 0), (w, h / 2), (w, h), (w / 2, h), (0, h), (0, h / 2))]
@@ -186,6 +189,10 @@ class QgsMapCanvas(QWidget):
         b = self._to_web().transformBoundingBox(r) if self._crs.isValid() else r
         w, h = max(self._view['width'], 1), max(self._view['height'], 1)
         self._look(x=b.center().x(), y=b.center().y(), unit=max(b.width() / w, b.height() / h, 1e-4))
+        # The page's map is turned a little against the project's grid. Until it moves, its extent is the one asked for, widened to its shape.
+        if not self._view.get('bearing') and abs(self._view['x'] - b.center().x()) < self._view['unit']:
+            k, c = max(r.width() / w, r.height() / h), r.center()
+            self._asked = QgsRectangle(c.x() - k * w / 2, c.y() - k * h / 2, c.x() + k * w / 2, c.y() + k * h / 2), dict(self._view), self._crs
 
     def setReferencedExtent(self, r):
         self.setExtent(QgsCoordinateTransform(r.crs(), self._crs).transformBoundingBox(r))
@@ -696,8 +703,9 @@ class QgsMapTool(QObject):
     deactivated = pyqtSignal()
     reactivated = pyqtSignal()
 
-    def __init__(self, canvas):
-        super().__init__(None)
+    def __init__(self, canvas, **kw):
+        self.__dict__['_canvas'] = canvas
+        super().__init__(None, **kw)
         self._canvas, self._cursor, self._action, self._button, self._tool_name = canvas, None, None, None, ''
 
     def canvas(self):
@@ -818,6 +826,211 @@ class QgsMapToolEmitPoint(QgsMapTool):
 
     def canvasPressEvent(self, e):
         self.canvasClicked.emit(self.toMapCoordinates(e.pos()), e.button())
+
+
+class QgsMapToolEdit(QgsMapTool):
+    """The base of plugins' editing tools."""
+
+    def currentVectorLayer(self):
+        return self._canvas.currentLayer()
+
+    @staticmethod
+    def digitizingFillColor():
+        return QColor(254, 178, 76, 63)
+
+    @staticmethod
+    def digitizingStrokeColor():
+        return QColor(254, 58, 29, 178)
+
+    @staticmethod
+    def digitizingStrokeWidth():
+        return 1
+
+    def createRubberBand(self, kind=2, alternativeBand=False):
+        band = QgsRubberBand(self._canvas, kind)
+        band.setColor(QColor(255, 0, 0, 120 if alternativeBand else 200))
+        band.setWidth(1)
+        return band
+
+    createGeometryRubberBand = createRubberBand
+
+    def notifyNotVectorLayer(self):
+        self.messageEmitted.emit('No active vector layer', 1)
+
+    def notifyNotEditableLayer(self):
+        self.messageEmitted.emit('Layer not editable', 1)
+
+    def flags(self):
+        return QgsMapTool.Flag.EditTool
+
+
+class QgsMapToolAdvancedDigitizing(QgsMapToolEdit):
+    """An editing tool whose events are called `cadCanvas…`. There is no panel to type distances and angles into."""
+
+    def __init__(self, canvas, cadDockWidget=None, **kw):
+        super().__init__(canvas, **kw)
+        self._cad = cadDockWidget
+
+    def cadDockWidget(self):
+        return self._cad
+
+    def _nothing(self, *_):
+        pass
+
+    setAdvancedDigitizingAllowed = setAutoSnapEnabled = setUseSnappingIndicator = setLayer = _nothing
+    cadCanvasPressEvent = cadCanvasMoveEvent = cadCanvasReleaseEvent = _nothing
+
+    def isAdvancedDigitizingAllowed(self):
+        return False
+
+    isAutoSnapEnabled = useSnappingIndicator = isAdvancedDigitizingAllowed
+
+    def canvasPressEvent(self, e):
+        self.cadCanvasPressEvent(e)
+
+    def canvasMoveEvent(self, e):
+        self.cadCanvasMoveEvent(e)
+
+    def canvasReleaseEvent(self, e):
+        self.cadCanvasReleaseEvent(e)
+
+
+class QgsMapToolCapture(QgsMapToolAdvancedDigitizing):
+    """Draws a point, a line or an area: a click adds a corner, a right click ends it, Backspace takes one back."""
+
+    def __init__(self, canvas, cadDockWidget=None, mode=0, **kw):
+        super().__init__(canvas, cadDockWidget, **kw)
+        self._as, self._at, self._drawn, self._loose = mode, [], None, None
+
+    def mode(self):
+        return self._as
+
+    def capabilities(self):
+        return QgsMapToolCapture.Capability(0)
+
+    def size(self):
+        return len(self._at)
+
+    def points(self):
+        return [QgsPointXY(p) for p in self._at]
+
+    pointsZM = points
+
+    def isCapturing(self):
+        return bool(self._at)
+
+    def startCapturing(self):
+        pass
+
+    def addVertex(self, p, *_):
+        self._at.append(QgsPointXY(p))
+        self._show()
+        return 0
+
+    def undo(self, *_):
+        if self._at:
+            self._at.pop()
+            self._show()
+
+    def closePolygon(self):
+        if len(self._at) > 2:
+            self._at.append(QgsPointXY(self._at[0]))
+
+    def stopCapturing(self):
+        self._at = []
+        self._show()
+
+    clean = stopCapturing
+
+    def deactivate(self):
+        self.stopCapturing()
+        super().deactivate()
+
+    def _show(self, more=None):
+        area = self._as == QgsMapToolCapture.CaptureMode.CapturePolygon
+        if self._drawn is None:
+            self._drawn = self.createRubberBand(2 if area else 1)
+        self._drawn.reset(2 if area else 1)
+        for p in self._at + ([more] if more is not None and self._at else []):
+            self._drawn.addPoint(p)
+
+    def cadCanvasMoveEvent(self, e):
+        if self._at:
+            self._show(e.mapPoint())
+
+    def cadCanvasReleaseEvent(self, e):
+        M = QgsMapToolCapture.CaptureMode
+        if e.button() == Qt.MouseButton.LeftButton:
+            if self._as == M.CapturePoint:
+                g = QgsGeometry.fromPointXY(e.mapPoint())
+                self.geometryCaptured(g)
+                self.pointCaptured(g.constGet())
+            else:
+                self.addVertex(e.mapPoint())
+        elif e.button() == Qt.MouseButton.RightButton:
+            at = self._at
+            self.stopCapturing()
+            if len(at) >= (3 if self._as == M.CapturePolygon else 2):
+                g = QgsGeometry.fromPolygonXY([at + at[:1]]) if self._as == M.CapturePolygon else QgsGeometry.fromPolylineXY(at)
+                self.geometryCaptured(g)
+                (self.polygonCaptured if self._as == M.CapturePolygon else self.lineCaptured)(g.constGet())
+            else:
+                self._stopped()
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key.Key_Backspace, Qt.Key.Key_Delete):
+            self.undo()
+            e.accept()
+        elif e.key() == Qt.Key.Key_Escape:
+            self.stopCapturing()
+            self._stopped()
+
+    def _stopped(self):
+        pass
+
+    def geometryCaptured(self, geometry):
+        pass
+
+    pointCaptured = lineCaptured = polygonCaptured = geometryCaptured
+
+
+scoped(QgsMapToolCapture, 'CaptureMode', CaptureNone=0, CapturePoint=1, CaptureLine=2, CapturePolygon=3)
+scoped(QgsMapToolCapture, 'Capability', NoCapabilities=0, SupportsCurves=1, ValidateGeometries=2, flag=True)
+
+
+class QgsMapToolDigitizeFeature(QgsMapToolCapture):
+    digitizingCompleted = pyqtSignal(object)
+    digitizingCanceled, digitizingFinished = pyqtSignal(), pyqtSignal()
+
+    def __init__(self, canvas, cadDockWidget=None, mode=0):
+        super().__init__(canvas, cadDockWidget, mode)
+        self._into = None
+
+    def setLayer(self, layer):
+        self._into = layer
+
+    def activate(self):
+        layer = self._into or self._canvas.currentLayer()
+        if not int(self._as) and layer is not None and hasattr(layer, 'geometryType'):
+            self._as = QgsMapToolCapture.CaptureMode(int(layer.geometryType()) + 1)
+        super().activate()
+
+    def geometryCaptured(self, geometry):
+        layer = self._into or self._canvas.currentLayer()
+        f = QgsFeature(layer.fields()) if layer is not None and hasattr(layer, 'fields') else QgsFeature()
+        if layer is not None:
+            geometry.transform(QgsCoordinateTransform(self._canvas.mapSettings().destinationCrs(), layer.crs(), QgsProject.instance()))
+        f.setGeometry(geometry)
+        self.digitizingCompleted.emit(f)
+        self.digitizingFinished.emit()
+
+    def _stopped(self):
+        self.digitizingCanceled.emit()
+        self.digitizingFinished.emit()
+
+    def deactivate(self):
+        super().deactivate()
+        self.digitizingFinished.emit()
 
 
 class QgsMapToolPan(QgsMapTool):
@@ -942,7 +1155,6 @@ class QgsMapToolIdentifyFeature(QgsMapToolIdentify):
         got = self.identify(e.x(), e.y(), [self._layer] if self._layer else [])
         if got:
             self.featureIdentified.emit(got[0].mFeature)
-            self.featureIdentified.emit(got[0].mFeature.id()) if False else None
 
 
 # Things drawn over the map
@@ -1251,13 +1463,23 @@ class QgsRubberBand(QgsMapCanvasItem):
         return self._px
 
     def setSymbol(self, s):
-        self.setColor(s.color())
+        self._symbol = s
+        self.update()
+
+    def symbol(self):
+        return self.__dict__.get('_symbol')
 
     def paint(self, p, *_):
         flat = [(x + self._moved[0], y + self._moved[1]) for part in self._parts for r in part for x, y in r]
         if not flat:
             return
         pts = self.mMapCanvas.getCoordinateTransform()._many(flat)
+        if self.symbol() is not None and getattr(_host.bridge, 'paintSymbol', None):
+            pts, parts = iter(pts), []
+            for part in self._parts:
+                parts.append([[next(pts) for _ in r] for r in part])
+            _host.bridge.paintSymbol(p._ctx, json.dumps({'steps': _drawn(self._symbol), 'kind': int(self._type), 'parts': parts}))
+            return
         path, n, shapes = QPainterPath(), 0, []
         for part in self._parts:
             for r in part:
@@ -1934,7 +2156,7 @@ class QgsFilterLineEdit(QLineEdit):
         return self._null
 
     def value(self):
-        return NULL if self.isNull() else self.text()
+        return '' if self.isNull() else self.text()
 
     def setValue(self, v):
         self.setText(self._null if v is None or v == NULL else str(v))
@@ -2305,7 +2527,7 @@ class QgsProjectionSelectionWidget(QWidget):
         p = QgsProject.instance().crs()
         for c, name in ((p, 'Project CRS'), (QgsCoordinateReferenceSystem('EPSG:4326'), 'Default CRS')):
             if c.isValid():
-                self._box.addItem(f'{name}: {self._name(c)}', c.authid())
+                self._box.addItem(f'{name}: {self._label(c)}', c.authid())
         self._box.setCurrentIndex(-1)
         self._box.currentIndexChanged.connect(lambda i: self.setCrs(QgsCoordinateReferenceSystem(self._box.itemData(i))) if i >= 0 else None)
         b = QToolButton()
@@ -2316,7 +2538,7 @@ class QgsProjectionSelectionWidget(QWidget):
         lay.addWidget(b)
 
     @staticmethod
-    def _name(c):
+    def _label(c):
         return f'{c.authid()} - {c.description()}'
 
     def crs(self):
@@ -2329,7 +2551,7 @@ class QgsProjectionSelectionWidget(QWidget):
         old = self._box.blockSignals(True)
         i = self._box.findData(c.authid()) if c.isValid() else -1
         if i < 0 and c.isValid():
-            self._box.addItem(self._name(c), c.authid())
+            self._box.addItem(self._label(c), c.authid())
             i = self._box.count() - 1
         self._box.setCurrentIndex(i)
         self._box.blockSignals(old)
@@ -2440,9 +2662,14 @@ class QgsCollapsibleGroupBoxBasic(QGroupBox):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self._collapsed = False
-        self._mark = _dom.make('button', 'qt-collapse', '▾', type='button', aria_label='Collapse group')
+        self._mark = _dom.make('button', 'qt-collapse', '▾', type='button', aria_label='Collapse group', aria_expanded='true')
         _dom.listen(self._mark, 'click', lambda e: self.setCollapsed(not self._collapsed))
-        self.el.append(self._mark)
+        self._legend.prepend(self._mark)
+        self.setTitle(self._title)
+
+    def setTitle(self, t):
+        super().setTitle(t)
+        _dom.style(self._legend, display='')
 
     def isCollapsed(self):
         return self._collapsed
@@ -2521,17 +2748,304 @@ class QgsPanelWidget(QWidget):
     def panelTitle(self):
         return self.__dict__.get('_panel', '')
 
-    def setDockMode(self, *_):
-        pass
+    def setDockMode(self, on):
+        self._docked = on
 
     def dockMode(self):
-        return True
+        return self.__dict__.get('_docked', False)
 
     def openPanel(self, w):
-        self.showPanel.emit(w)
+        """In place of this panel when it sits in a stack, else in a window of its own."""
+        if self.dockMode():
+            self.showPanel.emit(w)
+            return
+        d = QDialog(self)
+        d.setWindowTitle(w.panelTitle())
+        box = QVBoxLayout(d)
+        box.addWidget(w)
+        w.panelAccepted.connect(lambda *_: d.accept())
+        d.finished.connect(lambda *_: w.panelAccepted.emit(w) if d.result() == 0 else None)
+        d.show()
 
     def acceptPanel(self):
         self.panelAccepted.emit(self)
+
+
+class QgsFontButton(QToolButton):
+    """Shows a font and asks for another: family, size, bold, italic and colour."""
+
+    changed = pyqtSignal()
+
+    def __init__(self, parent=None, dialogTitle='Text Format'):  # noqa: N803
+        super().__init__(parent)
+        self._title, self._way, self._format = dialogTitle, 0, QgsTextFormat()
+        self.clicked.connect(lambda *_: self._ask())
+        self._say()
+
+    def setMode(self, mode):
+        self._way = int(mode)
+
+    def mode(self):
+        return QgsFontButton.Mode(self._way)
+
+    def setDialogTitle(self, t):
+        self._title = t
+
+    def dialogTitle(self):
+        return self._title
+
+    def textFormat(self):
+        return self._format
+
+    def setTextFormat(self, f):
+        self._format = f
+        self._say()
+        self.changed.emit()
+
+    def currentFont(self):
+        return QFont(self._format.font())
+
+    def setCurrentFont(self, font):
+        self._format.setFont(QFont(font))
+        self._say()
+        self.changed.emit()
+
+    def setColor(self, c):
+        self._format.setColor(QColor(c))
+        self._say()
+        self.changed.emit()
+
+    def _taken(self, *_):
+        pass
+
+    setMapCanvas = setMessageBar = setLayer = registerExpressionContextGenerator = setNullFormatString = setShowNullFormat = setNoFormatString = _taken
+
+    def _say(self):
+        f = self._format.font()
+        self.setText(f'{f.family() or "Sans Serif"} {f.pointSizeF() if self._way == 1 and f.pointSizeF() > 0 else self._format.size():g}')
+
+    def _ask(self):
+        d, f = QDialog(self), self.currentFont()
+        d.setWindowTitle(self._title)
+        lay, family, size = QGridLayout(d), QFontComboBox(), QDoubleSpinBox()
+        bold, italic, colour = QCheckBox('Bold'), QCheckBox('Italic'), QgsColorButton()
+        if f.family():
+            family.setCurrentFont(f)
+        size.setRange(0.1, 1000)
+        size.setValue(f.pointSizeF() if self._way == 1 and f.pointSizeF() > 0 else self._format.size())
+        bold.setChecked(f.bold())
+        italic.setChecked(f.italic())
+        colour.setColor(self._format.color())
+        for i, (name, w) in enumerate((('Font', family), ('Size', size), ('', bold), ('', italic), ('Color', colour))):
+            if name == 'Color' and self._way == 1:
+                continue
+            lay.addWidget(QLabel(name), i, 0)
+            lay.addWidget(w, i, 1)
+        b = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        b.accepted.connect(d.accept)
+        b.rejected.connect(d.reject)
+        lay.addWidget(b, 6, 0, 1, 2)
+        if d.exec():
+            f = family.currentFont()
+            f.setPointSizeF(size.value())
+            f.setBold(bold.isChecked())
+            f.setItalic(italic.isChecked())
+            self._format.setFont(f)
+            self._format.setSize(size.value())
+            self._format.setColor(colour.color())
+            self._say()
+            self.changed.emit()
+
+
+scoped(QgsFontButton, 'Mode', ModeTextRenderer=0, ModeQFont=1)
+
+
+class QgsLayoutItemComboBox(QComboBox):
+    """The parts of a print layout: empty, as there are no layouts here."""
+
+    itemChanged = pyqtSignal(object)
+
+    def _none(self, *_):
+        return None
+
+    setCurrentLayout = setItemType = setItemFlags = setItem = setAllowEmptyItem = setExceptedItemList = currentItem = item = _none
+
+
+class QgsPropertyOverrideButton(QToolButton):
+    """The small button beside a setting that takes its value from a field or a formula instead."""
+
+    changed, activated, createAuxiliaryField = pyqtSignal(), pyqtSignal(bool), pyqtSignal()
+
+    def __init__(self, parent=None, layer=None):
+        super().__init__(parent)
+        self._key, self._what, self._prop, self._from = -1, None, QgsProperty(), layer
+        self._makers, self._tied = [], []
+        menu = QMenu(self)
+        menu.aboutToShow.connect(self._fill)
+        self.setMenu(menu)
+        self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._look()
+
+    def init(self, propertyKey, properties, definitions, layer=None, auxiliaryStorageEnabled=False):  # noqa: N803
+        self._key = int(propertyKey)
+        self._what = definitions.get(propertyKey) if isinstance(definitions, dict) else definitions
+        self._from = layer or self._from
+        self.setToProperty(properties.property(propertyKey) if hasattr(properties, 'property') else properties)
+
+    def propertyKey(self):
+        return self._key
+
+    def setVectorLayer(self, layer):
+        self._from = layer
+
+    def vectorLayer(self):
+        return self._from
+
+    def registerExpressionContextGenerator(self, maker):
+        self._makers.append(maker)
+
+    def _tie(self, widget, natural=True, how='on'):
+        self._tied.append((widget, natural, how))
+        self._look()
+
+    def registerEnabledWidget(self, widget, natural=True):
+        self._tie(widget, natural, 'on')
+
+    def registerVisibleWidget(self, widget, natural=True):
+        self._tie(widget, natural, 'seen')
+
+    def registerCheckedWidget(self, widget, natural=True):
+        self._tie(widget, natural, 'checked')
+
+    def registerExpressionWidget(self, widget):
+        self._tie(widget, True, 'text')
+
+    def toProperty(self):
+        return QgsProperty._of(self._prop._kind, self._prop._v, self._prop._on)
+
+    def setToProperty(self, prop):
+        self._prop = QgsProperty._of(prop._kind, prop._v, prop._on) if prop is not None else QgsProperty()
+        self._look()
+
+    def isActive(self):
+        return self._prop.isActive()
+
+    def setActive(self, on):
+        if self._prop and self._prop._on != on:
+            self._prop.setActive(on)
+            self._tell()
+
+    def _tell(self):
+        self._look()
+        self.changed.emit()
+        self.activated.emit(self.isActive())
+
+    def _look(self):
+        on = self.isActive()
+        self.setText('\u03b5' if self._prop._kind == 3 else '\u25a4')
+        self.el.setAttribute('data-on', 'true' if on else 'false')
+        self.setToolTip(f'Taken from: {self._prop.asExpression()}' if on else 'Take the value from a field or an expression')
+        for w, natural, how in self._tied:
+            if how == 'on':
+                w.setEnabled(on == natural)
+            elif how == 'seen':
+                w.setVisible(on == natural)
+            elif how == 'checked':
+                w.setChecked(on == natural)
+            elif hasattr(w, 'setText'):
+                w.setText(self._prop.asExpression() if self._prop else '')
+
+    def _fill(self):
+        menu = self.menu()
+        menu.clear()
+        if self._prop:
+            menu.addAction('Deactivate' if self._prop._on else 'Activate').triggered.connect(lambda *_: self.setActive(not self._prop._on))
+            menu.addSeparator()
+        if self._from is not None:
+            fields = menu.addMenu('Field')
+            for name in self._from.fields().names():
+                fields.addAction(name).triggered.connect(lambda *_, n=name: self._take(QgsProperty.fromField(n)))
+        menu.addAction('Edit\u2026').triggered.connect(lambda *_: self._edit())
+        if self._prop:
+            menu.addAction('Clear').triggered.connect(lambda *_: self._take(QgsProperty()))
+
+    def _take(self, prop):
+        self._prop = prop
+        self._tell()
+
+    def _edit(self):
+        c = self._makers[0].createExpressionContext() if self._makers else None
+        d = QgsExpressionBuilderDialog(self._from, self._prop.asExpression() if self._prop else '', self, 'generic', c)
+        if d.exec():
+            text = d.expressionText()
+            self._take(QgsProperty.fromExpression(text) if text else QgsProperty())
+
+
+class QgsPanelWidgetStack(QWidget):
+    """One panel at a time, with a way back to the one before."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._deep, box, head = [], QVBoxLayout(self), QHBoxLayout()
+        box.setContentsMargins(0, 0, 0, 0)
+        self._back, self._title, self._pages = QToolButton(), QLabel(), QStackedWidget()
+        self._back.setText('\u2039')
+        self._back.setToolTip('Go back')
+        self._back.clicked.connect(lambda *_: self.acceptCurrentPanel())
+        head.addWidget(self._back)
+        head.addWidget(self._title, 1)
+        box.addLayout(head)
+        box.addWidget(self._pages, 1)
+        self._now()
+
+    def _now(self):
+        self._back.setVisible(len(self._deep) > 1)
+        self._title.setVisible(len(self._deep) > 1)
+        if self._deep:
+            self._pages.setCurrentWidget(self._deep[-1])
+            self._title.setText(self._deep[-1].panelTitle())
+
+    def setMainPanel(self, panel):
+        self.takeMainPanel()
+        self._deep = []
+        self.showPanel(panel)
+
+    def mainPanel(self):
+        return self._deep[0] if self._deep else None
+
+    def takeMainPanel(self):
+        panel = self.mainPanel()
+        for w in self._deep:
+            self._pages.removeWidget(w)
+        self._deep = []
+        self._now()
+        return panel
+
+    def currentPanel(self):
+        return self._deep[-1] if self._deep else None
+
+    def showPanel(self, panel):
+        panel.showPanel.connect(self.showPanel)
+        panel.panelAccepted.connect(self.closePanel)
+        self._pages.addWidget(panel)
+        self._deep.append(panel)
+        self._now()
+
+    def closePanel(self, panel):
+        if panel in self._deep[1:]:
+            self._pages.removeWidget(panel)
+            self._deep.remove(panel)
+            self._now()
+
+    def acceptCurrentPanel(self):
+        if len(self._deep) > 1:
+            self._deep[-1].acceptPanel()
+
+    def acceptAllPanels(self):
+        while len(self._deep) > 1:
+            self.acceptCurrentPanel()
+
+    clear = acceptAllPanels
 
 
 class QgsScrollArea(QScrollArea):
@@ -2869,7 +3383,11 @@ class QgsGui(QObject):
     def shortcutsManager():
         return _Kept()
 
-    editorWidgetRegistry = processingGuiRegistry = mapLayerActionRegistry = layoutItemGuiRegistry = dataItemGuiProviderRegistry = shortcutsManager
+    @staticmethod
+    def processingGuiRegistry():
+        return registry()
+
+    editorWidgetRegistry = mapLayerActionRegistry = layoutItemGuiRegistry = dataItemGuiProviderRegistry = shortcutsManager
     sourceSelectProviderRegistry = providerGuiRegistry = annotationItemGuiRegistry = processingRecentAlgorithmLog = shortcutsManager
     historyProviderRegistry = windowManager = shortcutsManager
 
@@ -3016,7 +3534,59 @@ class QgsLayerPropertiesDialog(QDialog):
     pass
 
 
-from ._iface import QgisInterface  # noqa: E402
+class QgsLayoutItemAbstractGuiMetadata:
+    """The base of plugins' own parts for print layouts: their button and their settings."""
 
-_used = QEvent, QRectF, QUrl, os, QCheckBox, QGraphicsPixmapItem, QSizePolicy, QgsGradientColorRamp, QgsProperty, QgisInterface
+    def __init__(self, type, visibleName, groupId='', isNodeBased=False, flags=0, visiblePluralName=''):  # noqa: A002,N803
+        self._type, self._shown, self._group = type, visibleName, groupId
+
+    def type(self):  # noqa: A003
+        return self._type
+
+    def visibleName(self):
+        return self._shown
+
+    def groupId(self):
+        return self._group
+
+
+class QgsLayoutCustomDropHandler(QObject):
+    """The base of plugins' own answers to files dropped on a print layout. The page has no layout window, so it is never asked."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+
+    def handlePaste(self, iface, point, data, items):
+        return False
+
+
+class QgsGeocoderLocatorFilter(QgsAbstractGeocoderLocatorFilter):
+    """An address search that shows what it finds on the map."""
+
+    def __init__(self, name='', displayName='', prefix='', geocoder=None, canvas=None, boundingBox=None):  # noqa: N803
+        super().__init__(name, displayName, prefix, geocoder, boundingBox)
+        self._map = canvas
+
+    def clone(self):
+        return QgsGeocoderLocatorFilter(self._called, self._shown, self._short, self._coder, self._map, self._box)
+
+    def handleGeocodeResult(self, result):
+        box = result.viewport()
+        if box.isNull() or box.isEmpty():
+            box = result.geometry().boundingBox()
+        t = QgsCoordinateTransform(result.crs(), self._map.mapSettings().destinationCrs(), QgsProject.instance())
+        box = t.transformBoundingBox(box)
+        if box.isEmpty():
+            self._map.setCenter(box.center())
+        else:
+            self._map.setExtent(box, True)
+        self._map.refresh()
+        self._map.flashGeometries([result.geometry()], result.crs())
+
+
+from ._toolbox import (QgsAbstractProcessingParameterWidgetWrapper, QgsProcessingAlgorithmDialogBase, QgsProcessingAlgorithmWidgetBase,  # noqa: E402,F401
+                       QgsProcessingContextGenerator, QgsProcessingGui, QgsProcessingGuiRegistry, QgsProcessingParametersGenerator,
+                       QgsProcessingParameterWidgetContext, QgsProcessingParameterWidgetFactoryInterface, registry)
 __getattr__ = _host.module_getattr('qgis.gui', ('Qgs', 'Qgis'))
+
+complete(globals())

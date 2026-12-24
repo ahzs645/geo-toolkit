@@ -509,7 +509,7 @@ class QgsRectangle(Checked):
 
     def asWktPolygon(self):
         a, b, c, d = (_num(v) for v in self._b)
-        return f'POLYGON(({a} {b}, {c} {b}, {c} {d}, {a} {d}, {a} {b}))'
+        return f'Polygon (({a} {b}, {c} {b}, {c} {d}, {a} {d}, {a} {b}))'
 
     def asPolygon(self):
         a, b, c, d = (f'{v:.8f}' for v in self._b)
@@ -555,11 +555,11 @@ _NAMES = {1: 'Point', 2: 'LineString', 3: 'Polygon', 4: 'MultiPoint', 5: 'MultiL
 
 
 def _flat(kind):
-    return int(kind) % 1000 if int(kind) < 0x80000000 else int(kind) - 0x80000000
+    return int(kind) & 0xff if int(kind) < 0 else int(kind) % 1000
 
 
 def _has_z(kind):
-    return int(kind) // 1000 in (1, 3) or int(kind) >= 0x80000000
+    return int(kind) < 0 or int(kind) // 1000 in (1, 3)
 
 
 def _has_m(kind):
@@ -733,7 +733,7 @@ class QgsAbstractGeometry(Checked):
         return QByteArray(_to_wkb(self))
 
     def asJson(self, precision=17):
-        return json.dumps(self._json(precision), separators=(',', ':'))
+        return json.dumps(self._json(precision), separators=(',', ':'), sort_keys=True)
 
     def _json(self, precision=17):
         r = (lambda v: round(v, precision)) if precision < 17 else (lambda v: v)
@@ -1851,7 +1851,7 @@ class QgsGeometry(Checked):
 
     def validateGeometry(self, *_):
         why = _need('why', self)
-        return [QgsGeometry.Error(*json.loads(why))] if why else []
+        return [QgsGeometry.Error(*w) for w in json.loads(why)] if why else []
 
     class Error(Checked):
         def __init__(self, what='', x=None, y=None):
@@ -2117,9 +2117,10 @@ class QgsGeometry(Checked):
     def shortestLine(self, g):
         if self.isEmpty() or g.isEmpty():
             return QgsGeometry()
-        if g.type() == 0 and self.type() == 2 and self._holds(next(g._g._positions())):
-            p = next(g._g._positions())[:2]
-            return QgsGeometry(_make(2, [p, p]))
+        for point, area in ((g, self), (self, g)):
+            if point.type() == 0 and area.type() == 2 and area._holds(next(point._g._positions())):
+                p = next(point._g._positions())[:2]
+                return QgsGeometry(_make(2, [p, p]))
         if self.type() and g.type() and self.intersects(g):
             p = next(self.intersection(g)._g._positions())[:2]
             return QgsGeometry(_make(2, [p, p]))
@@ -2136,12 +2137,9 @@ class QgsGeometry(Checked):
     def interpolate(self, distance):
         if self._g is None:
             return QgsGeometry()
-        line = self
-        if self.type() == 2:
-            line = QgsGeometry(_make(2, self._lines()[0], self._g._z, self._g._m))
-        elif self.type() != 1:
+        if self.type() not in (1, 2):
             return QgsGeometry()
-        parts = line._lines()
+        parts = self._lines()
         run = distance
         for i, pts in enumerate(parts):
             n = _length(pts)
@@ -2154,13 +2152,14 @@ class QgsGeometry(Checked):
     def interpolateAngle(self, distance):
         """The segment's bearing in radians; at a vertex hit exactly, the mean of its two segments'; 0 past the end."""
         run = 0.0
+        ring = self.type() == 2  # a closed line still has a start and an end
         for pts in self._lines():
             if _near(distance, run):
-                return _vertex_angle(pts, 0)
+                return _vertex_angle(pts, 0) if ring else _line_angle(pts[0], pts[1])
             for i in range(1, len(pts)):
                 run += _d(pts[i - 1], pts[i])
                 if _near(run, distance):
-                    return _vertex_angle(pts, i)
+                    return _vertex_angle(pts, i) if ring or i < len(pts) - 1 else _line_angle(pts[i - 1], pts[i])
                 if run > distance:
                     return _line_angle(pts[i - 1], pts[i])
         return 0.0
@@ -2392,8 +2391,9 @@ class QgsGeometry(Checked):
         return self._each(fn)
 
     def smooth(self, iterations=1, offset=0.25, minimumDistance=-1, maxAngle=180):
+        closed = self.type() == 2
+
         def fn(pts):
-            closed = pts[0] == pts[-1]
             for _ in range(iterations):
                 out = [] if closed else [pts[0]]
                 last = len(pts) - 2
@@ -2427,7 +2427,7 @@ class QgsGeometry(Checked):
         return self._each(fn) if self.type() == 1 else QgsGeometry()
 
     def orientedMinimumBoundingBox(self):
-        """The smallest rectangle around, its area, bearing, width and height."""
+        """The smallest rectangle around, its area, the bearing of its longer side, its width and its height (the longer)."""
         hull = _hull(self._g._positions())
         best = (inf,)
         for a, b in zip(hull, hull[1:]):
@@ -2438,7 +2438,7 @@ class QgsGeometry(Checked):
             if w * h < best[0]:
                 box = [(u * c - v * s, u * s + v * c) for u, v in ((min(us), min(vs)), (max(us), min(vs)), (max(us), max(vs)), (
                     min(us), max(vs)))]
-                best = (w * h, box, degrees(t), w, h)
+                best = (w * h, box, degrees(t) if w >= h else degrees(t) + 90, min(w, h), max(w, h))
         if len(best) == 1:
             return QgsGeometry(), 0.0, 0.0, 0.0, 0.0
         return QgsGeometry(_make(3, [[*best[1], best[1][0]]])), best[0], (90 - best[2]) % 180, best[3], best[4]

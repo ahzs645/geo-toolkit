@@ -1,6 +1,6 @@
 """Requests through the page's fetch: the service has to allow the page's address (CORS)."""
 from .. import _host
-from .._enums import scoped
+from .._enums import complete, scoped
 from .._host import Checked, module_getattr
 from .QtCore import QByteArray, QIODevice, QObject, QUrl, pyqtSignal
 
@@ -212,11 +212,38 @@ class QNetworkAccessManager(QObject):
     setCookieJar = setCache = setRedirectPolicy = setTransferTimeout = setProxy
 
     def proxy(self):
-        return None
+        return QNetworkProxy()
 
 
 scoped(QNetworkAccessManager, 'Operation', HeadOperation=1, GetOperation=2, PutOperation=3, PostOperation=4, DeleteOperation=5,
        CustomOperation=6)
+
+
+class QNetworkProxy(Checked):
+    """The browser uses its own proxy settings; a plugin's are kept and have no effect."""
+
+    _app = None
+
+    def __init__(self, kind=None, host='', port=0, user='', password=''):
+        self._v = [kind if kind is not None else QNetworkProxy.ProxyType.DefaultProxy, host, port, user, password]
+
+    @staticmethod
+    def applicationProxy():
+        return QNetworkProxy._app or QNetworkProxy(QNetworkProxy.ProxyType.NoProxy)
+
+    @staticmethod
+    def setApplicationProxy(p):
+        QNetworkProxy._app = p
+
+
+def _fields():
+    for i, n in enumerate(('type', 'hostName', 'port', 'user', 'password')):
+        setattr(QNetworkProxy, n, lambda self, i=i: self._v[i])
+        setattr(QNetworkProxy, 'set' + n[0].upper() + n[1:], lambda self, v, i=i: self._v.__setitem__(i, v))
+
+
+scoped(QNetworkProxy, 'ProxyType', DefaultProxy=0, Socks5Proxy=1, NoProxy=2, HttpProxy=3, HttpCachingProxy=4, FtpCachingProxy=5)
+_fields()
 
 
 class QHttpPart(Checked):
@@ -262,3 +289,5 @@ class QHttpMultiPart(QObject):
 scoped(QHttpMultiPart, 'ContentType', _='MixedType RelatedType FormDataType AlternativeType')
 
 __getattr__ = module_getattr(__name__)
+
+complete(globals())

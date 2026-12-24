@@ -143,6 +143,14 @@ class QgsProperty(Checked):
         v = x.evaluate(ctx)
         return (default, False) if x.hasEvalError() else (v, True)
 
+    def toVariant(self):
+        return {'type': self._kind, 'active': self._on, **({} if not self._kind else {{1: 'val', 2: 'field', 3: 'expression'}[self._kind]: self._v})}
+
+    def loadVariant(self, v):
+        self._kind, self._on = int(v.get('type', 0)), bool(v.get('active', True))
+        self._v = v.get({1: 'val', 2: 'field', 3: 'expression'}.get(self._kind))
+        return True
+
     def valueAsDouble(self, ctx, default=0.0):
         v, ok = self.value(ctx, default)
         try:
@@ -185,6 +193,56 @@ class QgsPropertyCollection(Checked):
 
     def clear(self):
         self._p = {}
+
+    def prepare(self, ctx=None):
+        return True
+
+    def referencedFields(self, ctx=None, ignoreContext=False):
+        out = set()
+        for p in self._p.values():
+            if p.isActive() and p._kind > 1:
+                out |= set(QgsExpression(p.asExpression()).referencedColumns())
+        return out
+
+    def _ask(self, how, k, ctx, default):
+        p = self.property(k)
+        return getattr(p, how)(ctx, default) if p.isActive() else (default, False)
+
+    def value(self, k, ctx, default=None):
+        return self._ask('value', k, ctx, default)[0]
+
+    def valueAsDouble(self, k, ctx, default=0.0):
+        return self._ask('valueAsDouble', k, ctx, default)
+
+    def valueAsInt(self, k, ctx, default=0):
+        v, ok = self._ask('valueAsDouble', k, ctx, default)
+        return round(v), ok
+
+    def valueAsString(self, k, ctx, default=''):
+        return self._ask('valueAsString', k, ctx, default)
+
+    def valueAsBool(self, k, ctx, default=False):
+        v, ok = self._ask('value', k, ctx, default)
+        return bool(v), ok
+
+    def valueAsColor(self, k, ctx, default=None):
+        v, ok = self._ask('value', k, ctx, None)
+        c = QgsSymbolLayerUtils.decodeColor(v) if ok and isinstance(v, str) else QColor(v) if ok and v is not None else QColor()
+        return (c, True) if c.isValid() else (default if default is not None else QColor(), False)
+
+    def toVariant(self, definitions=None):
+        names = {int(k): d.name() if hasattr(d, '_a') else str(k) for k, d in (definitions or {}).items()}
+        return {'type': 'collection', 'name': '', 'properties': {names.get(k, str(k)): p.toVariant() for k, p in self._p.items() if p}}
+
+    def loadVariant(self, v, definitions=None):
+        keys = {d.name(): int(k) for k, d in (definitions or {}).items()}
+        self._p = {}
+        for name, one in ((v or {}).get('properties') or {}).items():
+            k = keys.get(name, int(name) if name.lstrip('-').isdigit() else None)
+            if k is not None:
+                self._p[k] = QgsProperty()
+                self._p[k].loadVariant(one)
+        return True
 
 
 # Symbol layers
@@ -2243,7 +2301,8 @@ def look(layer):
             d.update(azimuth=r._az, altitude=r._alt, zFactor=r._z)
         if isinstance(r, QgsSingleBandGrayRenderer) and r.contrastEnhancement():
             d['range'] = [r._ce._lo, r._ce._hi]
-        filters = {k: x for f in layer.__dict__.get('_filters', {}).values() for k, x in f._f.items() if isinstance(x, (int, float, bool))}
+        kept = layer.__dict__.get('_filters', ())
+        filters = {k: x for f in (kept.values() if isinstance(kept, dict) else kept) for k, x in f._f.items() if isinstance(x, (int, float, bool))}
         if filters:
             d['filters'] = filters
         return d

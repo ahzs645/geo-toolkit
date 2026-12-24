@@ -20,6 +20,15 @@ class Qgis(metaclass=_QgisMeta):
     DEFAULT_MAPTOPIXEL_THRESHOLD = 1.0
     DEFAULT_HIGHLIGHT_COLOR = None
     SCALE_PRECISION = 0.9999999999
+    UI_SCALE_FACTOR = 1.0
+    DEFAULT_SEGMENT_EPSILON = 1e-08
+    DEFAULT_LINE_WIDTH = 0.26
+    DEFAULT_POINT_SIZE = 2.0
+    DEFAULT_SNAP_TOLERANCE = 12.0
+    DEFAULT_HIGHLIGHT_BUFFER_MM = 0.5
+    DEFAULT_HIGHLIGHT_MIN_WIDTH_MM = 1.0
+    DEFAULT_Z_COORDINATE = DEFAULT_M_COORDINATE = 0.0
+    USER_CRS_START_ID = 100000
     UserFullEncodedMetadata = 1
 
     @staticmethod
@@ -58,7 +67,7 @@ for _n, _name in {1: 'Point', 2: 'LineString', 3: 'Polygon', 17: 'Triangle', 4: 
     for _add, _end in ((0, ''), (1000, 'Z'), (2000, 'M'), (3000, 'ZM')):
         _wkb[_name + _end] = _n + _add
 for _n, _name in {1: 'Point', 2: 'LineString', 3: 'Polygon', 4: 'MultiPoint', 5: 'MultiLineString', 6: 'MultiPolygon'}.items():
-    _wkb[f'{_name}25D'] = 0x80000000 + _n
+    _wkb[f'{_name}25D'] = _n - 0x80000000
 
 _E = {
     'WkbType': _wkb,
@@ -152,15 +161,20 @@ _FLAGS = {
     'VectorProviderCapability': None,
 }
 for _k, _v in _E.items():
-    setattr(Qgis, _k, scoped(type('_', (), {}), _k, _v))
+    setattr(Qgis, _k, scoped(type('_', (), {}), _k, _v, owner='Qgis'))
 for _k, _v in _FLAGS.items():
     if _v:
-        setattr(Qgis, _k, scoped(type('_', (), {}), _k, _v, flag=True))
+        setattr(Qgis, _k, scoped(type('_', (), {}), _k, _v, flag=True, owner='Qgis'))
         setattr(Qgis, _k + 's', getattr(Qgis, _k))
 for _k in 'Info Warning Critical Success'.split():
     setattr(Qgis, _k, Qgis.MessageLevel[_k])
 for _k, _v in Qgis.DataType.__members__.items():
     setattr(Qgis, _k, _v)
+
+
+def _flat(kind):
+    """The kind without Z and M. The old 2.5D kinds are the plain ones with the sign bit set."""
+    return int(kind) & 0xff if int(kind) < 0 else int(kind) % 1000
 
 
 class _WkbMeta(type):
@@ -176,22 +190,20 @@ class QgsWkbTypes(metaclass=_WkbMeta):
 
     @staticmethod
     def geometryType(kind):
-        kind = int(kind)
-        if kind == 100:
+        flat = _flat(kind)
+        if flat == 100:
             return Qgis.GeometryType.Null
-        flat = kind % 1000 if kind < 0x80000000 else kind - 0x80000000
         return Qgis.GeometryType({1: 0, 4: 0, 2: 1, 5: 1, 8: 1, 9: 1, 11: 1, 3: 2, 6: 2, 10: 2, 12: 2, 17: 2, 15: 2,
                                   16: 2}.get(flat, 3))
 
     @staticmethod
     def flatType(kind):
-        kind = int(kind)
-        return Qgis.WkbType(kind % 1000 if kind < 0x80000000 else kind - 0x80000000)
+        return Qgis.WkbType(_flat(kind))
 
     @staticmethod
     def _dims(kind):
         kind = int(kind)
-        return (kind // 1000 in (1, 3) or kind >= 0x80000000), kind // 1000 in (2, 3) and kind < 0x80000000
+        return kind < 0 or kind // 1000 in (1, 3), kind // 1000 in (2, 3)
 
     @staticmethod
     def hasZ(kind):
@@ -292,17 +304,17 @@ class QgsMapLayerType:
         list(Qgis.LayerType))
 
 
-_TO_M = {0: 1, 1: 1000, 2: 0.3048, 3: 1852, 4: 0.9144, 5: 1609.344, 7: 0.01, 8: 0.001, 10: 0.0254, 22: 1200 / 3937}
+_TO_M = {0: 1, 1: 1000, 2: 0.3048, 3: 1852, 4: 0.9144, 5: 1609.344, 7: 0.01, 8: 0.001, 9: 0.0254, 29: 1200 / 3937}
 _TO_M2 = {0: 1, 1: 1e6, 2: 0.3048 ** 2, 3: 0.9144 ** 2, 4: 1609.344 ** 2, 5: 1e4, 6: 4046.8564224, 7: 1852 ** 2, 9: 1e-4, 10: 1e-6,
-          12: 0.0254 ** 2}
+          11: 0.0254 ** 2}
 _DEGREE = 111319.49079327358
 _NAMES = {0: ('meters', 'm'), 1: ('kilometers', 'km'), 2: ('feet', 'ft'), 3: ('nautical miles', 'NM'), 4: ('yards', 'yd'),
           5: ('miles', 'mi'), 6: ('degrees', 'deg'), 7: ('centimeters', 'cm'), 8: ('millimeters', 'mm'),
-          9: ('<unknown>', ''), 10: ('inches', 'in'), 22: ('US survey feet', 'ft')}
+          49: ('<unknown>', ''), 9: ('inches', 'in'), 29: ('US survey feet', 'ft')}
 _AREAS = {0: ('square meters', 'm²'), 1: ('square kilometers', 'km²'), 2: ('square feet', 'ft²'), 3: ('square yards', 'yd²'),
           4: ('square miles', 'mi²'), 5: ('hectares', 'ha'), 6: ('acres', 'ac'), 7: ('square nautical miles', 'NM²'),
           8: ('square degrees', 'deg²'), 9: ('square centimeters', 'cm²'), 10: ('square millimeters', 'mm²'),
-          11: ('<unknown>', ''), 12: ('square inches', 'in²')}
+          12: ('<unknown>', ''), 11: ('square inches', 'in²')}
 
 
 class QgsUnitTypes:
@@ -336,14 +348,14 @@ class QgsUnitTypes:
     @staticmethod
     def decodeDistanceUnit(text):
         found = next((k for k, v in _NAMES.items() if v[0] == text.lower()), None)
-        return Qgis.DistanceUnit(found if found is not None else 9), found is not None
+        return Qgis.DistanceUnit(found if found is not None else 49), found is not None
 
     stringToDistanceUnit = decodeDistanceUnit
 
     @staticmethod
     def decodeAreaUnit(text):
         found = next((k for k, v in _AREAS.items() if v[0] == text.lower()), None)
-        return Qgis.AreaUnit(found if found is not None else 11), found is not None
+        return Qgis.AreaUnit(found if found is not None else 12), found is not None
 
     @staticmethod
     def decodeRenderUnit(text):
@@ -352,7 +364,7 @@ class QgsUnitTypes:
 
     @staticmethod
     def distanceToAreaUnit(u):
-        return Qgis.AreaUnit({0: 0, 1: 1, 2: 2, 3: 7, 4: 3, 5: 4, 6: 8, 7: 9, 8: 10, 10: 12, 22: 2}.get(int(u), 11))
+        return Qgis.AreaUnit({0: 0, 1: 1, 2: 2, 3: 7, 4: 3, 5: 4, 6: 8, 7: 9, 8: 10, 9: 11, 29: 2}.get(int(u), 12))
 
     @staticmethod
     def _scaled(value, digits, unit, keep, names):

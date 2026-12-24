@@ -149,7 +149,7 @@ class QgsCoordinateReferenceSystem(Checked):
                     more = json.loads(more)
                     self._auth, self._name, self._proj = f'{who}:{code}', more.get('name', f'{who}:{code}'), more['definition']
                     self._box = tuple(more.get('bounds') or _WORLD)
-        elif '+proj' in text or '+init' in text:
+        elif '+proj' in text.split('[')[0] or '+init' in text.split('[')[0]:
             init = re.search(r'\+init=epsg:(\d+)', text, re.I)
             if init:
                 return self.createFromString('EPSG:' + init[1])
@@ -248,7 +248,12 @@ class QgsCoordinateReferenceSystem(Checked):
         return QgsRectangle(*self._box, normalize=False)
 
     def hasAxisInverted(self):
-        return self.isGeographic() and self._auth.startswith('EPSG:') or self.postgisSrid() in (2193, 3035)
+        from osgeo.osr import _LON_FIRST, _NORTH
+
+        if not self._auth.startswith('EPSG:'):
+            return False
+        code = self.postgisSrid()
+        return code not in _LON_FIRST if self.isGeographic() else code in _NORTH
 
     def toProj(self):
         return self._proj if self._proj[:1] == '+' else ''
@@ -451,6 +456,12 @@ class QgsCoordinateTransform(Checked):
         c = extent.center()
         a, b = self.transform(c), self.transform(QgsPointXY(c.x() + extent.width() / 1000, c.y()))
         return a.distance(b) / (extent.width() / 1000) if d else 1.0
+
+    def instantiatedCoordinateOperationDetails(self):
+        """Only what is known here: the definitions of both systems. There is no choice of operations, so no name or accuracy."""
+        d = QgsDatumTransform.TransformDetails()
+        d.proj, d.isAvailable = f'{self._a._proj} -> {self._b._proj}', True
+        return d
 
     def coordinateOperation(self):
         return ''
@@ -724,3 +735,10 @@ class QgsProjUtils:
     @staticmethod
     def projVersionMajor():
         return 9
+
+
+class QgsDatumTransform:
+    class TransformDetails:
+        def __init__(self):
+            self.proj = self.name = self.authority = self.code = self.scope = self.remarks = self.areaOfUse = ''
+            self.accuracy, self.isAvailable, self.bounds, self.grids, self.operationDetails = -1.0, False, QgsRectangle(), [], []

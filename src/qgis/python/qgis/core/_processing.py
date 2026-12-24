@@ -6,16 +6,16 @@ import uuid
 from .. import _host
 from .._enums import scoped
 from .._host import Checked
-from ..PyQt.QtCore import NULL, QCoreApplication, QDate, QDateTime, QObject, QTime, QVariant, pyqtSignal
+from ..PyQt.QtCore import NULL, QDate, QDateTime, QObject, QTime, pyqtSignal
 from ..PyQt.QtGui import QColor, QIcon
 from ._crs import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsCoordinateTransformContext
-from ._data import QgsFeature, QgsFeatureRequest, QgsField, QgsFields, _filtered
-from ._enums import Named, Qgis, QgsUnitTypes, QgsWkbTypes
-from ._expression import QgsExpression, QgsExpressionContext, QgsExpressionContextUtils
+from ._data import QgsFeatureRequest, QgsField, QgsFields
+from ._enums import Named, Qgis, QgsUnitTypes
+from ._expression import QgsExpressionContext, QgsExpressionContextUtils
 from ._geometry import QgsGeometry, QgsPointXY, QgsRectangle
 from ._layers import QgsFeatureSink, QgsMapLayer, QgsRasterLayer, QgsVectorLayer, _Source
 from ._misc import QgsFeedback, QgsMessageLog, QgsTask
-from ._project import QgsMapLayerStore, QgsProject, QgsVectorFileWriter, _held
+from ._project import QgsMapLayerStore, QgsVectorFileWriter, _held
 from ._style import QgsProperty
 
 
@@ -235,7 +235,7 @@ class QgsProcessingParameterDefinition(Checked):
 
     def __init__(self, name='', description='', defaultValue=None, optional=False, *_, **__):
         self._name, self._text, self._default = name, description, defaultValue
-        self._flags, self._meta, self._help, self._dynamic, self._alg = 16 if optional else 0, {}, '', False, None
+        self._flags, self._meta, self._help, self._dynamic, self._alg = 8 if optional else 0, {}, '', False, None
         self._gui = None
 
     def type(self):
@@ -329,14 +329,14 @@ class QgsProcessingParameterDefinition(Checked):
 
     def checkValueIsAcceptable(self, v, context=None):
         if self._empty(v):
-            return bool(self._flags & 16)
+            return bool(self._flags & 8)
         return isinstance(v, QgsProperty) or self._fits(v)
 
     def _fits(self, v):
         return True
 
 
-scoped(QgsProcessingParameterDefinition, 'Flag', FlagAdvanced=2, FlagHidden=4, FlagOptional=16, FlagIsModelOutput=32, flag=True)
+scoped(QgsProcessingParameterDefinition, 'Flag', FlagAdvanced=2, FlagHidden=4, FlagOptional=8, FlagIsModelOutput=16, flag=True)
 
 
 class QgsProcessingDestinationParameter(QgsProcessingParameterDefinition):
@@ -452,7 +452,7 @@ for _n, _t, _a in (('QgsProcessingParameterDistance', 'distance', dict(defaultVa
 QgsProcessingParameterRange = _param('QgsProcessingParameterRange', 'range', dict(type=0, defaultValue=None, optional=False))
 QgsProcessingParameterBoolean = _param('QgsProcessingParameterBoolean', 'boolean', dict(defaultValue=None, optional=False))
 QgsProcessingParameterString = _param('QgsProcessingParameterString', 'string', dict(defaultValue=None, multiLine=False, optional=False))
-QgsProcessingParameterString.checkValueIsAcceptable = lambda self, v, context=None: v not in (None, '') and v != NULL or bool(self._flags & 16)
+QgsProcessingParameterString.checkValueIsAcceptable = lambda self, v, context=None: v not in (None, '') and v != NULL or bool(self._flags & 8)
 
 
 def _enum_fits(self, v):
@@ -462,7 +462,7 @@ def _enum_fits(self, v):
         return False
     if self._v['usesStaticStrings']:
         return all(x in self._v['options'] for x in many)
-    return bool(many) and all(_is_number(x) and 0 <= int(float(x)) < n for x in many) or bool(self._flags & 16)
+    return bool(many) and all(_is_number(x) and 0 <= int(float(x)) < n for x in many) or bool(self._flags & 8)
 
 
 QgsProcessingParameterEnum = _param('QgsProcessingParameterEnum', 'enum', dict(options=[], allowMultiple=False, defaultValue=None, optional=False,
@@ -683,10 +683,10 @@ class QgsProcessingFeatureSink(QgsFeatureSink):
         self._layer, self._path, self._driver, self._saved = layer, path, driver, False
 
     def addFeature(self, f, *_):
-        return self._layer._store.add([f])[0]
+        return self._layer._store.add([f], strict=not self._path)[0]
 
     def addFeatures(self, fs, *_):
-        return self._layer._store.add(fs)[0]
+        return self._layer._store.add(fs, strict=not self._path)[0]
 
     def finalize(self):
         if self._path and not self._saved:
@@ -1283,7 +1283,7 @@ class QgsProcessingAlgorithm(Checked):
     def checkParameterValues(self, parameters, context):
         for d in self._defs:
             v = parameters.get(d.name(), d.defaultValue())
-            if d.isDestination() and d.name() not in parameters and v is None and d._flags & 16:
+            if d.isDestination() and d.name() not in parameters and v is None and d._flags & 8:
                 continue
             if not d.checkValueIsAcceptable(v, context):
                 return False, self.invalidSourceError(parameters, d.name()) if d.type() in ('source', 'vector', 'raster', 'layer') else (
@@ -1630,7 +1630,4 @@ class QgsProcessingAlgRunnerTask(QgsTask):
 
     def finished(self, ok):
         self.executed.emit(ok, self._got)
-
-
-_used = QCoreApplication, QVariant, QgsExpression, QgsFeature, QgsWkbTypes, QgsProject, _filtered
 __all__ = [n for n in dir() if n.startswith('QgsProcessing')]

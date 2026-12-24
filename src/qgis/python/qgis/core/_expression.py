@@ -375,15 +375,15 @@ def _binary(op, a, b):
     if op == '+' and isinstance(a, str) and isinstance(b, str):
         return a + b
     if op in '+-' and isinstance(a, (QDate, QDateTime, QTime)):
-        if isinstance(b, _Interval):
+        if isinstance(b, QgsInterval):
             return _shift(a, b.s if op == '+' else -b.s)
         if op == '-' and isinstance(b, (QDate, QDateTime, QTime)):
-            return _Interval(_seconds(a) - _seconds(b))
-    if op == '+' and isinstance(a, _Interval) and isinstance(b, (QDate, QDateTime, QTime)):
+            return QgsInterval(_seconds(a) - _seconds(b))
+    if op == '+' and isinstance(a, QgsInterval) and isinstance(b, (QDate, QDateTime, QTime)):
         return _shift(b, a.s)
-    if isinstance(a, _Interval) or isinstance(b, _Interval):
-        x, y = (v.s if isinstance(v, _Interval) else _num(v) for v in (a, b))
-        return _Interval({'+': x + y, '-': x - y, '*': x * y, '/': x / y if y else 0}[op])
+    if isinstance(a, QgsInterval) or isinstance(b, QgsInterval):
+        x, y = (v.s if isinstance(v, QgsInterval) else _num(v) for v in (a, b))
+        return QgsInterval({'+': x + y, '-': x - y, '*': x * y, '/': x / y if y else 0}[op])
     x, y = _num(a), _num(b)
     try:
         if op in ('+', '-', '*'):
@@ -468,7 +468,7 @@ def _eval(n, s):
     if kind == 'between':
         a, lo, hi = (_eval(x, s) for x in n[2:])
         r = _eval(('bin', 'and', ('bin', '>=', ('lit', a), ('lit', lo)), ('bin', '<=', ('lit', a), ('lit', hi))), s)
-        return r if _null(r) or not n[1] else int(not r)
+        return r if _null(r) else bool(r) != bool(n[1])
     if kind == 'case':
         for test, then in n[1]:
             if _truth(_eval(test, s)):
@@ -911,28 +911,56 @@ def _(string1, string2):
 # Dates
 
 
-class _Interval:
-    def __init__(self, s):
-        self.s = float(s)
+_SPANS = dict(second=1, minute=60, hour=3600, day=86400, week=604800, month=2592000, year=31557600)
 
-    def seconds(self):
-        return self.s
+
+class QgsInterval(Checked):
+    """A length of time, in seconds."""
+
+    def __init__(self, *a):
+        if a and isinstance(a[0], QgsInterval):
+            a = (a[0].s,)
+        self.s = float(a[0]) if len(a) == 1 else None if not a else float(
+            sum(n * _SPANS[k] for n, k in zip(a, ('year', 'month', 'week', 'day', 'hour', 'minute', 'second'))))
+
+    def isValid(self):
+        return self.s is not None
+
+    @staticmethod
+    def fromString(text):
+        try:
+            return _FUNCTIONS['to_interval'].handler([text])
+        except _Fault:
+            return QgsInterval()
 
     def __eq__(self, o):
-        return isinstance(o, _Interval) and self.s == o.s
+        return isinstance(o, QgsInterval) and self.s == o.s
 
     __hash__ = None
 
     def __repr__(self):
-        return f'<QgsInterval: {self.s:g} seconds>'
+        return f'<QgsInterval: {self.s:g} seconds>' if self.isValid() else '<QgsInterval: invalid>'
 
 
-_SPANS = dict(second=1, minute=60, hour=3600, day=86400, week=604800, month=2592000, year=31557600)
+def _in(unit):
+    def get(self):
+        return (self.s or 0.0) / unit
+
+    def put(self, n):
+        self.s = float(n) * unit
+
+    return get, put
+
+
+for _k, _n in _SPANS.items():
+    _get, _put = _in(_n)
+    setattr(QgsInterval, _k + 's', _get)
+    setattr(QgsInterval, f'set{_k.title()}s', _put)
 
 
 @_fn('to_interval tointerval')
 def _(value):
-    if isinstance(value, _Interval):
+    if isinstance(value, QgsInterval):
         return value
     total, found = 0.0, False
     for n, unit in re.findall(r'([-+]?\d*\.?\d+)\s*([a-zA-Z]+)', _say(value)):
@@ -941,7 +969,7 @@ def _(value):
             total, found = total + float(n) * _SPANS[k], True
     if not found:
         raise _Fault(f"Cannot convert '{_say(value)}' to interval")
-    return _Interval(total)
+    return QgsInterval(total)
 
 
 def _seconds(v):
@@ -983,7 +1011,7 @@ def _(year, month, day, hour, minute, second):
 
 @_fn('make_interval')
 def _(years=0, months=0, weeks=0, days=0, hours=0, minutes=0, seconds=0):
-    return _Interval(sum(_num(v) * k for v, k in zip((years, months, weeks, days, hours, minutes, seconds), (
+    return QgsInterval(sum(_num(v) * k for v, k in zip((years, months, weeks, days, hours, minutes, seconds), (
         31557600, 2592000, 604800, 86400, 3600, 60, 1))))
 
 
@@ -996,7 +1024,7 @@ def _valid(d):
 def _part(unit, get):
     @_fn(unit)
     def part(date):
-        if isinstance(date, _Interval):
+        if isinstance(date, QgsInterval):
             return date.s / _SPANS[unit]
         return get(date)
 
@@ -1035,7 +1063,7 @@ def _(date):
 
 @_fn('age')
 def _(datetime1, datetime2):
-    return _Interval(_seconds(_dated(datetime1)) - _seconds(_dated(datetime2)))
+    return QgsInterval(_seconds(_dated(datetime1)) - _seconds(_dated(datetime2)))
 
 
 @_fn('epoch')
@@ -1954,6 +1982,12 @@ class QgsExpressionContextUtils:
         QgsApplication._variables[name] = value
 
     @staticmethod
+    def removeGlobalVariable(name):
+        from ._misc import QgsApplication
+
+        QgsApplication._variables.pop(name, None)
+
+    @staticmethod
     def projectScope(p):
         s = QgsExpressionContextScope('Project')
         if p is not None:
@@ -2031,7 +2065,9 @@ class _NodeView(Checked):
         return self._n[1]
 
     def referencedColumns(self):
-        return QgsExpression(_dump(self._n)).referencedColumns()
+        whole = QgsExpression()
+        whole._node = self._n
+        return whole.referencedColumns()
 
     def opLeft(self):
         return _NodeView(self._n[2])
@@ -2051,22 +2087,31 @@ scoped(QgsExpressionNode, 'NodeType', _='ntUnaryOperator ntBinaryOperator ntInOp
                                         'ntIndexOperator ntBetweenOperator')
 
 
+_RANK = {'or': 1, 'and': 2, 'is': 3, '+': 4, '-': 4, '*': 5, '/': 5, '//': 5, '%': 5, '^': 6, '||': 7}
+
+
 def _dump(n):
+    """An expression as QGIS writes it out: brackets only where they matter."""
     k = n[0]
     if k == 'lit':
-        return QgsExpression.quotedValue(n[1]) if not isinstance(n[1], bool) else str(n[1]).upper()
+        v = n[1]
+        return str(v).upper() if isinstance(v, bool) else format(v, '.17g') if isinstance(v, float) else QgsExpression.quotedValue(v)
     if k == 'col':
-        return QgsExpression.quotedColumnRef(n[1])
+        return n[1] if re.fullmatch(r'[^\W\d]\w*', n[1]) else QgsExpression.quotedColumnRef(n[1])
     if k == 'fn':
-        return '@' + n[2][0][1] if n[1] == 'var' and n[2][0][0] == 'lit' else n[1] if n[1][0] == '$' else f'{n[1]}({", ".join(map(_dump, n[2]))})'
-    if k == 'bin':
-        return f'{_dump(n[2])} {n[1].upper()} {_dump(n[3])}'
+        return n[1] if n[1][0] == '$' else f'{n[1]}({", ".join(map(_dump, n[2]))})'
+    if k in ('bin', 'is'):
+        word = n[1].upper() if k == 'bin' else 'IS NOT' if n[1] else 'IS'
+        rank = _RANK.get(n[1] if k == 'bin' else 'is', 3)
+        a, b = ((_RANK.get(m[1] if m[0] == 'bin' else 'is', 3) if m[0] in ('bin', 'is') else 9, _dump(m)) for m in n[2:])
+        return f'{f"({a[1]})" if a[0] < rank else a[1]} {word} {f"({b[1]})" if b[0] <= rank else b[1]}'
     if k == 'un':
-        return ('NOT ' if n[1] == 'not' else '-') + _dump(n[2])
-    if k == 'is':
-        return f'{_dump(n[2])} IS {"NOT " if n[1] else ""}{_dump(n[3])}'
+        m = n[2]
+        if n[1] == 'not' and m[0] == 'bin' and m[1] in ('like', 'ilike'):
+            return f'{_dump(m[2])} NOT {m[1].upper()} {_dump(m[3])}'
+        return ('NOT ' if n[1] == 'not' else '- ') + (f'( {_dump(m)} )' if m[0] in ('bin', 'is') else _dump(m))
     if k == 'in':
-        return f'{_dump(n[2])} {"NOT " if n[1] else ""}IN ({", ".join(map(_dump, n[3]))})'
+        return f'{_dump(n[2])} {"NOT" if n[1] else ""} IN ({", ".join(map(_dump, n[3]))})'
     if k == 'between':
         return f'{_dump(n[2])} {"NOT " if n[1] else ""}BETWEEN {_dump(n[3])} AND {_dump(n[4])}'
     if k == 'case':
@@ -2411,4 +2456,4 @@ def qgsfunction(args='auto', group='custom', usesgeometry=False, referenced_colu
 
 
 __all__ = ['QgsExpression', 'QgsExpressionContext', 'QgsExpressionContextScope', 'QgsExpressionContextUtils', 'QgsExpressionFunction',
-           'QgsExpressionNode', 'qgsfunction']
+           'QgsExpressionNode', 'QgsInterval', 'qgsfunction']

@@ -1,7 +1,20 @@
 """`iface`: the QGIS window as plugins see it. The page decides where its menu bar, toolbars, messages and docks go."""
 from . import _dom, _host
 from .PyQt.QtCore import QObject, QSize, pyqtSignal
-from .PyQt.QtWidgets import QAction, QMainWindow, QMenu, QToolBar
+from .PyQt.QtWidgets import QAction, QActionGroup, QMainWindow, QMenu, QToolBar
+
+
+class QgisApp(QMainWindow):
+    """The main window; plugins listen to it for what `iface` also tells."""
+
+    initializationCompleted, projectRead, newProject = pyqtSignal(), pyqtSignal(), pyqtSignal()
+    currentThemeChanged, layerSavedAs = pyqtSignal(str), pyqtSignal(object, str)
+
+    def getDatabaseMenu(self, name):
+        from .utils import iface
+
+        menu = iface.databaseMenu()
+        return next((a.menu() for a in menu.actions() if a.menu() is not None and a.text() == name), None) or menu.addMenu(name)
 
 
 class QgisInterface(QObject):
@@ -20,8 +33,10 @@ class QgisInterface(QObject):
         from .core import QgsLayerTreeModel, QgsProject
         from .gui import QgsLayerTreeMapCanvasBridge, QgsLayerTreeView, QgsMapCanvas, QgsMapToolPan, QgsMessageBar, QgsStatusBar
 
-        w = self._window = QMainWindow()
+        w = self._window = QgisApp()
         w.setObjectName('QgisApp')
+        for mine, its in (('initializationCompleted', w.initializationCompleted), ('projectRead', w.projectRead), ('newProjectCreated', w.newProject)):
+            getattr(self, mine).connect(its.emit)
         w.setWindowTitle('QGIS')
         w._in_layout = w._shown_once = True
         self._canvas = QgsMapCanvas(main=True)
@@ -37,7 +52,7 @@ class QgisInterface(QObject):
         self._menus, self._bars, self._actions, self._pages = {}, {}, {}, []
         for name, title in (('project', 'Project'), ('edit', 'Edit'), ('view', 'View'), ('layer', 'Layer'), ('settings', 'Settings'),
                             ('plugin', 'Plugins'), ('vector', 'Vector'), ('raster', 'Raster'), ('database', 'Database'), ('web', 'Web'),
-                            ('help', 'Help')):
+                            ('processing', 'Processing'), ('help', 'Help')):
             m = self._menus[name] = QMenu(title, w)
             m.setObjectName(f'm{title}Menu')
         self._listed = set()
@@ -93,7 +108,9 @@ class QgisInterface(QObject):
         m = self._menus[kind]
         if kind not in self._listed:
             self._listed.add(kind)
-            self._window.menuBar().addMenu(m)
+            kinds = list(self._menus)
+            after = next((self._menus[k] for k in kinds[kinds.index(kind) + 1:] if k in self._listed), None)
+            self._window.menuBar().insertMenu(after.menuAction() if after is not None else None, m)
         return m
 
     def _add(self, kind, name, action):
@@ -260,7 +277,7 @@ class QgisInterface(QObject):
     def _kept(self, *_):
         return True
 
-    registerLocatorFilter = deregisterLocatorFilter = registerCustomDropHandler = unregisterCustomDropHandler = _kept
+    registerCustomDropHandler = unregisterCustomDropHandler = _kept
     registerMapLayerConfigWidgetFactory = unregisterMapLayerConfigWidgetFactory = registerMapToolHandler = unregisterMapToolHandler = _kept
     registerDevToolWidgetFactory = unregisterDevToolWidgetFactory = registerApplicationExitBlocker = unregisterApplicationExitBlocker = _kept
     registerCustomLayoutDropHandler = unregisterCustomLayoutDropHandler = registerProjectPropertiesWidgetFactory = _kept
@@ -287,8 +304,30 @@ class QgisInterface(QObject):
     def userProfileManager(self):
         return None
 
+    def registerLocatorFilter(self, f):
+        from ._locator import Search
+
+        self.__dict__.setdefault('_search', None)
+        self._search = self._search or Search(self)
+        self._search.locator.registerFilter(f)
+
+    def deregisterLocatorFilter(self, f):
+        if self.__dict__.get('_search'):
+            self._search.locator.deregisterFilter(f)
+
+    def locatorSearch(self, text):
+        if self.__dict__.get('_search'):
+            self._search.ask(text)
+
     def invalidateLocatorResults(self):
-        pass
+        if self.__dict__.get('_search'):
+            self._search.again()
+
+    def insertAddLayerAction(self, action):
+        self._menu('layer').addAction(action)
+
+    def removeAddLayerAction(self, action):
+        self._menus['layer'].removeAction(action)
 
     def pluginHelpMenu(self):
         return self._menu('help')
@@ -314,6 +353,9 @@ class QgisInterface(QObject):
                     'actionNewProject': lambda *_: self.newProject(), 'actionToggleEditing': lambda *_: self._toggle_edit()}.get(name)
             a = self._actions[name] = QAction(name[6:], self._window)
             a.setObjectName('m' + name[0].upper() + name[1:])
+            if name in _TOOLS:
+                a.setCheckable(True)
+                a.setActionGroup(self.__dict__.setdefault('_tools', QActionGroup(self._window)))
             if does is None:
                 a.triggered.connect(lambda *_: _host.absent(f'iface.{name}().trigger'))
             else:
@@ -325,6 +367,16 @@ class QgisInterface(QObject):
 
         self._canvas.setMapTool(QgsMapToolZoom(self._canvas, out))
 
+    def _own_bar(self, name):
+        """One of QGIS's own toolbars, with the commands plugins put theirs between."""
+        title = name[:-7].title()
+        there = title in self._bars
+        bar = self._bar(title, 'm' + name[0].upper() + name[1:])
+        if not there:
+            for a in _BARS.get(name, ()):
+                bar.addAction(self._action('action' + a))
+        return bar
+
     def _toggle_edit(self):
         x = self.activeLayer()
         if x is not None and hasattr(x, 'isEditable'):
@@ -334,10 +386,16 @@ class QgisInterface(QObject):
         if name.startswith('action') and name[6:7].isupper():
             return lambda: self._action(name)
         if name.endswith('ToolBar') and name[0].islower() and not name.startswith(('add', 'remove')):
-            return lambda: self._bar(name[:-7].title(), 'm' + name[0].upper() + name[1:])
+            return lambda: self._own_bar(name)
         if name.endswith('Menu') and name[:-4] in self.__dict__.get('_menus', {}):
             return lambda: self._menu(name[:-4])
         return super().__getattr__(name)
+
+
+_TOOLS = ('actionPan', 'actionPanToSelected', 'actionZoomIn', 'actionZoomOut', 'actionIdentify', 'actionSelect', 'actionSelectRectangle', 'actionSelectPolygon', 'actionSelectFreehand',
+          'actionSelectRadius', 'actionMeasure', 'actionMeasureArea', 'actionAddFeature', 'actionVertexTool', 'actionMoveFeature', 'actionSplitFeatures', 'actionReshapeFeatures')
+_BARS = {'digitizeToolBar': ('AllEdits', 'ToggleEditing', 'SaveActiveLayerEdits', 'AddFeature', 'VertexTool', 'MultiEditAttributes', 'DeleteSelected', 'CutFeatures',
+                             'CopyFeatures', 'PasteFeatures', 'Undo', 'Redo')}
 
 
 def _pairs():

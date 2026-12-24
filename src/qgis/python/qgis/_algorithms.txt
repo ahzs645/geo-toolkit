@@ -1,0 +1,140 @@
+native:addautoincrementalfield	vectortable	INPUT:source|FIELD_NAME:string="AUTO"|START:number:?i=0|MODULUS:number:?i=0|GROUP_FIELDS:field:?*:INPUT|SORT_EXPRESSION:expression:?+:INPUT|SORT_ASCENDING:boolean:+=true|SORT_NULLS_FIRST:boolean:+=false|OUTPUT:sink	
+native:addfieldtoattributestable	vectortable	INPUT:source|FIELD_NAME:string|FIELD_TYPE:enum=0|FIELD_LENGTH:number:i=10|FIELD_PRECISION:number:i=0|FIELD_ALIAS:string:?|FIELD_COMMENT:string:?|OUTPUT:sink	
+native:addxyfields	vectortable	INPUT:source|CRS:crs="EPSG:4326"|PREFIX:string:?|OUTPUT:sink	
+native:aggregate	vectorgeometry	INPUT:source|GROUP_BY:expression::INPUT="NULL"|AGGREGATES:aggregates|OUTPUT:sink	
+native:arraytranslatedfeatures	vectorcreation	INPUT:source|COUNT:number:i=10|DELTA_X:distance::INPUT=0.0|DELTA_Y:distance::INPUT=0.0|DELTA_Z:number=0.0|DELTA_M:number=0.0|OUTPUT:sink	
+native:assignprojection	vectorgeneral	INPUT:source|CRS:crs="EPSG:4326"|OUTPUT:sink	
+native:basicstatisticsforfields	vectoranalysis	INPUT_LAYER:source|FIELD_NAME:field::INPUT_LAYER|OUTPUT:sink:?|OUTPUT_HTML_FILE:fileDestination:?	COUNT:outputNumber|UNIQUE:outputNumber|EMPTY:outputNumber|FILLED:outputNumber|MIN:outputNumber|MAX:outputNumber|MIN_LENGTH:outputNumber|MAX_LENGTH:outputNumber|MEAN_LENGTH:outputNumber|CV:outputNumber|SUM:outputNumber|MEAN:outputNumber|STD_DEV:outputNumber|RANGE:outputNumber|MEDIAN:outputNumber|MINORITY:outputNumber|MAJORITY:outputNumber|FIRSTQUARTILE:outputNumber|THIRDQUARTILE:outputNumber|IQR:outputNumber
+native:boundary	vectorgeometry	INPUT:source|OUTPUT:sink	
+native:boundingboxes	vectorgeometry	INPUT:source|OUTPUT:sink	
+native:buffer	vectorgeometry	INPUT:source|DISTANCE:distance::INPUT=10|SEGMENTS:number:i=5|END_CAP_STYLE:enum=0|JOIN_STYLE:enum=0|MITER_LIMIT:number=2|DISSOLVE:boolean=false|SEPARATE_DISJOINT:boolean:+=false|OUTPUT:sink	
+native:centroids	vectorgeometry	INPUT:source|ALL_PARTS:boolean=false|OUTPUT:sink	
+native:checkvalidity	vectorgeometry	INPUT_LAYER:source|METHOD:enum=2|IGNORE_RING_SELF_INTERSECTION:boolean=false|VALID_OUTPUT:sink:?|INVALID_OUTPUT:sink:?|ERROR_OUTPUT:sink:?	VALID_COUNT:outputNumber|INVALID_COUNT:outputNumber|ERROR_COUNT:outputNumber
+native:clip	vectoroverlay	INPUT:source|OVERLAY:source|OUTPUT:sink	
+native:collect	vectorgeometry	INPUT:source|FIELD:field:?*:INPUT|OUTPUT:sink	
+native:concavehull	vectorgeometry	INPUT:source|ALPHA:number=0.3|HOLES:boolean=true|NO_MULTIGEOMETRY:boolean=false|OUTPUT:sink	
+native:convexhull	vectorgeometry	INPUT:source|OUTPUT:sink	
+native:countpointsinpolygon	vectoranalysis	POLYGONS:source|POINTS:source|WEIGHT:field:?:POINTS|CLASSFIELD:field:?:POINTS|FIELD:string="NUMPOINTS"|OUTPUT:sink	
+native:creategrid	vectorcreation	TYPE:enum=0|EXTENT:extent|HSPACING:distance::CRS=1|VSPACING:distance::CRS=1|HOVERLAY:distance::CRS=0|VOVERLAY:distance::CRS=0|CRS:crs="ProjectCrs"|OUTPUT:sink	
+native:createpointslayerfromtable	vectorcreation	INPUT:source|XFIELD:field::INPUT|YFIELD:field::INPUT|ZFIELD:field:?:INPUT|MFIELD:field:?:INPUT|TARGET_CRS:crs="EPSG:4326"|OUTPUT:sink	
+native:createspatialindex	vectorgeneral	INPUT:vector	OUTPUT:outputVector
+native:delaunaytriangulation	vectorgeometry	INPUT:source|TOLERANCE:number:?=0|ADD_ATTRIBUTES:boolean=true|OUTPUT:sink	
+native:deletecolumn	vectortable	INPUT:source|COLUMN:field:*:INPUT|OUTPUT:sink	
+native:deleteduplicategeometries	vectorgeneral	INPUT:source|OUTPUT:sink	RETAINED_COUNT:outputNumber|DUPLICATE_COUNT:outputNumber
+native:deleteholes	vectorgeometry	INPUT:source|MIN_AREA:area::INPUT=0.0|OUTPUT:sink	
+native:densifygeometries	vectorgeometry	INPUT:source|VERTICES:number:i=1|OUTPUT:sink	
+native:densifygeometriesgivenaninterval	vectorgeometry	INPUT:source|INTERVAL:distance::INPUT=1|OUTPUT:sink	
+native:difference	vectoroverlay	INPUT:source|OVERLAY:source|OUTPUT:sink|GRID_SIZE:number:?+	
+native:dissolve	vectorgeometry	INPUT:source|FIELD:field:?*:INPUT|SEPARATE_DISJOINT:boolean:+=false|OUTPUT:sink	
+native:dropgeometries	vectorgeneral	INPUT:source|OUTPUT:sink	
+native:explodelines	vectorgeometry	INPUT:source|OUTPUT:sink	
+native:exportaddgeometrycolumns	vectorgeometry	INPUT:source|METHOD:enum=0|OUTPUT:sink	
+native:extendlines	vectorgeometry	INPUT:source|START_DISTANCE:distance::INPUT=0.0|END_DISTANCE:distance::INPUT=0.0|OUTPUT:sink	
+native:extenttolayer	vectorcreation	INPUT:extent|OUTPUT:sink	
+native:extractbyattribute	vectorselection	INPUT:source|FIELD:field::INPUT|OPERATOR:enum=0|VALUE:string:?|OUTPUT:sink|FAIL_OUTPUT:sink:?-	
+native:extractbyexpression	vectorselection	INPUT:source|EXPRESSION:expression::INPUT|OUTPUT:sink|FAIL_OUTPUT:sink:?-	
+native:extractbyextent	vectoroverlay	INPUT:source|EXTENT:extent|CLIP:boolean=false|OUTPUT:sink	
+native:extractbylocation	vectorselection	INPUT:source|PREDICATE:enum:*=[0]|INTERSECT:source|OUTPUT:sink	
+native:extractvertices	vectorgeometry	INPUT:source|OUTPUT:sink	
+native:fieldcalculator	vectortable	INPUT:source|FIELD_NAME:string|FIELD_TYPE:enum=0|FIELD_LENGTH:number:i=0|FIELD_PRECISION:number:i=0|FORMULA:expression::INPUT|OUTPUT:sink	
+native:filedownloader	filetools	URL:string|METHOD:enum:+=0|DATA:string:?+|OUTPUT:fileDestination	
+native:fixgeometries	vectorgeometry	INPUT:source|METHOD:enum=1|OUTPUT:sink	
+native:geometrybyexpression	vectorgeometry	INPUT:source|OUTPUT_GEOMETRY:enum=0|WITH_Z:boolean=false|WITH_M:boolean=false|EXPRESSION:expression::INPUT="@geometry"|OUTPUT:sink	
+native:hublines	vectoranalysis	HUBS:source|HUB_FIELD:field::HUBS|HUB_FIELDS:field:?*:HUBS|SPOKES:source|SPOKE_FIELD:field::SPOKES|SPOKE_FIELDS:field:?*:SPOKES|GEODESIC:boolean=false|GEODESIC_DISTANCE:distance:+=1000|ANTIMERIDIAN_SPLIT:boolean:+=false|OUTPUT:sink	
+native:interpolatepoint	vectorgeometry	INPUT:source|DISTANCE:distance::INPUT=0.0|OUTPUT:sink	
+native:intersection	vectoroverlay	INPUT:source|OVERLAY:source|INPUT_FIELDS:field:?*:INPUT|OVERLAY_FIELDS:field:?*:OVERLAY|OVERLAY_FIELDS_PREFIX:string:?+="NULL"|OUTPUT:sink|GRID_SIZE:number:?+	
+native:joinattributesbylocation	vectorgeneral	INPUT:source|PREDICATE:enum:*=0|JOIN:source|JOIN_FIELDS:field:?*:JOIN|METHOD:enum=0|DISCARD_NONMATCHING:boolean=false|PREFIX:string:?|OUTPUT:sink:?|NON_MATCHING:sink:?-	JOINED_COUNT:outputNumber
+native:joinattributestable	vectorgeneral	INPUT:source|FIELD:field::INPUT|INPUT_2:source|FIELD_2:field::INPUT_2|FIELDS_TO_COPY:field:?*:INPUT_2|METHOD:enum=1|DISCARD_NONMATCHING:boolean=false|PREFIX:string:?|OUTPUT:sink:?|NON_MATCHING:sink:?-	JOINED_COUNT:outputNumber|UNJOINABLE_COUNT:outputNumber
+native:joinbylocationsummary	vectorgeneral	INPUT:source|PREDICATE:enum:*=0|JOIN:source|JOIN_FIELDS:field:?*:JOIN|SUMMARIES:enum:?*|DISCARD_NONMATCHING:boolean=false|OUTPUT:sink	
+native:joinbynearest	vectorgeneral	INPUT:source|INPUT_2:source|FIELDS_TO_COPY:field:?*:INPUT_2|DISCARD_NONMATCHING:boolean=false|PREFIX:string:?|NEIGHBORS:number:i=1|MAX_DISTANCE:distance:?:INPUT|OUTPUT:sink:?|NON_MATCHING:sink:?-	JOINED_COUNT:outputNumber|UNJOINABLE_COUNT:outputNumber
+native:lineintersections	vectoroverlay	INPUT:source|INTERSECT:source|INPUT_FIELDS:field:?*:INPUT|INTERSECT_FIELDS:field:?*:INTERSECT|INTERSECT_FIELDS_PREFIX:string:?+="NULL"|OUTPUT:sink	
+native:linesubstring	vectorgeometry	INPUT:source|START_DISTANCE:distance::INPUT=0.0|END_DISTANCE:distance::INPUT=1.0|OUTPUT:sink	
+native:loadlayer	modelertools	INPUT:layer|NAME:string	OUTPUT:outputLayer
+native:meancoordinates	vectoranalysis	INPUT:source|WEIGHT:field:?:INPUT|UID:field:?:INPUT|OUTPUT:sink	
+native:mergelines	vectorgeometry	INPUT:source|OUTPUT:sink	
+native:mergevectorlayers	vectorgeneral	LAYERS:multilayer|CRS:crs:?|OUTPUT:sink|ADD_SOURCE_FIELDS:boolean=true	
+native:multiparttosingleparts	vectorgeometry	INPUT:source|OUTPUT:sink	
+native:nearestneighbouranalysis	vectoranalysis	INPUT:source|OUTPUT_HTML_FILE:fileDestination:?	OBSERVED_MD:outputNumber|EXPECTED_MD:outputNumber|NN_INDEX:outputNumber|POINT_COUNT:outputNumber|Z_SCORE:outputNumber
+native:offsetline	vectorgeometry	INPUT:source|DISTANCE:distance::INPUT=10.0|SEGMENTS:number:i=8|JOIN_STYLE:enum=0|MITER_LIMIT:number=2|OUTPUT:sink	
+native:orderbyexpression	vectorgeneral	INPUT:source|EXPRESSION:expression::INPUT|ASCENDING:boolean=true|NULLS_FIRST:boolean=false|OUTPUT:sink	
+native:orientedminimumboundingbox	vectorgeometry	INPUT:source|OUTPUT:sink	
+native:package	database	LAYERS:multilayer|OUTPUT:fileDestination|OVERWRITE:boolean=false|SAVE_STYLES:boolean=true|SAVE_METADATA:boolean=true|SELECTED_FEATURES_ONLY:boolean=false|EXPORT_RELATED_LAYERS:boolean=false	OUTPUT_LAYERS:outputMultilayer
+native:pixelstopoints	vectorcreation	INPUT_RASTER:raster|RASTER_BAND:band::INPUT_RASTER=1|FIELD_NAME:string="VALUE"|OUTPUT:sink	
+native:pixelstopolygons	vectorcreation	INPUT_RASTER:raster|RASTER_BAND:band::INPUT_RASTER=1|FIELD_NAME:string="VALUE"|OUTPUT:sink	
+native:pointonsurface	vectorgeometry	INPUT:source|ALL_PARTS:boolean=false|OUTPUT:sink	
+native:pointsalonglines	vectorgeometry	INPUT:source|DISTANCE:distance::INPUT=1.0|START_OFFSET:distance::INPUT=0.0|END_OFFSET:distance::INPUT=0.0|OUTPUT:sink	
+native:pointstopath	vectorcreation	INPUT:source|CLOSE_PATH:boolean=false|ORDER_EXPRESSION:expression:?:INPUT|NATURAL_SORT:boolean=false|GROUP_EXPRESSION:expression:?:INPUT|OUTPUT:sink|OUTPUT_TEXT_DIR:folderDestination:?-|ORDER_FIELD:field:?|GROUP_FIELD:field:?:INPUT|DATE_FORMAT:string:?	NUM_PATHS:outputNumber
+native:polygonfromlayerextent	layertools	INPUT:layer|ROUND_TO:distance:+:INPUT=0|OUTPUT:sink	
+native:polygonstolines	vectorgeometry	INPUT:source|OUTPUT:sink	
+native:promotetomulti	vectorgeometry	INPUT:source|OUTPUT:sink	
+native:randomextract	vectorselection	INPUT:source|METHOD:enum=0|NUMBER:number:i=10|OUTPUT:sink	
+native:randompointsinextent	vectorcreation	EXTENT:extent|POINTS_NUMBER:number:i=1|MIN_DISTANCE:distance:?:TARGET_CRS=0|TARGET_CRS:crs="ProjectCrs"|MAX_ATTEMPTS:number:?+i=200|OUTPUT:sink	
+native:rasterlayerstatistics	rasteranalysis	INPUT:raster|BAND:band::INPUT=1|OUTPUT_HTML_FILE:fileDestination:?	COUNT:outputNumber|MIN:outputNumber|MAX:outputNumber|RANGE:outputNumber|SUM:outputNumber|MEAN:outputNumber|STD_DEV:outputNumber|SUM_OF_SQUARES:outputNumber
+native:rasterlayeruniquevaluesreport	rasteranalysis	INPUT:raster|BAND:band::INPUT=1|OUTPUT_HTML_FILE:fileDestination:?|OUTPUT_TABLE:sink:?-	EXTENT:outputString|CRS_AUTHID:outputString|WIDTH_IN_PIXELS:outputNumber|HEIGHT_IN_PIXELS:outputNumber|TOTAL_PIXEL_COUNT:outputNumber|NODATA_PIXEL_COUNT:outputNumber
+native:rastersampling	rasteranalysis	INPUT:source|RASTERCOPY:raster|COLUMN_PREFIX:string:?="SAMPLE_"|OUTPUT:sink	
+native:refactorfields	vectortable	INPUT:source|FIELDS_MAPPING:fields_mapping::INPUT|OUTPUT:sink	
+native:removeduplicatevertices	vectorgeometry	INPUT:source|TOLERANCE:distance::INPUT=1e-06|USE_Z_VALUE:boolean=false|OUTPUT:sink	
+native:removenullgeometries	vectorgeometry	INPUT:source|REMOVE_EMPTY:boolean=false|OUTPUT:sink:?|NULL_OUTPUT:sink:?-	
+native:renametablefield	vectortable	INPUT:source|FIELD:field::INPUT|NEW_NAME:string|OUTPUT:sink	
+native:reprojectlayer	vectorgeneral	INPUT:source|TARGET_CRS:crs="EPSG:4326"|CONVERT_CURVED_GEOMETRIES:boolean=false|OPERATION:coordinateoperation:?+|OUTPUT:sink	
+native:retainfields	vectortable	INPUT:source|FIELDS:field:*:INPUT|OUTPUT:sink	
+native:reverselinedirection	vectorgeometry	INPUT:source|OUTPUT:sink	
+native:rotatefeatures	vectorgeometry	INPUT:source|ANGLE:number=0.0|ANCHOR:point:?|OUTPUT:sink	
+native:savefeatures	vectorgeneral	INPUT:source|OUTPUT:fileDestination|LAYER_NAME:string:?+|DATASOURCE_OPTIONS:string:?+|LAYER_OPTIONS:string:?+|ACTION_ON_EXISTING_FILE:enum:+=0	FILE_PATH:outputString
+native:saveselectedfeatures	vectorgeneral	INPUT:vector|OUTPUT:sink	
+native:selectbylocation	vectorselection	INPUT:vector|PREDICATE:enum:*=[0]|INTERSECT:source|METHOD:enum=0	
+native:setzfromraster	vectorgeometry	INPUT:source|RASTER:raster|BAND:band::RASTER=1|NODATA:number=0.0|SCALE:number=1.0|OFFSET:number=0.0|OUTPUT:sink	
+native:simplifygeometries	vectorgeometry	INPUT:source|METHOD:enum=0|TOLERANCE:distance::INPUT=1.0|OUTPUT:sink	
+native:singlesidedbuffer	vectorgeometry	INPUT:source|DISTANCE:distance::INPUT=10|SIDE:enum=0|SEGMENTS:number:i=8|JOIN_STYLE:enum=0|MITER_LIMIT:number=2|OUTPUT:sink	
+native:smoothgeometry	vectorgeometry	INPUT:source|ITERATIONS:number:i=1|OFFSET:number=0.25|MAX_ANGLE:number=180.0|OUTPUT:sink	
+native:snapgeometries	vectorgeometry	INPUT:source|REFERENCE_LAYER:source|TOLERANCE:distance::INPUT=10.0|BEHAVIOR:enum=[0]|OUTPUT:sink	
+native:splitwithlines	vectoroverlay	INPUT:source|LINES:source|OUTPUT:sink	
+native:subdivide	vectorgeometry	INPUT:source|MAX_NODES:number:i=256|OUTPUT:sink	
+native:swapxy	vectorgeometry	INPUT:source|OUTPUT:sink	
+native:symmetricaldifference	vectoroverlay	INPUT:source|OVERLAY:source|OVERLAY_FIELDS_PREFIX:string:?+="NULL"|OUTPUT:sink|GRID_SIZE:number:?+	
+native:translategeometry	vectorgeometry	INPUT:source|DELTA_X:distance::INPUT=0.0|DELTA_Y:distance::INPUT=0.0|DELTA_Z:number=0.0|DELTA_M:number=0.0|OUTPUT:sink	
+native:union	vectoroverlay	INPUT:source|OVERLAY:source:?|OVERLAY_FIELDS_PREFIX:string:?+="NULL"|OUTPUT:sink|GRID_SIZE:number:?+	
+native:voronoipolygons	vectorgeometry	INPUT:source|BUFFER:number=0|TOLERANCE:number:?=0|COPY_ATTRIBUTES:boolean=true|OUTPUT:sink	
+native:zonalhistogram	rasteranalysis	INPUT_RASTER:raster|RASTER_BAND:band::INPUT_RASTER=1|INPUT_VECTOR:source|COLUMN_PREFIX:string:?="HISTO_"|OUTPUT:sink	
+native:zonalstatisticsfb	rasteranalysis	INPUT:source|INPUT_RASTER:raster|RASTER_BAND:band::INPUT_RASTER=1|COLUMN_PREFIX:string="_"|STATISTICS:enum:*=[0,1,2]|OUTPUT:sink	
+qgis:distancetonearesthublinetohub	vectoranalysis	INPUT:source|HUBS:source|FIELD:field::HUBS|UNIT:enum|OUTPUT:sink	
+qgis:distancetonearesthubpoints	vectoranalysis	INPUT:source|HUBS:source|FIELD:field::HUBS|UNIT:enum|OUTPUT:sink	
+qgis:linestopolygons	vectorgeometry	INPUT:source|OUTPUT:sink	
+qgis:listuniquevalues	vectoranalysis	INPUT:source|FIELDS:field:*:INPUT|OUTPUT:sink:?|OUTPUT_HTML_FILE:fileDestination:?	TOTAL_VALUES:outputNumber|UNIQUE_VALUES:outputString
+qgis:selectbyexpression	vectorselection	INPUT:vector|EXPRESSION:expression::INPUT|METHOD:enum=0	OUTPUT:outputVector
+qgis:statisticsbycategories	vectoranalysis	INPUT:source|VALUES_FIELD_NAME:field:?:INPUT|CATEGORIES_FIELD_NAME:field:*:INPUT|OUTPUT:sink	
+native:rastercalc	rasteranalysis	LAYERS:multilayer::raster|EXPRESSION:expression::LAYERS|EXTENT:extent:?|CELL_SIZE:number:?|CRS:crs:?|CREATION_OPTIONS:string:?+|OUTPUT:rasterDestination	
+native:virtualrastercalc	rasteranalysis	LAYERS:multilayer::raster|EXPRESSION:expression::LAYERS|EXTENT:extent:?|CELL_SIZE:number:?|CRS:crs:?|LAYER_NAME:string:?	OUTPUT:outputRaster
+native:modelerrastercalc	rasteranalysis	LAYERS:multilayer::raster|EXPRESSION:expression::LAYERS|EXTENT:extent:?|CELL_SIZE:number:?|CRS:crs:?|CREATION_OPTIONS:string:?+|OUTPUT:rasterDestination	
+qgis:rastercalculator	rasteranalysis	EXPRESSION:string|LAYERS:multilayer:?:raster|CELLSIZE:number:?=0.0|EXTENT:extent:?|CRS:crs:?|OUTPUT:rasterDestination	
+native:slope	rasterterrainanalysis	INPUT:raster|Z_FACTOR:number=1|OUTPUT:rasterDestination	
+native:aspect	rasterterrainanalysis	INPUT:raster|Z_FACTOR:number=1|OUTPUT:rasterDestination	
+native:hillshade	rasterterrainanalysis	INPUT:raster|Z_FACTOR:number=1|AZIMUTH:number=300|V_ANGLE:number=40|OUTPUT:rasterDestination	
+native:ruggednessindex	rasterterrainanalysis	INPUT:raster|Z_FACTOR:number=1|OUTPUT:rasterDestination	
+native:reclassifybytable	rasteranalysis	INPUT_RASTER:raster|RASTER_BAND:band::INPUT_RASTER=1|TABLE:matrix::Minimum,Maximum,Value|NO_DATA:number:+=-9999|RANGE_BOUNDARIES:enum:+=0|NODATA_FOR_MISSING:boolean:+=false|DATA_TYPE:enum:+=5|CREATE_OPTIONS:string:?!|CREATION_OPTIONS:string:?+|OUTPUT:rasterDestination	
+native:fillnodata	rastertools	INPUT:raster|BAND:band::INPUT=1|FILL_VALUE:number=1|CREATE_OPTIONS:string:?!|CREATION_OPTIONS:string:?+|OUTPUT:rasterDestination	
+native:createconstantrasterlayer	rastercreation	EXTENT:extent|TARGET_CRS:crs="ProjectCrs"|PIXEL_SIZE:number=1|NUMBER:number=1|OUTPUT_TYPE:enum:+=5|CREATE_OPTIONS:string:?!|CREATION_OPTIONS:string:?+|OUTPUT:rasterDestination	
+native:rescaleraster	rasteranalysis	INPUT:raster|BAND:band::INPUT=1|MINIMUM:number=0|MAXIMUM:number=255|NODATA:number:?|CREATE_OPTIONS:string:?!|CREATION_OPTIONS:string:?+|OUTPUT:rasterDestination	
+gdal:warpreproject	rasterprojections	INPUT:raster|SOURCE_CRS:crs:?|TARGET_CRS:crs:?|RESAMPLING:enum=0|NODATA:number:?|TARGET_RESOLUTION:number:?|OPTIONS:string:?!|CREATION_OPTIONS:string:?+|DATA_TYPE:enum:+=0|TARGET_EXTENT:extent:?+|TARGET_EXTENT_CRS:crs:?+|MULTITHREADING:boolean:+=false|EXTRA:string:?+|OUTPUT:rasterDestination	
+gdal:cliprasterbymasklayer	rasterextraction	INPUT:raster|MASK:source|SOURCE_CRS:crs:?|TARGET_CRS:crs:?|TARGET_EXTENT:extent:?|NODATA:number:?|ALPHA_BAND:boolean=false|CROP_TO_CUTLINE:boolean=true|KEEP_RESOLUTION:boolean=false|SET_RESOLUTION:boolean=false|X_RESOLUTION:number:?|Y_RESOLUTION:number:?|MULTITHREADING:boolean:+=false|OPTIONS:string:?!|CREATION_OPTIONS:string:?+|DATA_TYPE:enum:+=0|EXTRA:string:?+|OUTPUT:rasterDestination	
+gdal:cliprasterbyextent	rasterextraction	INPUT:raster|PROJWIN:extent|OVERCRS:boolean=false|NODATA:number:?|OPTIONS:string:?!|CREATION_OPTIONS:string:?+|DATA_TYPE:enum:+=0|EXTRA:string:?+|OUTPUT:rasterDestination	
+gdal:translate	rasterconversion	INPUT:raster|TARGET_CRS:crs:?|NODATA:number:?|COPY_SUBDATASETS:boolean=false|OPTIONS:string:?!|CREATION_OPTIONS:string:?+|EXTRA:string:?+|DATA_TYPE:enum:+=0|OUTPUT:rasterDestination	
+gdal:rasterize	vectorconversion	INPUT:source|FIELD:field:?:INPUT|BURN:number:?=0.0|USE_Z:boolean=false|UNITS:enum|WIDTH:number=0.0|HEIGHT:number=0.0|EXTENT:extent:?|NODATA:number:?|OPTIONS:string:?!|CREATION_OPTIONS:string:?+|DATA_TYPE:enum:+=5|INIT:number:?+|INVERT:boolean:+=false|EXTRA:string:?+|OUTPUT:rasterDestination	
+gdal:rasterize_over	vectorconversion	INPUT:source|INPUT_RASTER:raster|FIELD:field::INPUT|ADD:boolean:+=false|EXTRA:string:?+	OUTPUT:outputRaster
+gdal:rasterize_over_fixed_value	vectorconversion	INPUT:source|INPUT_RASTER:raster|BURN:number=0.0|ADD:boolean:+=false|EXTRA:string:?+	OUTPUT:outputRaster
+gdal:polygonize	rasterconversion	INPUT:raster|BAND:band::INPUT=1|FIELD:string="DN"|EIGHT_CONNECTEDNESS:boolean=false|EXTRA:string:?+|OUTPUT:vectorDestination	
+gdal:slope	rasteranalysis	INPUT:raster|BAND:band::INPUT=1|SCALE:number=1.0|AS_PERCENT:boolean=false|COMPUTE_EDGES:boolean=false|ZEVENBERGEN:boolean=false|OPTIONS:string:?!|CREATION_OPTIONS:string:?+|EXTRA:string:?+|OUTPUT:rasterDestination	
+gdal:aspect	rasteranalysis	INPUT:raster|BAND:band::INPUT=1|TRIG_ANGLE:boolean=false|ZERO_FLAT:boolean=false|COMPUTE_EDGES:boolean=false|ZEVENBERGEN:boolean=false|OPTIONS:string:?!|CREATION_OPTIONS:string:?+|EXTRA:string:?+|OUTPUT:rasterDestination	
+gdal:hillshade	rasteranalysis	INPUT:raster|BAND:band::INPUT=1|Z_FACTOR:number=1.0|SCALE:number=1.0|AZIMUTH:number=315.0|ALTITUDE:number=45.0|COMPUTE_EDGES:boolean=false|ZEVENBERGEN:boolean=false|COMBINED:boolean=false|MULTIDIRECTIONAL:boolean=false|OPTIONS:string:?!|CREATION_OPTIONS:string:?+|EXTRA:string:?+|OUTPUT:rasterDestination	
+gdal:triterrainruggednessindex	rasteranalysis	INPUT:raster|BAND:band::INPUT=1|COMPUTE_EDGES:boolean=false|OPTIONS:string:?!|CREATION_OPTIONS:string:?+|OUTPUT:rasterDestination	
+gdal:tpitopographicpositionindex	rasteranalysis	INPUT:raster|BAND:band::INPUT=1|COMPUTE_EDGES:boolean=false|OPTIONS:string:?!|CREATION_OPTIONS:string:?+|OUTPUT:rasterDestination	
+gdal:roughness	rasteranalysis	INPUT:raster|BAND:band::INPUT=1|COMPUTE_EDGES:boolean=false|OPTIONS:string:?!|CREATION_OPTIONS:string:?+|OUTPUT:rasterDestination	
+gdal:contour	rasterextraction	INPUT:raster|BAND:band::INPUT=1|INTERVAL:number=10.0|FIELD_NAME:string:?="ELEV"|CREATE_3D:boolean:+=false|IGNORE_NODATA:boolean:+=false|NODATA:number:?+|OFFSET:number:?=0.0|EXTRA:string:?+|OPTIONS:string:?!|OUTPUT:vectorDestination	
+gdal:rastercalculator	rastermiscellaneous	INPUT_A:raster|BAND_A:band::INPUT_A|INPUT_B:raster:?|BAND_B:band:?:INPUT_B|INPUT_C:raster:?|BAND_C:band:?:INPUT_C|INPUT_D:raster:?|BAND_D:band:?:INPUT_D|INPUT_E:raster:?|BAND_E:band:?:INPUT_E|INPUT_F:raster:?|BAND_F:band:?:INPUT_F|FORMULA:string="A*2"|NO_DATA:number:?|EXTENT_OPT:enum=0|PROJWIN:extent:?|RTYPE:enum=5|OPTIONS:string:?!|CREATION_OPTIONS:string:?+|EXTRA:string:?+|OUTPUT:rasterDestination	
+gdal:proximity	rasteranalysis	INPUT:raster|BAND:band::INPUT=1|VALUES:string:?|UNITS:enum=1|MAX_DISTANCE:number:?=0.0|REPLACE:number:?=0.0|NODATA:number:?=0.0|OPTIONS:string:?!|CREATION_OPTIONS:string:?+|EXTRA:string:?+|DATA_TYPE:enum:+=5|OUTPUT:rasterDestination	
+gdal:sieve	rasteranalysis	INPUT:raster|THRESHOLD:number:i=10|EIGHT_CONNECTEDNESS:boolean=false|NO_MASK:boolean=false|MASK_LAYER:raster:?|EXTRA:string:?+|OUTPUT:rasterDestination	
+gdal:merge	rastermiscellaneous	INPUT:multilayer::raster|PCT:boolean=false|SEPARATE:boolean=false|NODATA_INPUT:number:?+|NODATA_OUTPUT:number:?+|OPTIONS:string:?!|CREATION_OPTIONS:string:?+|EXTRA:string:?+|DATA_TYPE:enum=5|OUTPUT:rasterDestination	
+gdal:buildvirtualraster	rastermiscellaneous	INPUT:multilayer::raster|RESOLUTION:enum=0|SEPARATE:boolean=true|PROJ_DIFFERENCE:boolean=false|ADD_ALPHA:boolean:+=false|ASSIGN_CRS:crs:?+|RESAMPLING:enum:+=0|SRC_NODATA:string:?+|EXTRA:string:?+|OUTPUT:rasterDestination	
+gdal:fillnodata	rasteranalysis	INPUT:raster|BAND:band::INPUT=1|DISTANCE:number:i=10|ITERATIONS:number:i=0|NO_MASK:boolean:?!=false|MASK_LAYER:raster:?|OPTIONS:string:?!|CREATION_OPTIONS:string:?+|EXTRA:string:?+|OUTPUT:rasterDestination	
+gdal:assignprojection	rasterprojections	INPUT:raster|CRS:crs	OUTPUT:outputRaster
+gdal:convertformat	vectorconversion	INPUT:source|CONVERT_ALL_LAYERS:boolean=false|OPTIONS:string:?+|OUTPUT:vectorDestination	

@@ -26,6 +26,16 @@ async function copyAssets(directory) {
     }
   }
 }
+/** The QGIS layer's Python, as one module: a page loads it only when it starts QGIS. */
+async function packPython() {
+  const from = path.join(root, 'src', 'qgis', 'python')
+  const sources = {}
+  for (const file of (await files(from)).sort())
+    if (/\.(py|txt)$/.test(file))
+      sources[file.split(path.sep).join('/')] = await readFile(path.join(from, file), 'utf8')
+  await mkdir(path.join(output, 'qgis'), { recursive: true })
+  await writeFile(path.join(output, 'qgis', 'python-files.mjs'), `export default ${JSON.stringify(sources)}\n`)
+}
 async function files(directory, prefix = '') {
   const result = []
   for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -40,6 +50,7 @@ try {
   // retain the last working package instead of breaking the running consumer.
   run('tsc', ['-p', 'tsconfig.json', '--noEmitOnError', '--outDir', output])
   await copyAssets(path.join(root, 'src'))
+  await packPython()
   run('tailwindcss', [
     '-c',
     'tailwind.config.js',

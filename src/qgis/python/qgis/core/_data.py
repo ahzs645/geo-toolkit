@@ -206,8 +206,16 @@ class QgsField(Checked):
         return str(v)
 
     def convertCompatible(self, v):
-        """True when the value can go in this field. (Python has no way to change the caller's value as C++ does.)"""
-        return self._fit(v)[0]
+        """The value as this field holds it; a ValueError when it can't."""
+        ok, fits = self._fit(v)
+        if not ok:
+            raise ValueError(self._refusal(v))
+        return v if v is None else fits
+
+    def _refusal(self, v):
+        if self._type == STRING:
+            return f'String of length {len(str(v))} exceeds maximum field length ({self._len})'
+        return f'Value "{v}" is not a number' if self._type in (INT, LONG, UINT, DOUBLE) else f'Could not convert value "{v}" to target type'
 
     def _fit(self, v):
         """Whether a value fits this field, and the value as the field holds it."""
@@ -324,6 +332,7 @@ class QgsFields(Checked):
         return self.append(f, 4, i)
 
     def rename(self, i, name):
+        self._f[i] = QgsField(self._f[i])
         self._f[i].setName(name)
         return True
 
@@ -337,6 +346,11 @@ class QgsFields(Checked):
         return self._f[i]
 
     field = lambda self, i: self[i]  # noqa: E731
+
+    def __setitem__(self, i, field):
+        if not -len(self._f) <= i < len(self._f):
+            raise IndexError(i)
+        self._f[i] = QgsField(field)
 
     def __getitem__(self, i):
         if isinstance(i, str):
@@ -1126,17 +1140,28 @@ class _Store:
             return [rows[k] for k in keys]
         return list(rows.values())
 
-    def add(self, features, keep_ids=False):
+    def add(self, features, keep_ids=False, strict=False):
+        """Copies features in. `strict` is a memory layer's way: what doesn't fit is refused, the rest is kept as it is."""
         ok, out = True, []
         for f in features:
+            wrong = None
             r = QgsFeature.__new__(QgsFeature)
             r._ok, r._f = True, self.fields
             r._a = []
             for i, fd in enumerate(self.fields._f):
                 fits, v = fd._fit(f._a[i] if i < len(f._a) else NULL)
-                if not fits and v == NULL and fd._type != STRING:
+                if strict:
+                    given = f._a[i] if i < len(f._a) else NULL
+                    if not fits:
+                        wrong = f'Could not store attribute "{fd._name}": {fd._refusal(given)}'
+                        break
+                    v = float(given) if fd._type == DOUBLE and isinstance(given, (int, float)) else v
+                elif not fits and v == NULL and fd._type != STRING:
                     ok = False
                 r._a.append(v)
+            if wrong:
+                self.error, ok = wrong, False
+                continue
             r._g = QgsGeometry(f._g) if f._g is not None and not f._g.isNull() else None
             if r._g is not None and self.wkb not in (0, 100):
                 have, need = int(r._g.type()), int(QgsWkbTypes.geometryType(self.wkb))
@@ -1145,7 +1170,7 @@ class _Store:
                                   f'type {QgsWkbTypes.displayString(self.wkb)}')
                     ok = False
                     continue
-                if QgsWkbTypes.isMultiType(self.wkb) and not r._g.isMultipart():
+                if not strict and QgsWkbTypes.isMultiType(self.wkb) and not r._g.isMultipart():
                     r._g.convertToMultiType()
             if keep_ids and f._id is not None and f._id not in self.rows:
                 r._id = f._id
@@ -1206,8 +1231,8 @@ def _memory(uri):
             m = re.fullmatch(r'(.*?)(?::\s*(\w[\w ]*?)\s*(?:\(\s*(-?\d+)\s*(?:,\s*(-?\d+)\s*)?\))?\s*(\[\])?)?', value.strip())
             word = (m[2] or 'string').lower()
             t = _WORDS.get(word, STRING)
-            size, prec = int(m[3] or (0 if t != STRING else 255 if m[2] is None else 0)), int(m[4] or 0)
-            fields.append(QgsField(m[1], LIST if m[5] else t, word, size, prec))
+            size, prec = int(m[3] or (20 if t == DOUBLE else 255)), int(m[4] or (5 if t == DOUBLE else 0))
+            fields.append(QgsField(m[1], LIST if m[5] else t, {'int': 'integer', 'long': 'int8', 'bool': 'boolean'}.get(word, word), size, prec))
     return _Store(wkb, crs, fields)
 
 
@@ -1421,6 +1446,17 @@ def _open(uri, provider):
                     return _geojson(f.read())
                 except ValueError:
                     return None
+        if ext in ('.gpkg', '.shp', '.dbf'):
+            from ._files import _beside, read_gpkg, read_shp
+
+            if ext == '.dbf':
+                path = _beside(path, '.shp') or path
+
+            store = (read_gpkg if ext == '.gpkg' else read_shp)(path, {k.lower(): v for k, v in options.items()})
+            for f in store.fields if store is not None and ext != '.gpkg' else ():
+                f._len -= f._prec > 0  # QGIS doesn't count the decimal point
+            if store is not None:
+                return store
     if _host.bridge is None or not getattr(_host.bridge, 'openLayer', None):
         return None
     files = {}

@@ -28,6 +28,10 @@ class _Element:
         if name == 'textContent':
             self.childNodes.clear()
 
+    def prepend(self, node):
+        self.append(node)
+        self.childNodes.insert(0, self.childNodes.pop())
+
     def append(self, *nodes):
         for n in nodes:
             n.remove()
@@ -90,21 +94,38 @@ def rich(el, text):
         el.textContent = text
 
 
-def listen(el, kind, fn):
-    """Runs `fn(event)` in Python; an error in it is reported and doesn't stop the page."""
+def listen(el, kind, fn=None, first=None):
+    """Runs `fn(event)` in Python; an error in it is reported and doesn't stop the page.
 
-    def run(event=None):
-        try:
-            fn(event)
-        except Exception:
-            _host.report()
+    `fn` can open dialogs and wait, and starts when the browser is already done with the event. `first(event)` runs at once: to stop
+    what the browser would do, or to read what it takes back afterwards. When it returns True, `fn` is left out.
+    """
+
+    def safe(call):
+        def run(event=None):
+            try:
+                return call(event)
+            except Exception:
+                _host.report()
+
+        return run
 
     if real():
         from pyodide.ffi import create_proxy
 
-        _host.bridge.listen(el, kind, create_proxy(run))
+        _host.bridge.listen(el, kind, fn and create_proxy(safe(fn)), first and create_proxy(safe(first)))
     else:
-        el.listeners.setdefault(kind, []).append(run)
+        el.listeners.setdefault(kind, []).append(lambda e=None: first and safe(first)(e) is True or fn and safe(fn)(e))
+
+
+def stop(event):
+    if event:
+        event.stopPropagation()
+
+
+def prevent(event):
+    if event:
+        event.preventDefault()
 
 
 def fire(el, kind, event=None):

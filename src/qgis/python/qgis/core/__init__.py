@@ -1,9 +1,11 @@
 """qgis.core for the browser: the public names of QGIS's API that this layer answers. Anything else can be imported and
 named, and fails with its own name when it is used."""
 from .. import _host
-from . import _crs, _data, _enums, _expression, _geometry, _layers, _misc, _processing, _project, _style
+from .._enums import complete
+from . import _crs, _data, _enums, _expression, _geometry, _layers, _locator, _misc, _processing, _project, _rasterfile, _style
 
-for _m in (_enums, _geometry, _crs, _data, _expression, _layers, _style, _misc, _project, _processing):
+for _m in (_enums, _geometry, _crs, _data, _expression, _layers, _style, _misc, _project, _processing, _locator, _rasterfile):
+    complete(vars(_m))
     for _n in getattr(_m, '__all__', dir(_m)):
         if _n.startswith(('Qgs', 'Qgis', 'qgs', 'edit')):
             globals()[_n] = getattr(_m, _n)

@@ -4,6 +4,8 @@ import inspect
 import json
 import os
 import re
+import struct
+import sys
 import tempfile
 import time
 import uuid
@@ -12,8 +14,8 @@ from enum import IntEnum
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urljoin, urlsplit
 
 from .. import _host
-from .._enums import scoped
-from .._host import Checked, module_getattr
+from .._enums import complete, scoped
+from .._host import Checked, absent, module_getattr
 
 QT_VERSION, QT_VERSION_STR, PYQT_VERSION, PYQT_VERSION_STR = 0x050F0F, '5.15.15', 0x050F0B, '5.15.11'
 
@@ -179,37 +181,173 @@ class QVariant:
                 16: 'QDateTime'}.get(int(kind), QMetaType.Type(kind).name)
 
 
-class QByteArray(bytes):
-    def __new__(cls, data=b'', *rest):
-        return bytes.__new__(cls, data.encode() if isinstance(data, str) else data)
+def _raw(v):
+    return v.encode() if isinstance(v, str) else bytes(v)
+
+
+class QByteArray(bytearray):
+    """Bytes that change in place, as Qt's do. One of them alone reads as bytes, not a number."""
+
+    def __init__(self, data=b'', fill=None):
+        super().__init__(_raw(fill) * data if fill is not None else _raw(data))
+
+    def __getitem__(self, i):
+        return QByteArray(bytes(self)[i]) if isinstance(i, slice) else bytes(self)[i:i + 1 or None]
+
+    def __iter__(self):
+        return (bytes((b,)) for b in bytes(self))
+
+    def __eq__(self, other):
+        return bytes(self) == _raw(other) if isinstance(other, (str, bytes, bytearray)) else NotImplemented
+
+    def __hash__(self):
+        return hash(bytes(self))
+
+    def __add__(self, other):
+        return QByteArray(bytes(self) + bytes(other))
+
+    def __str__(self):
+        return str(bytes(self))
+
+    def __repr__(self):
+        return f'PyQt5.QtCore.QByteArray({bytes(self)})'
 
     def data(self):
         return bytes(self)
 
-    def toBase64(self, *_):
-        import base64
-
-        return QByteArray(base64.b64encode(self))
-
-    def toHex(self, *_):
-        return QByteArray(self.hex())
+    constData = data
 
     def size(self):
         return len(self)
 
     length = size
 
+    def count(self, part=None):
+        return len(self) if part is None else bytes(self).count(_raw(part))
+
     def isEmpty(self):
-        return not self
+        return not len(self)
+
+    isNull = isEmpty
+
+    def at(self, i):
+        return self[i]
 
     def append(self, more):
-        return QByteArray(self + (more.encode() if isinstance(more, str) else more))
+        self.extend(_raw(more))
+        return self
+
+    push_back = append
+
+    def prepend(self, more):
+        self[0:0] = _raw(more)
+        return self
+
+    def insert(self, i, more):
+        self[i:i] = _raw(more)
+        return self
+
+    def remove(self, i, n):
+        del self[i:i + n]
+        return self
+
+    def resize(self, n):
+        self[:] = bytes(self)[:n].ljust(n, b'\0')
+
+    def chop(self, n):
+        del self[len(self) - n:]
+
+    truncate = resize
+
+    def fill(self, c, n=-1):
+        self[:] = _raw(c) * (n if n >= 0 else len(self))
+        return self
+
+    def replace(self, a, b, *rest):
+        self[:] = bytes(self)[:a] + _raw(rest[0]) + bytes(self)[a + b:] if rest else bytes(self).replace(_raw(a), _raw(b))
+        return self
+
+    def left(self, n):
+        return QByteArray(bytes(self)[:max(n, 0)])
+
+    def right(self, n):
+        return QByteArray(bytes(self)[len(self) - n:] if n < len(self) else self)
+
+    def mid(self, i, n=-1):
+        return QByteArray(bytes(self)[i:i + n] if n >= 0 else bytes(self)[i:])
+
+    def indexOf(self, part, start=0):
+        return bytes(self).find(_raw(part), start)
+
+    def lastIndexOf(self, part, *_):
+        return bytes(self).rfind(_raw(part))
+
+    def contains(self, part):
+        return _raw(part) in bytes(self)
+
+    def startsWith(self, part):
+        return bytes(self).startswith(_raw(part))
+
+    def endsWith(self, part):
+        return bytes(self).endswith(_raw(part))
+
+    def split(self, at):
+        return [QByteArray(b) for b in bytes(self).split(_raw(at))]
+
+    def toUpper(self):
+        return QByteArray(bytes(self).upper())
+
+    def toLower(self):
+        return QByteArray(bytes(self).lower())
+
+    def trimmed(self):
+        return QByteArray(bytes(self).strip())
+
+    def simplified(self):
+        return QByteArray(b' '.join(bytes(self).split()))
+
+    def toInt(self, base=10):
+        try:
+            return int(bytes(self), base), True
+        except ValueError:
+            return 0, False
+
+    toLong = toLongLong = toUInt = toInt
+
+    def toDouble(self):
+        try:
+            return float(bytes(self)), True
+        except ValueError:
+            return 0.0, False
+
+    toFloat = toDouble
+
+    @staticmethod
+    def number(v, *_):
+        return QByteArray(str(v))
+
+    def toBase64(self, *_):
+        import base64
+
+        return QByteArray(base64.b64encode(bytes(self)))
+
+    def toHex(self, *_):
+        return QByteArray(bytes(self).hex())
+
+    def toPercentEncoding(self, *_):
+        return QByteArray(quote(bytes(self), safe='~-._'))
+
+    @staticmethod
+    def fromPercentEncoding(data, *_):
+        from urllib.parse import unquote_to_bytes
+
+        return QByteArray(unquote_to_bytes(bytes(data)))
 
     @staticmethod
     def fromBase64(data, *_):
         import base64
 
-        return QByteArray(base64.b64decode(data))
+        return QByteArray(base64.b64decode(bytes(data)))
 
     @staticmethod
     def fromHex(data):
@@ -546,12 +684,14 @@ class pyqtSignal:
         self.name = name
 
     def __set_name__(self, owner, name):
+        if self.name and self.name != name and self.name not in owner.__dict__:
+            setattr(owner, self.name, self)  # reached by its Qt name too
         self.name = self.name or name
 
     def __get__(self, obj, owner=None):
         if obj is None:
             return self
-        bound = obj.__dict__.setdefault('_signals', {})
+        bound = obj.__dict__.setdefault('<signals>', {})
         if self.name not in bound:
             bound[self.name] = pyqtBoundSignal(obj, self)
         return bound[self.name]
@@ -631,8 +771,29 @@ def pyqtSlot(*types, name=None, result=None, revision=0):
     return mark
 
 
-pyqtProperty = property
+
+
+class pyqtProperty(property):
+    """`@pyqtProperty(float)` before a getter, or `x = pyqtProperty(float, get, set)`."""
+
+    def __new__(cls, kind=None, fget=None, fset=None, freset=None, fdel=None, doc=None, **_):
+        if fget is None and not (callable(kind) and not isinstance(kind, type)):
+            return lambda f: property(f, None, fdel, doc)
+        return property(fget or kind, fset, fdel, doc)
+
 Signal, Slot = pyqtSignal, pyqtSlot
+
+
+def _skipped(self, own, args, kwargs):
+    """A plugin may start a base further up than its own: `QWidget.__init__(self)` in a `QMainWindow`. PyQt then still makes the
+    main window, so its own start runs here instead. True when it did."""
+    if sys._getframe(2).f_globals.get('__name__', '').startswith('qgis.'):
+        return False
+    nearest = next(k for k in type(self).__mro__ if k.__module__.startswith('qgis.'))
+    if nearest.__init__ is own or self.__dict__.get('<starting>'):
+        return False
+    nearest.__init__(self, *args, **kwargs)
+    return True
 
 
 class QObject(Checked):
@@ -645,14 +806,24 @@ class QObject(Checked):
         return self
 
     def __init__(self, parent=None, **kwargs):
+        if _skipped(self, QObject.__init__, () if parent is None else (parent,), kwargs):
+            return
         if parent is not None and isinstance(parent, QObject):
             QObject.setParent(self, parent)
+        rest = {}
         for key, value in kwargs.items():
-            known = getattr(type(self), key, None)
-            if isinstance(known, pyqtSignal):
+            if isinstance(getattr(type(self), key, None), pyqtSignal):
                 getattr(self, key).connect(value)
+            elif callable(put := getattr(type(self), f'set{key[0].upper()}{key[1:]}', None)):
+                put(self, value)
             else:
-                getattr(self, f'set{key[0].upper()}{key[1:]}')(value)
+                rest[key] = value
+        # What Qt doesn't know goes on to the plugin's own classes beside this one
+        after = type(self).__mro__[type(self).__mro__.index(Checked) + 1:]
+        if any('__init__' in k.__dict__ for k in after if k is not object):
+            super(Checked, self).__init__(**rest)
+        elif rest:
+            raise TypeError(f"'{next(iter(rest))}' is an unknown keyword argument")
 
     def parent(self):
         return self._parent
@@ -765,7 +936,9 @@ class QObject(Checked):
         return id(timer)
 
     def killTimer(self, n):
-        self._timers.pop(n).stop()
+        timer = self.__dict__.get('_timers', {}).pop(n, None)
+        if timer is not None:
+            timer.stop()
 
     def timerEvent(self, event):
         pass
@@ -1076,13 +1249,20 @@ class QUrl(Checked):
     def setUrl(self, text, *_):
         self._url = str(text)
 
-    def toString(self, *_):
-        return self._url
+    def _full(self):
+        return quote(self._url, safe="%/:=&?~#+!$,;'@()*[]")
+
+    def toString(self, form=0):
+        if int(form) & 0x1F00000 == 0x1F00000:
+            return self._full()
+        # A space reads as one; an escaped `/` or `#` stays escaped, or the address would mean something else.
+        return re.sub(r'%20|(?:%[89A-Fa-f][0-9A-Fa-f])+', lambda m: unquote(m[0], errors='replace') if '\ufffd' not in unquote(m[0]) else m[0],
+                      self._url)
 
     url = toDisplayString = toString
 
     def toEncoded(self, *_):
-        return QByteArray(quote(self._url, safe="%/:=&?~#+!$,;'@()*[]"))
+        return QByteArray(self._full())
 
     def isValid(self):
         return bool(self._url)
@@ -1132,7 +1312,7 @@ class QUrl(Checked):
 
     @staticmethod
     def fromLocalFile(path):
-        return QUrl('file://' + quote(str(path)))
+        return QUrl('file://' + str(path).replace('%', '%25').replace('#', '%23').replace('?', '%3F'))
 
     @staticmethod
     def fromUserInput(text, *_):
@@ -1186,7 +1366,31 @@ QIODeviceBase = QIODevice
 class QBuffer(QIODevice):
     def __init__(self, data=None, parent=None):
         super().__init__(None)
-        self._data = bytearray(data or b'')
+        self._data, self._at = data if isinstance(data, QByteArray) else QByteArray(), 0
+
+    def setData(self, data):
+        self._data, self._at = QByteArray(data), 0
+
+    def setBuffer(self, data):
+        self._data, self._at = data, 0
+
+    def read(self, n=-1):
+        got = bytes(self._data)[self._at:self._at + n if n >= 0 else None]
+        self._at += len(got)
+        return got
+
+    def readAll(self):
+        return QByteArray(self.read())
+
+    def atEnd(self):
+        return self._at >= len(self._data)
+
+    def seek(self, at):
+        self._at = at
+        return True
+
+    def pos(self):
+        return self._at
 
     def open(self, *_):
         return True
@@ -1195,13 +1399,171 @@ class QBuffer(QIODevice):
         pass
 
     def write(self, data):
-        self._data += data
+        self._data.extend(_raw(data))
         return len(data)
 
     def data(self):
-        return QByteArray(bytes(self._data))
+        return QByteArray(self._data)
 
-    buffer = readAll = data
+    def buffer(self):
+        return self._data
+
+
+class QDataStream(Checked):
+    """Qt's binary format, version 19 (Qt 5.15), for the kinds of value Python code reads and writes."""
+
+    def __init__(self, on=None, mode=None):
+        self._on = QBuffer(on) if isinstance(on, QByteArray) else on
+        self._end, self._status, self._version = '>', 0, 19
+
+    def device(self):
+        return self._on
+
+    def setDevice(self, on):
+        self._on = on
+
+    def setByteOrder(self, order):
+        self._end = '<' if int(order) else '>'
+
+    def byteOrder(self):
+        return QDataStream.ByteOrder(self._end == '<')
+
+    def version(self):
+        return self._version
+
+    def setVersion(self, v):
+        self._version = v
+
+    def status(self):
+        return QDataStream.Status(self._status)
+
+    def setStatus(self, s):
+        self._status = int(s)
+
+    def resetStatus(self):
+        self._status = 0
+
+    def atEnd(self):
+        return self._on.atEnd()
+
+    def _put(self, code, v):
+        self._on.write(struct.pack(self._end + code, v))
+        return self
+
+    def _get(self, code):
+        size = struct.calcsize(code)
+        got = bytes(self._on.read(size))
+        if len(got) < size:
+            self._status = 1
+            return 0
+        return struct.unpack(self._end + code, got)[0]
+
+    def writeRawData(self, data):
+        return self._on.write(bytes(data))
+
+    def readRawData(self, n):
+        return bytes(self._on.read(n))
+
+    def writeBytes(self, data):
+        self._put('I', len(data)).writeRawData(data)
+        return self
+
+    def readBytes(self):
+        return self.readRawData(self._get('I'))
+
+    def writeString(self, text):
+        return self.writeBytes(_raw(text) + b'\0')
+
+    def readString(self):
+        return self.readBytes()[:-1]
+
+    def writeQString(self, text):
+        if text is None:
+            return self._put('I', 0xffffffff)
+        return self.writeBytes(text.encode('utf-16-be' if self._end == '>' else 'utf-16-le'))
+
+    def readQString(self):
+        n = self._get('I')
+        return '' if n == 0xffffffff else self.readRawData(n).decode('utf-16-be' if self._end == '>' else 'utf-16-le')
+
+    def writeQStringList(self, words):
+        self._put('I', len(words))
+        for w in words:
+            self.writeQString(w)
+
+    def readQStringList(self):
+        return [self.readQString() for _ in range(self._get('I'))]
+
+    def writeQVariantList(self, values):
+        self._put('I', len(values))
+        for v in values:
+            self.writeQVariant(v)
+
+    def readQVariantList(self):
+        return [self.readQVariant() for _ in range(self._get('I'))]
+
+    def writeQVariantMap(self, values):
+        self._put('I', len(values))
+        for k in sorted(values, reverse=True):
+            self.writeQString(k)
+            self.writeQVariant(values[k])
+
+    def readQVariantMap(self):
+        pairs = [(self.readQString(), self.readQVariant()) for _ in range(self._get('I'))]
+        return dict(reversed(pairs))
+
+    def writeQVariant(self, v):
+        kinds = ((bool, 1, self.writeBool), (int, 2, self.writeInt32), (float, 6, self.writeDouble), (str, 10, self.writeQString),
+                 (QByteArray, 12, lambda b: self.writeBytes(b)), (dict, 8, self.writeQVariantMap), (list, 9, self.writeQVariantList))
+        if v == None:  # noqa: E711 (NULL equals None)
+            self._put('I', 0)._put('b', 1)
+            return
+        if type(v) is int and not -2 ** 31 <= v < 2 ** 31:
+            self._put('I', 4)._put('b', 0)._put('q', v)
+            return
+        for kind, code, write in kinds:
+            if isinstance(v, kind):
+                self._put('I', code)._put('b', 0)
+                write(v)
+                return
+        absent(f'QDataStream.writeQVariant({type(v).__name__})')
+
+    def readQVariant(self):
+        kind, null = self._get('I'), self._get('b')
+        if kind == 0:
+            return None
+        read = {1: self.readBool, 2: self.readInt32, 3: self.readUInt32, 4: self.readInt64, 5: self.readUInt64, 6: self.readDouble,
+                8: self.readQVariantMap, 9: self.readQVariantList, 10: self.readQString, 11: self.readQStringList,
+                12: lambda: QByteArray(self.readBytes())}.get(kind)
+        if read is None:
+            absent(f'QDataStream.readQVariant(type {kind})')
+        value = read()
+        return None if null else value
+
+    def __lshift__(self, v):
+        if isinstance(v, QByteArray):
+            self.writeBytes(v)
+        elif isinstance(v, str):
+            self.writeQString(v)
+        elif isinstance(v, QVariant):
+            self.writeQVariant(v.value())
+        else:
+            absent(f'QDataStream << {type(v).__name__}')
+        return self
+
+    def __rshift__(self, v):
+        if not isinstance(v, QByteArray):
+            absent(f'QDataStream >> {type(v).__name__}')
+        v[:] = self.readBytes()
+        return self
+
+
+for _name, _code in dict(Int8='b', UInt8='B', Int16='h', UInt16='H', Int32='i', UInt32='I', Int64='q', UInt64='Q', Int='i', Bool='?',
+                         Float='d', Double='d').items():
+    setattr(QDataStream, f'write{_name}', lambda self, v, code=_code: self._put(code, v))
+    setattr(QDataStream, f'read{_name}', lambda self, code=_code: self._get(code))
+scoped(QDataStream, 'Status', _='Ok ReadPastEnd ReadCorruptData WriteFailed')
+scoped(QDataStream, 'ByteOrder', BigEndian=0, LittleEndian=1)
 
 
 class QFile(QIODevice):
@@ -1342,7 +1704,7 @@ class QTemporaryDir:
 
 class QFileInfo(Checked):
     def __init__(self, path='', name=None):
-        path = path.fileName() if isinstance(path, QFile) else str(path)
+        path = path.fileName() if isinstance(path, QFile) else path._path if isinstance(path, QDir) else str(path)
         self._path = os.path.join(path, name) if name else path
 
     def fileName(self):
@@ -1405,7 +1767,7 @@ QFileInfo.exists = _Both(os.path.exists)
 
 class QDir(Checked):
     def __init__(self, path='.'):
-        self._path = str(path)
+        self._path = path._path if isinstance(path, QDir) else str(path)
 
     def path(self):
         return self._path
@@ -1458,6 +1820,20 @@ class QDir(Checked):
     def separator():
         return '/'
 
+    _search = {}
+
+    @staticmethod
+    def addSearchPath(prefix, path):
+        QDir._search.setdefault(prefix, []).append(str(path))
+
+    @staticmethod
+    def setSearchPaths(prefix, paths):
+        QDir._search[prefix] = [str(p) for p in paths]
+
+    @staticmethod
+    def searchPaths(prefix):
+        return QDir._search.get(prefix, [])
+
     @staticmethod
     def homePath():
         return os.path.expanduser('~')
@@ -1500,6 +1876,309 @@ class QStandardPaths:
         return ''
 
 
+class QSysInfo(Checked):
+    @staticmethod
+    def prettyProductName():
+        return 'Web browser'
+
+    productType = kernelType = staticmethod(lambda: 'browser')
+    productVersion = kernelVersion = staticmethod(lambda: '')
+    currentCpuArchitecture = buildCpuArchitecture = staticmethod(lambda: 'wasm')
+    machineHostName = staticmethod(lambda: '')
+    buildAbi = staticmethod(lambda: 'wasm-little_endian-ilp32')
+
+
+QSysInfo.WordSize = 32
+
+
+class QOperatingSystemVersion(Checked):
+    """The browser, whatever system it is on: plugins treat it as an unknown system."""
+
+    @staticmethod
+    def current():
+        return QOperatingSystemVersion()
+
+    currentType = type = staticmethod(lambda: 0)
+
+    def name(self):
+        return 'browser'
+
+    def majorVersion(self):
+        return -1
+
+    minorVersion = microVersion = segmentCount = majorVersion
+
+
+scoped(QOperatingSystemVersion, 'OSType', Unknown=0, Windows=1, MacOS=2, IOS=3, TvOS=4, WatchOS=5, Android=6)
+
+
+class QVersionNumber(Checked):
+    def __init__(self, *parts):
+        self._s = [int(p) for p in (parts[0] if parts and isinstance(parts[0], (list, tuple)) else parts)]
+
+    @staticmethod
+    def fromString(text):
+        return QVersionNumber([int(p) for p in re.match(r'[\d.]*', text)[0].split('.') if p]), 0
+
+    def segments(self):
+        return list(self._s)
+
+    def segmentAt(self, i):
+        return self._s[i] if 0 <= i < len(self._s) else 0
+
+    def majorVersion(self):
+        return self.segmentAt(0)
+
+    def minorVersion(self):
+        return self.segmentAt(1)
+
+    def microVersion(self):
+        return self.segmentAt(2)
+
+    def isNull(self):
+        return not self._s
+
+    def toString(self):
+        return '.'.join(map(str, self._s))
+
+    def __eq__(self, o):
+        return self._s == o._s
+
+    def __lt__(self, o):
+        return self._s < o._s
+
+    def __le__(self, o):
+        return self._s <= o._s
+
+    def __hash__(self):
+        return hash(tuple(self._s))
+
+
+class QLibraryInfo(Checked):
+    @staticmethod
+    def version():
+        return QVersionNumber.fromString(QT_VERSION_STR)[0]
+
+    @staticmethod
+    def location(*_):
+        return ''
+
+    path = location
+
+
+scoped(QLibraryInfo, 'LibraryLocation', _='PrefixPath DocumentationPath HeadersPath LibrariesPath LibraryExecutablesPath BinariesPath PluginsPath '
+       'ImportsPath Qml2ImportsPath ArchDataPath DataPath TranslationsPath ExamplesPath TestsPath SettingsPath')
+
+
+class QTimeZone(Checked):
+    def __init__(self, name=b'UTC'):
+        self._name = bytes(name).decode() if not isinstance(name, str) else name
+
+    @staticmethod
+    def availableTimeZoneIds(*_):
+        import zoneinfo
+
+        return [QByteArray(n.encode()) for n in sorted(zoneinfo.available_timezones()) or ['UTC']]
+
+    @staticmethod
+    def systemTimeZone():
+        return QTimeZone(time.tzname[0])
+
+    @staticmethod
+    def systemTimeZoneId():
+        return QByteArray(time.tzname[0].encode())
+
+    @staticmethod
+    def utc():
+        return QTimeZone()
+
+    def id(self):
+        return QByteArray(self._name.encode())
+
+    def isValid(self):
+        return True
+
+
+class QProcess(QObject):
+    """A browser starts no programs: every one fails to start, the way Qt says so when a program isn't installed."""
+
+    started, readyRead, readyReadStandardOutput, readyReadStandardError = pyqtSignal(), pyqtSignal(), pyqtSignal(), pyqtSignal()
+    finished, stateChanged, errorOccurred = pyqtSignal([int, object], [int]), pyqtSignal(object), pyqtSignal(object)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._program, self._arguments, self._folder = '', [], ''
+
+    def program(self):
+        return self._program
+
+    def setProgram(self, p):
+        self._program = p
+
+    def arguments(self):
+        return self._arguments
+
+    def setArguments(self, a):
+        self._arguments = list(a)
+
+    def workingDirectory(self):
+        return self._folder
+
+    def setWorkingDirectory(self, d):
+        self._folder = d
+
+    def start(self, *a):
+        if a and isinstance(a[0], str):
+            self._program = a[0]
+            self._arguments = list(a[1]) if len(a) > 1 and isinstance(a[1], (list, tuple)) else []
+        key = 'QProcess.start: a browser cannot start programs'
+        _host.missing[key] = _host.missing.get(key, 0) + 1
+        self.errorOccurred.emit(QProcess.ProcessError.FailedToStart)
+
+    startCommand = start
+
+    def errorString(self):
+        return f'A browser cannot start programs ({self._program})'
+
+    def error(self):
+        return QProcess.ProcessError.FailedToStart
+
+    def state(self):
+        return QProcess.ProcessState.NotRunning
+
+    def exitCode(self):
+        return -1
+
+    def exitStatus(self):
+        return QProcess.ExitStatus.CrashExit
+
+    def waitForStarted(self, *_):
+        return False
+
+    waitForFinished = waitForReadyRead = waitForStarted
+
+    def readAll(self):
+        return QByteArray()
+
+    readAllStandardOutput = readAllStandardError = readAll
+
+    def _nothing(self, *_):
+        pass
+
+    setProcessChannelMode = setReadChannel = setProcessEnvironment = setEnvironment = kill = terminate = close = write = _nothing
+    closeWriteChannel = setStandardInputFile = setStandardOutputFile = setStandardErrorFile = _nothing
+
+    @staticmethod
+    def startDetached(*_):
+        return False
+
+    @staticmethod
+    def execute(*_):
+        return -2
+
+
+scoped(QProcess, 'ProcessError', FailedToStart=0, Crashed=1, Timedout=2, ReadError=3, WriteError=4, UnknownError=5)
+scoped(QProcess, 'ProcessState', NotRunning=0, Starting=1, Running=2)
+scoped(QProcess, 'ExitStatus', NormalExit=0, CrashExit=1)
+scoped(QProcess, 'ProcessChannelMode', SeparateChannels=0, MergedChannels=1, ForwardedChannels=2, ForwardedErrorChannel=4, ForwardedOutputChannel=3)
+
+
+class QProcessEnvironment(Checked):
+    def __init__(self):
+        self._v = {}
+
+    @staticmethod
+    def systemEnvironment():
+        e = QProcessEnvironment()
+        e._v = dict(os.environ)
+        return e
+
+    def insert(self, k, v):
+        self._v[k] = v
+
+    def value(self, k, other=''):
+        return self._v.get(k, other)
+
+    def contains(self, k):
+        return k in self._v
+
+    def remove(self, k):
+        self._v.pop(k, None)
+
+    def keys(self):
+        return list(self._v)
+
+
+class QTextCodec(Checked):
+    def __init__(self, name):
+        import codecs
+
+        self._c = codecs.lookup(name)
+
+    @staticmethod
+    def codecForName(name):
+        try:
+            return QTextCodec(name if isinstance(name, str) else bytes(name).decode())
+        except LookupError:
+            return None
+
+    @staticmethod
+    def codecForLocale():
+        return QTextCodec('utf-8')
+
+    @staticmethod
+    def availableMibs():
+        return list(range(len(QTextCodec.availableCodecs())))
+
+    @staticmethod
+    def codecForMib(mib):
+        return QTextCodec.codecForName(QTextCodec.availableCodecs()[mib])
+
+    @staticmethod
+    def availableCodecs():
+        names = ('UTF-8', 'UTF-16', 'UTF-16BE', 'UTF-16LE', 'UTF-32', 'ISO-8859-1', 'ISO-8859-2', 'ISO-8859-5', 'ISO-8859-7', 'ISO-8859-15', 'windows-1250',
+                 'windows-1251', 'windows-1252', 'windows-1253', 'windows-1254', 'IBM850', 'IBM866', 'KOI8-R', 'Big5', 'GB18030', 'Shift_JIS', 'EUC-JP', 'EUC-KR')
+        return [QByteArray(n.encode()) for n in names]
+
+    def name(self):
+        return QByteArray(self._c.name.upper().encode())
+
+    def toUnicode(self, data, *_):
+        return self._c.decode(bytes(data), 'replace')[0]
+
+    def fromUnicode(self, text):
+        return QByteArray(self._c.encode(text, 'replace')[0])
+
+
+class QSignalMapper(QObject):
+    mapped = pyqtSignal([int], [str], [object])
+    mappedInt, mappedString, mappedObject = pyqtSignal(int), pyqtSignal(str), pyqtSignal(object)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._to = {}
+
+    def setMapping(self, sender, value):
+        self._to[id(sender)] = value
+
+    def removeMappings(self, sender):
+        self._to.pop(id(sender), None)
+
+    def map(self, sender=None):  # noqa: A003
+        v = self._to.get(id(sender if sender is not None else self.sender()))
+        if v is not None:
+            kind = int if isinstance(v, int) else str if isinstance(v, str) else object
+            self.mapped[kind].emit(v)
+            {int: self.mappedInt, str: self.mappedString, object: self.mappedObject}[kind].emit(v)
+
+
+def QT_TRANSLATE_NOOP(context, text):
+    return text
+
+
+QT_TR_NOOP = QT_TR_NOOP_UTF8 = lambda text: text
+
+
 scoped(QStandardPaths, 'StandardLocation', _='DesktopLocation DocumentsLocation FontsLocation ApplicationsLocation '
        'MusicLocation MoviesLocation PicturesLocation TempLocation HomeLocation DataLocation CacheLocation '
        'GenericDataLocation RuntimeLocation ConfigLocation DownloadLocation GenericCacheLocation GenericConfigLocation '
@@ -1509,7 +2188,7 @@ scoped(QStandardPaths, 'StandardLocation', _='DesktopLocation DocumentsLocation 
 class QSettings(QObject):
     """Kept in memory and handed to the page, which decides whether to store it (`bridge.saveSettings`)."""
 
-    _store = {}
+    _store = {'locale/userLocale': 'en_US'}
 
     def __init__(self, *args, **kwargs):
         super().__init__(None)
@@ -1598,6 +2277,11 @@ class QSettings(QObject):
 
 
 scoped(QSettings, 'Format', NativeFormat=0, IniFormat=1)
+
+
+def _restore_settings(text):
+    """What an earlier visit's `saveSettings` was given."""
+    QSettings._store.update(json.loads(text))
 scoped(QSettings, 'Scope', UserScope=0, SystemScope=1)
 
 
@@ -1644,8 +2328,15 @@ class QCoreApplication(QObject):
         return obj.event(event)
 
 
+def found(path):
+    """`prefix:name` as a file, by the folders given to `QDir.addSearchPath`."""
+    prefix, _, name = str(path).partition(':')
+    tries = [os.path.join(p, name) for p in QDir._search.get(prefix, [])] if name else []
+    return next((p for p in tries if os.path.exists(p)), str(path))
+
+
 class QTranslator(QObject):
-    def load(self, *_):
+    def load(self, *_, **__):
         return True
 
     def isEmpty(self):
@@ -1654,7 +2345,8 @@ class QTranslator(QObject):
 
 class QLocale(Checked):
     def __init__(self, name='en_US', *_):
-        self._name = name if isinstance(name, str) else 'en_US'
+        self._name = name if isinstance(name, str) else 'C' if int(name) == 1 else 'en_US'
+        self._plain = self._name == 'C'  # no commas between thousands
 
     def name(self):
         return self._name
@@ -1665,7 +2357,8 @@ class QLocale(Checked):
     def toString(self, value, fmt='g', precision=6):
         if isinstance(value, (QDate, QDateTime)):
             return value.toString(fmt if isinstance(fmt, str) else 'yyyy-MM-dd')
-        return f'{value:,}' if isinstance(value, int) else format(value, f',.{precision}{fmt}')
+        comma = '' if self._plain else ','
+        return format(value, comma) if isinstance(value, int) else format(value, f'{comma}.{precision}{fmt}')
 
     def toDouble(self, text):
         try:
@@ -1683,8 +2376,8 @@ class QLocale(Checked):
     def groupSeparator(self):
         return ','
 
-    def setNumberOptions(self, *_):
-        pass
+    def setNumberOptions(self, options):
+        self._plain = bool(int(options) & 1)
 
     def language(self):
         return QLocale.English
@@ -1693,7 +2386,9 @@ class QLocale(Checked):
     def system():
         return QLocale()
 
-    c = system
+    @staticmethod
+    def c():
+        return QLocale('C')
 
     @staticmethod
     def setDefault(*_):
@@ -1943,19 +2638,40 @@ class QTime(_When):
             self._d = getattr(a[0], '_d', a[0])
         else:
             h, m, s, ms = (*a, 0, 0, 0, 0)[:4]
-            self._d = _dt.time(h, m, s, ms * 1000) if a else None
+            try:
+                self._d = _dt.time(h, m, s, ms * 1000) if a else None
+            except ValueError:
+                self._d = None
 
     def hour(self):
-        return self._d.hour
+        return self._d.hour if self._d else -1
 
     def minute(self):
-        return self._d.minute
+        return self._d.minute if self._d else -1
 
     def second(self):
-        return self._d.second
+        return self._d.second if self._d else -1
 
     def msec(self):
-        return self._d.microsecond // 1000
+        return self._d.microsecond // 1000 if self._d else -1
+
+    msecsSinceStartOfDay = lambda self: self._ms() if self._d else 0  # noqa: E731
+
+    def addMSecs(self, n):
+        return QTime.fromMSecsSinceStartOfDay((self._ms() + n) % 86_400_000) if self._d else QTime()
+
+    def addSecs(self, n):
+        return self.addMSecs(n * 1000)
+
+    def msecsTo(self, o):
+        return o._ms() - self._ms()
+
+    def secsTo(self, o):
+        return int(self.msecsTo(o) / 1000)
+
+    @staticmethod
+    def fromMSecsSinceStartOfDay(n):
+        return QTime(n // 3_600_000, n // 60_000 % 60, n // 1000 % 60, n % 1000)
 
     def toPyTime(self):
         return self._d
@@ -2232,11 +2948,74 @@ class QAbstractItemModel(QObject):
     def fetchMore(self, *_):
         pass
 
+    def itemData(self, index):
+        found = {role: self.data(index, Qt.ItemDataRole(role)) for role in range(15)}
+        return {role: v for role, v in found.items() if v is not None}
+
+    def setItemData(self, index, values):
+        return all([self.setData(index, v, role) for role, v in values.items()])
+
+    # Dragging and dropping
+
     def supportedDropActions(self):
         return Qt.CopyAction
 
+    def supportedDragActions(self):
+        return self.supportedDropActions()
+
     def mimeTypes(self):
         return ['application/x-qabstractitemmodeldatalist']
+
+    def mimeData(self, indexes):
+        """The cells' values in Qt's own format, and as they are for a drop on this page."""
+        if not indexes:
+            return None
+        made, data = QMimeData(), QByteArray()
+        made._cells = [(i.row(), i.column(), self.itemData(i)) for i in indexes]
+        out = QDataStream(data)
+        for r, c, values in made._cells:
+            plain = {k: v for k, v in values.items() if isinstance(v, (str, int, float, bool, QByteArray, list, dict))}
+            out.writeInt32(r)
+            out.writeInt32(c)
+            out.writeInt32(len(plain))
+            for k in sorted(plain, reverse=True):
+                out.writeInt32(int(k))
+                out.writeQVariant(plain[k] + 0 if isinstance(plain[k], int) and not isinstance(plain[k], bool) else plain[k])
+        made.setData(QAbstractItemModel.mimeTypes(self)[0], data)
+        return made
+
+    def canDropMimeData(self, mime, action, row, column, parent):
+        return any(mime.hasFormat(k) for k in self.mimeTypes()) and bool(int(self.supportedDropActions()) & int(action))
+
+    @staticmethod
+    def _dropped(mime):
+        """The cells of a drop, their rows and columns counted from the first one."""
+        cells = mime.__dict__.get('_cells')
+        if cells is None:
+            cells, stream = [], QDataStream(mime.data('application/x-qabstractitemmodeldatalist'))
+            while not stream.atEnd():
+                r, c = stream.readInt32(), stream.readInt32()
+                cells.append((r, c, {stream.readInt32(): stream.readQVariant() for _ in range(stream.readInt32())}))
+        top, left = min((r for r, _, _ in cells), default=0), min((c for _, c, _ in cells), default=0)
+        return [(r - top, c - left, v) for r, c, v in cells]
+
+    def dropMimeData(self, mime, action, row, column, parent):
+        if mime is None or int(action) not in (1, 2) or not mime.hasFormat(QAbstractItemModel.mimeTypes(self)[0]):
+            return False
+        cells = self._dropped(mime)
+        flat = isinstance(self, (QAbstractListModel, QAbstractTableModel))
+        if flat and parent.isValid() and row == -1 and column == -1:  # onto a cell: its value is replaced
+            for r, c, values in cells:
+                if self.hasIndex(parent.row() + r, parent.column() + c):
+                    self.setItemData(self.index(parent.row() + r, parent.column() + c), values)
+            return True
+        row = self.rowCount(parent) if row < 0 else row
+        rows = {r: n for n, r in enumerate(sorted({r for r, _, _ in cells}))}
+        if not self.insertRows(row, len(rows), parent):
+            return False
+        for r, c, values in cells:
+            self.setItemData(self.index(row + rows[r], max(column, 0) + c, parent), values)
+        return True
 
     def beginResetModel(self):
         self.modelAboutToBeReset.emit()
@@ -2294,12 +3073,16 @@ class QAbstractItemModel(QObject):
 
 
 class QAbstractTableModel(QAbstractItemModel):
-    pass
+    def flags(self, index):
+        return super().flags(index) | Qt.ItemNeverHasChildren if index.isValid() else super().flags(index)
 
 
 class QAbstractListModel(QAbstractItemModel):
     def columnCount(self, parent=None):
         return 1
+
+    def flags(self, index):
+        return super().flags(index) | Qt.ItemNeverHasChildren if index.isValid() else super().flags(index)
 
 
 class QStringListModel(QAbstractListModel):
@@ -2319,6 +3102,32 @@ class QStringListModel(QAbstractListModel):
 
     def data(self, index, role=Qt.DisplayRole):
         return self._s[index.row()] if role in (Qt.DisplayRole, Qt.EditRole) else None
+
+    def setData(self, index, value, role=Qt.EditRole):
+        if role not in (Qt.DisplayRole, Qt.EditRole) or not index.isValid():
+            return False
+        self._s[index.row()] = str(value)
+        self.dataChanged.emit(index, index, [])
+        return True
+
+    def flags(self, index):
+        return (super().flags(index) | Qt.ItemIsEditable | Qt.ItemIsDragEnabled | Qt.ItemIsDropEnabled if index.isValid() else
+                Qt.ItemIsDropEnabled)
+
+    def supportedDropActions(self):
+        return Qt.CopyAction | Qt.MoveAction
+
+    def insertRows(self, row, n, parent=None):
+        self.beginInsertRows(QModelIndex(), row, row + n - 1)
+        self._s[row:row] = [''] * n
+        self.endInsertRows()
+        return True
+
+    def removeRows(self, row, n, parent=None):
+        self.beginRemoveRows(QModelIndex(), row, row + n - 1)
+        del self._s[row:row + n]
+        self.endRemoveRows()
+        return True
 
 
 class QAbstractProxyModel(QAbstractItemModel):
@@ -2520,22 +3329,14 @@ class QItemSelection(list):
 class QMimeData(QObject):
     def __init__(self):
         super().__init__()
-        self._text, self._data = '', {}
+        self._data = {}
 
-    def text(self):
-        return self._text
-
-    def setText(self, text):
-        self._text = text
-
-    def hasText(self):
-        return bool(self._text)
+    def data(self, kind):
+        v = self._data.get(kind, b'')
+        return QByteArray('\r\n'.join(u.toString() for u in v) + '\r\n' if isinstance(v, list) else v)
 
     def setData(self, kind, data):
         self._data[kind] = QByteArray(data)
-
-    def data(self, kind):
-        return self._data.get(kind, QByteArray())
 
     def hasFormat(self, kind):
         return kind in self._data
@@ -2543,14 +3344,44 @@ class QMimeData(QObject):
     def formats(self):
         return list(self._data)
 
-    def setUrls(self, urls):
-        self._data['urls'] = urls
+    def removeFormat(self, kind):
+        self._data.pop(kind, None)
+
+    def clear(self):
+        self._data.clear()
+
+    def text(self):
+        return bytes(self.data('text/plain')).decode() if 'text/plain' in self._data else '\n'.join(u.toString() for u in self.urls())
+
+    def setText(self, text):
+        self.setData('text/plain', text.encode())
+
+    def hasText(self):
+        return 'text/plain' in self._data or self.hasUrls()
+
+    def html(self):
+        return bytes(self.data('text/html')).decode()
+
+    def setHtml(self, text):
+        self.setData('text/html', text.encode())
+
+    def hasHtml(self):
+        return 'text/html' in self._data
 
     def urls(self):
-        return self._data.get('urls', [])
+        v = self._data.get('text/uri-list', [])
+        return list(v) if isinstance(v, list) else [QUrl(u) for u in bytes(v).decode().split()]
+
+    def setUrls(self, urls):
+        self._data['text/uri-list'] = list(urls)
 
     def hasUrls(self):
-        return bool(self.urls())
+        return 'text/uri-list' in self._data
+
+    def hasImage(self):
+        return False
+
+    hasColor = hasImage
 
 
 def qDebug(*a):
@@ -2561,3 +3392,5 @@ qWarning = qCritical = qDebug
 QtMsgType = placeholder = None
 del placeholder
 __getattr__ = module_getattr(__name__)
+
+complete(globals())
