@@ -507,6 +507,7 @@ def tables_read_from_a_database_stand_apart_from_the_layers():
     code = """
 import arcpy, os
 db = arcpy.GetParameterAsText(0)
+assert arcpy.Exists(db)
 gdb = arcpy.management.CreateFileGDB("out", "A1.gdb")[0]
 table = os.path.join(db, "TREES.SET", "TREES.BLOCKS")
 arcpy.env.workspace = gdb

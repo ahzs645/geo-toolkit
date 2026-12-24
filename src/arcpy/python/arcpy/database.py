@@ -73,4 +73,4 @@ def elsewhere(path):
 
 
 def connected():
-    return any(l.listed for l in state.layers.values())
+    return bool(state.tables) or any(l.listed for l in state.layers.values())
