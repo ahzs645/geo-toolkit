@@ -54,7 +54,7 @@ def load(layer, epsg, path=None):
     kinds = {SHAPES[g.geom_type] for _, g in features if g is not None}
     if len(kinds - {"Point", "Multipoint"}) + bool(kinds & {"Point", "Multipoint"}) > 1:
         raise Unsupported("a layer that mixes points, lines and polygons (%s)" % layer["name"])
-    kind = None if layer.get("table") else "Multipoint" if "Multipoint" in kinds else next(iter(kinds), "Polygon")
+    kind = None if layer.get("table") else "Multipoint" if "Multipoint" in kinds else next(iter(kinds), layer.get("shape") or "Polygon")
     d = Dataset(key(path or "%s/%s" % (GDB, name_of(layer["name"]))), kind, None if layer.get("table") else to, fields)
     names = {f.name for f in fields}
     text = {f.name for f in fields if f.type == "String"}
@@ -518,6 +518,11 @@ def start(job, listen=None):
             d = load(layer, job["epsg"])
             d.edits = 0
             inputs.append((layer["name"], d, {f.name for f in d.fields}, len(d.rows), d.path))
+        # Kept apart from the project's layers, so that a script that copies BLOCKS under the same name finds its copy.
+        for layer in job.get("tables") or []:
+            d = load(layer, job["epsg"], "database.sde/" + layer["name"])
+            d.edits = 0
+            state.tables[database.plain(layer["name"])] = d
         for given in job.get("rasters") or []:
             d = load_raster(given)
             d.file = given.get("file")
@@ -538,6 +543,9 @@ def start(job, listen=None):
             shown = [find(p.value)[0] for p in state.params if p.direction == "Output" and p.value is not None and not isinstance(p.value, (bool, int, float)) and known(p.value if not isinstance(p.value, arcpy.Result) else p.value[0])]
         if sys.stdout.rest.strip():
             state.say(0, sys.stdout.rest)
+        changed = [d.name for d in state.tables.values() if d.edits]
+        if changed:
+            state.say(1, "The tool changed %s. It changed this run's copy: nothing was written to the database." % ", ".join(changed))
     except SystemExit as e:
         ok = e.code in (None, 0)
         if isinstance(e.code, str):

@@ -5,6 +5,8 @@ export type JobLayer = {
   name: string
   epsg: number
   table?: boolean
+  /** What it would hold, for a layer that may be empty. */
+  shape?: 'Point' | 'Polyline' | 'Polygon'
   fields: { name: string; type: string; length?: number }[]
   /** The places of the selected features. A tool reads only these when it is given the layer. */
   selected?: number[]
@@ -24,6 +26,8 @@ export type Job = {
   /** The coordinate system the layers are worked with in. */
   epsg: number
   layers: JobLayer[]
+  /** Tables of a database, by SCHEMA.TABLE, read before the run. A script finds them through any connection file, not among the layers. */
+  tables?: JobLayer[]
   /** GeoTIFFs in base64, each in its own coordinate system. `file` is what the file was called. */
   rasters?: { name: string; file?: string; data: string }[]
   /** Whether it may work on rasters: then the packages for that are fetched too. */

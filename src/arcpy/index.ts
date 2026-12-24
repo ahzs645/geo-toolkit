@@ -7,7 +7,7 @@ export { readToolbox, isToolbox, toolboxName, plainText, sourceText, stable, met
 export type { FoundCode, Toolbox, ToolForm } from './toolbox.js'
 export { linkedScript, linkText, repairedToolboxes, sourceCollector } from './sources.js'
 export type { Linked, ToolFiles } from './sources.js'
-export { scan } from './scan.js'
+export { databaseTables, scan } from './scan.js'
 export type { Scan, Use } from './scan.js'
 export { supportedBy } from './supported.js'
 export type { Supported } from './supported.js'
