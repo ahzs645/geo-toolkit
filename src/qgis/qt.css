@@ -888,6 +888,10 @@
   white-space: normal;
   min-width: 0 !important;
 }
+/* A sidebar is narrower than the windows plugins are drawn for: a row of controls goes on below. */
+.qgis-toolkit .qt-dock-frame .qt-h:has(> .qt-button, > .qt-spin) {
+  flex-wrap: wrap;
+}
 /* In this package's own panel, plugins take the toolkit theme's colours. */
 .qgis-toolkit {
   --qt-window: hsl(var(--background));

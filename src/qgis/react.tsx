@@ -124,7 +124,8 @@ export function QgisPluginsPanel({
 }: QgisPluginsPanelProps) {
   const { plugins: listed, busy, problem, made, dialogs } = useQgisPlugins(plugins)
   const [adding, setAdding] = useState(false)
-  const theme = useWorkspace()?.theme
+  const workspace = useWorkspace()
+  const theme = workspace?.theme
   const waiting = adding || !!busy
   // Plugin windows lie outside this panel, so they are told its theme.
   useLayoutEffect(() => {
@@ -162,7 +163,7 @@ export function QgisPluginsPanel({
   }
   const card = 'rounded-md border border-border bg-background p-2'
   return (
-    <section className={cn('qgis-toolkit space-y-3 text-sm text-foreground', className)} aria-label="QGIS plugins">
+    <section className={cn(!workspace && 'geo-toolkit', 'qgis-toolkit space-y-3 text-sm text-foreground', className)} aria-label="QGIS plugins">
       <ul className="m-0 list-none space-y-2 p-0">
         {listed.map(({ facts, status }) => (
           <li key={facts.id} data-plugin={facts.id} data-status={status} className={card}>
