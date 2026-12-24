@@ -524,7 +524,7 @@ export function createMapHost({ map, readRaster, createMap, beforeId, font }: Ma
 
   return {
     openMap,
-    layers: (text: string) => void show(JSON.parse(text)).catch((e) => console.error(e)),
+    layers: (news: { layers: QgisLayerNews[]; order: QgisLayerOrder }) => void show(news).catch((e) => console.error(e)), // prettier-ignore
     /** What Python has put on the map, bottom first, with the map layers and sources each one uses. */
     drawn: () => [...order].reverse().flatMap((o) => (layers.has(o.id) ? [layers.get(o.id)!] : [])),
     close() {

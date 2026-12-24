@@ -10,7 +10,7 @@ import type { Map as MapLibreMap } from 'maplibre-gl'
 import type { FeatureCollection } from 'geojson'
 import { openGeoTiff, type Raster, type RasterBand } from './geotiff.js'
 import { geometry } from './geometry.js'
-import { createMapHost, type MapHostOptions } from './map-host.js'
+import { createMapHost, type MapHostOptions, type QgisLayerNews, type QgisLayerOrder } from './map-host.js'
 import { drawSymbol } from './marks.js'
 import { createPage, type PageOptions, type QgisPlaces } from './page.js'
 import { readPluginZip, type PluginFacts } from './plugin-zip.js'
@@ -29,12 +29,38 @@ export type OfferedLayer = {
   fields?: { name: string; type?: string; alias?: string; length?: number; precision?: number }[]
   /** Called with the rows when a plugin saves its edits. Without it the layer's changes stay with the plugin. */
   save?(geojson: FeatureCollection): void
+  /** `false`: the application draws it, so it isn't drawn here a second time. */
+  drawn?: boolean
 }
 export type OfferedRaster = Omit<Raster, 'read' | 'crs' | 'bands' | 'placed'> & {
   crs?: string | null
   placed?: boolean
   bands: Partial<RasterBand>[]
+  drawn?: boolean
   read(band: number, x: number, y: number, w: number, h: number): ArrayLike<number> | Promise<ArrayLike<number>>
+}
+
+/** A layer of the QGIS project, whoever put it there. */
+export type ProjectLayer = {
+  id: string
+  name: string
+  /** `vector`, `raster`, ... */
+  kind: string
+  visible: boolean
+  /** The ids of its selected features. */
+  selected: number[]
+  /** True for the application's own, from `addLayer`, `addRaster`, `openLayer` or `openRaster`. */
+  offered: boolean
+}
+/** A layer's rows as they are now, edits that aren't saved yet included. */
+export type LayerRows = {
+  name: string
+  /** `EPSG:3005`, or empty where the layer has none. */
+  crs: string
+  geometry: string
+  fields: { name: string; type: string }[]
+  /** In the layer's own coordinates; each `id` is the feature's. */
+  geojson: FeatureCollection
 }
 
 export interface QgisHost {
@@ -73,6 +99,8 @@ export interface QgisHost {
   openUrl?: PageOptions['openUrl']
   /** A picture for one of QGIS's theme icons, by its file name. QGIS's own icons aren't included: they are GPL. */
   themeIcon?(name: string): string | null
+  /** The project's layers, top first, each time they, their visibility or their selection changed. */
+  layers?(layers: ProjectLayer[]): void
   showTable?(layerId: string, filter: string): void
   showProperties?(layerId: string): void
   showLog?(): void
@@ -84,6 +112,7 @@ const PLUGINS = '/plugins'
 const DESKTOP_PACKAGES: Record<string, string> = { owslib: 'OWSLib', plotly: 'plotly', httplib2: 'httplib2', openpyxl: 'openpyxl', xlwt: 'xlwt', exifread: 'ExifRead', chardet: 'chardet', oauthlib: 'oauthlib', defusedxml: 'defusedxml', geopy: 'geopy' } // prettier-ignore
 const FILES = '/files'
 const LOADED = 'from qgis import _host, utils; import sys'
+const PROJECT = "__import__('qgis.core').core.QgsProject.instance()"
 
 function describe(key: string, layer: OfferedLayer, rows: FeatureCollection | null) {
   const kinds = new Set((rows?.features ?? []).flatMap((f) => (f.geometry ? [f.geometry.type] : [])))
@@ -236,10 +265,26 @@ export async function startQgis(options: {
     }
   }
 
+  const known = new Map<string, ProjectLayer>()
+  function told(text: string) {
+    const news = JSON.parse(text) as { layers: QgisLayerNews[]; order: QgisLayerOrder }
+    map?.layers(news)
+    for (const n of news.layers) {
+      if (n.removed) known.delete(n.id)
+      else known.set(n.id, { visible: false, kind: '', name: '', ...known.get(n.id), id: n.id, offered: layers.has(n.source ?? '') || rasters.has(n.source ?? ''), ...(n.name === undefined ? {} : { name: n.name }), ...(n.kind ? { kind: n.kind } : {}), selected: (n.selected ?? []) as number[] }) // prettier-ignore
+    }
+    host.layers?.(news.order.flatMap(({ id, visible }) => {
+      const layer = known.get(id)
+      return layer ? [{ ...layer, visible }] : []
+    })) // prettier-ignore
+  }
+
   const bridge = {
     ...page,
     // The map
-    ...(map ? { openMap: map.openMap, layers: map.layers } : {}),
+    ...(map ? { openMap: map.openMap } : {}),
+    layers: told,
+    drawnByPage: (source: string) => (layers.get(source)?.layer ?? rasters.get(source))?.drawn === false,
     paintSymbol(ctx: CanvasRenderingContext2D, text: string) {
       const { steps, kind, parts } = JSON.parse(text)
       drawSymbol(ctx, steps, kind, parts)
@@ -251,17 +296,22 @@ export async function startQgis(options: {
       const known = host.crs?.(code)
       return known ? JSON.stringify(known) : null
     },
-    async openLayer(uri: string, provider: string, bytes: Map<string, Uint8Array>) {
-      const key = layers.has(uri) ? uri : `layer-${++last}`
-      const found = layers.get(uri)?.layer ?? (await host.openLayer?.(uri, provider, bytes))
-      if (!found) return null
-      const rows = found.fields && found.geometry ? null : await rowsOf(found)
-      layers.set(key, { layer: found, rows })
-      return JSON.stringify(describe(key, found, rows))
+    // What the application has offered already is answered at once, so it works where Python can't wait.
+    openLayer(uri: string, provider: string, bytes: Map<string, Uint8Array>) {
+      const own = layers.get(uri)
+      if (own && (own.rows || (own.layer.fields && own.layer.geometry))) return JSON.stringify(describe(uri, own.layer, own.rows)) // prettier-ignore
+      return (async () => {
+        const key = own ? uri : `layer-${++last}`
+        const found = own?.layer ?? (await host.openLayer?.(uri, provider, bytes))
+        if (!found) return null
+        const rows = found.fields && found.geometry ? null : await rowsOf(found)
+        layers.set(key, { layer: found, rows })
+        return JSON.stringify(describe(key, found, rows))
+      })()
     },
-    async readLayer(key: string) {
-      const l = layers.get(key)!
-      return JSON.stringify(l.rows ?? (await rowsOf(l.layer)))
+    readLayer(key: string) {
+      const { layer, rows } = layers.get(key)!
+      return rows ? JSON.stringify(rows) : rowsOf(layer).then((all) => JSON.stringify(all))
     },
     saveLayer(source: string, _provider: string, json: string) {
       const l = layers.get(source)
@@ -270,13 +320,18 @@ export async function startQgis(options: {
       l.rows = rows
       l.layer.save?.(rows)
     },
-    async openRaster(uri: string, provider: string, bytes: Uint8Array | null) {
-      const key = rasters.has(uri) ? uri : `raster-${++last}`
-      const found = rasters.get(uri) ?? (await host.openRaster?.(uri, provider)) ?? (bytes ? await openGeoTiff(bytes).catch((e: Error) => (bridge.log(`${uri}: ${e.message}`, 'Raster', 'Warning'), null)) : null) // prettier-ignore
-      if (!found) return null
-      rasters.set(key, found)
-      const { width, height, extent, crs } = found
-      return JSON.stringify({ key, width, height, extent, crs, placed: found.placed ?? true, bands: found.bands.map((b) => ({ type: 'float32', nodata: null, scale: 1, offset: 0, ...b, ...(Number.isNaN(b.nodata) ? { nodata: 'nan' } : {}) })) }) // prettier-ignore
+    openRaster(uri: string, provider: string, bytes: Uint8Array | null) {
+      const about = (key: string, { width, height, extent, crs, placed, bands }: OfferedRaster) =>
+        JSON.stringify({ key, width, height, extent, crs, placed: placed ?? true, bands: bands.map((b) => ({ type: 'float32', nodata: null, scale: 1, offset: 0, ...b, ...(Number.isNaN(b.nodata) ? { nodata: 'nan' } : {}) })) }) // prettier-ignore
+      const own = rasters.get(uri)
+      if (own) return about(uri, own)
+      return (async () => {
+        const found = (await host.openRaster?.(uri, provider)) ?? (bytes ? await openGeoTiff(bytes).catch((e: Error) => (bridge.log(`${uri}: ${e.message}`, 'Raster', 'Warning'), null)) : null) // prettier-ignore
+        if (!found) return null
+        const key = `raster-${++last}`
+        rasters.set(key, found)
+        return about(key, found)
+      })()
     },
     readRaster,
     // Files
@@ -404,13 +459,28 @@ export async function startQgis(options: {
     /** Adds a layer to the QGIS project; plugins see it and the map draws it. Returns the layer's id. */
     async addLayer(name: string, layer: OfferedLayer, visible = true) {
       const key = `offered-${++last}`
-      layers.set(key, { layer, rows: null })
+      layers.set(key, { layer, rows: layer.fields && layer.geometry && typeof layer.geojson === 'function' ? null : await rowsOf(layer) }) // prettier-ignore
       return show(`QgsVectorLayer(${quoted(key)}, ${quoted(name)}, 'page')`, name, visible)
     },
     async addRaster(name: string, raster: OfferedRaster | Uint8Array, visible = true) {
       const key = `offered-${++last}`
       rasters.set(key, raster instanceof Uint8Array ? await openGeoTiff(raster) : raster)
       return show(`QgsRasterLayer(${quoted(key)}, ${quoted(name)}, 'page')`, name, visible)
+    },
+    async removeLayer(id: string) {
+      await run(`${PROJECT}.removeMapLayer(${quoted(id)})`)
+    },
+    async showLayer(id: string, visible: boolean) {
+      await run(`_n = ${PROJECT}.layerTreeRoot().findLayer(${quoted(id)})\nif _n: _n.setItemVisibilityChecked(${visible ? 'True' : 'False'})`) // prettier-ignore
+    },
+    /** Selects features of a vector layer, as if picked in QGIS; many plugins work on what is selected. */
+    async select(id: string, features: number[]) {
+      await run(`_l = ${PROJECT}.mapLayer(${quoted(id)})\nif _l: _l.selectByIds(${JSON.stringify(features)})`)
+    },
+    /** What a vector layer holds now, such as one a plugin made. Null when it is gone or isn't a vector layer. */
+    async readLayer(id: string) {
+      const text = await run(`import json\nfrom qgis.core import QgsWkbTypes, QgsVectorLayer\n_l = ${PROJECT}.mapLayer(${quoted(id)})\njson.dumps({'name': _l.name(), 'crs': _l.crs().authid(), 'geometry': QgsWkbTypes.displayString(_l.wkbType()), 'fields': [{'name': f.name(), 'type': f.typeName()} for f in _l.fields()], 'geojson': json.loads(_l._as_json())}) if isinstance(_l, QgsVectorLayer) else ''`) // prettier-ignore
+      return text ? (JSON.parse(String(text)) as LayerRows) : null
     },
     /** The QGIS calls plugins asked for that aren't here, and how often. */
     missing: () => JSON.parse(String(pyodide.runPython(`import json\nfrom qgis import _host\njson.dumps(_host.missing)`))) as Record<string, number>, // prettier-ignore

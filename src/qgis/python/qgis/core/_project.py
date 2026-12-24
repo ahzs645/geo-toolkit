@@ -659,15 +659,17 @@ class QgsProject(QgsMapLayerStore):
         d = {'id': lay.id(), 'name': lay.name(), 'kind': lay.type().name.lower(), 'opacity': lay.opacity(), 'source': lay.source(),
              'provider': lay.providerType()}
         new = 'added' in what
+        ours = getattr(_host.bridge, 'drawnByPage', None)
+        hidden = bool(ours and ours(lay.source()))  # the application draws this one itself
         if lay._scales[2]:
             d['scales'] = lay._scales[:2]
-        if new or 'style' in what or 'data' in what:
+        if not hidden and (new or 'style' in what or 'data' in what):
             d['style'] = look(lay)
         if isinstance(lay, QgsVectorLayer):
-            if (new or 'data' in what) and lay.isSpatial():
+            if not hidden and (new or 'data' in what) and lay.isSpatial():
                 d['data'] = json.loads(lay._as_json(QgsCoordinateReferenceSystem(4326) if lay.crs().isValid() else None))
             d['selected'] = lay.selectedFeatureIds()
-        elif getattr(lay, '_info', None):
+        elif not hidden and getattr(lay, '_info', None):
             d['raster'] = {k: v for k, v in lay._info.items() if k not in ('values',)}
             d['raster']['extent4326'] = _corners(lay)
         return d
