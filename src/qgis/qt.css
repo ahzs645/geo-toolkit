@@ -860,3 +860,49 @@
     animation: none;
   }
 }
+
+/* The places an application's plugins are given (`createQgisPlugins`). */
+.qgis-place.qgis-windows {
+  position: fixed;
+  inset: 0;
+  z-index: var(--qt-layer);
+  pointer-events: none;
+}
+.qgis-windows > * {
+  pointer-events: auto;
+}
+.qgis-right {
+  display: grid;
+  gap: 8px;
+}
+.qgis-right .qt-dock-frame {
+  max-width: 100%;
+  overflow: auto;
+  border: 1px solid var(--qt-line);
+}
+/* A panel is narrower than QGIS's docks: long labels wrap, so the fields stay whole. */
+.qgis-right .qt-form {
+  grid-template-columns: fit-content(55%) minmax(0, 1fr);
+}
+.qgis-right .qt-form > .qt-label {
+  white-space: normal;
+  min-width: 0 !important;
+}
+/* In this package's own panel, plugins take the toolkit theme's colours. */
+.qgis-toolkit {
+  --qt-window: hsl(var(--background));
+  --qt-base: hsl(var(--background));
+  --qt-stripe: hsl(var(--muted) / 0.5);
+  --qt-text: hsl(var(--foreground));
+  --qt-quiet: hsl(var(--muted-foreground));
+  --qt-off: hsl(var(--muted-foreground) / 0.7);
+  --qt-line: hsl(var(--border));
+  --qt-field-line: hsl(var(--input));
+  --qt-button: hsl(var(--background));
+  --qt-hover: hsl(var(--accent));
+  --qt-pressed: hsl(var(--accent));
+  --qt-accent: hsl(var(--link));
+  --qt-accent-text: hsl(var(--background));
+  --qt-picked: hsl(var(--selected));
+  --qt-radius: calc(var(--radius) - 4px);
+}

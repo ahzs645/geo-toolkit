@@ -59,6 +59,14 @@
       "types": "./dist/qgis/index.d.ts",
       "default": "./dist/qgis/index.js"
     },
+    "./qgis/react": {
+      "types": "./dist/qgis/react.d.ts",
+      "default": "./dist/qgis/react.js"
+    },
+    "./qgis/vite": {
+      "types": "./dist/qgis/vite.d.mts",
+      "default": "./dist/qgis/vite.mjs"
+    },
     "./qgis/qt.css": "./dist/qgis/qt.css",
     "./terrain": {
       "types": "./dist/terrain/index.d.ts",

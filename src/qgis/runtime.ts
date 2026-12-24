@@ -59,7 +59,7 @@ export type LayerRows = {
   crs: string
   geometry: string
   fields: { name: string; type: string }[]
-  /** In the layer's own coordinates; each `id` is the feature's. */
+  /** In the coordinates of `crs`; each `id` is the feature's. */
   geojson: FeatureCollection
 }
 
@@ -477,9 +477,9 @@ export async function startQgis(options: {
     async select(id: string, features: number[]) {
       await run(`_l = ${PROJECT}.mapLayer(${quoted(id)})\nif _l: _l.selectByIds(${JSON.stringify(features)})`)
     },
-    /** What a vector layer holds now, such as one a plugin made. Null when it is gone or isn't a vector layer. */
-    async readLayer(id: string) {
-      const text = await run(`import json\nfrom qgis.core import QgsWkbTypes, QgsVectorLayer\n_l = ${PROJECT}.mapLayer(${quoted(id)})\njson.dumps({'name': _l.name(), 'crs': _l.crs().authid(), 'geometry': QgsWkbTypes.displayString(_l.wkbType()), 'fields': [{'name': f.name(), 'type': f.typeName()} for f in _l.fields()], 'geojson': json.loads(_l._as_json())}) if isinstance(_l, QgsVectorLayer) else ''`) // prettier-ignore
+    /** What a vector layer holds now, such as one a plugin made, in its own coordinates or those of `crs`. Null when it is gone or isn't a vector layer. */
+    async readLayer(id: string, crs = '') {
+      const text = await run(`import json\nfrom qgis.core import QgsCoordinateReferenceSystem, QgsWkbTypes, QgsVectorLayer\n_c = ${quoted(crs)}\n_l = ${PROJECT}.mapLayer(${quoted(id)})\njson.dumps({'name': _l.name(), 'crs': _c or _l.crs().authid(), 'geometry': QgsWkbTypes.displayString(_l.wkbType()), 'fields': [{'name': f.name(), 'type': f.typeName()} for f in _l.fields()], 'geojson': json.loads(_l._as_json(QgsCoordinateReferenceSystem(_c) if _c else None))}) if isinstance(_l, QgsVectorLayer) else ''`) // prettier-ignore
       return text ? (JSON.parse(String(text)) as LayerRows) : null
     },
     /** The QGIS calls plugins asked for that aren't here, and how often. */

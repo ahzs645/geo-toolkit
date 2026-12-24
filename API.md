@@ -228,6 +228,50 @@ uncompressed there first; `UnsupportedGeodatabase` says so. Dates have no time z
 those classes are answered by Python that draws Qt's windows with HTML and gets its map, data, files, projections and
 geometry from the page. The plugin doesn't know or care where the data comes from: the application supplies it.
 
+### In an application
+
+Everything comes from this package: an application imports it, and needs no plugin code, Python or build step of its own.
+`createQgisPlugins` holds the plugins, `useQgisProject` keeps them in step with a map and its layers, and
+`QgisPluginsPanel` is the interface:
+
+```tsx
+import { createQgisPlugins } from '@pgmaps/geo-toolkit/qgis'
+import { QgisPluginsPanel, useQgisProject } from '@pgmaps/geo-toolkit/qgis/react'
+import '@pgmaps/geo-toolkit/qgis/qt.css'
+
+const plugins = createQgisPlugins({ name: 'my-map' }) // once, outside the components
+
+// Beside the map: plugins stop when this goes.
+useQgisProject(plugins, {
+  map, // a MapLibre map, or null until it has loaded
+  layers: useMemo(() => [{ name: 'Roads', selected, layer: { geojson: roads, save: setRoads } }], [roads, selected]),
+  active: 'Roads',
+  onSelect: (layer, ids) => setSelected(ids),
+})
+
+// Anywhere, such as a sidebar:
+<QgisPluginsPanel plugins={plugins} onKeep={(layer) => addLayer(layer.name, layer.geojson)} />
+```
+
+- **Layers** are yours: you go on drawing them, and features keep your ids. `geojson` is in longitude and latitude unless
+  `crs` says otherwise. A function in place of `layer` or `raster`, with a `version` that changes with the content, is
+  called only once a plugin runs. Without `save`, a plugin's edits stay with the plugin. An elevation raster is
+  `{ name, raster: { width, height, extent, crs, bands, read } }`.
+- **What plugins make** is listed in the panel. `onKeep` gets such a layer in longitude and latitude.
+- **Plugins** come from a `.zip`, or by name from `offered` (default `knownPlugins`: the Forestry Road Planner, fetched
+  from its author's repository at one commit and checked against a hash). They are kept in the browser under `name`, and
+  never start by themselves.
+- **Python** is Pyodide, fetched from its public server when the first plugin starts. To serve it yourself, install
+  `pyodide`, add `pyodideFiles()` from `/qgis/vite` to Vite's plugins and pass `pyodideUrl: '/pyodide/'`. A content
+  security policy must allow that address, `wasm-unsafe-eval` and, for plugins by name, `raw.githubusercontent.com`.
+- **Your own interface** can use `useQgisPlugins(plugins)` for the state, the methods of `plugins`, and `QgisPlace` to put
+  plugins' toolbars (`bars`) and docks (`right`, `bottom`) where you want them. Without React, `getState`, `subscribe`,
+  `connect`, `share` and `places` do the same.
+
+The example's `/plugins` page is all of this. The rest of this section is the layer below.
+
+### One plugin at a time
+
 The application loads [Pyodide](https://pyodide.org) (314 or later) and passes it in:
 
 ```ts
