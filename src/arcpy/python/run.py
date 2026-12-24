@@ -1,0 +1,596 @@
+"""Runs one tool of a toolbox, or the steps of a model, on the project's layers and gives back what it made."""
+import base64
+import inspect
+import itertools
+import json
+import linecache
+import os
+import re
+import shutil
+import sys
+import traceback
+import types
+
+import shapely
+from shapely.geometry import mapping, shape
+
+import arcpy
+from arcpy import database, legacy, raster
+from arcpy.app import APP
+from arcpy.core import TOOLS, find, key, known, listed, pieces, table_of
+from arcpy.data import Dataset, Field, Layer, SpatialReference, _to, single
+from arcpy.modeltools import PATH_PARTS, Untold
+from arcpy.state import Unsupported, env, state
+from arcpy.winpaths import accept
+from fixed import geodatabases
+
+GDB = "project.gdb"  # a run can give it another name
+GROUP = "Layers"  # the feature dataset for a tool that asks for one
+SHAPES = {"Point": "Point", "MultiPoint": "Multipoint", "LineString": "Polyline", "MultiLineString": "Polyline", "Polygon": "Polygon", "MultiPolygon": "Polygon"}
+KINDS = {"Short": "SHORT", "Long": "LONG", "Big Integer": "BIGINTEGER", "Float": "FLOAT", "Double": "DOUBLE", "Date": "DATE", "GUID": "TEXT", "Global ID": "TEXT"}
+FOLDER = "out"  # where a tool that asks for a folder writes
+LIMIT = 20_000_000  # bytes of files one run gives back
+# pandas reads this when it is imported. Text columns are then as in pandas 2, which ArcGIS Pro has and scripts are written for:
+# from pandas 3 on, an empty cell is no longer None after `df.where(df.notnull(), None)`.
+os.environ.setdefault("PANDAS_FUTURE_INFER_STRING", "0")
+accept()
+SYSTEM = {"OBJECTID", "SHAPE", "SHAPE_LENGTH", "SHAPE_AREA", "FID"}
+
+
+def name_of(title):
+    """The feature class behind a project layer: letters, digits and underscores."""
+    name = re.sub(r"\W+", "_", title, flags=re.A).strip("_") or "Layer"
+    return "T" + name if name[0].isdigit() else name
+
+
+def load(layer, epsg, path=None):
+    """A project layer as a feature class of the project's geodatabase, with a layer of the same name on it; or only the feature class, at a path of its own."""
+    source, to = SpatialReference(layer["epsg"]), SpatialReference(epsg)
+    fields = [Field(f["name"], KINDS.get(f["type"], "TEXT"), f.get("length") or (4000 if f["type"] not in KINDS else None)) for f in layer["fields"] if f["name"].upper() not in SYSTEM]
+    features = [(f.get("properties") or {}, single(shapely.force_2d(shape(f["geometry"]))) if f.get("geometry") else None) for f in layer["features"]]
+    # Files give single points as multipoints too. They are points when no feature has more than one.
+    if all(g is None or g.geom_type == "Point" or g.geom_type == "MultiPoint" and len(g.geoms) == 1 for _, g in features):
+        features = [(row, g.geoms[0] if g is not None and g.geom_type == "MultiPoint" else g) for row, g in features]
+    kinds = {SHAPES[g.geom_type] for _, g in features if g is not None}
+    if len(kinds - {"Point", "Multipoint"}) + bool(kinds & {"Point", "Multipoint"}) > 1:
+        raise Unsupported("a layer that mixes points, lines and polygons (%s)" % layer["name"])
+    kind = None if layer.get("table") else "Multipoint" if "Multipoint" in kinds else next(iter(kinds), "Polygon")
+    d = Dataset(key(path or "%s/%s" % (GDB, name_of(layer["name"]))), kind, None if layer.get("table") else to, fields)
+    names = {f.name for f in fields}
+    text = {f.name for f in fields if f.type == "String"}
+    for row, g in features:
+        g = shapely.multipoints([g]) if kind == "Multipoint" and g is not None and g.geom_type == "Point" else g
+        d.add({k: (json.dumps(v) if isinstance(v, (dict, list)) else str(v)) if k in text and v is not None else v for k, v in row.items() if k in names}, _to(g, source, to.crs) if g is not None else None)
+    state.data[d.path.lower()] = d
+    if path:
+        return d
+    shown = state.layer(Layer(layer["name"], d))
+    shown.listed = True
+    if layer.get("selected"):
+        at = list(d.rows)
+        shown.selected = {at[i] for i in layer["selected"]}
+    return d
+
+
+def dataset_of(params):
+    """A project has no feature datasets. Where a tool asks for one, the layers chosen for it are put in one together."""
+    made = 0
+    for p in params:
+        if not re.fullmatch("DE ?Feature ?Dataset|Feature ?Dataset", str(p["type"]), re.I) or p["direction"] == "Output" or not p["value"]:
+            continue
+        names = p["value"] if isinstance(p["value"], list) else [v.strip() for v in p["value"].split(";") if v.strip()]
+        found = [state.layers[n.lower()].data for n in names if n.lower() in state.layers]
+        if not found:
+            continue
+        made += 1
+        at = "%s/%s" % (GDB, GROUP) + ("" if made == 1 else "_%d" % made)
+        state.places[at.lower()] = found[0].sr
+        for d in found:
+            if d.path.count("/") > 1:
+                raise arcpy.ExecuteError("%s can be in one feature dataset only. Choose it once." % d.name)
+            del state.data[d.path.lower()]
+            d.path = "%s/%s" % (at, d.name)
+            state.data[d.path.lower()] = d
+        p["value"] = [at] if p.get("multiple") else at
+
+
+def connections_of(params):
+    """A connection file named in the form is on the person's computer. An empty one of that name lets a script find it;
+    the layers of the project take the place of the tables."""
+    for p in params:
+        if p["direction"] == "Input" and isinstance(p["value"], str) and p["value"].strip().lower().endswith(".sde") and "\n" not in p["value"]:
+            if p["value"] not in uploads and not os.path.exists(p["value"]):
+                p["value"] = re.split(r"[\\/]", p["value"].strip())[-1]
+                with open(p["value"], "w"):
+                    pass
+
+
+def load_raster(given, path=None):
+    """A raster of the project, from its GeoTIFF."""
+    r = raster.load(path or "%s/%s" % (GDB, name_of(given["name"])), base64.b64decode(given["data"]))
+    if path:
+        return r
+    state.layer(Layer(given["name"], r)).listed = True
+    return r
+
+
+def put(folder, files):
+    """Files a person gave for a folder, or to lie beside a chosen one. ArcGIS finds the rasters in a folder by their names."""
+    os.makedirs(folder, exist_ok=True)
+    paths = [os.path.join(folder, re.split(r"[\\/]", name)[-1]) for name in files]
+    for path, data in zip(paths, files.values()):
+        if os.path.exists(path):
+            raise arcpy.ExecuteError("%s has the name of another file of this run. Give it another name." % os.path.basename(path))
+        with open(path, "wb") as f:
+            f.write(base64.b64decode(data))
+    return paths
+
+
+def open_rasters(paths):
+    for path in paths:
+        name = os.path.basename(path)
+        if re.search(r"(?i)\.(tiff?|img|asc|bil|flt|dem)$", name):
+            try:
+                raster.load(path, path)
+            except Exception as e:
+                state.say(1, "%s could not be read as a raster: %s" % (name, e))
+        elif name.lower().endswith(".shp"):
+            state.say(1, "The tool’s ArcGIS calls cannot open %s from a folder here. Add it under Your layers instead." % name)
+
+
+def stand_ins(job):
+    """For a script that opens a layer of the project by a fixed path in a geodatabase of its author: the geodatabases it
+    names so exist in this run, with that layer in its place."""
+    out = []
+    here = {database.plain(name_of(l["name"])): (l, open_) for some, open_ in ((job["layers"], lambda l, at: load(l, job["epsg"], at)), (job.get("rasters") or [], load_raster)) for l in some}
+    fixed = geodatabases((job.get("files") or {}).get(job.get("main")) or "")
+    wanted = [(gdb, inside, *here[database.plain(re.split(r"[\\/]", inside)[-1])]) for gdb, names in fixed.items() for inside in names if database.plain(re.split(r"[\\/]", inside)[-1]) in here]
+    if not wanted:
+        return out
+    for gdb in fixed:
+        state.places[key(gdb).lower()] = None
+        if gdb not in [w[0] for w in wanted]:
+            state.say(1, "The script works in %s, on its author’s computer or server. An empty geodatabase takes its place in this run, and what the tool leaves there is among its results." % gdb)
+    for gdb, inside, layer, open_ in wanted:
+        d = open_(layer, key(gdb) + "/" + inside.replace("\\", "/"))
+        state.say(1, "The project’s layer %s/%s takes the place of %s in %s, which is on the author’s computer or server. That geodatabase holds nothing else in this run." % (GDB, name_of(layer["name"]), inside, gdb))
+        out.append((layer["name"], d))
+    return out
+
+
+def declared():
+    """What the tool says are its results: the values of its output parameters, as datasets, files and geodatabases. The
+    project's own geodatabase says nothing, as every layer is in it."""
+    datasets, places = [], []
+    for p in state.params:
+        if p.direction != "Output" or p.value is None or isinstance(p.value, (bool, int, float)):
+            continue
+        for v in p.value if isinstance(p.value, (list, tuple)) else [p.value[0] if isinstance(p.value, arcpy.Result) else p.value]:
+            for v in str(v).split(";") if isinstance(v, str) and not known(v) else [v]:
+                if known(v):
+                    datasets.append(find(v)[0])
+                elif str(v).strip() and key(v).lower() not in (GDB.lower(), FOLDER):
+                    places.append(str(v))
+    return datasets, places
+
+
+def spared(inputs):
+    """Says what the tool did to the copies it was given, and which of them hold changes worth keeping.
+
+    Every run works on its own copies, so nothing here reaches the project. In ArcGIS the same tool would have
+    changed the person's data, which is worth knowing before they run it there.
+    """
+    changed = []
+    for title, d, fields, count, path in inputs:
+        now = state.data.get(path.lower())
+        said = 'In ArcGIS this tool would have %s your input layer "' + title + '". ' + APP + ' kept it'
+        if now is None:
+            moved = any(d is v for v in state.data.values())
+            state.say(1, said % ("renamed" if moved else "deleted") + (" as it was." if moved else "."))
+        elif now is not d:
+            state.say(1, said % "replaced" + " and added the new one beside it.")
+        elif count and not d.rows:
+            state.say(1, 'In ArcGIS this tool would have deleted every feature of your input layer "%s" (%d). %s kept them.' % (title, count, APP))
+        elif d.edits:
+            names = {f.name for f in d.fields}
+            what = [*(["added the fields " + ", ".join(n for n in (f.name for f in d.fields) if n not in fields)] if names - fields else []),
+                    *(["deleted the fields " + ", ".join(sorted(fields - names))] if fields - names else []),
+                    *(["deleted %d of its %d rows" % (count - len(d.rows), count)] if len(d.rows) < count else [])]
+            state.say(1, 'In ArcGIS this tool would have changed your input layer "%s" itself%s. %s kept it as it was; the changed copy is a new layer.' % (title, " (%s)" % "; ".join(what) if what else "", APP))
+            changed.append(d)
+    return changed
+
+
+def files_of(folder, before, results=()):
+    """The files a tool wrote, for the page to offer, its results first, and those too big for it."""
+    out, left, size = [], [], 0
+    for at, _, names in sorted(os.walk(folder)):
+        for f in sorted(names):
+            path = os.path.join(at, f)
+            stamp = os.stat(path)
+            if f.endswith((".pyc", ".sde")) or before.get(path) == (stamp.st_mtime_ns, stamp.st_size):
+                continue
+            # A path as Windows writes it is one file name here.
+            name = re.split(r"[\\/]", f)[-1] or "file"
+            size += stamp.st_size
+            if size > LIMIT:
+                left.append(name)
+                continue
+            with open(path, "rb") as opened:
+                out.append({"name": name, "data": base64.b64encode(opened.read()).decode("ascii"), **({} if path.lower() in results else {"working": True})})
+    return sorted(out, key=lambda f: "working" in f), left
+
+
+def dump_raster(d, edited):
+    """A raster for the page: a GeoTIFF, what to say about it, and the attribute table of whole numbers with few values."""
+    f, table = d.frame, []
+    if d.isInteger and (d.table or len(raster.np.unique(d.v[d.known])) <= 1000):
+        table = [{"type": "Feature", "id": i, "properties": {k: v for k, v in row.items() if k != "SHAPE"}, "geometry": None} for i, row in d.rows.items()]
+    return {"name": re.sub(r"(?i)\.(tiff?|img|asc|png|jpe?g|bil)$", "", d.name), "shape": "Raster", "epsg": 4326, "crs": d.sr.crs.name if d.sr and d.sr.crs else "", "edited": edited,
+            "fields": [{"name": x.name, "type": x.type, "length": x.length} for x in d.fields] if table else [], "features": table,
+            "raster": {"width": f.cols, "height": f.rows, "cellX": f.cx, "cellY": f.cy, "low": d.minimum, "high": d.maximum, "whole": d.isInteger, "data": base64.b64encode(raster.geotiff(d)).decode("ascii")}}
+
+
+def dump(d, edited=False):
+    """A dataset for the page: BC Albers stays as it is, everything else goes to longitude and latitude."""
+    if getattr(d, "raster", False):
+        return dump_raster(d, edited)
+    own = d.sr and d.sr.factoryCode == 3005
+    rows = []
+    for i, row in d.rows.items():
+        g = row["SHAPE"]
+        if g is not None and not own:
+            if not d.sr or not d.sr.crs:
+                raise arcpy.ExecuteError("%s has no coordinate system, so it cannot be placed on the map." % d.name)
+            g = _to(g, d.sr, SpatialReference(4326).crs)
+        values = {k: v if isinstance(v, (int, float, str, type(None))) else v.isoformat() if hasattr(v, "isoformat") else str(v) for k, v in row.items() if k != "SHAPE"}
+        rows.append({"type": "Feature", "id": i, "properties": values, "geometry": mapping(g) if g is not None else None})
+    return {"name": re.sub(r"(?i)\.(shp|dbf)$", "", d.name), "shape": d.shape, "epsg": 3005 if own else 4326, "crs": d.sr.crs.name if d.sr and d.sr.crs else "", "edited": edited,
+            "fields": [{"name": f.name, "type": f.type, "length": f.length} for f in d.fields], "features": rows}
+
+
+uploads = {}  # files the person chose and folders they filled: the value of the parameter, and where the content lies
+
+
+class Path(str):
+    """What a parameter for data gives: text with the path, which some scripts read as its `value`."""
+    value = property(str)
+
+
+def rows_of(text, columns):
+    """The rows of a value table, as lists. In a table of one column a row is one value, spaces and all."""
+    types = [str(c[0] if isinstance(c, (list, tuple)) else c) for c in columns or []]
+    rows = [[p.strip("'\"")] for p in pieces(text)] if len(types) == 1 else table_of(text, max([len(types), *(len(pieces(r, " ")) for r in pieces(text))]))
+    out = legacy.ValueTable()
+    for row in rows:
+        out.addRow([value_of(v, types[i] if i < len(types) else None, "Input") if v not in (None, "", "#") else "" for i, v in enumerate(row)])
+    return out
+
+
+def value_of(text, kind, direction, columns=None):
+    """What a script gets for a value typed in the pane."""
+    if text in (None, ""):
+        return None
+    kind = str(kind or "").lower().replace(" ", "")
+    if kind in ("gplong", "long"):
+        return int(float(text))
+    if kind in ("gpdouble", "double"):
+        return float(text)
+    if kind in ("gpboolean", "boolean"):
+        return str(text).lower() in ("true", "1", "yes")
+    if kind == "gpvaluetable":
+        return rows_of(str(text), columns)
+    if text in uploads:
+        return uploads[text]
+    if direction == "Output" and re.search("file|kml|text", kind) and not re.search("shapefile", kind):
+        return text if re.search(r"[\\/]", text) else "%s/%s" % (FOLDER, text)
+    if direction == "Output":
+        return text if re.search(r"[\\/]", text) else "%s/%s" % (GDB, text) if re.search("feature|table|dataset|shapefile|raster", kind) else text
+    layer = state.layers.get(text.lower())
+    # A box for data gives its path, one for a layer the layer itself. Selected rows are only on the layer, so its name stands for them.
+    if layer and kind.startswith("de") and not re.search("datatype", kind):
+        return Path(layer.name if layer.selected is not None else layer.data.path)
+    return layer or text
+
+
+class _Print:
+    """What a script prints is a message."""
+    encoding = "utf-8"
+
+    def __init__(self): self.rest = ""
+
+    def write(self, text):
+        *lines, self.rest = (self.rest + str(text)).split("\n")
+        for line in lines:
+            if line.strip():
+                state.say(0, line)
+        return len(str(text))
+
+    def flush(self): return None
+    def isatty(self): return False
+
+
+def script(job, folder):
+    path = os.path.join(folder, job["main"])
+    values = [value_of(p["value"], p["type"], p["direction"]) if not p.get("multiple") else [value_of(v, p["type"], p["direction"]) for v in p["value"] or []] or None for p in job["params"]]
+    with open(path, encoding="utf-8-sig", errors="replace") as f:
+        text = f.read()
+    older = {}
+    try:
+        code = compile(text, path, "exec")
+    except SyntaxError as e:
+        try:
+            code, older = legacy.compiled(text, path), legacy.BEFORE
+        except SyntaxError:
+            raise e from None
+        state.say(0, "This script is written for Python 2, which ArcMap had. It is rewritten for Python 3 as it runs, and whole numbers divide as they did there.")
+    module = types.ModuleType("arcpy_tool" if job.get("tool") else "__main__")
+    module.__file__ = path
+    module.__dict__.update(older)
+    if job.get("tool"):
+        exec(code, module.__dict__)
+        t = getattr(module, job["tool"])()
+        params = t.getParameterInfo() or []
+        for p, given in zip(params, job["params"]):
+            if given["value"] not in (None, "", []):
+                kind = p.datatype[0] if isinstance(p.datatype, (list, tuple)) else p.datatype
+                p.value = [value_of(v, kind, p.direction) for v in given["value"]] if isinstance(given["value"], list) else value_of(given["value"], kind, p.direction, p.columns)
+                p.altered = True
+        state.params = params
+        t.execute(params, arcpy.Messages())
+        return
+    for given, v in zip(job["params"], values):
+        p = arcpy.Parameter(name=given["name"], datatype=given["type"], direction=given["direction"], multiValue=bool(given.get("multiple")))
+        p.value = v
+        state.params.append(p)
+    sys.argv = [path] + [p.valueAsText or "#" for p in state.params]
+    sys.modules["__main__"], before = module, sys.modules.get("__main__")
+    try:
+        exec(code, module.__dict__)
+    finally:
+        sys.modules["__main__"] = before
+
+
+INLINE = {"scratchgdb": "scratch/scratch.gdb", "scratchfolder": "scratch", "scratchworkspace": "scratch/scratch.gdb"}
+
+
+class Held:
+    """The values of a model's variables. One is worked out when a step reads it, as it may name others between percent
+    signs, and those may come from steps before it."""
+
+    def __init__(self, variables):
+        self.about = {v["id"]: v for v in variables}
+        self.named = {str(name).lower(): v["id"] for v in variables for name in (v.get("param"), v.get("label")) if name}
+        self.made = {}
+
+    def text(self, value, seen=()):
+        if isinstance(value, list):
+            return [self.text(v, seen) for v in value]
+        if not isinstance(value, str):
+            return value
+
+        def filled(m):
+            name = m[1].lower()
+            if name in self.named:
+                if name in seen:
+                    raise Unsupported("a model variable that names itself (%s)" % m[1])
+                at = self.named[name]
+                inner = self.ready(at) if at in self.made else self.text(self.about[at].get("value"), (*seen, name))
+                if inner is None:
+                    raise arcpy.ExecuteError("The model variable %s has no value." % m[1])
+                return ";".join(map(str, inner)) if isinstance(inner, list) else ("true" if inner else "false") if isinstance(inner, bool) else str(inner)
+            if name not in INLINE and name != "workspace":
+                raise Unsupported("the model variable %%%s%% inside another value" % m[1])
+            return INLINE.get(name, GDB)
+        return re.sub(r"%([^%\s][^%]*)%", filled, value)
+
+    def ready(self, i):
+        """What a step made."""
+        if isinstance(self.made[i], Untold):
+            raise Unsupported(self.made[i])
+        return self.made[i]
+
+    def __getitem__(self, i):
+        if i in self.made:
+            return self.ready(i)
+        v = self.about[i]
+        value = self.text(v.get("value"))
+        if not v.get("given"):
+            return value
+        return [value_of(x, v.get("type"), v.get("direction")) for x in value] if isinstance(value, list) else value_of(value, v.get("type"), v.get("direction"))
+
+
+def model(job):
+    """The steps of a ModelBuilder model, in the order the page worked out from what feeds what. With an iterator, which
+    the page puts first, all the others run once for each of its values."""
+    held, steps, shown = Held(job["model"]["variables"]), job["model"]["steps"], []
+    if not steps or steps[0]["call"].lower() != "model.iteratemultivalue":
+        run_steps(held, steps)
+        return shown_of(held, job)
+    values = next(p for p in steps[0]["ports"] if not p.get("out"))
+    values = [held[i] for i in values["ids"]] if values.get("ids") else [held.text(values.get("value"))]
+    for value in [v for some in values for v in listed(some) if v not in (None, "")]:
+        held.made = {i: value for p in steps[0]["ports"] if p.get("out") for i in p["ids"]}
+        run_steps(held, steps[1:])
+        shown += shown_of(held, job)
+    if not shown and job["model"]["show"]:
+        state.say(1, "The model has no values to go through, so it did nothing.")
+    return shown
+
+
+def shown_of(held, job):
+    ready = [held[i] for i in job["model"]["show"] if not isinstance(held.made.get(i), Untold)]
+    return [v for v in ready if v is not None and known(v)]
+
+
+def unused(held, label):
+    """A place for data in the run's geodatabase, named by what a model calls it. No other data of the model has the name."""
+    name = re.sub(r"\W+", "_", label).strip("_") or "Output"
+    used = {re.split(r"[\\/]", k.lower())[-1] for k in [*state.data, *(str(v.get("value")) for v in held.about.values())]}
+    return "%s/%s" % (GDB, next(own for n in itertools.count(1) for own in [name if n == 1 else "%s_%d" % (name, n)] if own.lower() not in used))
+
+
+def run_steps(held, steps):
+    for step in steps:
+        state.progress(step["label"])
+        # In a model a Spatial Analyst tool writes to a path, as its form does in `arcpy.gp`.
+        call = step["call"].lower()
+        run = TOOLS.get(re.sub(r"^(sa|ia)\.", "gp.", call)) or TOOLS[call]
+        names = {n.lower(): p for n, p in inspect.signature(run).parameters.items()}
+        # What a step gives back besides the outputs it is told a name for, such as the layer it changed or a count.
+        derived = [p for p in step["ports"] if p.get("out") and p["name"].lower() not in names]
+        args = {p["name"]: (held[p["ids"][0]] if len(p["ids"]) == 1 else [held[i] for i in p["ids"]]) if p.get("ids") else held.text(p.get("value")) for p in step["ports"] if p not in derived}
+        # An output the step has to have, which its author gave no path, gets the name it has in the model.
+        # Of a tool's outputs the first is that one, but for a report that Delete Identical can write besides.
+        main = next((n for n in names if n.startswith("out")), None) if call != "management.deleteidentical" else None
+        for p in step["ports"]:
+            if p.get("out") and args.get(p["name"], "") is None and (p["name"].lower() == main or names[p["name"].lower()].default is inspect.Parameter.empty):
+                args[p["name"]] = held.made[p["ids"][0]] = unused(held, held.about[p["ids"][0]]["label"])
+        was = {name: getattr(env, name) for name in step.get("settings") or {}}
+        try:
+            for name, value in (step.get("settings") or {}).items():
+                setattr(env, name, held.text(value))
+            result = run(**args)
+        except Exception as e:
+            state.say(2, 'In the step "%s"' % step["label"])
+            raise e
+        finally:
+            for name, value in was.items():
+                setattr(env, name, value)
+        for p in derived:
+            low = p["name"].lower()
+            if call == "model.parsepathext":
+                held.made[p["ids"][0]] = result[PATH_PARTS.index(low)]
+                continue
+            if len(derived) > 1 and not (low.endswith("count") or low.startswith(("out_layer", "updated", "out_table", "out_"))):
+                raise Unsupported("the result %s of %s" % (p["name"], step["call"]))
+            held.made[p["ids"][0]] = result[result.outputCount - 1] if low.endswith("count") else result[0]
+
+
+def start(job, listen=None):
+    """Runs a job (see src/arcpy/engine.ts) and returns its outcome as JSON."""
+    global GDB
+    job = json.loads(job) if isinstance(job, str) else job
+    GDB = job.get("workspace") or "project.gdb"
+    home = os.getcwd()
+    folder = os.path.abspath("run")
+    shutil.rmtree(folder, ignore_errors=True)
+    for path, text in (job.get("files") or {}).items():
+        at = os.path.normpath(os.path.join(folder, path))
+        if not at.startswith(folder + os.sep):
+            raise ValueError("A script lies outside its toolbox: " + path)
+        os.makedirs(os.path.dirname(at), exist_ok=True)
+        with open(at, "w", encoding="utf-8") as f:
+            f.write(text)
+    os.makedirs(folder, exist_ok=True)
+    main_folder = os.path.dirname(os.path.join(folder, job.get("main") or "x"))
+    uploads.clear()
+    chosen, given = job.get("uploads") or {}, job.get("beside") or {}
+    laid, wrong = [], None
+    for n, name in enumerate({**chosen, **given}):
+        at = os.path.join(folder, "chosen", str(n))
+        # A geodatabase is a name in the folder a run works in, so that is what lies beside it.
+        if name == GDB:
+            try:
+                laid += put(main_folder, given[name])
+            except arcpy.ExecuteError as e:
+                wrong = e
+            continue
+        last = re.split(r"[\\/]", name.rstrip("\\/"))[-1]
+        uploads[name] = os.path.join(at, last)
+        paths = put(at if name in chosen else uploads[name], {**({last: chosen[name]} if name in chosen else {}), **given.get(name, {})})
+        laid += paths if name in given else []
+    env.reset()
+    state.reset()
+    state.listen = listen
+    env.workspace, env.overwriteOutput = GDB, True
+    state.places.update(dict.fromkeys((GDB, "scratch", "scratch/scratch.gdb", "memory", FOLDER)))
+    state.places.update((at.lower(), None) for name, at in uploads.items() if name not in chosen)
+    for place in ("scratch", FOLDER):
+        os.makedirs(os.path.join(main_folder, place), exist_ok=True)
+    modules, paths, argv, stdout = set(sys.modules), list(sys.path), sys.argv, sys.stdout
+    before = {(path := os.path.join(at, f)): (os.stat(path).st_mtime_ns, os.stat(path).st_size) for at, _, names in os.walk(folder) for f in names}
+    ok, shown, inputs, outputs, files = True, [], [], [], []
+    try:
+        if wrong:
+            raise wrong
+        for layer in job["layers"]:
+            d = load(layer, job["epsg"])
+            d.edits = 0
+            inputs.append((layer["name"], d, {f.name for f in d.fields}, len(d.rows), d.path))
+        for given in job.get("rasters") or []:
+            d = load_raster(given)
+            d.file = given.get("file")
+            inputs.append((given["name"], d, {"Value", "Count"}, 0, d.path))
+        for title, d in stand_ins(job):
+            inputs.append((title, d, {f.name for f in d.fields}, len(d.rows), d.path))
+        open_rasters(laid)
+        dataset_of(job["params"])
+        inputs = [(*i[:4], i[1].path) for i in inputs]
+        sys.path.insert(0, main_folder)
+        os.chdir(main_folder)
+        connections_of(job["params"])
+        sys.stdout = _Print()
+        if job.get("model"):
+            shown = [find(v)[0] for v in model(job)]
+        else:
+            script(job, folder)
+            shown = [find(p.value)[0] for p in state.params if p.direction == "Output" and p.value is not None and not isinstance(p.value, (bool, int, float)) and known(p.value if not isinstance(p.value, arcpy.Result) else p.value[0])]
+        if sys.stdout.rest.strip():
+            state.say(0, sys.stdout.rest)
+    except SystemExit as e:
+        ok = e.code in (None, 0)
+        if isinstance(e.code, str):
+            state.say(2, e.code)
+    except BaseException as e:
+        ok = False
+        state.say(2, str(e) if isinstance(e, arcpy.ExecuteError) else "%s: %s" % (type(e).__name__, e))
+        if isinstance(e, OSError) and database.elsewhere(e.filename or ""):
+            state.say(2, database.FAR + ".")
+        if isinstance(e, FileNotFoundError) and str(e.filename).startswith(os.path.join(folder, "chosen")):
+            state.say(2, "The script looks for %s there. Add that file to the box of the one you chose, and run the tool again." % os.path.basename(e.filename))
+        inside = [f for f in traceback.extract_tb(e.__traceback__) if f.filename.startswith(folder)]
+        at = (e.lineno, e.filename) if isinstance(e, SyntaxError) and str(e.filename).startswith(folder) else (inside[-1].lineno, inside[-1].filename) if inside else None
+        if at:
+            state.say(2, "Line %d of %s: %s" % (at[0], os.path.basename(at[1]), linecache.getline(at[1], at[0]).strip()))
+    finally:
+        sys.stdout, sys.argv = stdout, argv
+        sys.path[:] = paths
+        os.chdir(home)
+        for n in set(sys.modules) - modules:
+            if (getattr(sys.modules[n], "__file__", None) or "").startswith(folder):
+                del sys.modules[n]
+        linecache.clearcache()
+    said = "\n".join(t for _, t in state.messages)
+    for what in state.skipped:
+        if what not in said:
+            state.say(1, "%s was left out: %s does not have it yet. It concerns how data is shown or connected, and changes none of it." % (what, APP))
+    for what in state.missing:
+        if what not in said:
+            state.say(2, "%s: %s does not have this yet. The script went on without it, so its results may be incomplete." % (what, APP))
+    ok = ok and not state.missing and not any(s == 2 for s, _ in state.messages)
+    # What a run made before it stopped goes to the page as well, which marks it.
+    try:
+        results, places = declared()
+    except Exception:
+        results, places = [], []
+    files, left = files_of(folder, before, {os.path.normpath(os.path.join(main_folder, p.replace("\\", "/"))).lower() for p in places})
+    if left:
+        state.say(1, "Too big to pass on: %s" % ", ".join(left[:5]))
+    changed = spared(inputs)
+    # A model shows what it marks for the map; a script everything it leaves in a geodatabase, and its outputs.
+    # What a model writes in a folder has no such mark, and in ArcGIS it is there after the run.
+    own = [d for d in state.data.values() if any(d is c for c in state.created) and not d.path.lower().startswith(("memory/", "scratch/")) and not (job.get("model") and ok and ".gdb/" in d.path.lower())]
+    for d in [*own, *shown]:
+        if not any(d is o for o in outputs) and not any(d is i[1] for i in inputs):
+            outputs.append(d)
+    given = []
+    for d, edited in [*((d, False) for d in outputs), *((d, True) for d in changed)]:
+        try:
+            path = d.path.lower()
+            main = edited or job.get("model") or any(d is r for r in results) or any(path.startswith(key(p).lower() + "/") for p in places)
+            given.append({**dump(d, edited), "place": d.path.rpartition("/")[0].rpartition("/")[2], **({} if main else {"working": True})})
+        except Exception as e:
+            ok = False
+            state.say(2, e if isinstance(e, arcpy.ExecuteError) else "%s could not be passed on: %s" % (d.name, e))
+    return json.dumps({"ok": ok, "messages": state.messages, "calls": state.calls, "missing": state.missing, "outputs": given, "files": files}, allow_nan=False, default=str)

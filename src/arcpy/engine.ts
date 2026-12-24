@@ -1,0 +1,137 @@
+import type { Sources, ToolModel } from './code.js'
+import type { Ask, Told } from './worker.js'
+
+export type JobLayer = {
+  name: string
+  epsg: number
+  table?: boolean
+  fields: { name: string; type: string; length?: number }[]
+  /** The places of the selected features. A tool reads only these when it is given the layer. */
+  selected?: number[]
+  features: { id?: string | number; geometry: unknown; properties: unknown }[]
+}
+/** What `run.py` is given. Layers are copies: a run never holds the project's own. */
+export type Job = {
+  files: Sources
+  /** Files the person chose, by the value of the parameter that takes them, in base64. */
+  uploads?: Record<string, string>
+  /** Files that lie beside one of those, in a folder, or beside the geodatabase: by the value of that parameter, then by name. */
+  beside?: Record<string, Record<string, string>>
+  /** What the geodatabase with the layers is called, if not project.gdb. */
+  workspace?: string
+  main?: string
+  tool?: string
+  /** The coordinate system the layers are worked with in. */
+  epsg: number
+  layers: JobLayer[]
+  /** GeoTIFFs in base64, each in its own coordinate system. `file` is what the file was called. */
+  rasters?: { name: string; file?: string; data: string }[]
+  /** Whether it may work on rasters: then the packages for that are fetched too. */
+  grids?: boolean
+  params: {
+    name: string
+    type: string
+    direction: 'Input' | 'Output'
+    multiple?: boolean
+    value: string | string[] | null
+  }[]
+  model?: Omit<ToolModel, 'variables'> & {
+    variables: (ToolModel['variables'][number] & { given?: boolean; direction?: string })[]
+  }
+}
+export type Message = [level: 0 | 1 | 2, text: string]
+export type Made = {
+  name: string
+  /** Point, Multipoint, Polyline, Polygon or Raster; none for a table. */
+  shape: string | null
+  epsg: 3005 | 4326
+  crs: string
+  edited: boolean
+  /** The geodatabase or folder it lies in. */
+  place?: string
+  /** Not among what the tool says are its results. */
+  working?: true
+  fields: { name: string; type: string; length: number }[]
+  features: {
+    type: 'Feature'
+    id: number
+    geometry: import('geojson').Geometry | null
+    properties: Record<string, unknown>
+  }[]
+  raster?: {
+    width: number
+    height: number
+    cellX: number
+    cellY: number
+    low: number | null
+    high: number | null
+    whole: boolean
+    /** A GeoTIFF, in base64. */ data: string
+  }
+}
+export type Outcome = {
+  ok: boolean
+  messages: Message[]
+  calls: string[]
+  missing: string[]
+  outputs: Made[]
+  /** Files it wrote, in base64. */ files: { name: string; data: string; working?: true }[]
+}
+export type Watch = { step: (text: string) => void; message: (level: 0 | 1 | 2, text: string) => void }
+
+export type RunnerOptions = {
+  /** Starts the application's worker, which calls `serveTools` from `/arcpy/worker`. */
+  worker: () => Worker
+  /** What messages call the application, such as "Atlas". */
+  app?: string
+}
+/** The stand-in for arcpy, by path. It is fetched the first time it is asked for. */
+let loading: Promise<Record<string, string>> | undefined
+export const pythonFiles = () =>
+  (loading ??= import('./python-files.mjs').then(
+    (module) => module.default,
+    (error) => {
+      loading = undefined
+      throw error
+    },
+  ))
+/** Runs jobs one after another in one worker, which is kept between runs: Python takes a few seconds to start. */
+export function createToolRunner({ worker: open, app }: RunnerOptions) {
+  let warm: Worker | null = null
+  /** Stopping it ends the worker, whatever the script is doing. */
+  async function run(job: Job, signal: AbortSignal, watch: Watch): Promise<Outcome> {
+    const stopped = () => new DOMException('Stopped.', 'AbortError')
+    const python = await pythonFiles()
+    if (signal.aborted) throw stopped()
+    const worker = warm ?? open()
+    warm = null
+    return new Promise((resolve, reject) => {
+      const end = (settle: () => void, keep = false) => {
+        signal.removeEventListener('abort', stop)
+        worker.onmessage = worker.onerror = null
+        if (keep && !warm) warm = worker
+        else worker.terminate()
+        settle()
+      }
+      const stop = () => end(() => reject(stopped()))
+      signal.addEventListener('abort', stop)
+      worker.onerror = (event) => end(() => reject(Error(event.message || 'Python stopped unexpectedly.')))
+      worker.onmessage = ({ data }: MessageEvent<Told>) => {
+        if (data.kind === 'message') watch.message(data.level, data.text)
+        else if (data.kind === 'done') end(() => resolve(JSON.parse(data.result)), true)
+        else if (data.kind === 'failed') end(() => reject(Error(data.text)))
+        else watch.step(data.text)
+      }
+      const ask: Ask = { python, app, sources: Object.values(job.files), job: JSON.stringify(job), grids: !!job.grids }
+      worker.postMessage(ask)
+    })
+  }
+  return {
+    run,
+    /** Ends the worker that waits for the next run. */
+    close() {
+      warm?.terminate()
+      warm = null
+    },
+  }
+}

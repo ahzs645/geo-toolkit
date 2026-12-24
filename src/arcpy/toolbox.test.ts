@@ -1,0 +1,127 @@
+// @vitest-environment jsdom
+import JSZip from 'jszip'
+import { expect, it } from 'vitest'
+import { compound, parameter, step, text, u32 } from './ole.test.helper.js'
+import { isToolbox, readToolbox, sourceCollector } from './index.js'
+
+const script =
+  'import arcpy\nimport spacing\narcpy.analysis.Buffer(arcpy.GetParameterAsText(0), "rows", spacing.of(4))\n'
+async function orchard(link?: string) {
+  const zip = new JSZip()
+  zip.file(
+    'toolbox.content',
+    JSON.stringify({ displayname: '$rc:title', toolsets: { '<root>': { tools: ['PlantRows'] } } }),
+  )
+  zip.file('toolbox.content.rc', JSON.stringify({ map: { title: 'Orchard Planner' } }))
+  zip.file(
+    'PlantRows.tool/tool.content',
+    JSON.stringify({
+      type: 'ScriptTool',
+      displayname: 'Plant Rows',
+      description: '<p>Lay out <b>tree rows</b>.</p>',
+      params: {
+        Blocks: { displayname: 'Field blocks', datatype: { type: 'GPFeatureLayer' } },
+        Token: { displayname: 'Token', datatype: { type: 'GPStringHidden' }, value: 'do-not-keep' },
+        Count: { displayname: 'Count', datatype: { type: 'GPLong' }, type: 'derived', direction: 'out' },
+      },
+    }),
+  )
+  if (link) zip.file('PlantRows.tool/tool.script.execute.link', link)
+  else zip.file('PlantRows.tool/tool.script.execute.py', script)
+  return zip.generateAsync({ type: 'uint8array' })
+}
+
+it('reads the forms of an .atbx, without hidden values', async () => {
+  const box = await readToolbox(await orchard(), 'a/Orchard.atbx')
+  expect(box).toMatchObject({ title: 'Orchard Planner', problems: [] })
+  const [tool] = box.sections[0].tools
+  expect(tool).toMatchObject({ name: 'PlantRows', title: 'Plant Rows', tip: 'Lay out tree rows.' })
+  expect(tool.params?.[0]).toMatchObject({ id: 'Blocks', label: 'Field blocks', type: 'Feature Layer', required: true })
+  // A derived output has no field, but a place in the order.
+  expect(tool.params?.map((p) => p.id)).not.toContain('Count')
+  expect(tool.code?.params.map((p) => p.name)).toEqual(['Blocks', 'Token', 'Count'])
+  expect(JSON.stringify(box)).not.toContain('do-not-keep')
+})
+
+it('finds a script the toolbox points to on its author’s drive, and what it imports', async () => {
+  const link = 'Q:\\office\\tools\\plant.py'
+  const bytes = (value: string) => async () => new TextEncoder().encode(value)
+  const files = new Map([
+    ['kit/Orchard.atbx', async () => orchard(link)],
+    ['kit/scripts/plant.py', bytes(script)],
+    ['kit/scripts/spacing.py', bytes('def of(n): return n * 2\n')],
+    ['kit/scripts/other.py', bytes('x = 1\n')],
+  ])
+  expect([...files.keys()].filter(isToolbox)).toEqual(['kit/Orchard.atbx'])
+  const box = await readToolbox(await files.get('kit/Orchard.atbx')!(), 'kit/Orchard.atbx')
+  const python = sourceCollector(files)
+  const code = await python.resolve('kit/Orchard.atbx', box.sections[0].tools[0].code!)
+  expect(code).toMatchObject({ main: 'kit/scripts/plant.py', repaired: 'kit/scripts/plant.py' })
+  expect(Object.keys(python.sources)).toEqual(['kit/scripts/plant.py', 'kit/scripts/spacing.py'])
+  // Its author's path goes nowhere.
+  expect(JSON.stringify([code, python.sources])).not.toContain('office')
+})
+
+it('reads a Python toolbox through its helpers without running it', async () => {
+  const source = `
+import arcpy
+def layer(name, label):
+    return arcpy.Parameter(name=name, displayName=label, datatype="GPFeatureLayer", parameterType="Required", direction="Input")
+class Toolbox(object):
+    def __init__(self):
+        self.label = "Orchard Python"
+        self.tools = [Prune]
+class Prune(object):
+    def __init__(self):
+        self.label = "Prune " + "Rows"
+    def getParameterInfo(self):
+        return [layer(n, n.title()) for n in ["rows", "paths"]]
+    def execute(self, parameters, messages):
+        raise SystemExit
+`
+  const box = await readToolbox(new TextEncoder().encode(source), 'Orchard.pyt')
+  expect(box.title).toBe('Orchard Python')
+  expect(box.sections[0].tools[0]).toMatchObject({
+    name: 'Prune',
+    title: 'Prune Rows',
+    params: [{ label: 'Rows' }, { label: 'Paths' }],
+  })
+})
+
+it('reads the forms and model steps of an ArcGIS Desktop .tbx, and names what it could not', async () => {
+  const bytes = compound({
+    Contents: Buffer.from('<metadata><toolbox name="Old Orchard" alias=""/></metadata>'),
+    Tool0: Buffer.concat([
+      u32(3, 0),
+      text('PruneRows'),
+      text('Prune Rows'),
+      text('Cuts back tree rows.'),
+      text(''),
+      parameter('Rows', 'Tree rows', ['GPFeatureLayer', 'DEFeatureClass']),
+      parameter('Season', 'Season', ['GPString'], { optional: 1, choices: ['Winter', 'Summer'] }),
+      parameter('Pruned', 'Pruned rows', ['DEFeatureClass'], { output: 1 }),
+    ]),
+    Tool1: Buffer.concat([
+      u32(2, 0),
+      text('Model1'),
+      text('Row Edges'),
+      text(''),
+      text('Edges'),
+      step('Buffer', 'Buffer'),
+      step('Clip', 'Clip'),
+      step('Clip', 'Clip'),
+    ]),
+    Tool2: Buffer.concat([u32(1, 0), text('Slope'), text('Slope'), text(''), text('')]),
+  })
+  const box = await readToolbox(new Uint8Array(bytes), 'Orchard.tbx')
+  expect(box.sections.map((s) => [s.title, s.tools.map((t) => t.title)])).toEqual([
+    ['Old Orchard', ['Prune Rows', 'Slope']],
+    ['Edges', ['Row Edges']],
+  ])
+  expect(box.sections[0].tools[0].params).toMatchObject([
+    { id: 'Rows', type: 'Feature Layer | Feature Class', direction: 'Input', required: true },
+    { id: 'Season', required: false, choices: ['Winter', 'Summer'] },
+    { id: 'Pruned', direction: 'Output' },
+  ])
+  expect(box.sections[1].tools[0].tip).toBe('Model steps: Buffer, Clip (2 times).')
+})

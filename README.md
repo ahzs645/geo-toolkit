@@ -85,6 +85,7 @@ provider automatically. Host a persistent map above the views that share it.
 | `/projects/react` | Scene story rendering through supplied layer, map and host adapters |
 | `/qgis` | [QGIS plugins in the page, unmodified](API.md#running-qgis-plugins), with the application's own map and data behind them |
 | `/qgis/react` | The panel, hook and places that add those plugins to a React application |
+| `/arcpy` | [ArcGIS toolboxes](API.md#reading-and-running-arcgis-toolboxes): read their forms and calls, and run their scripts and models in the page |
 | `/poster` | Print, wallpaper and social size presets, poster frames and titles painted on a canvas, and an exploded map-layer stack (stack, cascade, unfold) shared by CSS previews and canvas exports |
 | `/export` | CSV serialization with spreadsheet-formula guarding, and browser file downloads |
 | `/format` | Pinned-locale number, unit, currency, date, size and area formatters |

@@ -55,6 +55,14 @@
       "types": "./dist/file-geodatabase/index.d.ts",
       "default": "./dist/file-geodatabase/index.js"
     },
+    "./arcpy": {
+      "types": "./dist/arcpy/index.d.ts",
+      "default": "./dist/arcpy/index.js"
+    },
+    "./arcpy/vite": {
+      "types": "./dist/arcpy/vite.d.mts",
+      "default": "./dist/arcpy/vite.mjs"
+    },
     "./qgis": {
       "types": "./dist/qgis/index.d.ts",
       "default": "./dist/qgis/index.js"
@@ -204,6 +212,7 @@
     "@radix-ui/react-slider": "^1.3.6",
     "class-variance-authority": "^0.7.1",
     "@radix-ui/react-slot": "^1.2.4",
+    "@lezer/python": "^1.1.22",
     "jsts": "^2.12.1",
     "jszip": "^3.10.2",
     "polyclip-ts": "^0.16.8",
