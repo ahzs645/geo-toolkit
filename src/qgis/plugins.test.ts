@@ -82,11 +82,15 @@ it('runs plugins on an application’s layers under the application’s own feat
     loadPyodide: async () => python,
     host: { packages: false },
   })
-  const disconnect = plugins.connect({ map: () => map, selected })
   give(roads, ['road-Spur'])
   const { id } = await plugins.add(await zipOf({ 'sample/__init__.py': plugin, 'sample/metadata.txt': '[general]\nname=Sample\nversion=1.0\n' })) // prettier-ignore
   expect(plugins.getState().plugins).toMatchObject([{ facts: { name: 'Sample' }, status: 'stopped' }])
-  await plugins.start(id)
+  // Added while the map is still loading: it starts once there is a map.
+  const started = plugins.start(id)
+  await settled()
+  expect(plugins.getState()).toMatchObject({ problem: null, busy: 'Waiting for the map…', plugins: [{ status: 'starting' }] }) // prettier-ignore
+  const disconnect = plugins.connect({ map: () => map, selected })
+  await started
   expect(plugins.getState()).toMatchObject({ problem: null, busy: '', plugins: [{ status: 'running' }] })
   await settled()
 

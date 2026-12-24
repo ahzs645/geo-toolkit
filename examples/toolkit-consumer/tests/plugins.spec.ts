@@ -91,6 +91,7 @@ test('an application gets QGIS plugins from the package alone', async ({ page })
   await expect(panel).toContainText('Only add plugins you trust')
   await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible()
   expect(asked).toEqual([])
+  // It doesn't matter whether the map has finished loading: a plugin waits for it.
 
   const zip = new JSZip()
   zip.file('roads/__init__.py', code)

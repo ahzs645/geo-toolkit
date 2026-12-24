@@ -113,6 +113,7 @@ export function createQgisPlugins({ name, pyodideUrl = PYODIDE_URL, loadPyodide,
   ) as Record<QgisPlaceName, HTMLDivElement>
 
   let page: QgisPluginsHost | null = null
+  const waiting = new Set<() => void>()
   let qgis: Promise<Qgis> | null = null
   let added = new Set<string>()
   let known = new Map<string, Known>()
@@ -141,9 +142,26 @@ export function createQgisPlugins({ name, pyodideUrl = PYODIDE_URL, loadPyodide,
     const { loadPyodide: load } = (await import(/* @vite-ignore */ /* webpackIgnore: true */ url + 'pyodide.mjs')) as { loadPyodide(options: { indexURL: string }): Promise<PyodideLike> } // prettier-ignore
     return load({ indexURL: url })
   }
-  async function begin(): Promise<Qgis> {
+  /** The application's map. A plugin may be added while it is still loading. */
+  async function mapReady(): Promise<MapLibreMap> {
+    if (!page?.map()) {
+      set({ busy: 'Waiting for the map…' })
+      await new Promise<void>((resolve) => {
+        const done = () => {
+          clearTimeout(timer)
+          waiting.delete(done)
+          resolve()
+        }
+        const timer = setTimeout(done, 30_000)
+        waiting.add(done)
+      })
+    }
     const map = page?.map()
-    if (!map) throw new Error('Wait for the map before starting a plugin.')
+    if (!map) throw new Error('The map has not loaded, so the plugin was not started.')
+    return map
+  }
+  async function begin(): Promise<Qgis> {
+    const map = await mapReady()
     set({ busy: 'Getting Python ready. The first time this fetches up to 15 MB…' })
     const [{ startQgis }, { canWait }, pyodide] = await Promise.all([import('./runtime.js'), import('./python-proxy.js'), python()]) // prettier-ignore
     set({ dialogs: canWait() })
@@ -288,6 +306,7 @@ export function createQgisPlugins({ name, pyodideUrl = PYODIDE_URL, loadPyodide,
     /** Connects the application's map and lists the plugins kept from earlier visits. Returns how to disconnect: plugins stop then. */
     connect(to: QgisPluginsHost) {
       page = to
+      if (to.map()) waiting.forEach((done) => done())
       void kept.all().then(async (rows) => {
         const { readPluginZip } = await import('./plugin-zip.js')
         for (const { id, zip } of rows) {
