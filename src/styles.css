@@ -707,22 +707,23 @@
   color: hsl(var(--foreground));
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
-.geo-toolkit *,
-.geo-toolkit *::before,
-.geo-toolkit *::after {
+/* The widgets QGIS plugins make bring their own looks (`qgis/qt.css`). */
+.geo-toolkit *:where(:not([class^='qt-'], [class^='qt-'] *)),
+.geo-toolkit *:where(:not([class^='qt-'], [class^='qt-'] *))::before,
+.geo-toolkit *:where(:not([class^='qt-'], [class^='qt-'] *))::after {
   box-sizing: border-box;
   border-width: 0;
   border-style: solid;
   border-color: hsl(var(--border));
 }
-.geo-toolkit button,
-.geo-toolkit input,
-.geo-toolkit select,
-.geo-toolkit textarea {
+.geo-toolkit button:where(:not([class^='qt-'], [class^='qt-'] *)),
+.geo-toolkit input:where(:not([class^='qt-'], [class^='qt-'] *)),
+.geo-toolkit select:where(:not([class^='qt-'], [class^='qt-'] *)),
+.geo-toolkit textarea:where(:not([class^='qt-'], [class^='qt-'] *)) {
   font: inherit;
   color: inherit;
 }
-.geo-toolkit button {
+.geo-toolkit button:where(:not([class^='qt-'], [class^='qt-'] *)) {
   background-color: transparent;
   cursor: pointer;
 }

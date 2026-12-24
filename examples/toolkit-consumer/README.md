@@ -107,3 +107,10 @@ More on the poster:
 
 Not recreated: accounts and payments, cloud sync, live race tracking, the city
 guides, QR share cards and animated GIFs.
+
+## QGIS plugins
+
+Open `/plugins`. The page shares two roads with QGIS plugins and shows the toolkit's panel for adding, starting and
+stopping them. It has no plugin or Python code of its own: `src/PluginExperience.tsx` is all an application needs. Python
+is fetched from Pyodide's public server when the first plugin starts; the browser test answers those requests from
+the `pyodide` package, and brings a small plugin written for it.

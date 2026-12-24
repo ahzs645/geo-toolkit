@@ -99,26 +99,89 @@ function forEachGradient(raster: TerrainRaster, visit: (index: number, dzdx: num
 }
 
 /**
+ * Horn's gradient (1981) from the eight cells around each one, the method of ArcGIS's Slope and
+ * Aspect tools, GDAL and terra. A missing neighbour is left out and its side reweighted while at
+ * least seven of the eight are known, as ArcGIS documents; so the grid's outer cells have none.
+ */
+function forEachHornGradient(raster: TerrainRaster, visit: (index: number, dzdx: number, dzdy: number) => void) {
+  const { width, height, elevations: z } = raster
+  const [cx, cy] = cellSizes(raster)
+  const side = (a: number, b: number, c: number) => {
+    let sum = 0,
+      weight = 0
+    for (const [value, times] of [
+      [a, 1],
+      [b, 2],
+      [c, 1],
+    ])
+      if (Number.isFinite(value)) {
+        sum += times * value
+        weight += times
+      }
+    return sum / weight
+  }
+  for (let row = 0; row < height; row++)
+    for (let col = 0; col < width; col++) {
+      const i = row * width + col
+      if (row === 0 || col === 0 || row === height - 1 || col === width - 1 || !Number.isFinite(z[i])) {
+        visit(i, NaN, NaN)
+        continue
+      }
+      const nw = z[i - width - 1],
+        n = z[i - width],
+        ne = z[i - width + 1],
+        w = z[i - 1],
+        e = z[i + 1],
+        sw = z[i + width - 1],
+        s = z[i + width],
+        se = z[i + width + 1]
+      let known = 0
+      for (const v of [nw, n, ne, w, e, sw, s, se]) if (Number.isFinite(v)) known++
+      if (known < 7) visit(i, NaN, NaN)
+      else visit(i, (side(ne, e, se) - side(nw, w, sw)) / (2 * cx), (side(nw, n, ne) - side(sw, s, se)) / (2 * cy))
+    }
+}
+
+export interface SlopeAspectOptions {
+  /**
+   * `neighbours` (the default) reads the four cells beside each one and reaches the grid's edge.
+   * `horn` reads all eight, as ArcGIS, GDAL and terra do: use it where a figure has to match theirs.
+   */
+  method?: 'neighbours' | 'horn'
+  /** Below this slope aspect is NaN. ArcGIS calls only level ground flat: give 0 to match it. */
+  flatBelowDegrees?: number
+}
+
+/**
  * Slope in degrees (0..90) and aspect, the compass direction the slope faces (downhill), in
  * degrees clockwise from true north (0..360). Aspect is NaN where the slope is under
  * {@link FLAT_ASPECT_SLOPE_DEGREES}; both are NaN where the cell or both neighbours on an axis
  * are missing. Edge cells use one-sided differences, as do cells next to a missing neighbour.
+ * `method: 'horn'` follows ArcGIS instead, and has no value in the outer cells.
  */
-export function slopeAspectGrid(raster: TerrainRaster): { slopeDegrees: Float32Array; aspectDegrees: Float32Array } {
+export function slopeAspectGrid(
+  raster: TerrainRaster,
+  options: SlopeAspectOptions = {},
+): { slopeDegrees: Float32Array; aspectDegrees: Float32Array } {
   checkRaster(raster)
   const aspectDegrees = new Float32Array(raster.width * raster.height)
-  return { slopeDegrees: computeSlopeAspect(raster, aspectDegrees), aspectDegrees }
+  return { slopeDegrees: computeSlopeAspect(raster, aspectDegrees, options), aspectDegrees }
 }
 
 /** Slope in degrees, and aspect into `aspectDegrees` when given (the slope-only kinds skip it). */
-function computeSlopeAspect(raster: TerrainRaster, aspectDegrees: Float32Array | null): Float32Array {
+function computeSlopeAspect(
+  raster: TerrainRaster,
+  aspectDegrees: Float32Array | null,
+  { method = 'neighbours', flatBelowDegrees = FLAT_ASPECT_SLOPE_DEGREES }: SlopeAspectOptions = {},
+): Float32Array {
   checkRaster(raster)
   const slopeDegrees = new Float32Array(raster.width * raster.height)
-  forEachGradient(raster, (index, dzdx, dzdy) => {
+  const each = method === 'horn' ? forEachHornGradient : forEachGradient
+  each(raster, (index, dzdx, dzdy) => {
     const slope = Math.atan(Math.sqrt(dzdx * dzdx + dzdy * dzdy)) / RAD
     slopeDegrees[index] = slope
     if (!aspectDegrees) return
-    if (!(slope >= FLAT_ASPECT_SLOPE_DEGREES)) aspectDegrees[index] = NaN
+    if (!(slope >= flatBelowDegrees && slope > 0)) aspectDegrees[index] = NaN
     else {
       // Downhill is against the gradient: (east, north) = (-dzdx, -dzdy).
       const aspect = Math.atan2(-dzdx, -dzdy) / RAD

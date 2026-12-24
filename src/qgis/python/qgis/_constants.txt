@@ -1,0 +1,946 @@
+# Names and numbers of the enumerations of QGIS 3.44 and Qt, read from their Python modules. Made by a script; not edited by hand.
+E QAbstractItemDelegate.EndEditHint EditNextItem=1 EditPreviousItem NoHint=0 RevertModelCache=4 SubmitModelCache=3
+E QAbstractItemModel.CheckIndexOption* DoNotUseParent=2 IndexIsValid=1 NoOption=0 ParentIsInvalid=4
+E QAbstractItemModel.LayoutChangeHint HorizontalSortHint=2 NoLayoutChangeHint=0 VerticalSortHint
+E QAbstractItemView.CursorAction MoveDown=1 MoveEnd=5 MoveHome=4 MoveLeft=2 MoveNext=8 MovePageDown=7 MovePageUp=6 MovePrevious=9 MoveRight=3 MoveUp=0
+E QAbstractItemView.DragDropMode DragDrop=3 DragOnly=1 DropOnly InternalMove=4 NoDragDrop=0
+E QAbstractItemView.DropIndicatorPosition AboveItem=1 BelowItem OnItem=0 OnViewport=3
+E QAbstractItemView.EditTrigger* AllEditTriggers=31 AnyKeyPressed=16 CurrentChanged=1 DoubleClicked EditKeyPressed=8 NoEditTriggers=0 SelectedClicked=4
+E QAbstractItemView.ScrollHint EnsureVisible=0 PositionAtBottom=2 PositionAtCenter PositionAtTop=1
+E QAbstractItemView.ScrollMode ScrollPerItem=0 ScrollPerPixel
+E QAbstractItemView.SelectionBehavior SelectColumns=2 SelectItems=0 SelectRows
+E QAbstractItemView.SelectionMode ContiguousSelection=4 ExtendedSelection=3 MultiSelection=2 NoSelection=0 SingleSelection
+E QAbstractItemView.State AnimatingState=6 CollapsingState=5 DragSelectingState=2 DraggingState=1 EditingState=3 ExpandingState NoState=0
+E QAbstractScrollArea.SizeAdjustPolicy AdjustIgnored=0 AdjustToContents=2 AdjustToContentsOnFirstShow=1
+E QAbstractSlider.SliderAction SliderMove=7 SliderNoAction=0 SliderPageStepAdd=3 SliderPageStepSub SliderSingleStepAdd=1 SliderSingleStepSub SliderToMaximum=6 SliderToMinimum=5
+E QAbstractSlider.SliderChange SliderOrientationChange=1 SliderRangeChange=0 SliderStepsChange=2 SliderValueChange
+E QAbstractSpinBox.ButtonSymbols NoButtons=2 PlusMinus=1 UpDownArrows=0
+E QAbstractSpinBox.CorrectionMode CorrectToNearestValue=1 CorrectToPreviousValue=0
+E QAbstractSpinBox.StepEnabledFlag* StepDownEnabled=2 StepNone=0 StepUpEnabled
+E QAbstractSpinBox.StepType AdaptiveDecimalStepType=1 DefaultStepType=0
+E QAction.ActionEvent Hover=1 Trigger=0
+E QAction.MenuRole AboutQtRole=3 AboutRole ApplicationSpecificRole=2 NoRole=0 PreferencesRole=5 QuitRole TextHeuristicRole=1
+E QAction.Priority HighPriority=256 LowPriority=0 NormalPriority=128
+E QActionGroup.ExclusionPolicy Exclusive=1 ExclusiveOptional None_=0
+E QApplication.ColorSpec CustomColor=1 ManyColor NormalColor=0
+E QBoxLayout.Direction BottomToTop=3 Down=2 LeftToRight=0 RightToLeft TopToBottom Up
+E QByteArray.Base64DecodingStatus IllegalCharacter=2 IllegalInputLength=1 IllegalPadding=3 Ok=0
+E QByteArray.Base64Option* AbortOnBase64DecodingErrors=4 Base64Encoding=0 Base64UrlEncoding IgnoreBase64DecodingErrors=0 KeepTrailingEquals=0 OmitTrailingEquals=2
+E QCalendarWidget.HorizontalHeaderFormat LongDayNames=3 NoHorizontalHeader=0 ShortDayNames=2 SingleLetterDayNames=1
+E QCalendarWidget.SelectionMode NoSelection=0 SingleSelection
+E QCalendarWidget.VerticalHeaderFormat ISOWeekNumbers=1 NoVerticalHeader=0
+E QClipboard.Mode Clipboard=0 FindBuffer=2 Selection=1
+E QColor.NameFormat HexArgb=1 HexRgb=0
+E QColor.Spec Cmyk=3 ExtendedRgb=5 Hsl=4 Hsv=2 Invalid=0 Rgb
+E QColorDialog.ColorDialogOption* DontUseNativeDialog=4 NoButtons=2 ShowAlphaChannel=1 NoEyeDropperButton=8
+E QComboBox.InsertPolicy InsertAfterCurrent=4 InsertAlphabetically=6 InsertAtBottom=3 InsertAtCurrent=2 InsertAtTop=1 InsertBeforeCurrent=5 NoInsert=0
+E QComboBox.SizeAdjustPolicy AdjustToContents=0 AdjustToContentsOnFirstShow AdjustToMinimumContentsLength AdjustToMinimumContentsLengthWithIcon
+E QCompleter.CompletionMode InlineCompletion=2 PopupCompletion=0 UnfilteredPopupCompletion
+E QCompleter.ModelSorting CaseInsensitivelySortedModel=2 CaseSensitivelySortedModel=1 UnsortedModel=0
+E QContextMenuEvent.Reason Keyboard=1 Mouse=0 Other=2
+E QDate.MonthNameType DateFormat=0 StandaloneFormat
+E QDateTime.YearRange First=-292275056 Last=292278994
+E QDateTimeEdit.Section* AmPmSection=1 DateSections_Mask=1792 DaySection=256 HourSection=16 MSecSection=2 MinuteSection=8 MonthSection=512 NoSection=0 SecondSection=4 TimeSections_Mask=31 YearSection=1024
+E QDialog.DialogCode Accepted=1 Rejected=0
+E QDialogButtonBox.ButtonLayout AndroidLayout=5 GnomeLayout=3 KdeLayout=2 MacLayout=1 WinLayout=0
+E QDialogButtonBox.ButtonRole AcceptRole=0 ActionRole=3 ApplyRole=8 DestructiveRole=2 HelpRole=4 InvalidRole=-1 NoRole=6 RejectRole=1 ResetRole=7 YesRole=5
+E QDialogButtonBox.StandardButton* Abort=262144 Apply=33554432 Cancel=4194304 Close=2097152 Discard=8388608 Help=16777216 Ignore=1048576 No=65536 NoButton=0 NoToAll=131072 Ok=1024 Open=8192 Reset=67108864 RestoreDefaults=134217728 Retry=524288 Save=2048 SaveAll=4096 Yes=16384 YesToAll=32768
+E QDir.Filter* AccessMask=1008 AllDirs=1024 AllEntries=7 CaseSensitive=2048 Dirs=1 Drives=4 Executable=64 Files=2 Hidden=256 Modified=128 NoDot=8192 NoDotAndDotDot=24576 NoDotDot=16384 NoFilter=-1 NoSymLinks=8 PermissionMask=112 Readable=16 System=512 TypeMask=15 Writable=32
+E QDir.SortFlag* DirsFirst=4 DirsLast=32 IgnoreCase=16 LocaleAware=64 Name=0 NoSort=-1 Reversed=8 Size=2 SortByMask Time=1 Type=128 Unsorted=3
+E QDockWidget.DockWidgetFeature* AllDockWidgetFeatures=7 DockWidgetClosable=1 DockWidgetFloatable=4 DockWidgetMovable=2 DockWidgetVerticalTitleBar=8 NoDockWidgetFeatures=0
+E QDomNode.EncodingPolicy EncodingFromDocument=1 EncodingFromTextStream
+E QDomNode.NodeType AttributeNode=2 BaseNode=21 CDATASectionNode=4 CharacterDataNode=22 CommentNode=8 DocumentFragmentNode=11 DocumentNode=9 DocumentTypeNode ElementNode=1 EntityNode=6 EntityReferenceNode=5 NotationNode=12 ProcessingInstructionNode=7 TextNode=3
+E QDoubleValidator.Notation ScientificNotation=1 StandardNotation=0
+E QElapsedTimer.ClockType MachAbsoluteTime=3 MonotonicClock=1 PerformanceCounter=4 SystemTime=0 TickCounter=2
+E QEvent.Type ActionAdded=114 ActionChanged=113 ActionRemoved=115 ActivationChange=99 ApplicationActivate=121 ApplicationActivated=121 ApplicationDeactivate ApplicationDeactivated=122 ApplicationFontChange=36 ApplicationLayoutDirectionChange ApplicationPaletteChange ApplicationStateChange=214 ApplicationWindowIconChange=35 ChildAdded=68 ChildPolished ChildRemoved=71 Clipboard=40 Close=19 CloseSoftwareInputPanel=200 ContentsRectChange=178 ContextMenu=82 CursorChange=183 DeferredDelete=52 DragEnter=60 DragLeave=62 DragMove=61 Drop=63 DynamicPropertyChange=170 EnabledChange=98 Enter=10 EnterEditFocus=150 EnterWhatsThisMode=124 Expose=206 FileOpen=116 FocusAboutToChange=23 FocusIn=8 FocusOut FontChange=97 Gesture=198 GestureOverride=202 GrabKeyboard=188 GrabMouse=186 GraphicsSceneContextMenu=159 GraphicsSceneDragEnter=164 GraphicsSceneDragLeave=166 GraphicsSceneDragMove=165 GraphicsSceneDrop=167 GraphicsSceneHelp=163 GraphicsSceneHoverEnter=160 GraphicsSceneHoverLeave=162 GraphicsSceneHoverMove=161 GraphicsSceneMouseDoubleClick=158 GraphicsSceneMouseMove=155 GraphicsSceneMousePress GraphicsSceneMouseRelease GraphicsSceneMove=182 GraphicsSceneResize=181 GraphicsSceneWheel=168 Hide=18 HideToParent=27 HoverEnter=127 HoverLeave HoverMove IconDrag=96 IconTextChange=101 InputMethod=83 InputMethodQuery=207 KeyPress=6 KeyRelease KeyboardLayoutChange=169 LanguageChange=89 LayoutDirectionChange LayoutRequest=76 Leave=11 LeaveEditFocus=151 LeaveWhatsThisMode=125 LocaleChange=88 MacSizeChange=177 MaxUser=65535 MetaCall=43 ModifiedChange=102 MouseButtonDblClick=4 MouseButtonPress=2 MouseButtonRelease MouseMove=5 MouseTrackingChange=109 Move=13 NativeGesture=197 NonClientAreaMouseButtonDblClick=176 NonClientAreaMouseButtonPress=174 NonClientAreaMouseButtonRelease NonClientAreaMouseMove=173 None_=0 OkRequest=94 OrientationChange=208 Paint=12 PaletteChange=39 ParentAboutToChange=131 ParentChange=21 PlatformPanel=212 PlatformSurface=217 Polish=75 PolishRequest=74 QueryWhatsThis=123 ReadOnlyChange=106 RequestSoftwareInputPanel=199 Resize=14 Scroll=205 ScrollPrepare=204 Shortcut=117 ShortcutOverride=51 Show=17 ShowToParent=26 SockAct=50 StateMachineSignal=192 StateMachineWrapped StatusTip=112 StyleChange=100 TabletEnterProximity=171 TabletLeaveProximity TabletMove=87 TabletPress=92 TabletRelease TabletTrackingChange=219 ThreadChange=22 Timer=1 ToolBarChange=120 ToolTip=110 ToolTipChange=184 TouchBegin=194 TouchCancel=209 TouchEnd=196 TouchUpdate=195 UngrabKeyboard=189 UngrabMouse=187 UpdateLater=78 UpdateRequest=77 User=1000 WhatsThis=111 WhatsThisClicked=118 Wheel=31 WinEventAct=132 WinIdChange=203 WindowActivate=24 WindowBlocked=103 WindowDeactivate=25 WindowIconChange=34 WindowStateChange=105 WindowTitleChange=33 WindowUnblocked=104 ZOrderChange=126 Quit=20 GraphicsSceneLeave=220 DevicePixelRatioChange=222 ChildWindowAdded ChildWindowRemoved ParentWindowAboutToChange ParentWindowChange SafeAreaMarginsChange
+E QEventLoop.ProcessEventsFlag* AllEvents=0 ExcludeSocketNotifiers=2 ExcludeUserInputEvents=1 WaitForMoreEvents=4 X11ExcludeTimers=8
+E QFileDialog.AcceptMode AcceptOpen=0 AcceptSave
+E QFileDialog.DialogLabel Accept=3 FileName=1 FileType LookIn=0 Reject=4
+E QFileDialog.FileMode AnyFile=0 Directory=2 DirectoryOnly=4 ExistingFile=1 ExistingFiles=3
+E QFileDialog.Option* DontConfirmOverwrite=4 DontResolveSymlinks=2 DontUseCustomDirectoryIcons=128 DontUseNativeDialog=16 DontUseSheet=8 HideNameFilterDetails=64 ReadOnly=32 ShowDirsOnly=1
+E QFileDialog.ViewMode Detail=0 List
+E QFont.Capitalization AllLowercase=2 AllUppercase=1 Capitalize=4 MixedCase=0 SmallCaps=3
+E QFont.HintingPreference PreferDefaultHinting=0 PreferFullHinting=3 PreferNoHinting=1 PreferVerticalHinting
+E QFont.SpacingType AbsoluteSpacing=1 PercentageSpacing=0
+E QFont.Stretch AnyStretch=0 Condensed=75 Expanded=125 ExtraCondensed=62 ExtraExpanded=150 SemiCondensed=87 SemiExpanded=112 UltraCondensed=50 UltraExpanded=200 Unstretched=100
+E QFont.Style StyleItalic=1 StyleNormal=0 StyleOblique=2
+E QFont.StyleHint AnyStyle=5 Courier=2 Cursive=6 Decorative=3 Fantasy=8 Helvetica=0 Monospace=7 OldEnglish=3 SansSerif=0 Serif System=4 Times=1 TypeWriter
+E QFont.StyleStrategy* ForceIntegerMetrics=1024 ForceOutline=16 NoAntialias=256 NoFontMerging=32768 NoSubpixelAntialias=2048 OpenGLCompatible=512 PreferAntialias=128 PreferBitmap=2 PreferDefault=1 PreferDevice=4 PreferMatch=32 PreferNoShaping=4096 PreferOutline=8 PreferQuality=64 ContextFontMerging=8192 PreferTypoLineMetrics=16384
+E QFont.Weight Thin=100 ExtraLight=200 Light=300 Normal=400 Medium=500 DemiBold=600 Bold=700 ExtraBold=800 Black=900
+E QFormLayout.FieldGrowthPolicy AllNonFixedFieldsGrow=2 ExpandingFieldsGrow=1 FieldsStayAtSizeHint=0
+E QFormLayout.ItemRole FieldRole=1 LabelRole=0 SpanningRole=2
+E QFormLayout.RowWrapPolicy DontWrapRows=0 WrapAllRows=2 WrapLongRows=1
+E QFrame.Shadow Plain=16 Raised=32 Sunken=48
+E QFrame.Shape Box=1 HLine=4 NoFrame=0 Panel=2 StyledPanel=6 VLine=5 WinPanel=3
+E QFrame.StyleMask Shadow_Mask=240 Shape_Mask=15
+E QGradient.CoordinateMode LogicalMode=0 ObjectBoundingMode=2 ObjectMode StretchToDeviceMode=1
+E QGradient.Preset AboveTheSky=116 AfricanField=131 AlchemistLab=87 AmourAmour=97 AmyCrisp=14 AngelCare=158 AquaGuidance=150 AquaSplash=70 AwesomePine=42 BigMango=95 BlackSea=153 Blessing=31 BurningSpring=65 CheerfulCaramel=122 ChildCare=112 CleanMirror=75 CloudyApple=94 CloudyKnoxville=18 CochitiLake=78 ColdEvening=77 ColorfulPeach=126 ConfidentCloud=107 CrystalRiver=159 Crystalline=104 DeepBlue=16 DeepRelief=166 DenseWater=118 DesertHump=82 DirtyBeauty=57 DustyGrass=11 EternalConstance=91 EverlastingSky=29 FabledSunset=179 FarawayRiver=86 FebruaryInk=51 FlyHigh=47 FlyingLemon=113 ForestInei=143 FreshMilk=49 FreshOasis=163 FrozenBerry=110 FrozenDreams=9 FrozenHeat=177 FruitBlend=137 GagarinView=178 GentleCare=127 GlassWater=134 GrassShampoo=154 GreatWhale=58 GrownEarly=54 HappyAcid=41 HappyFisher=30 HappyMemories=102 HappyUnicorn=129 HealthyWater=96 HeavenPeach=68 HeavyRain=13 HiddenJaguar=115 HighFlight=139 ItmeoBranding=35 JapanBlush=92 JuicyCake=146 JuicyPeach=4 JungleDay=83 KindSteel=52 LadogaBottom=33 LadyLips=6 LandingAircraft=155 LeCocktail=108 LemonGate=34 LightBlue=170 LilyMeadow=172 LoveKiss=73 MagicLake=124 MagicRay=175 MalibuBeach=19 MarbleWall=121 MarsParty=90 MeanFruit=15 MidnightBloom=103 MillenniumPine=138 MindCrawl=171 MixedHopes=46 MoleHall=140 MorningSalad=165 MorpheusDen=22 MountainRock=81 NearMoon=24 Nega=117 NewLife=20 NewRetrowave=114 NewYork=43 NightCall=168 NightFade=2 NightParty=66 NightSky=123 NorseBeauty=149 NorthMiracle=136 NumPresets=181 OctoberSilence=85 OldHat=37 OrangeJuice=133 OverSun=88 PaloAlto=101 PartyBliss=106 PassionateBed=80 PerfectBlue=180 PerfectWhite=162 PhoenixStart=84 PlumBath=128 PlumPlate=28 PoliteRumors=60 PremiumDark=76 PremiumWhite=89 PurpleDivision=69 RainyAshville=8 RareWind=23 RedSalvation=64 RichMetal=145 RipeMalinka=17 RiskyConcrete=98 RiverCity=109 RoyalGarden=144 SaintPetersburg=26 SaltMountain=161 SandStrike=148 SeaLord=152 SeaStrike=167 Seashore=120 ShadyWater=56 SharpBlues=55 SharpeyeEagle=32 ShyRainbow=44 SkyGlider=67 SleeplessNight=157 SmartIndigo=147 SmilingRain=93 SnowAgain=50 SoftCherish=63 SoftGrass=53 SoftLipstick=160 SolidStone=132 SpaceShift=142 SpikyNaga=72 SpringWarmth=3 StarWine=38 StrictNovember=164 StrongBliss=48 StrongStick=99 SugarLollipop=173 SummerGames=79 SunVeggie=151 SunnyMorning=7 SupremeSky=169 SweetDessert=174 SweetPeriod=61 TeenNotebook=59 TeenParty=176 TemptingAzure=12 TrueSunset=21 ViciousStance=100 WarmFlame=1 WideMatrix=62 WildApple=25 WinterNeva=10 WitchDance=156 YoungGrass=125 YoungPassion=5 ZeusMiracle=36
+E QGradient.Spread PadSpread=0 ReflectSpread RepeatSpread
+E QGradient.Type ConicalGradient=2 LinearGradient=0 NoGradient=3 RadialGradient=1
+E QGraphicsItem.CacheMode DeviceCoordinateCache=2 ItemCoordinateCache=1 NoCache=0
+E QGraphicsItem.GraphicsItemChange ItemChildAddedChange=6 ItemChildRemovedChange ItemCursorChange=17 ItemCursorHasChanged ItemEnabledChange=3 ItemEnabledHasChanged=13 ItemFlagsChange=21 ItemFlagsHaveChanged ItemMatrixChange=1 ItemOpacityChange=25 ItemOpacityHasChanged ItemParentChange=5 ItemParentHasChanged=15 ItemPositionChange=0 ItemPositionHasChanged=9 ItemRotationChange=28 ItemRotationHasChanged ItemScaleChange ItemScaleHasChanged ItemSceneChange=11 ItemSceneHasChanged=16 ItemScenePositionHasChanged=27 ItemSelectedChange=4 ItemSelectedHasChanged=14 ItemToolTipChange=19 ItemToolTipHasChanged ItemTransformChange=8 ItemTransformHasChanged=10 ItemTransformOriginPointChange=32 ItemTransformOriginPointHasChanged ItemVisibleChange=2 ItemVisibleHasChanged=12 ItemZValueChange=23 ItemZValueHasChanged
+E QGraphicsItem.GraphicsItemFlag* ItemAcceptsInputMethod=4096 ItemClipsChildrenToShape=16 ItemClipsToShape=8 ItemContainsChildrenInShape=524288 ItemDoesntPropagateOpacityToChildren=128 ItemHasNoContents=1024 ItemIgnoresParentOpacity=64 ItemIgnoresTransformations=32 ItemIsFocusable=4 ItemIsMovable=1 ItemIsPanel=16384 ItemIsSelectable=2 ItemNegativeZStacksBehindParent=8192 ItemSendsGeometryChanges=2048 ItemSendsScenePositionChanges=65536 ItemStacksBehindParent=256 ItemUsesExtendedStyleOption=512
+E QGraphicsItem.PanelModality NonModal=0 PanelModal SceneModal
+E QGraphicsPixmapItem.ShapeMode BoundingRectShape=1 HeuristicMaskShape MaskShape=0
+E QGraphicsScene.ItemIndexMethod BspTreeIndex=0 NoIndex=-1
+E QGraphicsScene.SceneLayer* AllLayers=65535 BackgroundLayer=2 ForegroundLayer=4 ItemLayer=1
+E QGraphicsView.CacheModeFlag* CacheBackground=1 CacheNone=0
+E QGraphicsView.DragMode NoDrag=0 RubberBandDrag=2 ScrollHandDrag=1
+E QGraphicsView.OptimizationFlag* DontAdjustForAntialiasing=4 DontClipPainter=1 DontSavePainterState
+E QGraphicsView.ViewportAnchor AnchorUnderMouse=2 AnchorViewCenter=1 NoAnchor=0
+E QGraphicsView.ViewportUpdateMode BoundingRectViewportUpdate=4 FullViewportUpdate=0 MinimalViewportUpdate NoViewportUpdate=3 SmartViewportUpdate=2
+E QHeaderView.ResizeMode Custom=2 Fixed=2 Interactive=0 ResizeToContents=3 Stretch=1
+E QHttpMultiPart.ContentType AlternativeType=3 FormDataType=2 MixedType=0 RelatedType
+E QIODevice.OpenModeFlag Append=4 ExistingOnly=128 NewOnly=64 NotOpen=0 ReadOnly ReadWrite=3 Text=16 Truncate=8 Unbuffered=32 WriteOnly=2
+E QIcon.Mode Active=2 Disabled=1 Normal=0 Selected=3
+E QIcon.State Off=1 On=0
+E QImage.Format Format_A2BGR30_Premultiplied=20 Format_A2RGB30_Premultiplied=22 Format_ARGB32=5 Format_ARGB32_Premultiplied Format_ARGB4444_Premultiplied=15 Format_ARGB6666_Premultiplied=10 Format_ARGB8555_Premultiplied=12 Format_ARGB8565_Premultiplied=8 Format_Alpha8=23 Format_BGR30=19 Format_BGR888=29 Format_Grayscale16=28 Format_Grayscale8=24 Format_Indexed8=3 Format_Invalid=0 Format_Mono Format_MonoLSB Format_RGB16=7 Format_RGB30=21 Format_RGB32=4 Format_RGB444=14 Format_RGB555=11 Format_RGB666=9 Format_RGB888=13 Format_RGBA64=26 Format_RGBA64_Premultiplied Format_RGBA8888=17 Format_RGBA8888_Premultiplied Format_RGBX64=25 Format_RGBX8888=16 Format_RGBX16FPx4=30 Format_RGBA16FPx4 Format_RGBA16FPx4_Premultiplied Format_RGBX32FPx4 Format_RGBA32FPx4 Format_RGBA32FPx4_Premultiplied Format_CMYK8888
+E QImage.InvertMode InvertRgb=0 InvertRgba
+E QInputDialog.InputDialogOption* NoButtons=1 UseListViewForComboBoxItems UsePlainTextEditForTextInput=4
+E QInputDialog.InputMode DoubleInput=2 IntInput=1 TextInput=0
+E QItemSelectionModel.SelectionFlag* Clear=1 ClearAndSelect=3 Columns=64 Current=16 Deselect=4 NoUpdate=0 Rows=32 Select=2 SelectCurrent=18 Toggle=8 ToggleCurrent=24
+E QKeySequence.SequenceFormat NativeText=0 PortableText
+E QKeySequence.SequenceMatch ExactMatch=2 NoMatch=0 PartialMatch
+E QKeySequence.StandardKey UnknownKey=0 HelpContents WhatsThis Open Close Save New Delete Cut Copy Paste Undo Redo Back Forward Refresh ZoomIn ZoomOut Print AddTab NextChild PreviousChild Find FindNext FindPrevious Replace SelectAll Bold Italic Underline MoveToNextChar MoveToPreviousChar MoveToNextWord MoveToPreviousWord MoveToNextLine MoveToPreviousLine MoveToNextPage MoveToPreviousPage MoveToStartOfLine MoveToEndOfLine MoveToStartOfBlock MoveToEndOfBlock MoveToStartOfDocument MoveToEndOfDocument SelectNextChar SelectPreviousChar SelectNextWord SelectPreviousWord SelectNextLine SelectPreviousLine SelectNextPage SelectPreviousPage SelectStartOfLine SelectEndOfLine SelectStartOfBlock SelectEndOfBlock SelectStartOfDocument SelectEndOfDocument DeleteStartOfWord DeleteEndOfWord DeleteEndOfLine InsertParagraphSeparator InsertLineSeparator SaveAs Preferences Quit FullScreen Deselect DeleteCompleteLine Backspace Cancel
+E QLayout.SizeConstraint SetDefaultConstraint=0 SetFixedSize=3 SetMaximumSize SetMinAndMaxSize SetMinimumSize=2 SetNoConstraint=1
+E QLineEdit.ActionPosition LeadingPosition=0 TrailingPosition
+E QLineEdit.EchoMode NoEcho=1 Normal=0 Password=2 PasswordEchoOnEdit
+E QLineF.IntersectType BoundedIntersection=1 NoIntersection=0 UnboundedIntersection=2
+E QListView.Flow LeftToRight=0 TopToBottom
+E QListView.LayoutMode Batched=1 SinglePass=0
+E QListView.Movement Free=1 Snap Static=0
+E QListView.ResizeMode Adjust=1 Fixed=0
+E QListView.ViewMode IconMode=1 ListMode=0
+E QListWidgetItem.ItemType Type=0 UserType=1000
+E QLocale.Country Afghanistan=1 AlandIslands=248 Albania=2 Algeria AmericanSamoa Andorra Angola Anguilla Antarctica AntiguaAndBarbuda AnyCountry=0 Argentina=10 Armenia Aruba AscensionIsland=247 Australia=13 Austria Azerbaijan Bahamas Bahrain Bangladesh Barbados Belarus Belgium Belize Benin Bermuda Bhutan Bolivia Bonaire=255 BosniaAndHerzegowina=27 Botswana BouvetIsland Brazil BritishIndianOceanTerritory BritishVirginIslands=233 Brunei=32 Bulgaria BurkinaFaso Burundi Cambodia Cameroon Canada CanaryIslands=238 CapeVerde=39 CaymanIslands CentralAfricanRepublic CeutaAndMelilla=250 Chad=42 Chile China ChristmasIsland ClippertonIsland=241 CocosIslands=46 Colombia Comoros CongoBrazzaville=50 CongoKinshasa=49 CookIslands=51 CostaRica Croatia=54 Cuba CuraSao=152 Cyprus=56 CzechRepublic DemocraticRepublicOfCongo=49 DemocraticRepublicOfKorea=113 Denmark=58 DiegoGarcia=249 Djibouti=59 Dominica DominicanRepublic EastTimor Ecuador Egypt ElSalvador EquatorialGuinea Eritrea Estonia Ethiopia Europe=261 EuropeanUnion=258 FalklandIslands=70 FaroeIslands Fiji Finland France FrenchGuiana=76 FrenchPolynesia FrenchSouthernTerritories Gabon Gambia Georgia Germany Ghana Gibraltar Greece Greenland Grenada Guadeloupe Guam Guatemala Guernsey=75 Guinea=91 GuineaBissau Guyana Haiti HeardAndMcDonaldIslands Honduras HongKong Hungary Iceland India Indonesia Iran Iraq Ireland IsleOfMan=251 Israel=105 Italy IvoryCoast=53 Jamaica=107 Japan Jersey=252 Jordan=109 Kazakhstan Kenya Kiribati Kosovo=257 Kuwait=115 Kyrgyzstan Laos LastCountry=261 LatinAmerica=246 LatinAmericaAndTheCaribbean=246 Latvia=118 Lebanon Lesotho Liberia Libya Liechtenstein Lithuania Luxembourg Macau Macedonia Madagascar Malawi Malaysia Maldives Mali Malta MarshallIslands Martinique Mauritania Mauritius Mayotte Mexico Micronesia Moldova Monaco Mongolia Montenegro=242 Montserrat=144 Morocco Mozambique Myanmar Namibia NauruCountry Nepal Netherlands NewCaledonia=153 NewZealand Nicaragua Niger Nigeria Niue NorfolkIsland NorthKorea=113 NorthernMarianaIslands=160 Norway Oman OutlyingOceania=259 Pakistan=163 Palau PalestinianTerritories Panama PapuaNewGuinea Paraguay PeoplesRepublicOfCongo=50 Peru=169 Philippines Pitcairn Poland Portugal PuertoRico Qatar RepublicOfKorea=114 Reunion=176 Romania Russia RussianFederation=178 Rwanda SaintBarthelemy=244 SaintHelena=199 SaintKittsAndNevis=180 SaintLucia SaintMartin=245 SaintPierreAndMiquelon=200 SaintVincentAndTheGrenadines=182 Samoa SanMarino SaoTomeAndPrincipe SaudiArabia Senegal Serbia=243 Seychelles=188 SierraLeone Singapore SintMaarten=256 Slovakia=191 Slovenia SolomonIslands Somalia SouthAfrica SouthGeorgiaAndTheSouthSandwichIslands SouthKorea=114 SouthSudan=254 Spain=197 SriLanka Sudan=201 Suriname SvalbardAndJanMayenIslands Swaziland Sweden Switzerland Syria SyrianArabRepublic=207 Taiwan Tajikistan Tanzania Thailand Togo Tokelau TokelauCountry=213 Tonga TrinidadAndTobago TristanDaCunha=253 Tunisia=216 Turkey Turkmenistan TurksAndCaicosIslands Tuvalu TuvaluCountry=220 Uganda Ukraine UnitedArabEmirates UnitedKingdom UnitedStates UnitedStatesMinorOutlyingIslands UnitedStatesVirginIslands=234 Uruguay=227 Uzbekistan Vanuatu VaticanCityState Venezuela Vietnam WallisAndFutunaIslands=235 WesternSahara World=260 Yemen=237 Zambia=239 Zimbabwe AnyTerritory=0 BosniaAndHerzegovina=29 CaribbeanNetherlands=44 Curacao=62 Czechia=64 Eswatini=76 Macao=139 SaintVincentAndGrenadines=201 SouthGeorgiaAndSouthSandwichIslands=217 SvalbardAndJanMayen=224 TimorLeste=232 UnitedStatesOutlyingIslands=247 VaticanCity=253 WallisAndFutuna=256 NauruTerritory=163 TokelauTerritory=234 TuvaluTerritory=242
+E QLocale.CurrencySymbolFormat CurrencyDisplayName=2 CurrencyIsoCode=0 CurrencySymbol
+E QLocale.DataSizeFormat* DataSizeIecFormat=0 DataSizeSIFormat=3 DataSizeTraditionalFormat=2
+E QLocale.FloatingPointPrecisionOption FloatingPointShortest=-128
+E QLocale.FormatType LongFormat=0 NarrowFormat=2 ShortFormat=1
+E QLocale.Language Abkhazian=2 Afan Afar Afrikaans Aghem=237 Ahom=340 Akan=146 Akkadian=262 Akoose=312 Albanian=6 AmericanSignLanguage=341 Amharic=7 AncientEgyptian=263 AncientGreek AncientNorthArabian=331 AnyLanguage=0 Arabic=8 Aragonese=261 Aramaic=265 ArdhamagadhiPrakrit=342 Armenian=9 Assamese Asturian=256 Asu=205 Atsam=156 Avaric=216 Avestan=255 Aymara=11 Azerbaijani Bafia=243 Balinese=266 Bambara=188 Bamun=267 Basaa=238 Bashkir=13 Basque Bassa=336 BatakToba=268 Belarusian=22 Bemba=195 Bena=186 Bengali=15 Bhojpuri=343 Bhutani=16 Bihari Bislama Blin=152 Bodo=215 Bosnian=142 Breton=19 Buginese=269 Buhid Bulgarian=20 Burmese Byelorussian C=1 Cambodian=23 Cantonese=357 Carian=271 Catalan=24 Cebuano=365 CentralKurdish=316 CentralMoroccoTamazight=212 Chakma=272 Chamorro=217 Chechen Cherokee=190 Chewa=165 Chickasaw=367 Chiga=211 Chinese=25 Church=219 Chuvash ClassicalMandaic=273 Colognian=201 CongoSwahili=250 Coptic=274 Cornish=145 Corsican=26 Cree=221 Croatian=27 Czech Danish Divehi=143 Dogri=275 Duala=240 Dutch=30 Dzongkha=16 EasternCham=276 EasternKayah Embu=189 English=31 Erzya=366 Esperanto=32 Estonian Etruscan=278 Ewe=161 Ewondo=242 Faroese=34 Fijian Filipino=166 Finnish=36 French Frisian Friulian=159 Fulah=177 Ga=148 Gaelic=39 Galician Ganda=194 Geez=153 Georgian=41 German Gothic=279 Greek=43 Greenlandic Guarani Gujarati Gusii=175 Haitian=222 Hanunoo=280 Hausa=47 Hawaiian=163 Hebrew=48 Herero=223 HieroglyphicLuwian=344 Hindi=49 HiriMotu=224 HmongNjua=333 Ho Hungarian=50 Icelandic Ido=360 Igbo=149 InariSami=326 Indonesian=52 Ingush=281 Interlingua=53 Interlingue Inuktitut Inupiak Irish Italian Japanese Javanese Jju=158 JolaFonyi=241 Kabuverdianu=196 Kabyle=184 Kako=258 Kalenjin=198 Kamba=150 Kannada=61 Kanuri=225 Kashmiri=62 Kazakh Kenyang=319 Khmer=23 Kiche=323 Kikuyu=178 Kinyarwanda=64 Kirghiz Komi=226 Kongo Konkani=147 Korean=66 Koro=154 KoyraChiini=208 KoyraboroSenni=213 Kpelle=169 Kurdish=67 Kurundi Kwanyama=228 Kwasio=246 Lakota=313 Langi=193 Lao=69 LargeFloweryMiao=282 LastLanguage=370 Latin=70 Latvian Lepcha=283 Lezghian=335 Limbu=284 Limburgish=229 LinearA=332 Lingala=72 Lisu=285 LiteraryChinese=345 Lithuanian=73 Lojban=361 LowGerman=170 LowerSorbian=317 Lu=286 LubaKatanga=230 LuleSami=325 Luo=210 Luxembourgish=231 Luyia=204 Lycian=287 Lydian Macedonian=74 Machame=200 Maithili=339 MakhuwaMeetto=244 Makonde=192 Malagasy=75 Malay Malayalam Maltese Mandingo=289 ManichaeanMiddlePersian=329 Manipuri=290 Manx=144 Maori=79 Mapuche=315 Marathi=80 Marshallese Masai=202 Mazanderani=346 Mende=330 Meroitic=291 Meru=197 Meta=259 Mohawk=320 Moldavian=95 Mongolian=82 Mono=337 Morisyen=191 Mru=347 Mundang=245 Muscogee=368 Nama=199 NauruLanguage=83 Navaho=232 Ndonga Nepali=84 Newari=348 Ngiemboon=260 Ngomba=257 NigerianPidgin=370 Nko=321 NorthNdebele=181 NorthernLuri=349 NorthernSami=173 NorthernSotho=172 NorthernThai=292 Norwegian=85 NorwegianBokmal=85 NorwegianNynorsk=141 Nuer=247 Nyanja=165 Nyankole=185 Occitan=86 Ojibwa=234 OldIrish=293 OldNorse OldPersian OldTurkish Oriya=87 Oromo=3 Osage=358 Ossetic=101 Pahlavi=297 Palauan=350 Pali=235 Papiamento=351 Parthian=298 Pashto=88 Persian Phoenician=299 Polish=90 Portuguese PrakritLanguage=300 Prussian=322 Punjabi=92 Quechua Rejang=301 RhaetoRomance=94 Romanian Romansh=94 Rombo=182 Rundi=68 Russian=96 Rwa=209 Sabaean=302 Saho=207 Sakha=248 Samaritan=303 Samburu=179 Samoan=97 Sango Sangu=249 Sanskrit=99 Santali=304 Saraiki=352 Sardinian=115 Saurashtra=305 Sena=180 Serbian=100 SerboCroatian=100 Shambala=214 Shona=104 SichuanYi=168 Sicilian=362 Sidamo=155 Silesian=369 Sindhi=105 Sinhala SkoltSami=327 Slovak=108 Slovenian Soga=203 Somali=110 Sora=306 SouthNdebele=171 SouthernKurdish=363 SouthernSami=324 SouthernSotho=102 Spanish=111 StandardMoroccanTamazight=314 Sundanese=112 Swahili Swati=107 Swedish=114 SwissGerman=167 Sylheti=307 Syriac=151 Tachelhit=183 Tagalog=166 Tagbanwa=308 Tahitian=127 TaiDam=309 TaiNua Taita=176 Tajik=116 Tamil Tangut=359 Taroko=174 Tasawaq=251 Tatar=118 TedimChin=338 Telugu=119 Teso=206 Thai=120 Tibetan Tigre=157 Tigrinya=122 TokPisin=354 TokelauLanguage=353 Tongan=123 Tsonga Tswana=103 Turkish=125 Turkmen TuvaluLanguage=355 Twi=146 Tyap=164 Ugaritic=311 Uighur=128 Uigur=128 Ukrainian UncodedLanguages=356 UpperSorbian=318 Urdu=130 Uzbek Vai=252 Venda=160 Vietnamese=132 Volapuk Vunjo=187 Walamo=162 Walloon=236 Walser=253 Warlpiri=328 Welsh=134 WesternBalochi=364 WesternFrisian=38 Wolof=135 Xhosa Yangben=254 Yiddish=137 Yoruba Zarma=239 Zhuang=139 Zulu Bangla=30 CentralAtlasTamazight=50 Inupiaq=117 Kalaallisut=127 Kuanyama=147 Kyrgyz=150 Navajo=197 Odia=215 Uyghur=306 Wolaytta=319 Kaingang=328 Nheengatu Haryanvi NorthernFrisian Rajasthani Moksha TokiPona Pijin Obolo Baluchi Ligurian Rohingya Torwali Anii Kangri Venetian Kuvi KaraKalpak SwampyCree Ladin Shan
+E QLocale.MeasurementSystem ImperialSystem=1 ImperialUKSystem ImperialUSSystem=1 MetricSystem=0
+E QLocale.NumberOption* DefaultNumberOptions=0 IncludeTrailingZeroesAfterDot=16 OmitGroupSeparator=1 OmitLeadingZeroInExponent=4 RejectGroupSeparator=2 RejectLeadingZeroInExponent=8 RejectTrailingZeroesAfterDot=32
+E QLocale.QuotationStyle AlternateQuotation=1 StandardQuotation=0
+E QLocale.Script AdlamScript=134 AhomScript=128 AnatolianHieroglyphsScript AnyScript=0 ArabicScript ArmenianScript=10 AvestanScript=36 BalineseScript BamumScript BassaVahScript=106 BatakScript=39 BengaliScript=11 BhaiksukiScript=135 BopomofoScript=40 BrahmiScript BrailleScript=103 BugineseScript=42 BuhidScript CanadianAboriginalScript CarianScript CaucasianAlbanianScript=105 ChakmaScript=46 ChamScript CherokeeScript=12 CopticScript=48 CuneiformScript=94 CypriotScript=49 CyrillicScript=2 DeseretScript DevanagariScript=13 DuployanScript=107 EgyptianHieroglyphsScript=50 ElbasanScript=108 EthiopicScript=14 FraserScript=51 GeorgianScript=15 GlagoliticScript=52 GothicScript GranthaScript=109 GreekScript=16 GujaratiScript GurmukhiScript=4 HanScript=54 HanWithBopomofoScript=140 HangulScript=55 HanunooScript HatranScript=130 HebrewScript=18 HiraganaScript=104 ImperialAramaicScript=57 InscriptionalPahlaviScript InscriptionalParthianScript JamoScript=141 JapaneseScript=19 JavaneseScript=60 KaithiScript KannadaScript=21 KatakanaScript=62 KayahLiScript KharoshthiScript KhmerScript=20 KhojkiScript=111 KhudawadiScript=125 KoreanScript=22 LannaScript=65 LaoScript=23 LatinScript=7 LepchaScript=66 LimbuScript LinearAScript=112 LinearBScript=68 LycianScript LydianScript MahajaniScript=113 MalayalamScript=24 MandaeanScript=71 ManichaeanScript=114 MarchenScript=136 MeiteiMayekScript=72 MendeKikakuiScript=115 MeroiticCursiveScript=74 MeroiticScript=73 ModiScript=116 MongolianScript=8 MroScript=117 MultaniScript=131 MyanmarScript=25 NabataeanScript=119 NewTaiLueScript=76 NewaScript=137 NkoScript=75 OghamScript=77 OlChikiScript OldHungarianScript=132 OldItalicScript=79 OldNorthArabianScript=118 OldPermicScript=122 OldPersianScript=80 OldSouthArabianScript OriyaScript=26 OrkhonScript=82 OsageScript=138 OsmanyaScript=83 PahawhHmongScript=110 PalmyreneScript=120 PauCinHauScript PhagsPaScript=84 PhoenicianScript PollardPhoneticScript PsalterPahlaviScript=123 RejangScript=87 RunicScript SamaritanScript SaurashtraScript SharadaScript ShavianScript SiddhamScript=124 SignWritingScript=133 SimplifiedChineseScript=5 SimplifiedHanScript=5 SinhalaScript=32 SoraSompengScript=93 SundaneseScript=95 SylotiNagriScript SyriacScript=33 TagalogScript=97 TagbanwaScript TaiLeScript TaiVietScript TakriScript TamilScript=27 TangutScript=139 TeluguScript=28 ThaanaScript ThaiScript TibetanScript TifinaghScript=9 TirhutaScript=126 TraditionalChineseScript=6 TraditionalHanScript=6 UgariticScript=102 VaiScript=35 VarangKshitiScript=127 YiScript=34 BanglaScript=9 MendeScript=79 OdiaScript=91 HanifiScript=142
+E QMainWindow.DockOption* AllowNestedDocks=2 AllowTabbedDocks=4 AnimatedDocks=1 ForceTabbedDocks=8 GroupedDragging=32 VerticalTabs=16
+E QMessageBox.ButtonRole AcceptRole=0 ActionRole=3 ApplyRole=8 DestructiveRole=2 HelpRole=4 InvalidRole=-1 NoRole=6 RejectRole=1 ResetRole=7 YesRole=5
+E QMessageBox.Icon Critical=3 Information=1 NoIcon=0 Question=4 Warning=2
+E QMessageBox.StandardButton* Abort=262144 Apply=33554432 ButtonMask=-769 Cancel=4194304 Close=2097152 Default=256 Discard=8388608 Escape=512 FirstButton=1024 FlagMask=768 Help=16777216 Ignore=1048576 LastButton=134217728 No=65536 NoAll=131072 NoButton=0 NoToAll=131072 Ok=1024 Open=8192 Reset=67108864 RestoreDefaults=134217728 Retry=524288 Save=2048 SaveAll=4096 Yes=16384 YesAll=32768 YesToAll=32768
+E QMetaType.Type Bool=1 Char=34 Double=6 FirstGuiType=64 Float=38 Int=2 LastCoreType=55 Long=32 LongLong=4 QBitArray=13 QBitmap=73 QBrush=66 QByteArray=12 QByteArrayList=49 QCborArray=54 QCborMap QCborSimpleType=52 QCborValue QChar=7 QColor=67 QColorSpace=87 QCursor=74 QDate=14 QDateTime=16 QEasingCurve=29 QFont=64 QIcon=69 QImage QJsonArray=47 QJsonDocument QJsonObject=46 QJsonValue=45 QKeySequence=75 QLine=23 QLineF QLocale=18 QMatrix=79 QMatrix4x4=81 QModelIndex=42 QObjectStar=39 QPalette=68 QPen=76 QPersistentModelIndex=50 QPixmap=65 QPoint=25 QPointF QPolygon=71 QPolygonF=86 QQuaternion=85 QRect=19 QRectF QRegExp=27 QRegion=72 QRegularExpression=44 QSize=21 QSizeF QSizePolicy=121 QString=10 QStringList QTextFormat=78 QTextLength=77 QTime=15 QTransform=80 QUrl=17 QUuid=30 QVariant=41 QVariantHash=28 QVariantList=9 QVariantMap=8 QVector2D=82 QVector3D QVector4D SChar=40 Short=33 UChar=37 UInt=3 ULong=35 ULongLong=5 UShort=36 UnknownType=0 User=1024 Void=43 VoidStar=31 Char16=56 Char32 Float16=63 QVariantPair=58
+E QMetaType.TypeFlag* IsEnumeration=16 MovableType=4 NeedsConstruction=1 NeedsDestruction PointerToQObject=8 IsUnsignedEnumeration=256 IsPointer=2048 RelocatableType=4 IsQmlList=4096 IsConst=8192 NeedsCopyConstruction=16384 NeedsMoveConstruction=32768
+E QMutex.RecursionMode NonRecursive=0 Recursive
+E QNetworkAccessManager.NetworkAccessibility Accessible=1 NotAccessible=0 UnknownAccessibility=-1
+E QNetworkAccessManager.Operation CustomOperation=6 DeleteOperation=5 GetOperation=2 HeadOperation=1 PostOperation=4 PutOperation=3
+E QNetworkReply.NetworkError AuthenticationRequiredError=204 BackgroundRequestNotAllowedError=9 ConnectionRefusedError=1 ContentAccessDenied=201 ContentConflictError=206 ContentGoneError ContentNotFoundError=203 ContentOperationNotPermittedError=202 ContentReSendError=205 HostNotFoundError=3 InsecureRedirectError=11 InternalServerError=401 NetworkSessionFailedError=8 NoError=0 OperationCanceledError=5 OperationNotImplementedError=402 ProtocolFailure=399 ProtocolInvalidOperationError=302 ProtocolUnknownError=301 ProxyAuthenticationRequiredError=105 ProxyConnectionClosedError=102 ProxyConnectionRefusedError=101 ProxyNotFoundError=103 ProxyTimeoutError RemoteHostClosedError=2 ServiceUnavailableError=403 SslHandshakeFailedError=6 TemporaryNetworkFailureError TimeoutError=4 TooManyRedirectsError=10 UnknownContentError=299 UnknownNetworkError=99 UnknownProxyError=199 UnknownServerError=499
+E QNetworkRequest.Attribute AuthenticationReuseAttribute=12 AutoDeleteReplyOnFinishAttribute=28 BackgroundRequestAttribute=17 CacheLoadControlAttribute=4 CacheSaveControlAttribute ConnectionEncryptedAttribute=3 CookieLoadControlAttribute=11 CookieSaveControlAttribute=13 CustomVerbAttribute=10 DoNotBufferUploadDataAttribute=7 EmitAllUploadProgressSignalsAttribute=20 FollowRedirectsAttribute HTTP2AllowedAttribute HTTP2WasUsedAttribute Http2AllowedAttribute=22 Http2DirectAttribute=26 Http2WasUsedAttribute=23 HttpPipeliningAllowedAttribute=8 HttpPipeliningWasUsedAttribute HttpReasonPhraseAttribute=1 HttpStatusCodeAttribute=0 OriginalContentLengthAttribute=24 RedirectPolicyAttribute RedirectionTargetAttribute=2 SourceIsFromCacheAttribute=6 SpdyAllowedAttribute=18 SpdyWasUsedAttribute User=1000 UserMax=32767 ConnectionCacheExpiryTimeoutSecondsAttribute=26 Http2CleartextAllowedAttribute UseCredentialsAttribute FullLocalServerNameAttribute
+E QNetworkRequest.CacheLoadControl AlwaysCache=3 AlwaysNetwork=0 PreferCache=2 PreferNetwork=1
+E QNetworkRequest.KnownHeaders ContentDispositionHeader=6 ContentLengthHeader=1 ContentTypeHeader=0 CookieHeader=4 ETagHeader=10 IfMatchHeader IfModifiedSinceHeader=9 IfNoneMatchHeader=12 LastModifiedHeader=3 LocationHeader=2 ServerHeader=8 SetCookieHeader=5 UserAgentHeader=7
+E QNetworkRequest.LoadControl Automatic=0 Manual
+E QNetworkRequest.Priority HighPriority=1 LowPriority=5 NormalPriority=3
+E QNetworkRequest.RedirectPolicy ManualRedirectPolicy=0 NoLessSafeRedirectPolicy SameOriginRedirectPolicy UserVerifiedRedirectPolicy
+E QNetworkRequest.TransferTimeoutConstant DefaultTransferTimeoutConstant=30000
+E QPainter.CompositionMode CompositionMode_Clear=2 CompositionMode_ColorBurn=19 CompositionMode_ColorDodge=18 CompositionMode_Darken=16 CompositionMode_Destination=4 CompositionMode_DestinationAtop=10 CompositionMode_DestinationIn=6 CompositionMode_DestinationOut=8 CompositionMode_DestinationOver=1 CompositionMode_Difference=22 CompositionMode_Exclusion CompositionMode_HardLight=20 CompositionMode_Lighten=17 CompositionMode_Multiply=13 CompositionMode_Overlay=15 CompositionMode_Plus=12 CompositionMode_Screen=14 CompositionMode_SoftLight=21 CompositionMode_Source=3 CompositionMode_SourceAtop=9 CompositionMode_SourceIn=5 CompositionMode_SourceOut=7 CompositionMode_SourceOver=0 CompositionMode_Xor=11 RasterOp_ClearDestination=35 RasterOp_NotDestination=37 RasterOp_NotSource=30 RasterOp_NotSourceAndDestination RasterOp_NotSourceAndNotDestination=27 RasterOp_NotSourceOrDestination=33 RasterOp_NotSourceOrNotDestination=28 RasterOp_NotSourceXorDestination RasterOp_SetDestination=36 RasterOp_SourceAndDestination=25 RasterOp_SourceAndNotDestination=32 RasterOp_SourceOrDestination=24 RasterOp_SourceOrNotDestination=34 RasterOp_SourceXorDestination=26
+E QPainter.PixmapFragmentHint* OpaqueHint=1
+E QPainter.RenderHint* Antialiasing=1 HighQualityAntialiasing=8 LosslessImageRendering=64 NonCosmeticDefaultPen=16 Qt4CompatiblePainting=32 SmoothPixmapTransform=4 TextAntialiasing=2 VerticalSubpixelPositioning=8 NonCosmeticBrushPatterns=128
+E QPainterPath.ElementType CurveToDataElement=3 CurveToElement=2 LineToElement=1 MoveToElement=0
+E QPalette.ColorGroup Active=0 All=5 Current=4 Disabled=1 Inactive NColorGroups Normal=0
+E QPalette.ColorRole AlternateBase=16 Background=10 Base=9 BrightText=7 Button=1 ButtonText=8 Dark=4 Foreground=0 Highlight=12 HighlightedText Light=2 Link=14 LinkVisited Mid=5 Midlight=3 NColorRoles=21 NoRole=17 PlaceholderText=20 Shadow=11 Text=6 ToolTipBase=18 ToolTipText Window=10 WindowText=0 Accent=21
+E QPlainTextEdit.LineWrapMode NoWrap=0 WidgetWidth
+E QProgressBar.Direction BottomToTop=1 TopToBottom=0
+E QRegExp.CaretMode CaretAtOffset=1 CaretAtZero=0 CaretWontMatch=2
+E QRegExp.PatternSyntax FixedString=2 RegExp=0 RegExp2=3 W3CXmlSchema11=5 Wildcard=1 WildcardUnix=4
+E QRegularExpression.MatchOption* AnchoredMatchOption=1 DontCheckSubjectStringMatchOption NoMatchOption=0 AnchorAtOffsetMatchOption
+E QRegularExpression.MatchType NoMatch=3 NormalMatch=0 PartialPreferCompleteMatch PartialPreferFirstMatch
+E QRegularExpression.PatternOption* CaseInsensitiveOption=1 DontAutomaticallyOptimizeOption=256 DontCaptureOption=32 DotMatchesEverythingOption=2 ExtendedPatternSyntaxOption=8 InvertedGreedinessOption=16 MultilineOption=4 NoPatternOption=0 OptimizeOnFirstUsageOption=128 UseUnicodePropertiesOption=64
+E QSettings.Format IniFormat=1 InvalidFormat=16 NativeFormat=0
+E QSettings.Scope SystemScope=1 UserScope=0
+E QSettings.Status AccessError=1 FormatError NoError=0
+E QSizePolicy.ControlType* ButtonBox=2 CheckBox=4 ComboBox=8 DefaultType=1 Frame=16 GroupBox=32 Label=64 Line=128 LineEdit=256 PushButton=512 RadioButton=1024 Slider=2048 SpinBox=4096 TabWidget=8192 ToolButton=16384
+E QSizePolicy.Policy Expanding=7 Fixed=0 Ignored=13 Maximum=4 Minimum=1 MinimumExpanding=3 Preferred=5
+E QSizePolicy.PolicyFlag* ExpandFlag=2 GrowFlag=1 IgnoreFlag=8 ShrinkFlag=4
+E QSlider.TickPosition NoTicks=0 TicksAbove TicksBelow TicksBothSides TicksLeft=1 TicksRight
+E QStandardItem.ItemType Type=0 UserType=1000
+E QStandardPaths.LocateOption* LocateDirectory=1 LocateFile=0
+E QStandardPaths.StandardLocation AppConfigLocation=18 AppDataLocation=17 AppLocalDataLocation=9 ApplicationsLocation=3 CacheLocation=10 ConfigLocation=13 DataLocation=9 DesktopLocation=0 DocumentsLocation DownloadLocation=14 FontsLocation=2 GenericCacheLocation=15 GenericConfigLocation GenericDataLocation=11 HomeLocation=8 MoviesLocation=5 MusicLocation=4 PicturesLocation=6 RuntimeLocation=12 TempLocation=7 PublicShareLocation=19 TemplatesLocation StateLocation GenericStateLocation
+E QStyle.ComplexControl CC_ComboBox=1 CC_CustomBase=-268435456 CC_Dial=6 CC_GroupBox CC_MdiControls CC_ScrollBar=2 CC_Slider CC_SpinBox=0 CC_TitleBar=5 CC_ToolButton=4
+E QStyle.ContentsType CT_CheckBox=1 CT_ComboBox=4 CT_CustomBase=-268435456 CT_DialogButtons=18 CT_GroupBox=20 CT_HeaderSection=19 CT_ItemViewItem=22 CT_LineEdit=14 CT_MdiControls=21 CT_Menu=10 CT_MenuBar=9 CT_MenuBarItem=8 CT_MenuItem=7 CT_ProgressBar=6 CT_PushButton=0 CT_RadioButton=2 CT_ScrollBar=13 CT_SizeGrip=16 CT_Slider=12 CT_SpinBox=15 CT_Splitter=5 CT_TabBarTab=11 CT_TabWidget=17 CT_ToolButton=3
+E QStyle.ControlElement CE_CheckBox=3 CE_CheckBoxLabel CE_ColumnViewGrip=44 CE_ComboBoxLabel=39 CE_CustomBase=-268435456 CE_DockWidgetTitle=30 CE_FocusFrame=38 CE_Header=23 CE_HeaderEmptyArea=43 CE_HeaderLabel=25 CE_HeaderSection=24 CE_ItemViewItem=45 CE_MenuBarEmptyArea=21 CE_MenuBarItem=20 CE_MenuEmptyArea=19 CE_MenuHMargin=17 CE_MenuItem=14 CE_MenuScroller CE_MenuTearoff=18 CE_MenuVMargin=16 CE_ProgressBar=10 CE_ProgressBarContents=12 CE_ProgressBarGroove=11 CE_ProgressBarLabel=13 CE_PushButton=0 CE_PushButtonBevel CE_PushButtonLabel CE_RadioButton=5 CE_RadioButtonLabel CE_RubberBand=29 CE_ScrollBarAddLine=31 CE_ScrollBarAddPage=33 CE_ScrollBarFirst=36 CE_ScrollBarLast CE_ScrollBarSlider=35 CE_ScrollBarSubLine=32 CE_ScrollBarSubPage=34 CE_ShapedFrame=46 CE_SizeGrip=27 CE_Splitter CE_TabBarTab=7 CE_TabBarTabLabel=9 CE_TabBarTabShape=8 CE_ToolBar=40 CE_ToolBoxTab=26 CE_ToolBoxTabLabel=42 CE_ToolBoxTabShape=41 CE_ToolButtonLabel=22
+E QStyle.PixelMetric PM_ButtonDefaultIndicator=1 PM_ButtonIconSize=75 PM_ButtonMargin=0 PM_ButtonShiftHorizontal=3 PM_ButtonShiftVertical PM_CheckBoxLabelSpacing=70 PM_ComboBoxFrameWidth=7 PM_CustomBase=-268435456 PM_DefaultChildMargin=60 PM_DefaultFrameWidth=5 PM_DefaultLayoutSpacing=61 PM_DefaultTopLevelMargin=59 PM_DialogButtonsButtonHeight=43 PM_DialogButtonsButtonWidth=42 PM_DialogButtonsSeparator=41 PM_DockWidgetFrameWidth=18 PM_DockWidgetHandleExtent=17 PM_DockWidgetSeparatorExtent=16 PM_DockWidgetTitleBarButtonMargin=76 PM_DockWidgetTitleMargin=73 PM_ExclusiveIndicatorHeight=40 PM_ExclusiveIndicatorWidth=39 PM_FocusFrameHMargin=68 PM_FocusFrameVMargin=67 PM_HeaderDefaultSectionSizeHorizontal=92 PM_HeaderDefaultSectionSizeVertical PM_HeaderGripMargin=48 PM_HeaderMargin=46 PM_HeaderMarkSize PM_IconViewIconSize=64 PM_IndicatorHeight=38 PM_IndicatorWidth=37 PM_LargeIconSize=66 PM_LayoutBottomMargin=81 PM_LayoutHorizontalSpacing PM_LayoutLeftMargin=78 PM_LayoutRightMargin=80 PM_LayoutTopMargin=79 PM_LayoutVerticalSpacing=83 PM_ListViewIconSize=63 PM_MDIFrameWidth=44 PM_MDIMinimizedWidth PM_MaximumDragDistance=8 PM_MdiSubWindowFrameWidth=44 PM_MdiSubWindowMinimizedWidth PM_MenuBarHMargin=36 PM_MenuBarItemSpacing=34 PM_MenuBarPanelWidth=33 PM_MenuBarVMargin=35 PM_MenuButtonIndicator=2 PM_MenuDesktopFrameWidth=32 PM_MenuHMargin=28 PM_MenuPanelWidth=30 PM_MenuScrollerHeight=27 PM_MenuTearoffHeight=31 PM_MenuVMargin=29 PM_MessageBoxIconSize=74 PM_ProgressBarChunkWidth=24 PM_RadioButtonLabelSpacing=77 PM_ScrollBarExtent=9 PM_ScrollBarSliderMin PM_ScrollView_ScrollBarOverlap=89 PM_ScrollView_ScrollBarSpacing=88 PM_SizeGripSize=72 PM_SliderControlThickness=12 PM_SliderLength PM_SliderSpaceAvailable=15 PM_SliderThickness=11 PM_SliderTickmarkOffset=14 PM_SmallIconSize=65 PM_SpinBoxFrameWidth=6 PM_SpinBoxSliderHeight=58 PM_SplitterWidth=25 PM_SubMenuOverlap=90 PM_TabBarBaseHeight=22 PM_TabBarBaseOverlap PM_TabBarIconSize=71 PM_TabBarScrollButtonWidth=51 PM_TabBarTabHSpace=20 PM_TabBarTabOverlap=19 PM_TabBarTabShiftHorizontal=49 PM_TabBarTabShiftVertical PM_TabBarTabVSpace=21 PM_TabBar_ScrollButtonOverlap=84 PM_TabCloseIndicatorHeight=87 PM_TabCloseIndicatorWidth=86 PM_TextCursorWidth=85 PM_TitleBarButtonIconSize=94 PM_TitleBarButtonSize PM_TitleBarHeight=26 PM_ToolBarExtensionExtent=57 PM_ToolBarFrameWidth=52 PM_ToolBarHandleExtent PM_ToolBarIconSize=62 PM_ToolBarItemMargin=55 PM_ToolBarItemSpacing=54 PM_ToolBarSeparatorExtent=56 PM_ToolTipLabelFrameWidth=69 PM_TreeViewIndentation=91 PM_LineEditIconSize=93 PM_LineEditIconMargin
+E QStyle.PrimitiveElement PE_CustomBase=251658240 PE_Frame=0 PE_FrameButtonBevel=10 PE_FrameButtonTool PE_FrameDefaultButton=1 PE_FrameDockWidget PE_FrameFocusRect PE_FrameGroupBox PE_FrameLineEdit PE_FrameMenu PE_FrameStatusBar PE_FrameStatusBarItem=7 PE_FrameTabBarBase=12 PE_FrameTabWidget=8 PE_FrameWindow PE_IndicatorArrowDown=19 PE_IndicatorArrowLeft PE_IndicatorArrowRight PE_IndicatorArrowUp PE_IndicatorBranch PE_IndicatorButtonDropDown PE_IndicatorCheckBox=26 PE_IndicatorColumnViewArrow=42 PE_IndicatorDockWidgetResizeHandle=27 PE_IndicatorHeaderArrow PE_IndicatorItemViewItemCheck=25 PE_IndicatorItemViewItemDrop=43 PE_IndicatorMenuCheckMark=29 PE_IndicatorProgressChunk PE_IndicatorRadioButton PE_IndicatorSpinDown PE_IndicatorSpinMinus PE_IndicatorSpinPlus PE_IndicatorSpinUp PE_IndicatorTabClose=47 PE_IndicatorTabTear=39 PE_IndicatorTabTearLeft=39 PE_IndicatorTabTearRight=49 PE_IndicatorToolBarHandle=36 PE_IndicatorToolBarSeparator PE_IndicatorViewItemCheck=25 PE_PanelButtonBevel=14 PE_PanelButtonCommand=13 PE_PanelButtonTool=15 PE_PanelItemViewItem=44 PE_PanelItemViewRow PE_PanelLineEdit=18 PE_PanelMenu=48 PE_PanelMenuBar=16 PE_PanelScrollAreaCorner=40 PE_PanelStatusBar=46 PE_PanelTipLabel=38 PE_PanelToolBar=17 PE_Widget=41
+E QStyle.RequestSoftwareInputPanel RSIP_OnMouseClick=1 RSIP_OnMouseClickAndAlreadyFocused=0
+E QStyle.StandardPixmap SP_ArrowBack=54 SP_ArrowDown=51 SP_ArrowForward=55 SP_ArrowLeft=52 SP_ArrowRight SP_ArrowUp=50 SP_BrowserReload=59 SP_BrowserStop SP_CommandLink=57 SP_ComputerIcon=15 SP_CustomBase=-268435456 SP_DesktopIcon=13 SP_DialogAbortButton=74 SP_DialogApplyButton=45 SP_DialogCancelButton=40 SP_DialogCloseButton=44 SP_DialogDiscardButton=47 SP_DialogHelpButton=41 SP_DialogIgnoreButton=76 SP_DialogNoButton=49 SP_DialogNoToAllButton=72 SP_DialogOkButton=39 SP_DialogOpenButton=42 SP_DialogResetButton=46 SP_DialogRetryButton=75 SP_DialogSaveAllButton=73 SP_DialogSaveButton=43 SP_DialogYesButton=48 SP_DialogYesToAllButton=71 SP_DirClosedIcon=22 SP_DirHomeIcon=56 SP_DirIcon=38 SP_DirLinkIcon=23 SP_DirLinkOpenIcon SP_DirOpenIcon=21 SP_DockWidgetCloseButton=8 SP_DriveCDIcon=18 SP_DriveDVDIcon SP_DriveFDIcon=16 SP_DriveHDIcon SP_DriveNetIcon=20 SP_FileDialogBack=37 SP_FileDialogContentsView=35 SP_FileDialogDetailedView=33 SP_FileDialogEnd=30 SP_FileDialogInfoView=34 SP_FileDialogListView=36 SP_FileDialogNewFolder=32 SP_FileDialogStart=29 SP_FileDialogToParent=31 SP_FileIcon=25 SP_FileLinkIcon SP_LineEditClearButton=70 SP_MediaPause=63 SP_MediaPlay=61 SP_MediaSeekBackward=67 SP_MediaSeekForward=66 SP_MediaSkipBackward=65 SP_MediaSkipForward=64 SP_MediaStop=62 SP_MediaVolume=68 SP_MediaVolumeMuted SP_MessageBoxCritical=11 SP_MessageBoxInformation=9 SP_MessageBoxQuestion=12 SP_MessageBoxWarning=10 SP_RestoreDefaultsButton=77 SP_TitleBarCloseButton=3 SP_TitleBarContextHelpButton=7 SP_TitleBarMaxButton=2 SP_TitleBarMenuButton=0 SP_TitleBarMinButton SP_TitleBarNormalButton=4 SP_TitleBarShadeButton SP_TitleBarUnshadeButton SP_ToolBarHorizontalExtensionButton=27 SP_ToolBarVerticalExtensionButton SP_TrashIcon=14 SP_VistaShield=58 SP_TabCloseButton=78
+E QStyle.StateFlag* State_Active=65536 State_AutoRaise=4096 State_Bottom=1024 State_Children=524288 State_DownArrow=64 State_Editing=4194304 State_Enabled=1 State_FocusAtBorder=2048 State_HasFocus=256 State_Horizontal=128 State_Item=1048576 State_KeyboardFocusChange=8388608 State_Mini=134217728 State_MouseOver=8192 State_NoChange=16 State_None=0 State_Off=8 State_On=32 State_Open=262144 State_Raised=2 State_ReadOnly=33554432 State_Selected=32768 State_Sibling=2097152 State_Small=67108864 State_Sunken=4 State_Top=512 State_UpArrow=16384 State_Window=131072
+E QStyle.StyleHint SH_BlinkCursorWhenTextSelected=28 SH_Button_FocusPolicy=49 SH_ComboBox_AllowWheelScrolling=115 SH_ComboBox_LayoutDirection=58 SH_ComboBox_ListMouseTracking=19 SH_ComboBox_Popup=25 SH_ComboBox_PopupFrameStyle=69 SH_CustomBase=-268435456 SH_Dial_BackgroundRole=57 SH_DialogButtonBox_ButtonsHaveIcons=71 SH_DialogButtonLayout=68 SH_DialogButtons_DefaultButton=36 SH_DitherDisabledText=1 SH_DockWidget_ButtonsHaveFrame=94 SH_DrawMenuBarSeparator=47 SH_EtchDisabledText=0 SH_FocusFrame_AboveWidget=77 SH_FocusFrame_Mask=53 SH_FontDialog_SelectAssociatedText=13 SH_FormLayoutFieldGrowthPolicy=89 SH_FormLayoutFormAlignment SH_FormLayoutLabelAlignment SH_FormLayoutWrapPolicy=86 SH_GroupBox_TextLabelColor=32 SH_GroupBox_TextLabelVerticalAlignment=31 SH_Header_ArrowAlignment=6 SH_ItemView_ActivateItemOnSingleClick=61 SH_ItemView_ArrowKeysNavigateIntoChildren=80 SH_ItemView_ChangeHighlightOnFocus=22 SH_ItemView_DrawDelegateFrame=92 SH_ItemView_EllipsisLocation=59 SH_ItemView_MovementWithoutUpdatingSelection=75 SH_ItemView_PaintAlternatingRowColorsForEmptyArea=85 SH_ItemView_ScrollMode=112 SH_ItemView_ShowDecorationSelected=60 SH_LineEdit_PasswordCharacter=35 SH_LineEdit_PasswordMaskDelay=104 SH_ListViewExpand_SelectMouseType=40 SH_MainWindow_SpaceBelowMenuBar=12 SH_MenuBar_AltKeyNavigation=18 SH_MenuBar_MouseTracking=21 SH_Menu_AllowActiveAndDisabled=14 SH_Menu_FadeOutOnHide=83 SH_Menu_FillScreenWithScroll=45 SH_Menu_FlashTriggeredItem=82 SH_Menu_KeyboardSearch=66 SH_Menu_Mask=81 SH_Menu_MouseTracking=20 SH_Menu_Scrollable=30 SH_Menu_SelectionWrap=74 SH_Menu_SloppySubMenus=33 SH_Menu_SpaceActivatesItem=15 SH_Menu_SubMenuDontStartSloppyOnLeave=111 SH_Menu_SubMenuPopupDelay=16 SH_Menu_SubMenuResetWhenReenteringParent=110 SH_Menu_SubMenuSloppyCloseTimeout=109 SH_Menu_SubMenuSloppySelectOtherActions=108 SH_Menu_SubMenuUniDirection=106 SH_Menu_SubMenuUniDirectionFailCount SH_Menu_SupportsSections=98 SH_MessageBox_CenterButtons=73 SH_MessageBox_TextInteractionFlags=70 SH_MessageBox_UseBorderForButtonSpacing=50 SH_PrintDialog_RightAlignButtons=11 SH_ProgressDialog_CenterCancelButton=9 SH_ProgressDialog_TextLabelAlignment SH_RequestSoftwareInputPanel=96 SH_RichText_FullWidthSelection=29 SH_RubberBand_Mask=54 SH_ScrollBar_ContextMenu=62 SH_ScrollBar_LeftClickAbsolutePosition=39 SH_ScrollBar_MiddleClickAbsolutePosition=2 SH_ScrollBar_RollBetweenButtons=63 SH_ScrollBar_ScrollWhenPointerLeavesControl=3 SH_ScrollBar_StopMouseOverSlider=27 SH_ScrollBar_Transient=97 SH_ScrollView_FrameOnlyAroundContents=17 SH_Slider_AbsoluteSetButtons=64 SH_Slider_PageSetButtons SH_Slider_SloppyKeyEvents=8 SH_Slider_SnapToValue=7 SH_Slider_StopMouseOverSlider=27 SH_SpellCheckUnderlineStyle=72 SH_SpinBox_AnimateButton=42 SH_SpinBox_ButtonsInsideFrame=116 SH_SpinBox_ClickAutoRepeatRate=44 SH_SpinBox_ClickAutoRepeatThreshold=84 SH_SpinBox_KeyPressAutoRepeatRate=43 SH_SpinBox_StepModifier=117 SH_SpinControls_DisableOnBounds=56 SH_Splitter_OpaqueResize=102 SH_TabBar_Alignment=5 SH_TabBar_ChangeCurrentDelay=105 SH_TabBar_CloseButtonPosition=93 SH_TabBar_ElideMode=67 SH_TabBar_PreferNoArrows=38 SH_TabBar_SelectMouseType=4 SH_TabWidget_DefaultTabPosition=87 SH_Table_GridLineColor=34 SH_TextControl_FocusIndicatorTextCharFormat=78 SH_TitleBar_AutoRaise=51 SH_TitleBar_ModifyNotification=48 SH_TitleBar_NoBorder=26 SH_TitleBar_ShowToolTipsOnButtons=113 SH_ToolBar_Movable=88 SH_ToolBox_SelectedPageTitleBold=37 SH_ToolButtonStyle=95 SH_ToolButton_PopupDelay=52 SH_ToolTipLabel_Opacity=46 SH_ToolTip_FallAsleepDelay=100 SH_ToolTip_Mask=76 SH_ToolTip_WakeUpDelay=99 SH_UnderlineShortcut=41 SH_Widget_Animate=101 SH_Widget_Animation_Duration=114 SH_Widget_ShareActivation=23 SH_WindowFrame_Mask=55 SH_WizardStyle=79 SH_Workspace_FillSpaceOnMaximize=24 SH_TabBar_AllowWheelScrolling=117 SH_Table_AlwaysDrawLeftTopGridLines SH_SpinBox_SelectOnStep SH_ComboBox_ListMouseTracking_Current=19 SH_ComboBox_ListMouseTracking_Active=120
+E QStyle.SubControl* SC_All=-1 SC_ComboBoxArrow=4 SC_ComboBoxEditField=2 SC_ComboBoxFrame=1 SC_ComboBoxListBoxPopup=8 SC_CustomBase=-268435456 SC_DialGroove=1 SC_DialHandle SC_DialTickmarks=4 SC_GroupBoxCheckBox=1 SC_GroupBoxContents=4 SC_GroupBoxFrame=8 SC_GroupBoxLabel=2 SC_MdiCloseButton=4 SC_MdiMinButton=1 SC_MdiNormalButton SC_None=0 SC_ScrollBarAddLine SC_ScrollBarAddPage=4 SC_ScrollBarFirst=16 SC_ScrollBarGroove=128 SC_ScrollBarLast=32 SC_ScrollBarSlider=64 SC_ScrollBarSubLine=2 SC_ScrollBarSubPage=8 SC_SliderGroove=1 SC_SliderHandle SC_SliderTickmarks=4 SC_SpinBoxDown=2 SC_SpinBoxEditField=8 SC_SpinBoxFrame=4 SC_SpinBoxUp=1 SC_TitleBarCloseButton=8 SC_TitleBarContextHelpButton=128 SC_TitleBarLabel=256 SC_TitleBarMaxButton=4 SC_TitleBarMinButton=2 SC_TitleBarNormalButton=16 SC_TitleBarShadeButton=32 SC_TitleBarSysMenu=1 SC_TitleBarUnshadeButton=64 SC_ToolButton=1 SC_ToolButtonMenu
+E QStyle.SubElement SE_CheckBoxClickRect=5 SE_CheckBoxContents=3 SE_CheckBoxFocusRect SE_CheckBoxIndicator=2 SE_CheckBoxLayoutItem=32 SE_ComboBoxFocusRect=10 SE_ComboBoxLayoutItem=33 SE_CustomBase=-268435456 SE_DateTimeEditLayoutItem=34 SE_DialogButtonBoxLayoutItem SE_DockWidgetCloseButton=28 SE_DockWidgetFloatButton SE_DockWidgetIcon=31 SE_DockWidgetTitleBarText=30 SE_FrameContents=27 SE_FrameLayoutItem=43 SE_GroupBoxLayoutItem SE_HeaderArrow=17 SE_HeaderLabel=16 SE_ItemViewItemCheckIndicator=23 SE_ItemViewItemDecoration=46 SE_ItemViewItemFocusRect=48 SE_ItemViewItemText=47 SE_LabelLayoutItem=36 SE_LineEditContents=26 SE_ProgressBarContents=13 SE_ProgressBarGroove=12 SE_ProgressBarLabel=14 SE_ProgressBarLayoutItem=37 SE_PushButtonBevel=57 SE_PushButtonContents=0 SE_PushButtonFocusRect SE_PushButtonLayoutItem=38 SE_RadioButtonClickRect=9 SE_RadioButtonContents=7 SE_RadioButtonFocusRect SE_RadioButtonIndicator=6 SE_RadioButtonLayoutItem=39 SE_ShapedFrameContents=52 SE_SliderFocusRect=11 SE_SliderLayoutItem=40 SE_SpinBoxLayoutItem SE_TabBarScrollLeftButton=54 SE_TabBarScrollRightButton SE_TabBarTabLeftButton=49 SE_TabBarTabRightButton SE_TabBarTabText SE_TabBarTearIndicator=24 SE_TabBarTearIndicatorLeft=24 SE_TabBarTearIndicatorRight=56 SE_TabWidgetLayoutItem=45 SE_TabWidgetLeftCorner=21 SE_TabWidgetRightCorner SE_TabWidgetTabBar=18 SE_TabWidgetTabContents=20 SE_TabWidgetTabPane=19 SE_ToolBarHandle=53 SE_ToolBoxTabContents=15 SE_ToolButtonLayoutItem=42 SE_TreeViewDisclosureItem=25 SE_ViewItemCheckIndicator=23
+E QStyleOptionViewItem.Position Bottom=3 Left=0 Right Top
+E QStyleOptionViewItem.StyleOptionType Type=10
+E QStyleOptionViewItem.StyleOptionVersion Version=1
+E QStyleOptionViewItem.ViewItemFeature* Alternate=2 HasCheckIndicator=4 HasDecoration=16 HasDisplay=8 None_=0 WrapText IsDecoratedRootColumn=32 IsDecorationForRootColumn=64
+E QStyleOptionViewItem.ViewItemPosition Beginning=1 End=3 Invalid=0 Middle=2 OnlyOne=4
+E QTabWidget.TabPosition East=3 North=0 South West
+E QTabWidget.TabShape Rounded=0 Triangular
+E QTableWidgetItem.ItemType Type=0 UserType=1000
+E QTextEdit.AutoFormattingFlag* AutoAll=-1 AutoBulletList=1 AutoNone=0
+E QTextEdit.LineWrapMode FixedColumnWidth=3 FixedPixelWidth=2 NoWrap=0 WidgetWidth
+E QTextStream.FieldAlignment AlignAccountingStyle=3 AlignCenter=2 AlignLeft=0 AlignRight
+E QTextStream.NumberFlag* ForcePoint=2 ForceSign=4 ShowBase=1 UppercaseBase=8 UppercaseDigits=16
+E QTextStream.RealNumberNotation FixedNotation=1 ScientificNotation SmartNotation=0
+E QTextStream.Status Ok=0 ReadCorruptData=2 ReadPastEnd=1 WriteFailed=3
+E QThread.Priority HighPriority=4 HighestPriority IdlePriority=0 InheritPriority=7 LowPriority=2 LowestPriority=1 NormalPriority=3 TimeCriticalPriority=6
+E QToolButton.ToolButtonPopupMode DelayedPopup=0 InstantPopup=2 MenuButtonPopup=1
+E QTransform.TransformationType TxNone=0 TxProject=16 TxRotate=4 TxScale=2 TxShear=8 TxTranslate=1
+E QTreeWidgetItem.ChildIndicatorPolicy DontShowIndicator=1 DontShowIndicatorWhenChildless ShowIndicator=0
+E QTreeWidgetItem.ItemType Type=0 UserType=1000
+E QTreeWidgetItemIterator.IteratorFlag* All=0 Checked=4096 Disabled=32768 DragDisabled=128 DragEnabled=64 DropDisabled=512 DropEnabled=256 Editable=65536 Enabled=16384 HasChildren=1024 Hidden=1 NoChildren=2048 NotChecked=8192 NotEditable=131072 NotHidden=2 NotSelectable=32 Selectable=16 Selected=4 Unselected=8 UserFlag=16777216
+E QUrl.ComponentFormattingOption* DecodeReserved=33554432 EncodeDelimiters=12582912 EncodeReserved=16777216 EncodeSpaces=1048576 EncodeUnicode=2097152 FullyDecoded=133169152 FullyEncoded=32505856 PrettyDecoded=0
+E QUrl.ParsingMode DecodedMode=2 StrictMode=1 TolerantMode=0
+E QUrl.UrlFormattingOption* None_=0 NormalizePathSegments=4096 PreferLocalFile=512 RemoveAuthority=30 RemoveFilename=2048 RemoveFragment=128 RemovePassword=2 RemovePath=32 RemovePort=8 RemoveQuery=64 RemoveScheme=1 RemoveUserInfo=6 StripTrailingSlash=1024
+E QUrl.UserInputResolutionOption* AssumeLocalFile=1 DefaultResolution=0
+E QUuid.StringFormat Id128=3 WithBraces=0 WithoutBraces
+E QUuid.Variant DCE=2 Microsoft=6 NCS=0 Reserved=7 VarUnknown=-1
+E QUuid.Version EmbeddedPOSIX=2 Md5 Name=3 Random Sha1 Time=1 VerUnknown=-1 UnixEpoch=7
+E QValidator.State Acceptable=2 Intermediate=1 Invalid=0
+E QVariant.Type BitArray=13 Bitmap=73 Bool=1 Brush=66 ByteArray=12 Char=7 Color=67 Cursor=74 Date=14 DateTime=16 Double=6 EasingCurve=29 Font=64 Hash=28 Icon=69 Image Int=2 Invalid=0 KeySequence=75 Line=23 LineF List=9 Locale=18 LongLong=4 Map=8 Matrix=79 Matrix4x4=81 ModelIndex=42 Palette=68 Pen=76 PersistentModelIndex=50 Pixmap=65 Point=25 PointF Polygon=71 PolygonF=86 Quaternion=85 Rect=19 RectF RegExp=27 Region=72 RegularExpression=44 Size=21 SizeF SizePolicy=121 String=10 StringList TextFormat=78 TextLength=77 Time=15 Transform=80 UInt=3 ULongLong=5 Url=17 UserType=1024 Uuid=30 Vector2D=82 Vector3D Vector4D
+E QWidget.RenderFlag* DrawChildren=2 DrawWindowBackground=1 IgnoreMask=4
+E Qgis.ActionStart Deferred=0 Immediate
+E Qgis.ActionType AttributeAction=2 Invalid=0 MapLayerAction
+E Qgis.Aggregate ArrayAggregate=20 Count=0 CountDistinct CountMissing FirstQuartile=13 GeometryCollect=19 InterQuartileRange=15 Majority=12 Max=4 Mean=6 Median Min=3 Minority=11 Range=10 StDev=8 StDevSample StringConcatenate=18 StringConcatenateUnique=21 StringMaximumLength=17 StringMinimumLength=16 Sum=5 ThirdQuartile=14
+E Qgis.AltitudeBinding Centroid=1 Vertex=0
+E Qgis.AltitudeClamping Absolute=0 Relative Terrain
+E Qgis.AngleUnit Degrees=0 Gon=2 MilNATO=7 MilliradiansSI=6 MinutesOfArc=3 Radians=1 SecondsOfArc=4 Turn Unknown=8
+E Qgis.AngularDirection Clockwise=0 CounterClockwise NoOrientation
+E Qgis.AnimationState Forward=0 Idle=2 Reverse=1
+E Qgis.AnnotationItemEditOperationResult Invalid=1 ItemCleared Success=0
+E Qgis.AnnotationItemFlag* ScaleDependentBoundingBox=1 SupportsCallouts=4 SupportsReferenceScale=2
+E Qgis.AnnotationItemGuiFlag* FlagNoCreationTools=1
+E Qgis.AnnotationItemNodeType CalloutHandle=1 VertexHandle=0
+E Qgis.AnnotationPlacementMode FixedSize=1 RelativeToMapFrame SpatialBounds=0
+E Qgis.ArcGisRestServiceType FeatureServer=0 GPServer=4 GeocodeServer GlobeServer=3 ImageServer=2 MapServer=1 Unknown=6 SceneServer
+E Qgis.AreaUnit Acres=6 Hectares=5 SquareCentimeters=9 SquareDegrees=8 SquareFeet=2 SquareInches=11 SquareKilometers=1 SquareMeters=0 SquareMiles=4 SquareMillimeters=10 SquareNauticalMiles=7 SquareYards=3 Unknown=12
+E Qgis.AttributeActionType Generic=0 GenericPython Mac OpenUrl=5 SubmitUrlEncoded SubmitUrlMultipart Unix=4 Windows=3
+E Qgis.AttributeEditorContainerType GroupBox=0 Row=2 Tab=1
+E Qgis.AttributeEditorType Action=5 Container=0 Field HtmlElement=4 Invalid=8 QmlElement=3 Relation=2 SpacerElement=7 TextElement=6
+E Qgis.AttributeFormLayout AutoGenerated=0 DragAndDrop UiFile
+E Qgis.AttributeFormPythonInitCodeSource Dialog=2 Environment File=1 NoSource=0
+E Qgis.AttributeFormSuppression Default=0 Off=2 On=1
+E Qgis.AuthConfigurationStorageCapability* ClearStorage=1 CreateCertificateAuthority=65536 CreateCertificateIdentity=256 CreateCertificateTrustPolicy=1048576 CreateConfiguration=16 CreateMasterPassword=16777216 CreateSetting=268435456 CreateSslCertificateCustomConfig=4096 DeleteCertificateAuthority=32768 DeleteCertificateIdentity=128 DeleteCertificateTrustPolicy=524288 DeleteConfiguration=8 DeleteMasterPassword=8388608 DeleteSetting=134217728 DeleteSslCertificateCustomConfig=2048 ReadCertificateAuthority=8192 ReadCertificateIdentity=32 ReadCertificateTrustPolicy=131072 ReadConfiguration=2 ReadMasterPassword=2097152 ReadSetting=33554432 ReadSslCertificateCustomConfig=512 UpdateCertificateAuthority=16384 UpdateCertificateIdentity=64 UpdateCertificateTrustPolicy=262144 UpdateConfiguration=4 UpdateMasterPassword=4194304 UpdateSetting=67108864 UpdateSslCertificateCustomConfig=1024
+E Qgis.AutoRefreshMode Disabled=0 RedrawOnly=2 ReloadData=1
+E Qgis.AvoidIntersectionsMode AllowIntersections=0 AvoidIntersectionsCurrentLayer AvoidIntersectionsLayers
+E Qgis.Axis X=0 Y Z
+E Qgis.BabelCommandFlag* QuoteFilePaths=1
+E Qgis.BabelFormatCapability* Export=2 Import=1 Routes=8 Tracks=16 Waypoints=4
+E Qgis.BetweenLineConstraint NoConstraint=0 Parallel=2 Perpendicular=1
+E Qgis.BlendMode Addition=4 Burn=7 Clear=15 Darken=5 Destination=16 DestinationAtop=22 DestinationIn=18 DestinationOut=20 DestinationOver=14 Difference=11 Dodge=3 HardLight=10 Lighten=1 Multiply=6 Normal=0 Overlay=8 Screen=2 SoftLight=9 Source=13 SourceAtop=21 SourceIn=17 SourceOut=19 Subtract=12 Xor=23
+E Qgis.BrowserDirectoryMonitoring AlwaysMonitor=2 Default=0 NeverMonitor
+E Qgis.BrowserItemCapability* Collapse=8 Delete=32 Fast=4 Fertile=2 ItemRepresentsFile=64 NoCapabilities=0 ReadOnly=256 RefreshChildrenWhenItemIsRefreshed=128 Rename=16 SetCrs=1
+E Qgis.BrowserItemState NotPopulated=0 Populated=2 Populating=1
+E Qgis.BrowserItemType Collection=0 Custom=6 Directory=1 Error=3 Favorites Field=8 Fields=7 Layer=2 Project=5
+E Qgis.BrowserLayerType Database=7 Line=4 Mesh=10 NoType=0 Plugin=9 Point=3 PointCloud=12 Polygon=5 Raster=2 Table=8 TableLayer=6 TiledScene=13 Vector=1 VectorTile=11
+E Qgis.BufferSide Left=0 Right
+E Qgis.CadConstraintType Angle=1 Distance Generic=0 MValue=6 XCoordinate=3 YCoordinate ZValue
+E Qgis.Capitalization AllLowercase=2 AllSmallCaps=1006 AllUppercase=1 ForceFirstLetterToCapital=4 MixedCase=0 SmallCaps=5 TitleCase=1004 UpperCamelCase
+E Qgis.CaptureTechnique CircularString=1 Shape=3 StraightSegments=0 Streaming=2 PolyBezier=4 NurbsCurve
+E Qgis.ColorModel Cmyk=1 Rgb=0
+E Qgis.ContentStatus Canceled=4 Failed=3 Finished=2 NotStarted=0 Running
+E Qgis.CoordinateDisplayType CustomCrs=2 MapCrs=0 MapGeographic
+E Qgis.CoordinateOrder Default=0 XY YX
+E Qgis.CoordinateTransformationFlag* BallparkTransformsAreAppropriate=1 IgnoreImpossibleTransformations
+E Qgis.CoverageValidityResult Error=2 Invalid=0 Valid
+E Qgis.CrsAxisDirection Aft=22 AwayFrom=38 Clockwise=25 ColumnNegative=28 ColumnPositive=27 CounterClockwise=26 DisplayDown=34 DisplayLeft=32 DisplayRight=31 DisplayUp=33 Down=20 East=4 EastNorthEast=3 EastSouthEast=5 Forward=21 Future=35 GeocentricX=16 GeocentricY GeocentricZ North=0 NorthEast=2 NorthNorthEast=1 NorthNorthWest=15 NorthWest=14 Past=36 Port=23 RowNegative=30 RowPositive=29 South=8 SouthEast=6 SouthSouthEast SouthSouthWest=9 SouthWest Starboard=24 Towards=37 Unspecified=39 Up=19 West=12 WestNorthWest WestSouthWest=11
+E Qgis.CrsDefinitionFormat Proj=1 Wkt=0
+E Qgis.CrsIdentifierType FullString=2 MediumString=1 ShortString=0
+E Qgis.CrsType Bound=10 Compound=7 DerivedProjected=12 Engineering=9 Geocentric=2 Geodetic=1 Geographic2d=3 Geographic3d Other=11 Projected=6 Temporal=8 Unknown=0 Vertical=5
+E Qgis.CrsWktVariant Preferred=4 PreferredGdal=4 PreferredSimplified Wkt1Esri=1 Wkt1Gdal=0 Wkt2_2015=2 Wkt2_2015Simplified Wkt2_2019 Wkt2_2019Simplified
+E Qgis.CurvedTextFlag* ExtendLineToFitText=8 TruncateStringWhenLineIsTooShort=1 UprightCharactersOnly=4 UseBaselinePlacement=2
+E Qgis.DashPatternLineEndingRule FullDash=1 FullGap=3 HalfDash=2 HalfGap=4 NoRule=0
+E Qgis.DashPatternSizeAdjustment ScaleBothDashAndGap=0 ScaleDashOnly ScaleGapOnly
+E Qgis.DataItemProviderCapability* Databases=4 Directories=2 Files=1 NetworkSources=8 NoCapabilities=0
+E Qgis.DataProviderFlag* FastExtent2D=4 FastExtent3D=8 Is3DBasemapSource=16 IsBasemapSource=2
+E Qgis.DataProviderReadFlag* ForceReadOnly=32 LoadDefaultStyle=4 ParallelThreadLoading=128 SkipCredentialsRequest=64 SkipFeatureCount=2 SkipFullScan=16 SkipGetExtent=8 TrustDataSource=1
+E Qgis.DataType ARGB32=12 ARGB32_Premultiplied Byte=1 CFloat32=10 CFloat64 CInt16=8 CInt32 Float32=6 Float64 Int16=3 Int32=5 Int8=14 UInt16=2 UInt32=4 UnknownDataType=0
+E Qgis.DatabaseProviderConnectionCapability2* SetFieldAlias=2 SetFieldComment=1 SetTableComment=4 EditFieldDomain=8 DeleteFieldDomain=16 StyleStorage=32
+E Qgis.DatabaseProviderTableImportCapability* SetGeometryColumnName=1 SetPrimaryKeyName
+E Qgis.DateTimeStatistic* All=63 Count=1 CountDistinct CountMissing=4 Max=16 Min=8 Range=32
+E Qgis.DeviceConnectionStatus Connected=2 Connecting=1 Disconnected=0
+E Qgis.DistanceUnit Centimeters=7 ChainsBritishBenoit1895A=11 ChainsBritishBenoit1895B ChainsBritishSears1922=14 ChainsBritishSears1922Truncated=13 ChainsClarkes=15 ChainsInternational=10 ChainsUSSurvey=16 Degrees=6 Fathoms=47 Feet=2 FeetBritish1865=17 FeetBritish1936 FeetBritishBenoit1895A FeetBritishBenoit1895B FeetBritishSears1922=22 FeetBritishSears1922Truncated=21 FeetClarkes=23 FeetGoldCoast FeetIndian FeetIndian1937 FeetIndian1962 FeetIndian1975 FeetUSSurvey Inches=9 Kilometers=1 LinksBritishBenoit1895A=31 LinksBritishBenoit1895B LinksBritishSears1922=34 LinksBritishSears1922Truncated=33 LinksClarkes=35 LinksInternational=30 LinksUSSurvey=36 Meters=0 MetersGermanLegal=48 Miles=5 MilesUSSurvey=46 Millimeters=8 NauticalMiles=3 Unknown=49 Yards=4 YardsBritishBenoit1895A=37 YardsBritishBenoit1895B YardsBritishSears1922=40 YardsBritishSears1922Truncated=39 YardsClarkes=41 YardsIndian YardsIndian1937 YardsIndian1962 YardsIndian1975
+E Qgis.DistanceUnitType Geographic=1 Standard=0 Unknown=2
+E Qgis.DocumentationApi CppQgis=2 PyQgis=0 PyQgisSearch Qt=3
+E Qgis.DocumentationBrowser DeveloperToolsPanel=0 SystemWebBrowser
+E Qgis.DpiMode All=7 GeoServer=4 Off=0 QGIS UMN
+E Qgis.DriveType CdRom=5 Cloud=7 Fixed=3 Invalid=1 RamDisk=6 Remote=4 Removable=2 Unknown=0
+E Qgis.ElevationMapCombineMethod HighestElevation=0 NewerElevation
+E Qgis.EndCapStyle Flat=2 Round=1 Square=3
+E Qgis.ExpressionType PointCloud=1 Qgis=0 RasterCalculator=2
+E Qgis.FeatureAvailability FeaturesAvailable=1 FeaturesMaybeAvailable NoFeaturesAvailable=0
+E Qgis.FeatureCountState Uncounted=-2 UnknownCount
+E Qgis.FeatureRendererFlag* AffectsLabeling=1
+E Qgis.FeatureRequestFilterType Expression=2 Fid=1 Fids=3 NoFilter=0
+E Qgis.FeatureRequestFlag* EmbeddedSymbols=16 ExactIntersect=4 IgnoreStaticNodesDuringExpressionCompilation=8 NoFlags=0 NoGeometry SubsetOfAttributes
+E Qgis.FeatureSymbologyExport NoSymbology=0 PerFeature PerSymbolLayer
+E Qgis.FieldConfigurationFlag* HideFromWfs=8 HideFromWms=4 NoFlag=0 NotSearchable=2
+E Qgis.FieldDomainMergePolicy DefaultValue=0 GeometryWeighted=2 LargestGeometry=4 MaximumValue=6 MinimumValue=5 SetToNull=7 Sum=1 UnsetField=3
+E Qgis.FieldDomainSplitPolicy DefaultValue=0 Duplicate GeometryRatio UnsetField
+E Qgis.FieldDomainType Coded=0 Glob=2 Range=1
+E Qgis.FieldDuplicatePolicy DefaultValue=0 Duplicate UnsetField
+E Qgis.FieldMetadataProperty CustomProperty=1048576 GeometryCrs=4096 GeometryWkbType
+E Qgis.FieldOrigin Edit=3 Expression Join=2 Provider=1 Unknown=0
+E Qgis.FileFilterType Mesh=3 MeshDataset PointCloud Raster=2 TiledScene=7 Vector=1 VectorTile=6
+E Qgis.FileOperationFlag* IncludeMetadataFile=1 IncludeStyleFile
+E Qgis.FilePathType Absolute=0 Relative
+E Qgis.GdalResampleAlgorithm RA_Average=5 RA_Bilinear=1 RA_Cubic RA_CubicSpline RA_Lanczos RA_Max=8 RA_Median=10 RA_Min=9 RA_Mode=6 RA_NearestNeighbour=0 RA_Q1=11 RA_Q3
+E Qgis.GeometryOperationResult AddPartNotMultiGeometry=1008 AddPartSelectedGeometryNotFound=1007 AddRingCrossesExistingRings=1011 AddRingNotClosed=1009 AddRingNotInExistingFeature=1012 AddRingNotValid=1010 GeometryEngineError=1005 GeometryTypeHasChanged=1014 InvalidBaseGeometry=1001 InvalidInputGeometryType LayerNotEditable=1006 NothingHappened=1000 SelectionIsEmpty=1003 SelectionIsGreaterThanOne SplitCannotSplitPoint=1013 Success=0
+E Qgis.GeometryType Line=1 Null=4 Point=0 Polygon=2 Unknown
+E Qgis.GeometryValidationEngine Geos=1 QgisInternal=0 Sfcgal=2
+E Qgis.GeometryValidityFlag* AllowSelfTouchingHoles=1
+E Qgis.GeosCreationFlag* RejectOnInvalidSubGeometry=1 SkipEmptyInteriorRings
+E Qgis.GnssConstellation BeiDou=4 Galileo=3 Glonass=2 Gps=1 Navic=6 Qzss=5 Sbas=7 Unknown=0
+E Qgis.GpsConnectionType Automatic=0 Gpsd=3 Internal=1 Serial
+E Qgis.GpsFeatureType Route=1 Track Waypoint=0
+E Qgis.GpsFixStatus Fix2D=2 Fix3D NoData=0 NoFix
+E Qgis.GpsInformationComponent* Altitude=2 Bearing=8 EllipsoidAltitude=524288 GeoidalSeparation=262144 GroundSpeed=4 Hdop=128 HorizontalAccuracy=512 HvAccuracy=2048 Location=1 Pdop=64 SatellitesUsed=4096 Timestamp=8192 TotalTrackLength=16 TrackDistanceFromStart=32 TrackDistanceSinceLastPoint=65536 TrackEndTime=32768 TrackStartTime=16384 TrackTimeSinceLastPoint=131072 Vdop=256 VerticalAccuracy=1024
+E Qgis.GpsNavigationStatus Caution=2 NotValid=0 Safe Unsafe=3
+E Qgis.GpsQualityIndicator DGPS=2 Estimated=6 FloatRTK=5 GPS=1 Invalid=0 Manual=7 PPS=3 RTK Simulation=8 Unknown=-1
+E Qgis.GradientColorSource ColorRamp=1 SimpleTwoColor=0
+E Qgis.GradientSpread Pad=0 Reflect Repeat
+E Qgis.GradientType Conical=2 Linear=0 Radial
+E Qgis.GraduatedMethod Color=0 Size
+E Qgis.HistoryProviderBackend* LocalProfile=1
+E Qgis.HorizontalAnchorPoint Center=1 Left=0 Right=2
+E Qgis.HttpMethod Delete=4 Get=0 Head=2 Post=1 Put=3
+E Qgis.InputControllerType Map2D=0 Map3D
+E Qgis.InvalidGeometryCheck AbortOnInvalid=2 NoCheck=0 SkipInvalid
+E Qgis.JoinStyle Bevel=3 Miter=2 Round=1
+E Qgis.LabelLinePlacementFlag* AboveLine=2 BelowLine=4 MapOrientation=8 OnLine=1
+E Qgis.LabelMultiLineAlignment Center=1 FollowPlacement=3 Justify Left=0 Right=2
+E Qgis.LabelOffsetType FromPoint=0 FromSymbolBounds
+E Qgis.LabelOverlapHandling AllowOverlapAtNoCost=2 AllowOverlapIfRequired=1 PreventOverlap=0
+E Qgis.LabelPlacement AroundPoint=0 Curved=3 Free=5 Horizontal=4 Line=2 OrderedPositionsAroundPoint=6 OutsidePolygons=8 OverPoint=1 PerimeterCurved=7
+E Qgis.LabelPlacementEngineVersion Version1=0 Version2
+E Qgis.LabelPolygonPlacementFlag* AllowPlacementInsideOfPolygon=2 AllowPlacementOutsideOfPolygon=1
+E Qgis.LabelPredefinedPointPosition BottomLeft=7 BottomMiddle=9 BottomRight=11 BottomSlightlyLeft=8 BottomSlightlyRight=10 MiddleLeft=5 MiddleRight OverPoint=12 TopLeft=0 TopMiddle=2 TopRight=4 TopSlightlyLeft=1 TopSlightlyRight=3
+E Qgis.LabelPrioritization PreferCloser=0 PreferPositionOrdering
+E Qgis.LabelQuadrantPosition Above=1 AboveLeft=0 AboveRight=2 Below=7 BelowLeft=6 BelowRight=8 Left=3 Over Right
+E Qgis.LabelingFlag* CollectUnplacedLabels=128 DrawCandidates=32 DrawLabelMetrics=256 DrawLabelRectOnly=16 DrawUnplacedLabels=64 RenderOutlineLabels=8 UseAllLabels=2 UsePartialCandidates=4 IgnoreObstacles=512 SingleCandidateOnly=1024 IgnoreOverlaps=2048 DisableSearchTree=4096
+E Qgis.LayerFilter* All=4031 AnnotationLayer=1024 HasGeometry=28 LineLayer=8 MeshLayer=128 NoGeometry=2 PluginLayer=32 PointCloudLayer=512 PointLayer=4 PolygonLayer=16 RasterLayer=1 SpatialLayer=4029 TiledSceneLayer=2048 VectorLayer=30 VectorTileLayer=256 WritableLayer=64
+E Qgis.LayerTreeFilterFlag* SkipVisibilityCheck=1
+E Qgis.LayerTreeInsertionMethod AboveInsertionPoint=0 OptimalInInsertionGroup=2 TopOfTree=1
+E Qgis.LayerType Annotation=5 Group=7 Mesh=3 Plugin=2 PointCloud=6 Raster=1 TiledScene=8 Vector=0 VectorTile=4
+E Qgis.LayoutRenderFlag* AlwaysUseGlobalMasks=4096 Antialiasing=8 Debug=2 DisableTiledRasterLayerRenders=256 DrawSelection=128 ForceVectorOutput=32 HideCoverageLayer=64 LosslessImageRendering=1024 OutlineOnly=4 RenderLabelsByMapLayer=512 SynchronousLegendGraphics=2048 UseAdvancedEffects=16 LimitCoverageLayerRenderToCurrentFeature=8192
+E Qgis.LayoutUnit Centimeters=1 Feet=4 Inches=3 Meters=2 Millimeters=0 Picas=6 Pixels Points=5
+E Qgis.LayoutUnitType PaperUnits=0 ScreenUnits
+E Qgis.LegendComponent Group=3 Hidden=1 Subgroup=4 Symbol SymbolLabel Title=2 Undefined=0
+E Qgis.LegendJsonRenderFlag* ShowRuleDetails=1
+E Qgis.LightSourceType Directional=1 Point=0 Sun=2
+E Qgis.LineClipMode ClipPainterOnly=0 ClipToIntersection NoClipping
+E Qgis.LineExtensionSide AfterVertex=1 BeforeVertex=0 NoVertex=2
+E Qgis.LinearReferencingLabelSource CartesianDistance2D=0 M=2 Z=1
+E Qgis.LinearReferencingPlacement* IntervalCartesian2D=1 IntervalM=4 IntervalZ=2 Vertex=8
+E Qgis.LoadStyleFlag* IgnoreMissingStyleErrors=1
+E Qgis.MakeValidMethod Linework=0 Structure
+E Qgis.MapBoxGlStyleSourceType GeoJson=3 Image Raster=1 RasterDem Unknown=6 Vector=0 Video=5
+E Qgis.MapCanvasFlag* ShowMainAnnotationLayer=1
+E Qgis.MapLayerActionFlag* EnableOnlyWhenHasGeometry=4 EnabledOnlyWhenEditable=2
+E Qgis.MapLayerActionTarget* AllActions=7 Layer=1 MultipleFeatures=4 SingleFeature=2
+E Qgis.MapLayerProperty* Is3DBasemapLayer=4 IsBasemapLayer=2 UsersCannotToggleEditing=1
+E Qgis.MapLayerRendererFlag* AffectsLabeling=4 RenderPartialOutputOverPreviousCachedImage=2 RenderPartialOutputs=1
+E Qgis.MapRecenteringMode Always=0 Never=2 WhenOutsideVisibleExtent=1
+E Qgis.MapSettingsFlag* AlwaysUseGlobalMasks=262144 Antialiasing=1 DrawEditingInfo DrawLabeling=16 DrawSelection=64 DrawSymbolBounds=128 ForceRasterMasks=65536 ForceVectorOutput=4 HighQualityImageTransforms=16384 LosslessImageRendering=4096 RecordProfile=131072 Render3DMap=8192 RenderBlocking=2048 RenderMapTile=256 RenderPartialOutput=512 RenderPreviewJob=1024 SkipSymbolRendering=32768 UseAdvancedEffects=8 UseRenderingOptimization=32 DrawLabelSelection=524288
+E Qgis.MapToolUnit Layer=0 Pixels Project
+E Qgis.MarkerClipMode CentroidWithin=2 CompletelyWithin NoClipping=0 Shape
+E Qgis.MarkerLinePlacement* CentralPoint=16 CurvePoint=32 FirstVertex=8 InnerVertices=128 Interval=1 LastVertex=4 SegmentCenter=64 Vertex=2
+E Qgis.MarkerShape Arrow=7 ArrowHead=13 ArrowHeadFilled AsteriskFill=25 Circle=8 Cross Cross2=11 CrossFill=10 Decagon=35 DiagonalHalfSquare=20 Diamond=1 DiamondStar=33 EquilateralTriangle=5 HalfArc=26 HalfSquare=19 Heart=34 Hexagon=3 LeftHalfTriangle=22 Line=12 Octagon=23 ParallelogramLeft=30 ParallelogramRight=29 Pentagon=2 QuarterArc=28 QuarterCircle=17 QuarterSquare RightHalfTriangle=21 RoundedSquare=36 SemiCircle=15 Shield=32 Square=0 SquareWithCorners=24 Star=6 ThirdArc=27 ThirdCircle=16 Trapezoid=31 Triangle=4
+E Qgis.MeshEditingErrorType FlatFace=3 InvalidFace=1 InvalidVertex=5 ManifoldFace NoError=0 TooManyVerticesInFace=2 UniqueSharedVertex=4
+E Qgis.MeshElevationMode FixedElevationRange=0 FixedRangePerGroup=2 FromVertices=1
+E Qgis.MeshRangeExtent FixedCanvas=1 UpdatedCanvas WholeMesh=0
+E Qgis.MeshRangeLimit MinimumMaximum=1 NotSet=0
+E Qgis.MessageLevel Critical=2 Info=0 NoLevel=4 Success=3 Warning=1
+E Qgis.MetadataDateType Created=0 Published Revised Superseded
+E Qgis.MouseHandlesAction MoveItem=0 NoAction=10 ResizeDown=2 ResizeLeft ResizeLeftDown=7 ResizeLeftUp=5 ResizeRight=4 ResizeRightDown=8 ResizeRightUp=6 ResizeUp=1 SelectItem=9 RotateTopLeft=9 RotateTopRight RotateBottomLeft RotateBottomRight
+E Qgis.NavigationMode GlobeTerrainBased=2 TerrainBased=0 Walk
+E Qgis.PaintEffectFlag* RequiresRasterization=1
+E Qgis.PictureFormat Raster=1 SVG=0 Unknown=2
+E Qgis.PlaybackOperation NextFrame=5 Pause=3 PlayForward PlayReverse=2 PreviousFrame=1 SkipToEnd=6 SkipToStart=0
+E Qgis.PlotAxisSuffixPlacement EveryLabel=1 FirstAndLastLabels=4 FirstLabel=2 LastLabel NoLabels=0
+E Qgis.PlotToolFlag* ShowContextMenu=1
+E Qgis.Point3DShape Billboard=8 Cone=2 Cube Cylinder=0 ExtrudedText=6 Model Plane=5 Sphere=1 Torus=4
+E Qgis.PointCloudAccessType Local=0 Remote
+E Qgis.PointCloudDrawOrder BottomToTop=1 Default=0 TopToBottom=2
+E Qgis.PointCloudSymbol Circle=1 Square=0
+E Qgis.PointCloudZoomOutRenderBehavior RenderExtents=0 RenderOverview RenderOverviewAndExtents
+E Qgis.PointCountMethod Absolute=0 DensityBased
+E Qgis.PostgresRelKind CompositeType=7 ForeignTable=9 Index=3 MaterializedView=6 NotSet=0 OrdinaryTable=2 PartitionedTable=10 Sequence=4 ToastTable=8 Unknown=1 View=5
+E Qgis.ProcessingAlgorithmDocumentationFlag* RegeneratesPrimaryKey=1 RegeneratesPrimaryKeyInSomeScenarios RespectsEllipsoid=4
+E Qgis.ProcessingAlgorithmFlag* CanCancel=16 CustomException=1024 Deprecated=6 DisplayNameIsLiteral=128 HideFromModeler=4 HideFromToolbox=2 KnownIssues=512 NoThreading=64 NotAvailableInStandaloneTool=8192 PruneModelBranchesBasedOnAlgorithmResults=2048 RequiresMatchingCrs=32 RequiresProject=16384 SecurityRisk=32768 SkipGenericModelLogging=4096 SupportsBatch=8 SupportsInPlaceEdits=256
+E Qgis.ProcessingDateTimeParameterDataType Date=1 DateTime=0 Time=2
+E Qgis.ProcessingFeatureSourceDefinitionFlag* CreateIndividualOutputPerInputFeature=2 OverrideDefaultGeometryCheck=1
+E Qgis.ProcessingFeatureSourceFlag* SkipGeometryValidityChecks=2
+E Qgis.ProcessingFieldParameterDataType Any=-1 Binary=3 Boolean DateTime=2 Numeric=0 String
+E Qgis.ProcessingFileParameterBehavior File=0 Folder
+E Qgis.ProcessingLogLevel DefaultLevel=0 ModelDebug=2 Verbose=1
+E Qgis.ProcessingMode Batch=1 Modeler Standard=0
+E Qgis.ProcessingModelChildAlgorithmExecutionStatus Failed=2 NotExecuted=0 Success
+E Qgis.ProcessingModelChildParameterSource ChildOutput=1 Expression=3 ExpressionText ModelOutput ModelParameter=0 StaticValue=2
+E Qgis.ProcessingNumberParameterType Double=1 Integer=0
+E Qgis.ProcessingParameterFlag* Advanced=2 Hidden=4 IsModelOutput=16 Optional=8
+E Qgis.ProcessingParameterTypeFlag* ExposeToModeler=1
+E Qgis.ProcessingPropertyAvailability Available=1 NotAvailable=0
+E Qgis.ProcessingProviderFlag* CompatibleWithVirtualRaster=4 DeemphasiseSearchResults=2
+E Qgis.ProcessingSourceType Annotation=9 File=4 MapLayer=-2 Mesh=6 Plugin PointCloud Raster=3 TiledScene=11 Vector=5 VectorAnyGeometry=-1 VectorLine=1 VectorPoint=0 VectorPolygon=2 VectorTile=10
+E Qgis.ProcessingTinInputLayerType BreakLines=2 StructureLines=1 Vertices=0
+E Qgis.ProfileExportType DistanceVsElevationTable=2 Features3D=0 Profile2D
+E Qgis.ProfileGeneratorFlag* RespectsDistanceRange=2 RespectsElevationRange=4 RespectsMaximumErrorMapUnit=1
+E Qgis.ProfileSurfaceSymbology FillAbove=2 FillBelow=1 Line=0
+E Qgis.ProjectCapability* ProjectStyles=1
+E Qgis.ProjectFileFormat Qgs=1 Qgz=0
+E Qgis.ProjectFlag* EvaluateDefaultValuesOnProviderSide=1 RememberAttributeTableWindowsBetweenSessions=8 RememberLayerEditStatusBetweenSessions=4 TrustStoredLayerStatistics=2
+E Qgis.ProjectReadFlag* DontLoad3DViews=16 DontLoadLayouts=2 DontLoadProjectStyles=32 DontResolveLayers=1 DontStoreOriginalStyles=8 DontUpgradeAnnotations=128 ForceReadOnlyLayers=64 TrustLayerMetadata=4
+E Qgis.PropertyType Expression=3 Field=2 Invalid=0 Static
+E Qgis.ProviderStyleStorageCapability* DeleteFromDatabase=8 LoadFromDatabase=4 SaveToDatabase=2
+E Qgis.PythonEmbeddedMode Always=3 Ask=1 Never=0 NotForThisSession=4 SessionOnly=2
+E Qgis.PythonEmbeddedType ExpressionFunction=1 Macro=0
+E Qgis.QueryStorageBackend CurrentProject=1 LocalProfile=0
+E Qgis.RangeLimits ExcludeBoth=3 ExcludeLowerIncludeUpper=2 IncludeBoth=0 IncludeLowerExcludeUpper
+E Qgis.RasterAttributeTableFieldUsage Alpha=9 AlphaMax=17 AlphaMin=13 Blue=8 BlueMax=16 BlueMin=12 Generic=0 Green=7 GreenMax=15 GreenMin=11 Max=4 MaxCount=18 Min=3 MinMax=5 Name=2 PixelCount=1 Red=6 RedMax=14 RedMin=10
+E Qgis.RasterAttributeTableType Athematic=1 Thematic=0
+E Qgis.RasterBandStatistic* All=127 Max=2 Mean=16 Min=1 NoStatistic=0 Range=4 StdDev=32 Sum=8 SumOfSquares=64
+E Qgis.RasterBuildPyramidOption CopyExisting=2 No=0 Yes
+E Qgis.RasterColorInterpretation AlphaBand=6 BlackBand=13 BlueBand=5 CoastalBand=19 ContinuousPalette=17 CyanBand=10 GrayIndex=1 GreenBand=4 HueBand=7 LWIRBand=24 LightnessBand=9 MWIRBand=23 MagentaBand=11 NIRBand=21 OtherIRBand=26 PaletteIndex=2 PanBand=18 RedBand=3 RedEdgeBand=20 SAR_C_Band=32 SAR_K_Band=28 SAR_Ka_Band=27 SAR_Ku_Band=30 SAR_L_Band=34 SAR_P_Band SAR_S_Band=33 SAR_X_Band=31 SWIRBand=22 SaturationBand=8 TIRBand=25 Undefined=0 YCbCr_CbBand=15 YCbCr_CrBand YCbCr_YBand=14 YellowBand=12
+E Qgis.RasterDrawingStyle MultiBandColor=9 MultiBandSingleBandGray=7 MultiBandSingleBandPseudoColor PalettedColor=3 PalettedMultiBandColor=6 PalettedSingleBandGray=4 PalettedSingleBandPseudoColor SingleBandColorData=10 SingleBandGray=1 SingleBandPseudoColor Undefined=0
+E Qgis.RasterElevationMode DynamicRangePerBand=3 FixedElevationRange=0 FixedRangePerBand=2 RepresentsElevationSurface=1
+E Qgis.RasterExportType Raw=0 RenderedImage
+E Qgis.RasterFileWriterResult Canceled=6 CreateDatasourceError=3 DestinationProviderError=2 NoDataConflict=5 SourceProviderError=1 Success=0 WriteError=4
+E Qgis.RasterIdentifyFormat* Feature=8 Html=4 Text=2 Undefined=0 Value
+E Qgis.RasterInterfaceCapability* BuildPyramids=16 Create=4 Identify=32 IdentifyFeature=512 IdentifyHtml=256 IdentifyText=128 IdentifyValue=64 NoCapabilities=0 Prefetch=1024 Remove=8 Size=2
+E Qgis.RasterLayerType GrayOrUndefined=0 MultiBand=2 Palette=1 SingleBandColorData=3
+E Qgis.RasterPipeInterfaceRole Brightness=3 HueSaturation=7 Nuller=6 Projector=5 Provider=1 Renderer Resampler=4 Unknown=0
+E Qgis.RasterProviderCapability* BuildPyramids=256 DpiDependentData=64 NativeRasterAttributeTable=128 NoProviderCapabilities=0 ProviderHintBenefitsFromResampling=8 ProviderHintCanPerformProviderResampling=16 ReadLayerMetadata=2 ReloadData=32 WriteLayerMetadata=4
+E Qgis.RasterPyramidFormat Erdas=2 GeoTiff=0 Internal
+E Qgis.RasterRangeAccuracy Estimated=1 Exact=0
+E Qgis.RasterRangeExtent FixedCanvas=1 UpdatedCanvas WholeRaster=0
+E Qgis.RasterRangeLimit CumulativeCut=3 MinimumMaximum=1 NotSet=0 StdDev=2
+E Qgis.RasterRendererCapability* UsesMultipleBands=1
+E Qgis.RasterRendererFlag* InternalLayerOpacityHandling=1 UseNoDataForOutOfRangePixels
+E Qgis.RasterResamplingMethod Average=5 Bilinear=1 Cubic CubicSpline Gauss=7 Lanczos=4 Mode=6 Nearest=0
+E Qgis.RasterResamplingStage Provider=1 ResampleFilter=0
+E Qgis.RasterTemporalCapabilityFlag* RequestedTimesMustExactlyMatchAllAvailableTemporalRanges=1
+E Qgis.RasterTemporalMode FixedDateTime=5 FixedRangePerBand=3 FixedTemporalRange=0 RedrawLayerOnly=2 RepresentsTemporalValues=4 TemporalRangeFromDataProvider=1
+E Qgis.RasterizedRenderingPolicy Default=0 ForceVector=2 PreferVector=1
+E Qgis.RelationshipCapability* BackwardPathLabel=4 ForwardPathLabel=2 MultipleFieldKeys=1
+E Qgis.RelationshipCardinality ManyToMany=3 ManyToOne=2 OneToMany=1 OneToOne=0
+E Qgis.RelationshipStrength Association=0 Composition
+E Qgis.RelationshipType Generated=1 Normal=0
+E Qgis.RenderContextFlag* AlwaysUseGlobalMasks=1048576 Antialiasing=128 ApplyClipAfterReprojection=32768 ApplyScalingWorkaroundForTextRendering=8192 DisableSymbolClippingToExtent=2097152 DrawEditingInfo=1 DrawSelection=16 DrawSymbolBounds=32 ForceVectorOutput=2 HighQualityImageTransforms=131072 LosslessImageRendering=4096 RecordProfile=524288 Render3DMap=16384 RenderBlocking=1024 RenderLayerTree=4194304 RenderMapTile=64 RenderPartialOutput=256 RenderPreviewJob=512 RenderSymbolPreview=2048 RenderingSubSymbol=65536 SkipSymbolRendering=262144 UseAdvancedEffects=4 UseRenderingOptimization=8 DrawLabelSelection=8388608
+E Qgis.RenderSubcomponentProperty BlurSize=2 Generic=0 GlowSpread=3 ShadowOffset=1
+E Qgis.RenderUnit Inches=5 MapUnits=1 MetersInMapUnits=7 Millimeters=0 Percentage=3 Pixels=2 Points=4 Unknown=6
+E Qgis.RendererUsage Export=1 Unknown View=0
+E Qgis.ScaleBarAlignment Left=0 Middle Right
+E Qgis.ScaleBarDistanceLabelHorizontalPlacement CenteredEdge=0 CenteredSegment
+E Qgis.ScaleBarDistanceLabelVerticalPlacement AboveSegment=0 BelowSegment
+E Qgis.ScaleBarSegmentSizeMode FitWidth=1 Fixed=0
+E Qgis.ScaleCalculationMethod AtEquator=4 HorizontalAverage=3 HorizontalBottom=2 HorizontalMiddle=1 HorizontalTop=0
+E Qgis.ScaleMethod ScaleArea=0 ScaleDiameter
+E Qgis.ScaleToTileZoomLevelMethod Esri=1 MapBox=0
+E Qgis.SceneMode Globe=1 Local=0
+E Qgis.ScriptLanguage Bash=9 Batch=8 Css=0 Html=2 JavaScript Json Python QgisExpression=1 R=6 Sql Unknown=10
+E Qgis.ScriptLanguageCapability* CheckSyntax=2 Reformat=1 ToggleComment=4
+E Qgis.SegmentCalculationMethod Adaptive=1 AreaError ConstantDensity Standard=0
+E Qgis.SelectBehavior AddToSelection=1 IntersectSelection RemoveFromSelection SetSelection=0
+E Qgis.SelectGeometryRelationship Intersect=0 Within
+E Qgis.SelectionFlag* SingleFeatureSelection=1 ToggleSelection
+E Qgis.SelectionRenderingMode CustomColor=1 CustomSymbol Default=0
+E Qgis.SensorThingsEntity Datastream=4 FeatureOfInterest=8 HistoricalLocation=3 Invalid=0 Location=2 MultiDatastream=9 Observation=7 ObservedProperty=6 Sensor=5 Thing=1 Feature=10 FeatureType Deployment ObservingProcedure Sampling SamplingProcedure Sampler PreparationStep PreparationProcedure ThingRelation RelationRole FeatureRelation DatastreamRelation ObservationRelation
+E Qgis.SettingsOption* SaveEnumFlagAsInt=4 SaveFormerValue=2
+E Qgis.SettingsOrigin Any=0 Global Local
+E Qgis.SettingsTreeNodeOption* NamedListSelectedItemSetting=1
+E Qgis.SettingsTreeNodeType NamedList=2 Root=0 Standard
+E Qgis.SettingsType Bool=5 Color=9 Custom=0 Double=7 EnumFlag Integer=6 String=2 StringList Variant=1 VariantMap=4
+E Qgis.ShaderClassificationMethod Continuous=1 EqualInterval Quantile
+E Qgis.ShaderInterpolationMethod Discrete=1 Exact Linear=0
+E Qgis.SldExportOption* NoOptions=0 Png=2 Svg=1
+E Qgis.SldExportVendorExtension* DeegreeVendorExtension=4 GeoServerVendorExtension=2 NoVendorExtension=0
+E Qgis.SnappingMode ActiveLayer=1 AdvancedConfiguration=3 AllLayers=2
+E Qgis.SnappingType* Area=4 Centroid=8 LineEndpoint=32 MiddleOfSegment=16 NoSnap=0 Segment=2 Vertex=1
+E Qgis.SpatialFilterType BoundingBox=1 DistanceWithin NoFilter=0
+E Qgis.SpatialIndexPresence NotPresent=1 Present Unknown=0
+E Qgis.SqlKeywordCategory Aggregate=6 Constant=1 Function Geospatial Identifier=8 Keyword=0 Math=5 Operator=4 String=7
+E Qgis.SqlLayerDefinitionCapability* GeometryColumn=4 PrimaryKeys=8 SubsetStringFilter=2 UnstableFeatureIds=16
+E Qgis.StacObjectType Catalog=1 Collection Item Unknown=0
+E Qgis.Statistic* All=262111 Count=1 CountMissing=32768 First=65536 FirstQuartile=4096 InterQuartileRange=16384 Last=131072 Majority=1024 Max=128 Mean=4 Median=8 Min=64 Minority=512 Range=256 StDev=16 StDevSample=32 Sum=2 ThirdQuartile=8192 Variety=2048
+E Qgis.StringStatistic* All=1023 Count=1 CountDistinct CountMissing=4 Majority=512 Max=16 MaximumLength=64 MeanLength=128 Min=8 MinimumLength=32 Minority=256
+E Qgis.SublayerFlag* SystemTable=1
+E Qgis.SublayerPromptMode AlwaysAsk=0 AskExcludingRasterBands NeverAskLoadAll=3 NeverAskSkip=2
+E Qgis.SublayerQueryFlag* CountFeatures=4 FastScan=1 IncludeSystemTables=8 OpenLayersToResolveDescriptions=16 ResolveGeometryType=2
+E Qgis.SymbolCoordinateReference Feature=0 Viewport
+E Qgis.SymbolFlag* AffectsLabeling=2 RendererShouldUseSymbolLevels=1
+E Qgis.SymbolLayerFlag* AffectsLabeling=4 CanCalculateMaskGeometryPerFeature=2 DisableFeatureClipping=1
+E Qgis.SymbolLayerUserFlag* DisableSelectionRecoloring=1
+E Qgis.SymbolPreviewFlag* FlagIncludeCrosshairsForMarkerSymbols=1
+E Qgis.SymbolRenderHint* DynamicRotation=2 ExcludeSymbolBuffers=16 ForceVectorRendering=8 IsSymbolLayerSubSymbol=4
+E Qgis.SymbolRotationMode IgnoreMapRotation=1 RespectMapRotation=0
+E Qgis.SymbolType Fill=2 Hybrid Line=1 Marker=0
+E Qgis.SystemOfMeasurement Imperial=2 Metric=1 USCS=3 Unknown=0
+E Qgis.TemporalIntervalMatchMethod FindClosestMatchToEndOfRange=4 FindClosestMatchToStartOfRange=3 MatchExactUsingEndOfRange=2 MatchExactUsingStartOfRange=1 MatchUsingWholeRange=0
+E Qgis.TemporalNavigationMode Animated=1 Disabled=0 FixedRange=2 Movie
+E Qgis.TemporalUnit Centuries=9 Days=4 Decades=8 Hours=3 IrregularStep=10 Milliseconds=0 Minutes=2 Months=6 Seconds=1 Unknown=11 Weeks=5 Years=7
+E Qgis.TextCharacterVerticalAlignment Normal=0 SubScript=2 SuperScript=1
+E Qgis.TextComponent* Background=4 Buffer=2 Shadow=8 Text=1
+E Qgis.TextHorizontalAlignment Center=1 Justify=3 Left=0 Right=2
+E Qgis.TextLayoutMode Labeling=2 Point=1 Rectangle=0 RectangleAscentBased=4 RectangleCapHeightBased=3
+E Qgis.TextOrientation Horizontal=0 RotationBased=2 Vertical=1
+E Qgis.TextRenderFormat AlwaysOutlines=0 AlwaysText PreferText
+E Qgis.TextRendererFlag* WrapLines=1
+E Qgis.TextVerticalAlignment Bottom=2 Top=0 VerticalCenter
+E Qgis.TileAvailability Available=0 AvailableNoChildren=2 NotAvailable=1 UseLowerZoomLevelTile=3
+E Qgis.TileChildrenAvailability Available=1 NeedFetching NoChildren=0
+E Qgis.TilePixelRatio HighDpi=2 StandardDpi=1 Undefined=0
+E Qgis.TileRefinementProcess Additive=1 Replacement=0
+E Qgis.TiledSceneBoundingVolumeType OrientedBox=1 Region=0 Sphere=2
+E Qgis.TiledSceneProviderCapability* ReadLayerMetadata=2
+E Qgis.TiledSceneRendererFlag* ForceRasterRender=2 RendersLines=8 RendersTriangles=4 RequiresTextures=1
+E Qgis.TiledSceneRequestFlag* NoHierarchyFetch=1
+E Qgis.TransactionMode AutomaticGroups=1 BufferedGroups Disabled=0
+E Qgis.TransformDirection Forward=0 Reverse
+E Qgis.UnitType Area=1 Distance=0 Temporal=4 Unknown=3 Volume=2
+E Qgis.UnplacedLabelVisibility FollowEngineSetting=0 NeverShow
+E Qgis.UpsideDownLabelHandling AllowUpsideDownWhenRotationIsDefined=1 AlwaysAllowUpsideDown FlipUpsideDownLabels=0
+E Qgis.UriCleaningFlag* RedactCredentials=2 RemoveCredentials=1
+E Qgis.UserProfileSelectionPolicy AskUser=2 DefaultProfile=1 LastProfile=0
+E Qgis.VectorDataProviderAttributeEditCapability* EditAlias=1 EditComment
+E Qgis.VectorDataProviderTemporalMode HasFixedTemporalRange=0 StoresFeatureDateTimeInstantInField StoresFeatureDateTimeStartAndEndInSeparateFields
+E Qgis.VectorEditResult EditFailed=2 EmptyGeometry=1 FetchFeatureFailed=3 InvalidLayer Success=0
+E Qgis.VectorExportResult ErrorAttributeCreationFailed=4 ErrorAttributeTypeUnsupported=3 ErrorConnectionFailed=10 ErrorCreatingDataSource=1 ErrorCreatingLayer ErrorFeatureWriteFailed=6 ErrorInvalidLayer ErrorInvalidProvider ErrorProjectingFeatures=5 ErrorProviderUnsupportedFeature=9 Success=0 UserCanceled=11
+E Qgis.VectorFileWriterCapability* FieldAliases=1 FieldComments=4
+E Qgis.VectorLayerTypeFlag* SqlQuery=1
+E Qgis.VectorProfileType ContinuousSurface=1 IndividualFeatures=0
+E Qgis.VectorProviderCapability* AddAttributes=8 AddFeatures=1 CancelSupport=8388608 ChangeAttributeValues=4 ChangeFeatures=262144 ChangeGeometries=256 CircularGeometries=131072 CreateAttributeIndex=4096 CreateLabeling=33554432 CreateRenderer=16777216 CreateSpatialIndex=64 DeleteAttributes=16 DeleteFeatures=2 EditingCapabilities=524575 FastTruncate=1048576 FeatureSymbology=134217728 NoCapabilities=0 ReadLayerMetadata=2097152 ReloadData=67108864 RenameAttributes=524288 SelectAtId=128 SelectEncoding=8192 SimplifyGeometries=16384 SimplifyGeometriesWithTopologicalValidation=32768 TransactionSupport=65536 WriteLayerMetadata=4194304 CacheData=268435456 ReadFieldDomains=536870912
+E Qgis.VectorRenderingSimplificationFlag* AntialiasingSimplification=2 FullSimplification GeometrySimplification=1 NoSimplification=0
+E Qgis.VectorSimplificationAlgorithm Distance=0 SnapToGrid SnappedToGridGlobal=3 Visvalingam=2
+E Qgis.VectorTemporalLimitMode IncludeBeginExcludeEnd=0 IncludeBeginIncludeEnd
+E Qgis.VectorTemporalMode FeatureDateTimeInstantFromField=1 FeatureDateTimeStartAndDurationFromFields=3 FeatureDateTimeStartAndEndFromExpressions FeatureDateTimeStartAndEndFromFields=2 FixedTemporalRange=0 RedrawLayerOnly=5
+E Qgis.VectorTileProviderCapability* ReadLayerMetadata=2
+E Qgis.VectorTileProviderFlag* AlwaysUseTileMatrixSetFromProvider=2
+E Qgis.VertexMarkerType Cross=1 NoMarker SemiTransparentCircle=0
+E Qgis.VertexType Curve=2 Segment=1 ControlPoint=3
+E Qgis.VerticalAnchorPoint Baseline=3 Bottom=2 Center=1 Top=0
+E Qgis.VerticalAxisInversion* Always=2 Never=0 WhenDragging WhenRotatingDragging=1 WhenRotatingCaptured WhenPivoting=4
+E Qgis.ViewSyncModeFlag* Sync2DTo3D=2 Sync3DTo2D=1
+E Qgis.VolumeUnit Barrel=3 CubicCentimeter=8 CubicDecimeter=4 CubicDegrees=9 CubicFeet=1 CubicInch=7 CubicMeters=0 CubicYards=2 GallonUS=6 Liters=5 Unknown=10
+E Qgis.VsiHandlerType Archive=1 Cloud=3 Invalid=0 Memory=4 Network=2 Other=5
+E Qgis.WkbType CircularString=8 CircularStringM=2008 CircularStringZ=1008 CircularStringZM=3008 CompoundCurve=9 CompoundCurveM=2009 CompoundCurveZ=1009 CompoundCurveZM=3009 CurvePolygon=10 CurvePolygonM=2010 CurvePolygonZ=1010 CurvePolygonZM=3010 GeometryCollection=7 GeometryCollectionM=2007 GeometryCollectionZ=1007 GeometryCollectionZM=3007 LineString=2 LineString25D=-2147483646 LineStringM=2002 LineStringZ=1002 LineStringZM=3002 MultiCurve=11 MultiCurveM=2011 MultiCurveZ=1011 MultiCurveZM=3011 MultiLineString=5 MultiLineString25D=-2147483643 MultiLineStringM=2005 MultiLineStringZ=1005 MultiLineStringZM=3005 MultiPoint=4 MultiPoint25D=-2147483644 MultiPointM=2004 MultiPointZ=1004 MultiPointZM=3004 MultiPolygon=6 MultiPolygon25D=-2147483642 MultiPolygonM=2006 MultiPolygonZ=1006 MultiPolygonZM=3006 MultiSurface=12 MultiSurfaceM=2012 MultiSurfaceZ=1012 MultiSurfaceZM=3012 NoGeometry=100 Point=1 Point25D=-2147483647 PointM=2001 PointZ=1001 PointZM=3001 Polygon=3 Polygon25D=-2147483645 PolygonM=2003 PolygonZ=1003 PolygonZM=3003 PolyhedralSurface=15 PolyhedralSurfaceM=2015 PolyhedralSurfaceZ=1015 PolyhedralSurfaceZM=3015 TIN=16 TINM=2016 TINZ=1016 TINZM=3016 Triangle=17 TriangleM=2017 TriangleZ=1017 TriangleZM=3017 Unknown=0 NurbsCurve=21 NurbsCurveZ=1021 NurbsCurveM=2021 NurbsCurveZM=3021
+E Qgis.ZonalStatistic* All=4095 AllNumeric=4095 Count=1 Default=7 Majority=512 Max=64 MaximumPoint=8192 Mean=4 Median=8 Min=32 MinimumPoint=4096 Minority=256 Range=128 StDev=16 Sum=2 Variance=2048 Variety=1024
+E Qgis.ZonalStatisticResult Canceled=9 FailedToCreateField=8 LayerInvalid=2 LayerTypeWrong=1 RasterBandInvalid=4 RasterInvalid=3 Success=0
+E QgsAbstractGeometry.AxisOrder XY=0 YX
+E QgsAbstractGeometry.SegmentationToleranceType MaximumAngle=0 MaximumDifference
+E QgsAbstractGeometry.WkbFlag FlagExportNanAsDoubleMin=2 FlagExportTrianglesAsPolygons=1
+E QgsApplication.Cursor CapturePoint=4 CrossHair=3 Identify=2 Sampler=6 Select=5 ZoomIn=0 ZoomOut
+E QgsApplication.StyleSheetType Qt=0 WebBrowser
+E QgsApplication.endian_t NDR=1 XDR=0
+E QgsArrowSymbolLayer.ArrowType ArrowLeftHalf=1 ArrowPlain=0 ArrowRightHalf=2
+E QgsArrowSymbolLayer.HeadType HeadDouble=2 HeadReversed=1 HeadSingle=0
+E QgsAttributeEditorContext.FormMode Embed=0 Popup=2 StandaloneDialog=1
+E QgsAttributeEditorContext.Mode AddFeatureMode=1 AggregateSearchMode=5 FixAttributeMode=2 IdentifyMode=6 MultiEditMode=3 SearchMode SingleEditMode=0 PreviewMode=7
+E QgsAttributeEditorContext.RelationMode Multiple=1 Single Undefined=0
+E QgsAttributeForm.FilterType FilterAnd=1 FilterOr ReplaceFilter=0
+E QgsAttributeForm.Mode AddFeatureMode=1 AggregateSearchMode=4 IdentifyMode MultiEditMode=2 SearchMode SingleEditMode=0
+E QgsAttributeTableConfig.ActionWidgetStyle ButtonList=0 DropDown
+E QgsAttributeTableConfig.Type Action=1 Field=0
+E QgsAuthManager.MessageLevel CRITICAL=2 INFO=0 WARNING
+E QgsBlockingNetworkRequest.ErrorCode NetworkError=1 NoError=0 ServerExceptionError=3 TimeoutError=2
+E QgsBlockingNetworkRequest.RequestFlag* EmptyResponseIsValid=1
+E QgsClassificationMethod.ClassPosition Inner=1 LowerBound=0 UpperBound=2
+E QgsClassificationMethod.MethodProperty IgnoresClassCount=8 NoFlag=0 SymmetricModeAvailable=4 ValuesNotRequired=2
+E QgsColorButton.Behavior ShowDialog=0 SignalOnly
+E QgsContrastEnhancement.ContrastEnhancementAlgorithm ClipToMinimumMaximum=3 NoEnhancement=0 StretchAndClipToMinimumMaximum=2 StretchToMinimumMaximum=1 UserDefinedEnhancement=4
+E QgsCoordinateReferenceSystem.CrsType EpsgCrsId=2 InternalCrsId=0 PostgisCrsId
+E QgsDataProvider.ProviderProperty CustomData=3000 EvaluateDefaultValues=0
+E QgsDataSourceUri.SslMode SslAllow=2 SslDisable=1 SslPrefer=0 SslRequire=3 SslVerifyCa SslVerifyFull
+E QgsDoubleSpinBox.ClearValueMode CustomValue=2 MaximumValue=1 MinimumValue=0
+E QgsEditFormConfig.DataDefinedProperty Alias=2 AllProperties=1 Editable=3 NoProperty=0 CustomComment=4
+E QgsEllipseSymbolLayer.Shape Arrow=4 Circle=0 Cross=3 Diamond=2 HalfArc=5 Hexagon=13 LeftHalfTriangle=8 Octagon=14 Pentagon=12 QuarterCircle=11 Rectangle=1 RightHalfTriangle=7 SemiCircle=9 Star=15 ThirdCircle=10 Triangle=6
+E QgsExpression.SpatialOperator soBbox=0 soContains=2 soCrosses soDisjoint=5 soEquals=4 soIntersects=1 soOverlaps=6 soTouches soWithin
+E QgsExpressionNode.NodeType ntBetweenOperator=8 ntBinaryOperator=1 ntColumnRef=5 ntCondition ntFunction=3 ntInOperator=2 ntIndexOperator=7 ntLiteral=4 ntUnaryOperator=0
+E QgsExtentGroupBox.ExtentState CurrentExtent=1 DrawOnCanvas=4 OriginalExtent=0 ProjectLayerExtent=3 UserExtent=2
+E QgsExtentWidget.ExtentState CurrentExtent=1 DrawOnCanvas=4 OriginalExtent=0 ProjectLayerExtent=3 UserExtent=2
+E QgsExtentWidget.WidgetStyle CondensedStyle=0 ExpandedStyle
+E QgsFeatureRenderer.Capability Filter=8 MoreSymbolsPerFeature=4 ScaleDependent=16 SymbolLevels=1
+E QgsFeatureRenderer.Property HeatmapMaximum=1 HeatmapRadius=0
+E QgsFeatureSink.Flag FastInsert=2 RollBackOnErrors=4
+E QgsFeatureSink.SinkFlag RegeneratePrimaryKey=2
+E QgsFieldConstraints.Constraint ConstraintExpression=4 ConstraintNotNull=1 ConstraintUnique
+E QgsFieldConstraints.ConstraintOrigin ConstraintOriginLayer=2 ConstraintOriginNotSet=0 ConstraintOriginProvider
+E QgsFieldConstraints.ConstraintStrength ConstraintStrengthHard=1 ConstraintStrengthNotSet=0 ConstraintStrengthSoft=2
+E QgsFieldModel.CustomRole EditorWidgetType=265 Expression=259 ExpressionValidity=261 FieldIndex=258 FieldIsWidgetEditable=267 FieldName=257 FieldOrigin=263 FieldType=262 IsEmpty=264 IsExpression=260 JoinedFieldIsEditable=266
+E QgsFieldProxyModel.Filter AllTypes=959 Binary=256 Boolean=512 Date=16 DateTime=128 Double=8 HideReadOnly=64 Int=2 LongLong=4 Numeric=14 OriginProvider=1024 String=1 Time=32
+E QgsFileWidget.RelativeStorage Absolute=0 RelativeDefaultPath=2 RelativeProject=1
+E QgsFileWidget.StorageMode GetDirectory=1 GetFile=0 GetMultipleFiles=2 SaveFile
+E QgsFilterLineEdit.ClearMode ClearToDefault=1 ClearToNull=0
+E QgsGraduatedSymbolRenderer.Mode Custom=5 EqualInterval=0 Jenks=2 Pretty=4 Quantile=1 StdDev=3
+E QgsGui.HigFlag HigDialogTitleIsTitleCase=2 HigMenuTextIsTitleCase=1
+E QgsGui.ProjectCrsBehavior UseCrsOfFirstLayerAdded=1 UsePresetCrs
+E QgsLabelLineSettings.AnchorClipping UseEntireLine=1 UseVisiblePartsOfLine=0
+E QgsLabelLineSettings.AnchorTextPoint CenterOfText=1 EndOfText FollowPlacement StartOfText=0
+E QgsLabelLineSettings.AnchorType HintOnly=0 Strict
+E QgsLabelLineSettings.DirectionSymbolPlacement SymbolAbove=1 SymbolBelow SymbolLeftRight=0
+E QgsLabelObstacleSettings.ObstacleType PolygonBoundary=1 PolygonInterior=0 PolygonWhole=2
+E QgsLayerTreeLayer.LegendNodesSplitBehavior AllowSplittingLegendNodesOverMultipleColumns=1 PreventSplittingLegendNodesOverMultipleColumns UseDefaultLegendSetting=0
+E QgsLayerTreeModel.Flag ActionHierarchical=65536 AllowLegendChangeState=32768 AllowNodeChangeVisibility=16384 AllowNodeRename=8192 AllowNodeReorder=4096 DeferredLegendInvalidation=8 ShowLegend=1 ShowLegendAsTree=4 UseEmbeddedWidgets=16 UseTextFormatting=32 UseThreadedHitTest=131072
+E QgsLayerTreeNode.NodeType NodeGroup=0 NodeLayer NodeCustom
+E QgsLineSymbolLayer.RenderRingFilter AllRings=0 ExteriorRingOnly InteriorRingsOnly
+E QgsMapCanvasAnnotationItem.MouseMoveAction MoveFramePosition=2 MoveMapPosition=1 NoAction=0 ResizeFrameDown=4 ResizeFrameLeft ResizeFrameLeftDown=9 ResizeFrameLeftUp=7 ResizeFrameRight=6 ResizeFrameRightDown=10 ResizeFrameRightUp=8 ResizeFrameUp=3
+E QgsMapLayer.LayerFlag Identifiable=1 Private=8 Removable=2 Searchable=4
+E QgsMapLayer.PropertyType Metadata=1 Style=0
+E QgsMapLayer.ReadFlag FlagDontResolveLayers=1 FlagForceReadOnly=8 FlagReadExtentFromXml=4 FlagTrustLayerMetadata=2
+E QgsMapLayer.SaveStyleResult DatabaseWriteFailed=4 QmlGenerationFailed=1 SldGenerationFailed Success=0
+E QgsMapLayer.StyleCategory Actions=64 AllStyleCategories=262143 AttributeTable=512 CustomProperties=2048 Diagrams=256 Elevation=65536 Fields=16 Forms=32 GeometryOptions=4096 Labeling=8 LayerConfiguration=1 Legend=32768 MapTips=128 Notes=131072 Relations=8192 Rendering=1024 Symbology=2 Symbology3D=4 Temporal=16384 AllVisualStyleCategories=270 AllAttributeCategories=560
+E QgsMapLayerConfigWidgetFactory.ParentPage NoParent=0 Temporal
+E QgsMapLayerModel.CustomRole Additional=260 Empty=259 Layer=258 LayerId=257
+E QgsMapTool.Flag AllowZoomRect=8 EditTool=4 ShowContextMenu=16 Transient=2
+E QgsMapToolIdentify.IdentifyMode ActiveLayer=0 DefaultQgsSetting=-1 LayerSelection=3 TopDownAll=2 TopDownStopAtFirst=1
+E QgsMapToolIdentify.Type AllLayers=31 MeshLayer=4 PointCloudLayer=16 RasterLayer=2 VectorLayer=1 VectorTileLayer=8
+E QgsMessageOutput.MessageType MessageHtml=1 MessageText=0
+E QgsPalLayerSettings.Property AllowDegradedPlacement=117 AlwaysShow=20 AutoWrapLength=101 Bold=1 BufferBlendMode=45 BufferColor=8 BufferDraw=42 BufferJoinStyle=44 BufferOpacity=94 BufferSize=7 BufferTransp=19 BufferUnit=43 CalloutDraw=100 CentroidWhole=76 Color=4 CurvedCharAngleInOut=83 DirSymbDraw=34 DirSymbLeft DirSymbPlacement=37 DirSymbReverse DirSymbRight=36 DistanceUnits=81 Family=6 FontBlendMode=30 FontCase=27 FontLetterSpacing FontLimitPixel=24 FontMaxPixel=26 FontMinPixel=25 FontOpacity=92 FontSizeUnit=22 FontStretchFactor=113 FontStyle=21 FontTransp=18 FontWordSpacing=29 Hali=11 IsObstacle=88 Italic=2 LabelAllParts=103 LabelDistance=13 LabelMarginDistance=121 LabelRotation=96 LineAnchorClipping=112 LineAnchorPercent=111 LineAnchorTextPoint=116 LineAnchorType=115 LinePlacementOptions=99 MaskBufferSize=105 MaskBufferUnit MaskEnabled=104 MaskJoinStyle=108 MaskOpacity=107 MaxScale=17 MaximumDistance=119 MaximumScale=98 MinScale=16 MinimumScale=97 MultiLineAlignment=33 MultiLineHeight=32 MultiLineWrapChar=31 NumDecimals=40 NumFormat=39 NumPlusSign=41 ObstacleFactor=89 OffsetQuad=77 OffsetRotation=82 OffsetUnits=80 OffsetXY=78 OverlapHandling=118 OverrunDistance=102 PolygonLabelOutside=109 PositionPoint=114 PositionX=9 PositionY PredefinedPositionOrder=91 Priority=87 RemoveDuplicateLabelDistance=123 RemoveDuplicateLabels=122 RepeatDistance=84 RepeatDistanceUnit=86 Rotation=14 ScaleVisibility=23 ShadowBlendMode=75 ShadowColor=74 ShadowDraw=65 ShadowOffsetAngle=67 ShadowOffsetDist ShadowOffsetUnits ShadowOpacity=95 ShadowRadius=70 ShadowRadiusUnits ShadowScale=73 ShadowTransparency=72 ShadowUnder=66 ShapeBlendMode=64 ShapeDraw=46 ShapeFillColor=58 ShapeJoinStyle=62 ShapeKind=47 ShapeOffset=54 ShapeOffsetUnits ShapeOpacity=93 ShapeRadii=56 ShapeRadiiUnits ShapeRotation=53 ShapeRotationType=52 ShapeSVGFile=48 ShapeSizeType ShapeSizeUnits=51 ShapeSizeX=50 ShapeSizeY=85 ShapeStrokeColor=59 ShapeStrokeWidth ShapeStrokeWidthUnits ShapeTransparency=63 Show=15 Size=0 Strikeout=5 TabStopDistance=120 TextOrientation=110 Underline=3 Vali=12 ZIndex=90 CurvedLabelMode=124 WhitespaceCollisionHandling
+E QgsPointCloudLayer.PointCloudStatisticsCalculationState* Calculated=2 Calculating=1 NotStarted=0
+E QgsPointDisplacementRenderer.Placement ConcentricRings=1 Grid Ring=0
+E QgsProcessing.LayerOptionsFlag* SkipIndexGeneration=1
+E QgsProcessing.PythonOutputType PythonQgsProcessingAlgorithmSubclass=0
+E QgsProcessingContext.Flag Unused=1
+E QgsProcessingContext.ProcessArgumentFlag* IncludeProjectPath=1
+E QgsProcessingUtils.LayerHint Annotation=5 Mesh=3 PointCloud Raster=2 TiledScene=7 UnknownType=0 Vector VectorTile=6
+E QgsProject.DataDefinedServerProperty AllProperties=1 NoProperty=0 WMSOnlineResource=2
+E QgsProjectionSelectionWidget.CrsOption CrsNotSet=64 CurrentCrs=8 DefaultCrs=16 Invalid=1 LayerCrs ProjectCrs=4 RecentCrs=32
+E QgsPropertyDefinition.DataType DataTypeBoolean=2 DataTypeNumeric=1 DataTypeString=0
+E QgsPropertyDefinition.StandardPropertyTemplate BlendMode=14 Boolean=0 CapStyle=21 ColorNoAlpha=12 ColorWithAlpha=11 Custom=3000 DateTime=26 Double=4 Double0To1=6 DoublePositive=5 FillStyle=20 HorizontalAnchor=22 Integer=1 IntegerPositive IntegerPositiveGreaterZero LineStyle=18 Offset=25 Opacity=9 PenJoinStyle=13 Point=15 RenderUnits=10 Rotation=7 Size=16 Size2D String=8 StrokeWidth=19 SvgPath=24 VerticalAnchor=23
+E QgsProviderRegistry.WidgetMode Embedded=1 Manager Standalone=0
+E QgsRasterDataProvider.TransformType TransformImageToLayer=0 TransformLayerToImage
+E QgsRendererAbstractMetadata.LayerType All=7 LineLayer=2 PointLayer=1 PolygonLayer=4
+E QgsRubberBand.IconType ICON_BOX=3 ICON_CIRCLE ICON_CROSS=1 ICON_DIAMOND=6 ICON_FULL_BOX=5 ICON_FULL_DIAMOND=7 ICON_NONE=0 ICON_SVG=8 ICON_X=2
+E QgsRuleBasedRenderer.FeatureFlags FeatDrawMarkers=2 FeatIsSelected=1
+E QgsSettings.Section App=6 Auth=5 Core=1 Expressions=8 Gps=10 Gui=2 Misc=9 NoSection=0 Plugins=4 Providers=7 Server=3
+E QgsSingleBandGrayRenderer.Gradient BlackToWhite=0 WhiteToBlack
+E QgsSnappingConfig.ScaleDependencyMode Disabled=0 Global PerLayer
+E QgsSnappingConfig.SnappingType Segment=3 Vertex=1 VertexAndSegment
+E QgsSpatialIndex.Flag FlagStoreFeatureGeometries=1
+E QgsSpinBox.ClearValueMode CustomValue=2 MaximumValue=1 MinimumValue=0
+E QgsStatusBar.Anchor AnchorLeft=0 AnchorRight
+E QgsStyle.ColorRampTableColumn FavoriteId=3 Id=0 Name XML
+E QgsStyle.LabelSettingsTableColumn FavoriteId=3 Id=0 Name XML
+E QgsStyle.SmartGroupTableColumn Id=0 Name XML
+E QgsStyle.StyleEntity ColorrampEntity=2 LabelSettingsEntity=5 LegendPatchShapeEntity SmartgroupEntity=3 Symbol3DEntity=7 SymbolEntity=0 TagEntity TextFormatEntity=4 MaterialSettingsEntity=8
+E QgsStyle.SymbolTableColumn FavoriteId=3 Id=0 Name XML
+E QgsStyle.TagTableColumn Id=0 Name
+E QgsStyle.TagmapTableColumn SymbolId=1 TagId=0
+E QgsStyle.TextFormatContext Labeling=0
+E QgsStyle.TextFormatTableColumn FavoriteId=3 Id=0 Name XML
+E QgsSymbol.Property ExtentBuffer=1 Opacity=0
+E QgsSymbolLayer.Property Angle=1 ArrowHeadLength=47 ArrowHeadThickness ArrowHeadType ArrowStartWidth=46 ArrowType=50 ArrowWidth=45 AverageAngleLength=41 BlurRadius=26 CapStyle=37 Character=8 ClipPoints=55 CoordinateMode=18 CustomDash=36 DashPatternOffset=59 DensityArea=56 DisplacementX=33 DisplacementY DistanceX=31 DistanceY File=30 FillColor=3 FillStyle=12 FontFamily=57 FontStyle GradientReference1IsCentroid=24 GradientReference1X=20 GradientReference1Y GradientReference2IsCentroid=25 GradientReference2X=22 GradientReference2Y GradientSpread=19 GradientType=17 Height=10 HorizontalAnchor=42 Interval=39 JoinStyle=13 LayerEnabled=44 LineAngle=15 LineClipping=69 LineDistance=16 LineEndColorValue=65 LineEndWidthValue=63 LineStartColorValue LineStartWidthValue=62 MarkerClipping=66 Name=2 Offset=7 OffsetAlongLine=40 OffsetX=51 OffsetY Opacity=35 Placement=38 PointCount=53 PreserveAspectRatio=11 RandomOffsetX=67 RandomOffsetY RandomSeed=54 SecondaryColor=14 ShapeburstIgnoreRings=29 ShapeburstMaxDistance=28 ShapeburstUseWholeShape=27 ShowMarker=71 Size=0 SkipMultiples=70 StrokeColor=4 StrokeStyle=6 StrokeWidth=5 TrimEnd=61 TrimStart=60 VerticalAnchor=43 Width=9 BlankSegments=72 ExtraItems
+E QgsTask.Flag AllFlags=2 CanCancel=2 CancelWithoutPrompt=4 Hidden=8 Silent=16
+E QgsTask.SubTaskDependency ParentDependsOnSubTask=1 SubTaskIndependent=0
+E QgsTask.TaskStatus Complete=3 OnHold=1 Queued=0 Running=2 Terminated=4
+E QgsTextBackgroundSettings.RotationType RotationFixed=2 RotationOffset=1 RotationSync=0
+E QgsTextBackgroundSettings.ShapeType ShapeCircle=3 ShapeEllipse=2 ShapeMarkerSymbol=5 ShapeRectangle=0 ShapeSVG=4 ShapeSquare=1
+E QgsTextBackgroundSettings.SizeType SizeBuffer=0 SizeFixed SizePercent
+E QgsTextShadowSettings.ShadowPlacement ShadowBuffer=2 ShadowLowest=0 ShadowShape=3 ShadowText=1
+E QgsVectorFileWriter.ActionOnExistingFile AppendToLayerAddFields=3 AppendToLayerNoNewFields=2 CreateOrOverwriteFile=0 CreateOrOverwriteLayer
+E QgsVectorFileWriter.EditionCapability CanAddNewFieldsToExistingLayer=4 CanAddNewLayer=1 CanAppendToExistingLayer CanDeleteLayer=8
+E QgsVectorFileWriter.FieldNameSource Original=0 PreferAlias
+E QgsVectorFileWriter.OptionType Hidden=3 Int=2 Set=0 String
+E QgsVectorFileWriter.VectorFormatOption SkipNonSpatialFormats=4 SortRecommended=2 SupportsMultipleLayers=8
+E QgsVectorFileWriter.WriterError Canceled=10 ErrAttributeCreationFailed=5 ErrAttributeTypeUnsupported=4 ErrCreateDataSource=2 ErrCreateLayer ErrDriverNotFound=1 ErrFeatureWriteFailed=7 ErrInvalidLayer ErrProjection=6 ErrSavingMetadata=9 NoError=0
+E QgsVectorLayerUtils.CascadedFeatureFlag IgnoreAuxiliaryLayers=2
+E QgsVertexMarker.IconType ICON_BOX=3 ICON_CIRCLE ICON_CROSS=1 ICON_DOUBLE_TRIANGLE=5 ICON_INVERTED_TRIANGLE=8 ICON_NONE=0 ICON_RHOMBUS=7 ICON_TRIANGLE=6 ICON_X=2
+E Qt.AlignmentFlag* AlignAbsolute=16 AlignBaseline=256 AlignBottom=64 AlignCenter=132 AlignHCenter=4 AlignHorizontal_Mask=31 AlignJustify=8 AlignLeading=1 AlignLeft=1 AlignRight AlignTop=32 AlignTrailing=2 AlignVCenter=128 AlignVertical_Mask=480
+E Qt.AnchorPoint AnchorBottom=5 AnchorHorizontalCenter=1 AnchorLeft=0 AnchorRight=2 AnchorTop AnchorVerticalCenter
+E Qt.ApplicationAttribute AA_CompressHighFrequencyEvents=25 AA_CompressTabletEvents=29 AA_DisableHighDpiScaling=21 AA_DisableNativeVirtualKeyboard=9 AA_DisableSessionManager=31 AA_DisableShaderDiskCache=27 AA_DisableWindowContextHelpButton=30 AA_DontCheckOpenGLContextThreadAffinity=26 AA_DontCreateNativeWidgetSiblings=4 AA_DontShowIconsInMenus=2 AA_DontShowShortcutsInContextMenus=28 AA_DontUseNativeDialogs=23 AA_DontUseNativeMenuBar=6 AA_EnableHighDpiScaling=20 AA_ForceRasterWidgets=14 AA_ImmediateWidgetCreation=0 AA_MSWindowsUseDirect3DByDefault AA_MacDontSwapCtrlAndMeta=7 AA_MacPluginApplication=5 AA_NativeWindows=3 AA_PluginApplication=5 AA_SetPalette=19 AA_ShareOpenGLContexts=18 AA_SynthesizeMouseForUnhandledTabletEvents=24 AA_SynthesizeMouseForUnhandledTouchEvents=12 AA_SynthesizeTouchForUnhandledMouseEvents=11 AA_Use96Dpi=8 AA_UseDesktopOpenGL=15 AA_UseHighDpiPixmaps=13 AA_UseOpenGLES=16 AA_UseSoftwareOpenGL AA_UseStyleSheetPropagationInWidgetStyles=22 AA_X11InitThreads=10 AA_QtQuickUseDefaultSizePolicy=1 AA_DontUseNativeMenuWindows=10
+E Qt.ApplicationState* ApplicationActive=4 ApplicationHidden=1 ApplicationInactive ApplicationSuspended=0
+E Qt.ArrowType DownArrow=2 LeftArrow NoArrow=0 RightArrow=4 UpArrow=1
+E Qt.AspectRatioMode IgnoreAspectRatio=0 KeepAspectRatio KeepAspectRatioByExpanding
+E Qt.Axis XAxis=0 YAxis ZAxis
+E Qt.BGMode OpaqueMode=1 TransparentMode=0
+E Qt.BrushStyle BDiagPattern=12 ConicalGradientPattern=17 CrossPattern=11 Dense1Pattern=2 Dense2Pattern Dense3Pattern Dense4Pattern Dense5Pattern Dense6Pattern Dense7Pattern DiagCrossPattern=14 FDiagPattern=13 HorPattern=9 LinearGradientPattern=15 NoBrush=0 RadialGradientPattern=16 SolidPattern=1 TexturePattern=24 VerPattern=10
+E Qt.CaseSensitivity CaseInsensitive=0 CaseSensitive
+E Qt.CheckState Checked=2 PartiallyChecked=1 Unchecked=0
+E Qt.ChecksumType ChecksumIso3309=0 ChecksumItuV41
+E Qt.ClipOperation IntersectClip=2 NoClip=0 ReplaceClip
+E Qt.ConnectionType AutoConnection=0 BlockingQueuedConnection=3 DirectConnection=1 QueuedConnection UniqueConnection=128 SingleShotConnection=256
+E Qt.ContextMenuPolicy ActionsContextMenu=2 CustomContextMenu DefaultContextMenu=1 NoContextMenu=0 PreventContextMenu=4
+E Qt.CoordinateSystem DeviceCoordinates=0 LogicalCoordinates
+E Qt.Corner BottomLeftCorner=2 BottomRightCorner TopLeftCorner=0 TopRightCorner
+E Qt.CursorMoveStyle LogicalMoveStyle=0 VisualMoveStyle
+E Qt.CursorShape ArrowCursor=0 BitmapCursor=24 BlankCursor=10 BusyCursor=16 ClosedHandCursor=18 CrossCursor=2 CustomCursor=25 DragCopyCursor=19 DragLinkCursor=21 DragMoveCursor=20 ForbiddenCursor=14 IBeamCursor=4 LastCursor=21 OpenHandCursor=17 PointingHandCursor=13 SizeAllCursor=9 SizeBDiagCursor=7 SizeFDiagCursor SizeHorCursor=6 SizeVerCursor=5 SplitHCursor=12 SplitVCursor=11 UpArrowCursor=1 WaitCursor=3 WhatsThisCursor=15
+E Qt.DateFormat DefaultLocaleLongDate=7 DefaultLocaleShortDate=6 ISODate=1 ISODateWithMs=9 LocalDate=2 LocaleDate RFC2822Date=8 SystemLocaleDate=2 SystemLocaleLongDate=5 SystemLocaleShortDate=4 TextDate=0
+E Qt.DayOfWeek Friday=5 Monday=1 Saturday=6 Sunday Thursday=4 Tuesday=2 Wednesday
+E Qt.DockWidgetArea* AllDockWidgetAreas=15 BottomDockWidgetArea=8 DockWidgetArea_Mask=15 LeftDockWidgetArea=1 NoDockWidgetArea=0 RightDockWidgetArea=2 TopDockWidgetArea=4
+E Qt.DropAction* ActionMask=255 CopyAction=1 IgnoreAction=0 LinkAction=4 MoveAction=2 TargetMoveAction=32770
+E Qt.Edge* BottomEdge=8 LeftEdge=2 RightEdge=4 TopEdge=1
+E Qt.EnterKeyType EnterKeyDefault=0 EnterKeyDone=2 EnterKeyGo EnterKeyNext=6 EnterKeyPrevious EnterKeyReturn=1 EnterKeySearch=5 EnterKeySend=4
+E Qt.EventPriority HighEventPriority=1 LowEventPriority=-1 NormalEventPriority
+E Qt.FillRule OddEvenFill=0 WindingFill
+E Qt.FindChildOption* FindChildrenRecursively=1 FindDirectChildrenOnly=0
+E Qt.FocusPolicy* ClickFocus=2 NoFocus=0 StrongFocus=11 TabFocus=1 WheelFocus=15
+E Qt.FocusReason ActiveWindowFocusReason=3 BacktabFocusReason=2 MenuBarFocusReason=6 MouseFocusReason=0 NoFocusReason=8 OtherFocusReason=7 PopupFocusReason=4 ShortcutFocusReason TabFocusReason=1
+E Qt.GestureFlag* DontStartGestureOnChildren=1 IgnoredGesturesPropagateToParent=4 ReceivePartialGestures=2
+E Qt.GestureState GestureCanceled=4 GestureFinished=3 GestureStarted=1 GestureUpdated
+E Qt.GestureType CustomGesture=256 PanGesture=3 PinchGesture SwipeGesture TapAndHoldGesture=2 TapGesture=1
+E Qt.GlobalColor black=2 blue=9 color0=0 color1 cyan=10 darkBlue=15 darkCyan darkGray=4 darkGreen=14 darkMagenta=17 darkRed=13 darkYellow=18 gray=5 green=8 lightGray=6 magenta=11 red=7 transparent=19 white=3 yellow=12
+E Qt.HighDpiScaleFactorRoundingPolicy Ceil=2 Floor PassThrough=5 Round=1 RoundPreferFloor=4
+E Qt.HitTestAccuracy ExactHit=0 FuzzyHit
+E Qt.ImageConversionFlag* AutoColor=0 AutoDither=0 AvoidDither=128 ColorOnly=3 DiffuseAlphaDither=8 DiffuseDither=0 MonoOnly=2 NoFormatConversion=512 NoOpaqueDetection=256 OrderedAlphaDither=4 OrderedDither=16 PreferDither=64 ThresholdAlphaDither=0 ThresholdDither=32
+E Qt.InputMethodHint* ImhDate=128 ImhDialableCharactersOnly=1048576 ImhDigitsOnly=65536 ImhEmailCharactersOnly=2097152 ImhExclusiveInputMask=-65536 ImhFormattedNumbersOnly=131072 ImhHiddenText=1 ImhLatinOnly=8388608 ImhLowercaseOnly=524288 ImhMultiLine=1024 ImhNoAutoUppercase=4 ImhNoEditMenu=2048 ImhNoPredictiveText=64 ImhNoTextHandles=4096 ImhNone=0 ImhPreferLatin=512 ImhPreferLowercase=32 ImhPreferNumbers=8 ImhPreferUppercase=16 ImhSensitiveData=2 ImhTime=256 ImhUppercaseOnly=262144 ImhUrlCharactersOnly=4194304
+E Qt.InputMethodQuery* ImAbsolutePosition=1024 ImAnchorPosition=128 ImAnchorRectangle=16384 ImCurrentSelection=32 ImCursorPosition=8 ImCursorRectangle=2 ImEnabled=1 ImEnterKeyType=8192 ImFont=4 ImHints=256 ImInputItemClipRectangle=32768 ImMaximumTextLength=64 ImMicroFocus=2 ImPlatformData=-2147483648 ImPreferredLanguage=512 ImQueryAll=-1 ImQueryInput=16570 ImSurroundingText=16 ImTextAfterCursor=4096 ImTextBeforeCursor=2048 ImReadOnly=65536
+E Qt.ItemDataRole AccessibleDescriptionRole=12 AccessibleTextRole=11 BackgroundColorRole=8 BackgroundRole=8 CheckStateRole=10 DecorationRole=1 DisplayRole=0 EditRole=2 FontRole=6 ForegroundRole=9 InitialSortOrderRole=14 SizeHintRole=13 StatusTipRole=4 TextAlignmentRole=7 TextColorRole=9 ToolTipRole=3 UserRole=256 WhatsThisRole=5 RangeModelAdapterRole=41
+E Qt.ItemFlag* ItemIsAutoTristate=64 ItemIsDragEnabled=4 ItemIsDropEnabled=8 ItemIsEditable=2 ItemIsEnabled=32 ItemIsSelectable=1 ItemIsTristate=64 ItemIsUserCheckable=16 ItemIsUserTristate=256 ItemNeverHasChildren=128 NoItemFlags=0
+E Qt.ItemSelectionMode ContainsItemBoundingRect=2 ContainsItemShape=0 IntersectsItemBoundingRect=3 IntersectsItemShape=1
+E Qt.ItemSelectionOperation AddToSelection=1 ReplaceSelection=0
+E Qt.Key Key_0=48 Key_1 Key_2 Key_3 Key_4 Key_5 Key_6 Key_7 Key_8 Key_9 Key_A=65 Key_AE=198 Key_Aacute=193 Key_Acircumflex Key_AddFavorite=16777408 Key_Adiaeresis=196 Key_Agrave=192 Key_Alt=16777251 Key_AltGr=16781571 Key_Ampersand=38 Key_Any=32 Key_Apostrophe=39 Key_ApplicationLeft=16777415 Key_ApplicationRight Key_Aring=197 Key_AsciiCircum=94 Key_AsciiTilde=126 Key_Asterisk=42 Key_At=64 Key_Atilde=195 Key_AudioCycleTrack=16777478 Key_AudioForward=16777474 Key_AudioRandomPlay=16777476 Key_AudioRepeat=16777475 Key_AudioRewind=16777413 Key_Away=16777464 Key_B=66 Key_Back=16777313 Key_BackForward=16777414 Key_Backslash=92 Key_Backspace=16777219 Key_Backtab=16777218 Key_Bar=124 Key_BassBoost=16777331 Key_BassDown=16777333 Key_BassUp=16777332 Key_Battery=16777470 Key_Blue=16777495 Key_Bluetooth=16777471 Key_Book=16777417 Key_BraceLeft=123 Key_BraceRight=125 Key_BracketLeft=91 Key_BracketRight=93 Key_BrightnessAdjust=16777410 Key_C=67 Key_CD=16777418 Key_Calculator Key_Calendar=16777444 Key_Call=17825796 Key_Camera=17825824 Key_CameraFocus Key_Cancel=16908289 Key_CapsLock=16777252 Key_Ccedilla=199 Key_ChannelDown=16777497 Key_ChannelUp=16777496 Key_Clear=16777227 Key_ClearGrab=16777421 Key_Close Key_Codeinput=16781623 Key_Colon=58 Key_Comma=44 Key_Community=16777412 Key_Context1=17825792 Key_Context2 Key_Context3 Key_Context4 Key_ContrastAdjust=16777485 Key_Control=16777249 Key_Copy=16777423 Key_Cut Key_D=68 Key_DOS=16777426 Key_Dead_A=16781953 Key_Dead_Abovecomma=16781924 Key_Dead_Abovedot=16781910 Key_Dead_Abovereversedcomma=16781925 Key_Dead_Abovering=16781912 Key_Dead_Acute=16781905 Key_Dead_Belowbreve=16781931 Key_Dead_Belowcircumflex=16781929 Key_Dead_Belowcomma=16781934 Key_Dead_Belowdiaeresis=16781932 Key_Dead_Belowdot=16781920 Key_Dead_Belowmacron=16781928 Key_Dead_Belowring=16781927 Key_Dead_Belowtilde=16781930 Key_Dead_Breve=16781909 Key_Dead_Capital_Schwa=16781963 Key_Dead_Caron=16781914 Key_Dead_Cedilla Key_Dead_Circumflex=16781906 Key_Dead_Currency=16781935 Key_Dead_Diaeresis=16781911 Key_Dead_Doubleacute=16781913 Key_Dead_Doublegrave=16781926 Key_Dead_E=16781955 Key_Dead_Grave=16781904 Key_Dead_Greek=16781964 Key_Dead_Hook=16781921 Key_Dead_Horn Key_Dead_I=16781957 Key_Dead_Invertedbreve=16781933 Key_Dead_Iota=16781917 Key_Dead_Macron=16781908 Key_Dead_O=16781959 Key_Dead_Ogonek=16781916 Key_Dead_Semivoiced_Sound=16781919 Key_Dead_Small_Schwa=16781962 Key_Dead_Stroke=16781923 Key_Dead_Tilde=16781907 Key_Dead_U=16781961 Key_Dead_Voiced_Sound=16781918 Key_Dead_a=16781952 Key_Dead_e=16781954 Key_Dead_i=16781956 Key_Dead_o=16781958 Key_Dead_u=16781960 Key_Delete=16777223 Key_Direction_L=16777305 Key_Direction_R=16777312 Key_Display=16777425 Key_Documents=16777427 Key_Dollar=36 Key_Down=16777237 Key_E=69 Key_ETH=208 Key_Eacute=201 Key_Ecircumflex Key_Ediaeresis Key_Egrave=200 Key_Eisu_Shift=16781615 Key_Eisu_toggle Key_Eject=16777401 Key_End=16777233 Key_Enter=16777221 Key_Equal=61 Key_Escape=16777216 Key_Excel=16777428 Key_Exclam=33 Key_Execute=16908291 Key_Exit=16908298 Key_Explorer=16777429 Key_F=70 Key_F1=16777264 Key_F10=16777273 Key_F11 Key_F12 Key_F13 Key_F14 Key_F15 Key_F16 Key_F17 Key_F18 Key_F19 Key_F2=16777265 Key_F20=16777283 Key_F21 Key_F22 Key_F23 Key_F24 Key_F25 Key_F26 Key_F27 Key_F28 Key_F29 Key_F3=16777266 Key_F30=16777293 Key_F31 Key_F32 Key_F33 Key_F34 Key_F35 Key_F4=16777267 Key_F5 Key_F6 Key_F7 Key_F8 Key_F9 Key_Favorites=16777361 Key_Finance=16777411 Key_Find=16777506 Key_Flip=17825798 Key_Forward=16777314 Key_G=71 Key_Game=16777430 Key_Go Key_Greater=62 Key_Green=16777493 Key_Guide=16777498 Key_H=72 Key_Hangul=16781617 Key_Hangul_Banja=16781625 Key_Hangul_End=16781619 Key_Hangul_Hanja Key_Hangul_Jamo Key_Hangul_Jeonja=16781624 Key_Hangul_PostHanja=16781627 Key_Hangul_PreHanja=16781626 Key_Hangul_Romaja=16781622 Key_Hangul_Special=16781631 Key_Hangul_Start=16781618 Key_Hangup=17825797 Key_Hankaku=16781609 Key_Help=16777304 Key_Henkan=16781603 Key_Hibernate=16777480 Key_Hiragana=16781605 Key_Hiragana_Katakana=16781607 Key_History=16777407 Key_Home=16777232 Key_HomePage=16777360 Key_HotLinks=16777409 Key_Hyper_L=16777302 Key_Hyper_R Key_I=73 Key_Iacute=205 Key_Icircumflex Key_Idiaeresis Key_Igrave=204 Key_Info=16777499 Key_Insert=16777222 Key_J=74 Key_K Key_Kana_Lock=16781613 Key_Kana_Shift Key_Kanji=16781601 Key_Katakana=16781606 Key_KeyboardBrightnessDown=16777398 Key_KeyboardBrightnessUp=16777397 Key_KeyboardLightOnOff=16777396 Key_L=76 Key_LastNumberRedial=17825801 Key_Launch0=16777378 Key_Launch1 Key_Launch2 Key_Launch3 Key_Launch4 Key_Launch5 Key_Launch6 Key_Launch7 Key_Launch8 Key_Launch9 Key_LaunchA Key_LaunchB Key_LaunchC Key_LaunchD Key_LaunchE Key_LaunchF Key_LaunchG=16777486 Key_LaunchH Key_LaunchMail=16777376 Key_LaunchMedia Key_Left=16777234 Key_Less=60 Key_LightBulb=16777405 Key_LogOff=16777433 Key_M=77 Key_MailForward=16777467 Key_Market=16777434 Key_Massyo=16781612 Key_MediaLast=16842751 Key_MediaNext=16777347 Key_MediaPause=16777349 Key_MediaPlay=16777344 Key_MediaPrevious=16777346 Key_MediaRecord=16777348 Key_MediaStop=16777345 Key_MediaTogglePlayPause=16777350 Key_Meeting=16777435 Key_Memo=16777404 Key_Menu=16777301 Key_MenuKB=16777436 Key_MenuPB Key_Messenger=16777465 Key_Meta=16777250 Key_MicMute=16777491 Key_MicVolumeDown=16777502 Key_MicVolumeUp=16777501 Key_Minus=45 Key_Mode_switch=16781694 Key_MonBrightnessDown=16777395 Key_MonBrightnessUp=16777394 Key_Muhenkan=16781602 Key_Multi_key=16781600 Key_MultipleCandidate=16781629 Key_Music=16777469 Key_MySites=16777438 Key_N=78 Key_New=16777504 Key_News=16777439 Key_No=16842754 Key_Ntilde=209 Key_NumLock=16777253 Key_NumberSign=35 Key_O=79 Key_Oacute=211 Key_Ocircumflex Key_Odiaeresis=214 Key_OfficeHome=16777440 Key_Ograve=210 Key_Ooblique=216 Key_Open=16777505 Key_OpenUrl=16777364 Key_Option=16777441 Key_Otilde=213 Key_P=80 Key_PageDown=16777239 Key_PageUp=16777238 Key_ParenLeft=40 Key_ParenRight Key_Paste=16777442 Key_Pause=16777224 Key_Percent=37 Key_Period=46 Key_Phone=16777443 Key_Pictures=16777468 Key_Play=16908293 Key_Plus=43 Key_PowerDown=16777483 Key_PowerOff=16777399 Key_PreviousCandidate=16781630 Key_Print=16777225 Key_Printer=16908290 Key_Q=81 Key_Question=63 Key_QuoteDbl=34 Key_QuoteLeft=96 Key_R=82 Key_Red=16777492 Key_Redo=16777508 Key_Refresh=16777316 Key_Reload=16777446 Key_Reply=16777445 Key_Return=16777220 Key_Right=16777236 Key_Romaji=16781604 Key_RotateWindows=16777447 Key_RotationKB=16777449 Key_RotationPB=16777448 Key_S=83 Key_Save=16777450 Key_ScreenSaver=16777402 Key_ScrollLock=16777254 Key_Search=16777362 Key_Select=16842752 Key_Semicolon=59 Key_Send=16777451 Key_Settings=16777500 Key_Shift=16777248 Key_Shop=16777406 Key_SingleCandidate=16781628 Key_Slash=47 Key_Sleep=16908292 Key_Space=32 Key_Spell=16777452 Key_SplitScreen Key_Standby=16777363 Key_Stop=16777315 Key_Subtitle=16777477 Key_Super_L=16777299 Key_Super_R Key_Support=16777454 Key_Suspend=16777484 Key_SysReq=16777226 Key_T=84 Key_THORN=222 Key_Tab=16777217 Key_TaskPane=16777455 Key_Terminal Key_Time=16777479 Key_ToDoList=16777420 Key_ToggleCallHangup=17825799 Key_Tools=16777457 Key_TopMenu=16777482 Key_TouchpadOff=16777490 Key_TouchpadOn=16777489 Key_TouchpadToggle=16777488 Key_Touroku=16781611 Key_Travel=16777458 Key_TrebleDown=16777335 Key_TrebleUp=16777334 Key_U=85 Key_UWB=16777473 Key_Uacute=218 Key_Ucircumflex Key_Udiaeresis Key_Ugrave=217 Key_Underscore=95 Key_Undo=16777507 Key_Up=16777235 Key_V=86 Key_Video=16777459 Key_View=16777481 Key_VoiceDial=17825800 Key_VolumeDown=16777328 Key_VolumeMute Key_VolumeUp Key_W=87 Key_WLAN=16777472 Key_WWW=16777403 Key_WakeUp=16777400 Key_WebCam=16777466 Key_Word=16777460 Key_X=88 Key_Xfer=16777461 Key_Y=89 Key_Yacute=221 Key_Yellow=16777494 Key_Yes=16842753 Key_Z=90 Key_Zenkaku=16781608 Key_Zenkaku_Hankaku=16781610 Key_Zoom=16908294 Key_ZoomIn=16777462 Key_ZoomOut Key_acute=180 Key_brokenbar=166 Key_cedilla=184 Key_cent=162 Key_copyright=169 Key_currency=164 Key_degree=176 Key_diaeresis=168 Key_division=247 Key_exclamdown=161 Key_guillemotleft=171 Key_guillemotright=187 Key_hyphen=173 Key_iTouch=16777432 Key_macron=175 Key_masculine=186 Key_mu=181 Key_multiply=215 Key_nobreakspace=160 Key_notsign=172 Key_onehalf=189 Key_onequarter=188 Key_onesuperior=185 Key_ordfeminine=170 Key_paragraph=182 Key_periodcentered Key_plusminus=177 Key_questiondown=191 Key_registered=174 Key_section=167 Key_ssharp=223 Key_sterling=163 Key_threequarters=190 Key_threesuperior=179 Key_twosuperior=178 Key_unknown=33554431 Key_ydiaeresis=255 Key_yen=165 Key_Dead_Lowline=16781968 Key_Dead_Aboveverticalline Key_Dead_Belowverticalline Key_Dead_Longsolidusoverlay Key_micro=181 Key_Keyboard=16777503
+E Qt.KeyboardModifier* AltModifier=134217728 ControlModifier=67108864 GroupSwitchModifier=1073741824 KeyboardModifierMask=-33554432 KeypadModifier=536870912 MetaModifier=268435456 NoModifier=0 ShiftModifier=33554432
+E Qt.LayoutDirection LayoutDirectionAuto=2 LeftToRight=0 RightToLeft
+E Qt.MaskMode MaskInColor=0 MaskOutColor
+E Qt.MatchFlag* MatchCaseSensitive=16 MatchContains=1 MatchEndsWith=3 MatchExactly=0 MatchFixedString=8 MatchRecursive=64 MatchRegExp=4 MatchRegularExpression=9 MatchStartsWith=2 MatchWildcard=5 MatchWrap=32
+E Qt.Modifier* ALT=134217728 CTRL=67108864 META=268435456 MODIFIER_MASK=-33554432 SHIFT=33554432 UNICODE_ACCEL=0
+E Qt.MouseButton* AllButtons=134217727 BackButton=8 ExtraButton1=8 ExtraButton10=4096 ExtraButton11=8192 ExtraButton12=16384 ExtraButton13=32768 ExtraButton14=65536 ExtraButton15=131072 ExtraButton16=262144 ExtraButton17=524288 ExtraButton18=1048576 ExtraButton19=2097152 ExtraButton2=16 ExtraButton20=4194304 ExtraButton21=8388608 ExtraButton22=16777216 ExtraButton23=33554432 ExtraButton24=67108864 ExtraButton3=32 ExtraButton4=64 ExtraButton5=128 ExtraButton6=256 ExtraButton7=512 ExtraButton8=1024 ExtraButton9=2048 ForwardButton=16 LeftButton=1 MidButton=4 MiddleButton=4 NoButton=0 RightButton=2 TaskButton=32 XButton1=8 XButton2=16
+E Qt.MouseEventFlag* MouseEventCreatedDoubleClick=1
+E Qt.MouseEventSource MouseEventNotSynthesized=0 MouseEventSynthesizedByApplication=3 MouseEventSynthesizedByQt=2 MouseEventSynthesizedBySystem=1
+E Qt.NativeGestureType BeginNativeGesture=0 EndNativeGesture PanNativeGesture RotateNativeGesture=5 SmartZoomNativeGesture=4 SwipeNativeGesture=6 ZoomNativeGesture=3
+E Qt.NavigationMode NavigationModeCursorAuto=3 NavigationModeCursorForceVisible NavigationModeKeypadDirectional=2 NavigationModeKeypadTabOrder=1 NavigationModeNone=0
+E Qt.Orientation* Horizontal=1 Vertical
+E Qt.PenCapStyle FlatCap=0 MPenCapStyle=48 RoundCap=32 SquareCap=16
+E Qt.PenJoinStyle BevelJoin=64 MPenJoinStyle=448 MiterJoin=0 RoundJoin=128 SvgMiterJoin=256
+E Qt.PenStyle CustomDashLine=6 DashDotDotLine=5 DashDotLine=4 DashLine=2 DotLine MPenStyle=15 NoPen=0 SolidLine
+E Qt.ScreenOrientation* InvertedLandscapeOrientation=8 InvertedPortraitOrientation=4 LandscapeOrientation=2 PortraitOrientation=1 PrimaryOrientation=0
+E Qt.ScrollBarPolicy ScrollBarAlwaysOff=1 ScrollBarAlwaysOn ScrollBarAsNeeded=0
+E Qt.ScrollPhase NoScrollPhase=0 ScrollBegin ScrollEnd=3 ScrollMomentum ScrollUpdate=2
+E Qt.ShortcutContext ApplicationShortcut=2 WidgetShortcut=0 WidgetWithChildrenShortcut=3 WindowShortcut=1
+E Qt.SizeHint MaximumSize=2 MinimumDescent MinimumSize=0 PreferredSize
+E Qt.SizeMode AbsoluteSize=0 RelativeSize
+E Qt.SortOrder AscendingOrder=0 DescendingOrder
+E Qt.TabFocusBehavior NoTabFocus=0 TabFocusAllControls=255 TabFocusListControls=2 TabFocusTextControls=1
+E Qt.TextElideMode ElideLeft=0 ElideMiddle=2 ElideNone ElideRight=1
+E Qt.TextFlag* TextDontClip=512 TextDontPrint=16384 TextExpandTabs=1024 TextHideMnemonic=32768 TextIncludeTrailingSpaces=134217728 TextJustificationForced=65536 TextShowMnemonic=2048 TextSingleLine=256 TextWordWrap=4096 TextWrapAnywhere=8192
+E Qt.TextFormat AutoText=2 MarkdownText PlainText=0 RichText
+E Qt.TextInteractionFlag* LinksAccessibleByKeyboard=8 LinksAccessibleByMouse=4 NoTextInteraction=0 TextBrowserInteraction=13 TextEditable=16 TextEditorInteraction=19 TextSelectableByKeyboard=2 TextSelectableByMouse=1
+E Qt.TileRule RepeatTile=1 RoundTile StretchTile=0
+E Qt.TimeSpec LocalTime=0 OffsetFromUTC=2 TimeZone UTC=1
+E Qt.TimerType CoarseTimer=1 PreciseTimer=0 VeryCoarseTimer=2
+E Qt.ToolBarArea* AllToolBarAreas=15 BottomToolBarArea=8 LeftToolBarArea=1 NoToolBarArea=0 RightToolBarArea=2 ToolBarArea_Mask=15 TopToolBarArea=4
+E Qt.ToolButtonStyle ToolButtonFollowStyle=4 ToolButtonIconOnly=0 ToolButtonTextBesideIcon=2 ToolButtonTextOnly=1 ToolButtonTextUnderIcon=3
+E Qt.TouchPointState* TouchPointMoved=2 TouchPointPressed=1 TouchPointReleased=8 TouchPointStationary=4 TouchPointUnknownState=0
+E Qt.TransformationMode FastTransformation=0 SmoothTransformation
+E Qt.UIEffect UI_AnimateCombo=3 UI_AnimateMenu=1 UI_AnimateToolBox=6 UI_AnimateTooltip=4 UI_FadeMenu=2 UI_FadeTooltip=5 UI_General=0
+E Qt.WhiteSpaceMode WhiteSpaceModeUndefined=-1 WhiteSpaceNoWrap=2 WhiteSpaceNormal=0 WhiteSpacePre
+E Qt.WidgetAttribute WA_AcceptDrops=78 WA_AcceptTouchEvents=121 WA_AlwaysShowToolTips=84 WA_AlwaysStackOnTop=128 WA_AttributeCount=132 WA_ContentsMarginsRespectsSafeArea=130 WA_CustomWhatsThis=47 WA_DeleteOnClose=55 WA_Disabled=0 WA_DontCreateNativeAncestors=101 WA_DontShowOnScreen=103 WA_ForceDisabled=32 WA_ForceUpdatesDisabled=59 WA_GrabbedShortcut=50 WA_GroupLeader=72 WA_Hover=74 WA_InputMethodEnabled=14 WA_InputMethodTransparent=75 WA_InvalidSize=45 WA_KeyCompression=33 WA_KeyboardFocusChange=77 WA_LaidOut=7 WA_LayoutOnEntireRect=48 WA_LayoutUsesWidgetRect=92 WA_MSWindowsUseDirect3D=94 WA_MacAlwaysShowToolWindow=96 WA_MacBrushedMetal=46 WA_MacFrameworkScaled=117 WA_MacMetalStyle=46 WA_MacMiniSize=91 WA_MacNoClickThrough=12 WA_MacNoShadow=127 WA_MacNormalSize=89 WA_MacOpaqueSizeGrip=85 WA_MacShowFocusRect=88 WA_MacSmallSize=90 WA_MacVariableSize=102 WA_Mapped=11 WA_MouseNoMask=71 WA_MouseTracking=2 WA_Moved=43 WA_NativeWindow=100 WA_NoChildEventsForParent=58 WA_NoChildEventsFromChildren=39 WA_NoMousePropagation=73 WA_NoMouseReplay=54 WA_NoSystemBackground=9 WA_NoX11EventCompression=81 WA_OpaquePaintEvent=4 WA_OutsideWSRange=49 WA_PaintOnScreen=8 WA_PaintUnclipped=52 WA_PendingMoveEvent=34 WA_PendingResizeEvent WA_PendingUpdate=44 WA_QuitOnClose=76 WA_Resized=42 WA_RightToLeft=56 WA_SetCursor=38 WA_SetFont=37 WA_SetLayoutDirection=57 WA_SetLocale=87 WA_SetPalette=36 WA_SetStyle=86 WA_SetWindowIcon=53 WA_ShowWithoutActivating=98 WA_StaticContents=5 WA_StyleSheet=97 WA_StyleSheetTarget=131 WA_StyledBackground=93 WA_TabletTracking=129 WA_TintedBackground=82 WA_TouchPadAcceptSingleTouchEvents=123 WA_TranslucentBackground=120 WA_TransparentForMouseEvents=51 WA_UnderMouse=1 WA_UpdatesDisabled=10 WA_WState_CompressKeys=61 WA_WState_ConfigPending=64 WA_WState_Created=60 WA_WState_ExplicitShowHide=69 WA_WState_Hidden=16 WA_WState_InPaintEvent=62 WA_WState_OwnSizePolicy=68 WA_WState_Polished=66 WA_WState_Reparented=63 WA_WState_Visible=15 WA_WindowModified=41 WA_WindowPropagation=80 WA_X11DoNotAcceptFocus=126 WA_X11NetWmWindowTypeCombo=115 WA_X11NetWmWindowTypeDND WA_X11NetWmWindowTypeDesktop=104 WA_X11NetWmWindowTypeDialog=110 WA_X11NetWmWindowTypeDock=105 WA_X11NetWmWindowTypeDropDownMenu=111 WA_X11NetWmWindowTypeMenu=107 WA_X11NetWmWindowTypeNotification=114 WA_X11NetWmWindowTypePopupMenu=112 WA_X11NetWmWindowTypeSplash=109 WA_X11NetWmWindowTypeToolBar=106 WA_X11NetWmWindowTypeToolTip=113 WA_X11NetWmWindowTypeUtility=108 WA_X11OpenGLOverlay=83
+E Qt.WindowFrameSection BottomLeftSection=8 BottomRightSection=6 BottomSection LeftSection=1 NoSection=0 RightSection=5 TitleBarArea=9 TopLeftSection=2 TopRightSection=4 TopSection=3
+E Qt.WindowModality ApplicationModal=2 NonModal=0 WindowModal
+E Qt.WindowState* WindowActive=8 WindowFullScreen=4 WindowMaximized=2 WindowMinimized=1 WindowNoState=0
+E Qt.WindowType* BypassGraphicsProxyWidget=536870912 BypassWindowManagerHint=1024 CoverWindow=65 CustomizeWindowHint=33554432 Desktop=17 Dialog=3 Drawer=7 ForeignWindow=33 FramelessWindowHint=2048 MSWindowsFixedSizeDialogHint=256 MSWindowsOwnDC=512 MacWindowToolBarButtonHint=268435456 MaximizeUsingFullscreenGeometryHint=4194304 NoDropShadowWindowHint=1073741824 Popup=9 Sheet=5 SplashScreen=15 SubWindow=18 Tool=11 ToolTip=13 Widget=0 Window WindowCloseButtonHint=134217728 WindowContextHelpButtonHint=65536 WindowDoesNotAcceptFocus=2097152 WindowFullscreenButtonHint=-2147483648 WindowMaximizeButtonHint=32768 WindowMinMaxButtonsHint=49152 WindowMinimizeButtonHint=16384 WindowOverridesSystemGestures=1048576 WindowShadeButtonHint=131072 WindowStaysOnBottomHint=67108864 WindowStaysOnTopHint=262144 WindowSystemMenuHint=8192 WindowTitleHint=4096 WindowTransparentForInput=524288 WindowType_Mask=255 X11BypassWindowManagerHint=1024 ExpandedClientAreaHint=4194304 NoTitleBarBackgroundHint=8388608
+E QFileDevice.FileError AbortError=6 CopyError=14 FatalError=3 NoError=0 OpenError=5 PermissionsError=13 PositionError=11 ReadError=1 RemoveError=9 RenameError ResizeError=12 ResourceError=4 TimeOutError=7 UnspecifiedError WriteError=2
+E QFileDevice.FileHandleFlag* AutoCloseHandle=1 DontCloseHandle=0
+E QFileDevice.FileTime FileAccessTime=0 FileBirthTime FileMetadataChangeTime FileModificationTime
+E QFileDevice.MemoryMapFlags MapPrivateOption=1 NoOptions=0
+E QFileDevice.Permission* ExeGroup=16 ExeOther=1 ExeOwner=4096 ExeUser=256 ReadGroup=64 ReadOther=4 ReadOwner=16384 ReadUser=1024 WriteGroup=32 WriteOther=2 WriteOwner=8192 WriteUser=512
+E QPaintDevice.PaintDeviceMetric PdmDepth=6 PdmDevicePixelRatio=11 PdmDevicePixelRatioScaled PdmDpiX=7 PdmDpiY PdmHeight=2 PdmHeightMM=4 PdmNumColors PdmPhysicalDpiX=9 PdmPhysicalDpiY PdmWidth=1 PdmWidthMM=3 PdmDevicePixelRatioF_EncodedA=13 PdmDevicePixelRatioF_EncodedB
+E QStyleOption.OptionType SO_Button=2 SO_ComboBox=983044 SO_Complex=983040 SO_ComplexCustomBase=251658240 SO_CustomBase=3840 SO_Default=0 SO_DockWidget=9 SO_FocusRect=1 SO_Frame=5 SO_GraphicsItem=15 SO_GroupBox=983046 SO_Header=8 SO_MenuItem=4 SO_ProgressBar=6 SO_RubberBand=13 SO_SizeGrip=983047 SO_Slider=983041 SO_SpinBox SO_Tab=3 SO_TabBarBase=12 SO_TabWidgetFrame=11 SO_TitleBar=983045 SO_ToolBar=14 SO_ToolBox=7 SO_ToolButton=983043 SO_ViewItem=10
+E QStyleOption.StyleOptionType Type=0
+E QStyleOption.StyleOptionVersion Version=1
+E QgsColorScheme.SchemeFlag ShowInAllContexts=3 ShowInColorButtonMenu=2 ShowInColorDialog=1
+E QgsMergedFeatureRenderer.GeometryOperation InvertOnly=1 Merge=0 MergeAndInvert=2
+E QgsSnappingUtils.IndexingStrategy IndexAlwaysFull=0 IndexExtent=3 IndexHybrid=2 IndexNeverFull=1
+E QFileDevice.MemoryMapFlag* NoOptions=0 MapPrivateOption
+E QComboBox.LabelDrawingMode UseStyle=0 UseDelegate
+C QImage ^QPaintDevice
+C QAbstractGraphicsShapeItem UserType=65536
+C QAbstractItemView ^QAbstractScrollArea ^QPaintDevice
+C QAbstractScrollArea ^QPaintDevice
+C QAbstractSlider ^QPaintDevice
+C QAbstractSpinBox ^QPaintDevice
+C QCalendarWidget ^QPaintDevice
+C QColorDialog ^QPaintDevice ^QPaintDevice
+C QComboBox ^QPaintDevice ^QPaintDevice
+C QDateTimeEdit ^QAbstractSpinBox ^QPaintDevice ^QAbstractSpinBox ^QPaintDevice
+C QDialog ^QPaintDevice ^QPaintDevice
+C QDialogButtonBox ^QPaintDevice ^QPaintDevice
+C QDockWidget ^QPaintDevice ^QPaintDevice
+C QFileDialog ^QPaintDevice ^QPaintDevice
+C QFrame ^QPaintDevice ^QPaintDevice
+C QGraphicsEllipseItem UserType=65536
+C QGraphicsItem Type=1 UserType=65536
+C QGraphicsLineItem UserType=65536
+C QGraphicsPathItem UserType=65536
+C QGraphicsPixmapItem UserType=65536
+C QGraphicsPolygonItem UserType=65536
+C QGraphicsRectItem UserType=65536
+C QGraphicsSimpleTextItem UserType=65536
+C QGraphicsTextItem UserType=65536
+C QGraphicsView ^QAbstractScrollArea ^QPaintDevice
+C QHeaderView ^QAbstractItemView ^QAbstractScrollArea ^QFrame ^QPaintDevice
+C QInputDialog ^QPaintDevice
+C QLineEdit ^QPaintDevice ^QPaintDevice
+C QListView ^QAbstractScrollArea ^QPaintDevice
+C QMainWindow ^QPaintDevice
+C QMessageBox ^QPaintDevice
+C QPlainTextEdit ^QAbstractScrollArea ^QPaintDevice ^QAbstractScrollArea ^QPaintDevice
+C QProgressBar ^QPaintDevice ^QPaintDevice
+C QSlider ^QPaintDevice ^QPaintDevice
+C QStyleOptionViewItem ^QStyleOption
+C QTabWidget ^QPaintDevice
+C QTextEdit ^QAbstractScrollArea ^QPaintDevice ^QAbstractScrollArea ^QPaintDevice
+C QToolButton ^QPaintDevice ^QPaintDevice
+C QWidget ^QPaintDevice ^QPaintDevice
+C Qgis GpsConnectionStatus=Qgis.DeviceConnectionStatus PythonMacroMode=Qgis.PythonEmbeddedMode QGIS_VERSION_INT=34415 USER_CRS_START_ID=100000
+C QgsAction ActionType=Qgis.AttributeActionType Qgis.AttributeActionType>*
+C QgsAggregateCalculator Aggregate=Qgis.Aggregate Qgis.Aggregate>*
+C QgsArrowSymbolLayer ^QgsLineSymbolLayer
+C QgsClassificationEqualInterval MIN_PRECISION=-6
+C QgsClassificationJenks MIN_PRECISION=-6
+C QgsClassificationMethod MAX_PRECISION=15 MIN_PRECISION=-6
+C QgsClassificationPrettyBreaks MIN_PRECISION=-6
+C QgsClassificationQuantile MIN_PRECISION=-6
+C QgsClassificationStandardDeviation MIN_PRECISION=-6
+C QgsColorRampShader ClassificationMode=Qgis.ShaderClassificationMethod Type=Qgis.ShaderInterpolationMethod Qgis.ShaderClassificationMethod>* Qgis.ShaderInterpolationMethod>Discrete,Exact,Interpolated:0
+C QgsCoordinateReferenceSystem Format=Qgis.CrsDefinitionFormat IdentifierType=Qgis.CrsIdentifierType WktVariant=Qgis.CrsWktVariant Qgis.CrsDefinitionFormat>FormatProj:1,FormatWkt:0 Qgis.CrsIdentifierType>* Qgis.CrsWktVariant>WKT1_ESRI:1,WKT1_GDAL:0,WKT2_2015:2,WKT2_2015_SIMPLIFIED:3,WKT2_2018:4,WKT2_2018_SIMPLIFIED:5,WKT2_2019:4,WKT2_2019_SIMPLIFIED:5,WKT_PREFERRED:4,WKT_PREFERRED_GDAL:4,WKT_PREFERRED_SIMPLIFIED:5
+C QgsCoordinateTransform TransformDirection=Qgis.TransformDirection Qgis.TransformDirection>ForwardTransform:0,ReverseTransform:1
+C QgsCurve Orientation=Qgis.AngularDirection Qgis.AngularDirection>*
+C QgsDataProvider DataCapability=Qgis.DataItemProviderCapability ReadFlag=Qgis.DataProviderReadFlag Qgis.DataItemProviderCapability>Database:4,Dir:2,File:1,Net:8,NoDataCapabilities:0 Qgis.DataProviderReadFlag>FlagLoadDefaultStyle:4,FlagTrustDataSource:1,ForceReadOnly,ParallelThreadLoading,SkipCredentialsRequest,SkipFeatureCount,SkipFullScan,SkipGetExtent
+C QgsEditFormConfig EditorLayout=Qgis.AttributeFormLayout FeatureFormSuppress=Qgis.AttributeFormSuppression PythonInitCodeSource=Qgis.AttributeFormPythonInitCodeSource Qgis.AttributeFormPythonInitCodeSource>CodeSourceDialog:2,CodeSourceEnvironment:3,CodeSourceFile:1,CodeSourceNone:0 Qgis.AttributeFormLayout>GeneratedLayout:0,TabLayout:1,UiFileLayout:2 Qgis.AttributeFormSuppression>SuppressDefault:0,SuppressOff:2,SuppressOn:1
+C QgsFeatureRequest FilterType=Qgis.FeatureRequestFilterType Flag=Qgis.FeatureRequestFlag InvalidGeometryCheck=Qgis.InvalidGeometryCheck Qgis.FeatureRequestFlag>* Qgis.FeatureRequestFilterType>FilterExpression:2,FilterFid:1,FilterFids:3,FilterNone:0 Qgis.InvalidGeometryCheck>GeometryAbortOnInvalid:2,GeometryNoCheck:0,GeometrySkipInvalid:1
+C QgsFeatureSource FeatureAvailability=Qgis.FeatureAvailability SpatialIndexPresence=Qgis.SpatialIndexPresence Qgis.FeatureAvailability>* Qgis.SpatialIndexPresence>SpatialIndexNotPresent:1,SpatialIndexPresent:2,SpatialIndexUnknown:0
+C QgsFieldModel FieldRoles=QgsFieldModel.CustomRole
+C QgsFields FieldOrigin=Qgis.FieldOrigin Qgis.FieldOrigin>OriginEdit:3,OriginExpression:4,OriginJoin:2,OriginProvider:1,OriginUnknown:0
+C QgsGeometry BufferSide=Qgis.BufferSide EndCapStyle=Qgis.EndCapStyle JoinStyle=Qgis.JoinStyle OperationResult=Qgis.GeometryOperationResult ValidationMethod=Qgis.GeometryValidationEngine ValidityFlag=Qgis.GeometryValidityFlag Qgis.GeometryOperationResult>* Qgis.EndCapStyle>CapFlat:2,CapRound:1,CapSquare:3 Qgis.GeometryValidityFlag>FlagAllowSelfTouchingHoles:1 Qgis.JoinStyle>JoinStyleBevel:3,JoinStyleMiter:2,JoinStyleRound:1 Qgis.BufferSide>SideLeft:0,SideRight:1 Qgis.GeometryValidationEngine>ValidatorGeos:1,ValidatorQgisInternal:0
+C QgsGradientFillSymbolLayer GradientColorType=Qgis.GradientColorSource GradientCoordinateMode=Qgis.SymbolCoordinateReference GradientSpread=Qgis.GradientSpread GradientType=Qgis.GradientType Qgis.GradientColorSource>* Qgis.GradientType>* Qgis.SymbolCoordinateReference>* Qgis.GradientSpread>*
+C QgsGraduatedSymbolRenderer GraduatedMethod=Qgis.GraduatedMethod Qgis.GraduatedMethod>GraduatedColor:0,GraduatedSize:1
+C QgsLayerTreeModel ^QAbstractItemModel
+C QgsMapLayer LayerType=Qgis.LayerType Qgis.LayerType>AnnotationLayer:5,GroupLayer:7,MeshLayer:3,PluginLayer:2,PointCloudLayer:6,RasterLayer:1,TiledScene,VectorLayer:0,VectorTileLayer:4
+C QgsMapLayerModel ItemDataRole=QgsMapLayerModel.CustomRole
+C QgsMapLayerProxyModel Filter=Qgis.LayerFilter Qgis.LayerFilter>*
+C QgsMapSettings Flag=Qgis.MapSettingsFlag Qgis.MapSettingsFlag>AlwaysUseGlobalMasks,Antialiasing,DrawEditingInfo,DrawLabeling,DrawSelection,DrawSymbolBounds,ForceRasterMasks,ForceVectorOutput,HighQualityImageTransforms,LosslessImageRendering,RecordProfile,Render3DMap,RenderBlocking,RenderMapTile,RenderPartialOutput,RenderPreviewJob,SkipSymbolRendering,UseAdvancedEffects,UseRenderingOptimization
+C QgsMarkerSymbolLayer HorizontalAnchorPoint=Qgis.HorizontalAnchorPoint VerticalAnchorPoint=Qgis.VerticalAnchorPoint Qgis.VerticalAnchorPoint>Baseline,Bottom,Top,VCenter:1 Qgis.HorizontalAnchorPoint>HCenter:1,Left,Right
+C QgsPalLayerSettings AboveLine=2 BelowLine=4 MapOrientation=8 MultiLineAlign=Qgis.LabelMultiLineAlignment ObstacleType=QgsLabelObstacleSettings.ObstacleType OffsetType=Qgis.LabelOffsetType OnLine=1 Placement=Qgis.LabelPlacement PredefinedPointPosition=Qgis.LabelPredefinedPointPosition QuadrantPosition=Qgis.LabelQuadrantPosition SymbolAbove=1 SymbolBelow=2 SymbolLeftRight=0 UpsideDownLabels=Qgis.UpsideDownLabelHandling Qgis.LabelPlacement>AroundPoint,Curved,Free,Horizontal,Line,OrderedPositionsAroundPoint,OutsidePolygons,PerimeterCurved Qgis.LabelPredefinedPointPosition>* Qgis.LabelOffsetType>* Qgis.LabelMultiLineAlignment>MultiCenter:1,MultiFollowPlacement:3,MultiJustify:4,MultiLeft:0,MultiRight:2 QgsLabelObstacleSettings.ObstacleType>* Qgis.LabelQuadrantPosition>QuadrantAbove:1,QuadrantAboveLeft:0,QuadrantAboveRight:2,QuadrantBelow:7,QuadrantBelowLeft:6,QuadrantBelowRight:8,QuadrantLeft:3,QuadrantOver:4,QuadrantRight:5 Qgis.UpsideDownLabelHandling>ShowAll:2,ShowDefined:1,Upright:0
+C QgsProcessing SourceType=Qgis.ProcessingSourceType Qgis.ProcessingSourceType>TiledScene,TypeAnnotation:9,TypeFile:4,TypeMapLayer:-2,TypeMesh:6,TypePlugin:7,TypePointCloud:8,TypeRaster:3,TypeVector:5,TypeVectorAnyGeometry:-1,TypeVectorLine:1,TypeVectorPoint:0,TypeVectorPolygon:2,TypeVectorTile:10
+C QgsProcessingAlgorithm Flag=Qgis.ProcessingAlgorithmFlag PropertyAvailability=Qgis.ProcessingPropertyAvailability Qgis.ProcessingPropertyAvailability>* Qgis.ProcessingAlgorithmFlag>FlagCanCancel:16,FlagCustomException:1024,FlagDeprecated:6,FlagDisplayNameIsLiteral:128,FlagHideFromModeler:4,FlagHideFromToolbox:2,FlagKnownIssues:512,FlagNoThreading:64,FlagNotAvailableInStandaloneTool:8192,FlagPruneModelBranchesBasedOnAlgorithmResults:2048,FlagRequiresMatchingCrs:32,FlagRequiresProject:16384,FlagSkipGenericModelLogging:4096,FlagSupportsBatch:8,FlagSupportsInPlaceEdits:256,SecurityRisk
+C QgsProcessingContext LogLevel=Qgis.ProcessingLogLevel Qgis.ProcessingLogLevel>*
+C QgsProcessingFeatureSource Flag=Qgis.ProcessingFeatureSourceFlag Qgis.ProcessingFeatureSourceFlag>FlagSkipGeometryValidityChecks:2
+C QgsProcessingFeatureSourceDefinition Flag=Qgis.ProcessingFeatureSourceDefinitionFlag Qgis.ProcessingFeatureSourceDefinitionFlag>FlagCreateIndividualOutputPerInputFeature:2,FlagOverrideDefaultGeometryCheck:1
+C QgsProcessingParameterDateTime Type=Qgis.ProcessingDateTimeParameterDataType Qgis.ProcessingDateTimeParameterDataType>*
+C QgsProcessingParameterDefinition Flag=Qgis.ProcessingParameterFlag Qgis.ProcessingParameterFlag>FlagAdvanced:2,FlagHidden:4,FlagIsModelOutput:16,FlagOptional:8
+C QgsProcessingParameterField DataType=Qgis.ProcessingFieldParameterDataType Qgis.ProcessingFieldParameterDataType>*
+C QgsProcessingParameterFile Behavior=Qgis.ProcessingFileParameterBehavior Qgis.ProcessingFileParameterBehavior>*
+C QgsProcessingParameterNumber Type=Qgis.ProcessingNumberParameterType Qgis.ProcessingNumberParameterType>*
+C QgsProcessingParameterType ParameterFlag=Qgis.ProcessingParameterTypeFlag Qgis.ProcessingParameterTypeFlag>*
+C QgsProcessingProvider Flag=Qgis.ProcessingProviderFlag Qgis.ProcessingProviderFlag>FlagCompatibleWithVirtualRaster:4,FlagDeemphasiseSearchResults:2
+C QgsProject AvoidIntersectionsMode=Qgis.AvoidIntersectionsMode FileFormat=Qgis.ProjectFileFormat ReadFlag=Qgis.ProjectReadFlag Qgis.AvoidIntersectionsMode>* Qgis.ProjectReadFlag>DontLoadProjectStyles,DontUpgradeAnnotations,FlagDontLoad3DViews:16,FlagDontLoadLayouts:2,FlagDontResolveLayers:1,FlagDontStoreOriginalStyles:8,FlagTrustLayerMetadata:4,ForceReadOnlyLayers Qgis.ProjectFileFormat>*
+C QgsProperty Type=Qgis.PropertyType Qgis.PropertyType>ExpressionBasedProperty:3,FieldBasedProperty:2,InvalidProperty:0,StaticProperty:1
+C QgsRaster ColorInterpretation=Qgis.RasterColorInterpretation DrawingStyle=Qgis.RasterDrawingStyle IdentifyFormat=Qgis.RasterIdentifyFormat RasterBuildPyramids=Qgis.RasterBuildPyramidOption RasterPyramidsFormat=Qgis.RasterPyramidFormat Qgis.RasterColorInterpretation>AlphaBand,BlackBand,BlueBand,CoastalBand,ContinuousPalette,CyanBand,GrayIndex,GreenBand,HueBand,LWIRBand,LightnessBand,MWIRBand,MagentaBand,NIRBand,OtherIRBand,PaletteIndex,PanBand,RedBand,RedEdgeBand,SAR_C_Band,SAR_K_Band,SAR_Ka_Band,SAR_Ku_Band,SAR_L_Band,SAR_P_Band,SAR_S_Band,SAR_X_Band,SWIRBand,SaturationBand,TIRBand,UndefinedColorInterpretation:0,YCbCr_CbBand,YCbCr_CrBand,YCbCr_YBand,YellowBand Qgis.RasterIdentifyFormat>IdentifyFormatFeature:8,IdentifyFormatHtml:4,IdentifyFormatText:2,IdentifyFormatUndefined:0,IdentifyFormatValue:1 Qgis.RasterDrawingStyle>MultiBandColor,MultiBandSingleBandGray,MultiBandSingleBandPseudoColor,PalettedColor,PalettedMultiBandColor,PalettedSingleBandGray,PalettedSingleBandPseudoColor,SingleBandColorDataStyle:10,SingleBandGray,SingleBandPseudoColor,UndefinedDrawingStyle:0 Qgis.RasterBuildPyramidOption>PyramidsCopyExisting:2,PyramidsFlagNo:0,PyramidsFlagYes:1 Qgis.RasterPyramidFormat>PyramidsErdas:2,PyramidsGTiff:0,PyramidsInternal:1
+C QgsRasterBandStats Stats=Qgis.RasterBandStatistic Qgis.RasterBandStatistic>*
+C QgsRasterDataProvider ProviderCapability=Qgis.RasterProviderCapability ResamplingMethod=Qgis.RasterResamplingMethod Qgis.RasterResamplingMethod>* Qgis.RasterProviderCapability>DpiDependentData,NativeRasterAttributeTable,NoProviderCapabilities,ProviderHintBenefitsFromResampling,ProviderHintCanPerformProviderResampling,ReadLayerMetadata,ReloadData,WriteLayerMetadata
+C QgsRasterLayer LayerType=Qgis.RasterLayerType Qgis.RasterLayerType>ColorLayer:3,GrayOrUndefined,Multiband:2,Palette QgsContrastEnhancement.ContrastEnhancementAlgorithm>MULTIPLE_BAND_MULTI_BYTE_ENHANCEMENT_ALGORITHM:1,MULTIPLE_BAND_SINGLE_BYTE_ENHANCEMENT_ALGORITHM:0,SINGLE_BAND_ENHANCEMENT_ALGORITHM:1 Qgis.RasterRangeLimit>MULTIPLE_BAND_MULTI_BYTE_MIN_MAX_LIMITS:3,MULTIPLE_BAND_SINGLE_BYTE_MIN_MAX_LIMITS:1,SINGLE_BAND_MIN_MAX_LIMITS:1
+C QgsRasterMinMaxOrigin Extent=Qgis.RasterRangeExtent Limits=Qgis.RasterRangeLimit StatAccuracy=Qgis.RasterRangeAccuracy Qgis.RasterRangeLimit>CumulativeCut,MinMax:1,StdDev Qgis.RasterRangeExtent>CurrentCanvas:1,None_:0,UpdatedCanvas Qgis.RasterRangeAccuracy>*
+C QgsRasterRenderer NODATA_COLOR=0
+C QgsRelation RelationStrength=Qgis.RelationshipStrength RelationType=Qgis.RelationshipType Qgis.RelationshipStrength>* Qgis.RelationshipType>*
+C QgsRenderContext Flag=Qgis.RenderContextFlag TextRenderFormat=Qgis.TextRenderFormat Qgis.RenderContextFlag>AlwaysUseGlobalMasks,Antialiasing,ApplyClipAfterReprojection,ApplyScalingWorkaroundForTextRendering,DisableSymbolClippingToExtent,DrawEditingInfo,DrawSelection,DrawSymbolBounds,ForceVectorOutput,HighQualityImageTransforms,LosslessImageRendering,RecordProfile,Render3DMap,RenderBlocking,RenderLayerTree,RenderMapTile,RenderPartialOutput,RenderPreviewJob,RenderSymbolPreview,RenderingSubSymbol,SkipSymbolRendering,UseAdvancedEffects,UseRenderingOptimization Qgis.TextRenderFormat>PreferText,TextFormatAlwaysOutlines:0,TextFormatAlwaysText:1
+C QgsSimpleMarkerSymbolLayerBase Shape=Qgis.MarkerShape Qgis.MarkerShape>*
+C QgsSnappingConfig SnappingMode=Qgis.SnappingMode SnappingTypes=Qgis.SnappingType Qgis.SnappingMode>* Qgis.SnappingType>AreaFlag:4,CentroidFlag:8,LineEndpointFlag:32,MiddleOfSegmentFlag:16,NoSnapFlag:0,SegmentFlag:2,VertexFlag:1
+C QgsSpatialIndex ^QgsFeatureSink
+C QgsStatisticalSummary Statistic=Qgis.Statistic Qgis.Statistic>*
+C QgsStringUtils Capitalization=Qgis.Capitalization Qgis.Capitalization>*
+C QgsSymbol PreviewFlag=Qgis.SymbolPreviewFlag RenderHint=Qgis.SymbolRenderHint ScaleMethod=Qgis.ScaleMethod SymbolType=Qgis.SymbolType Qgis.SymbolRenderHint>* Qgis.SymbolType>* Qgis.SymbolPreviewFlag>* Qgis.ScaleMethod>*
+C QgsSymbolLayerUtils VertexMarkerType=Qgis.VertexMarkerType Qgis.VertexMarkerType>*
+C QgsTextFormat TextOrientation=Qgis.TextOrientation Qgis.TextOrientation>HorizontalOrientation:0,RotationBasedOrientation:2,VerticalOrientation:1
+C QgsUnitTypes AngleUnit=Qgis.AngleUnit AreaUnit=Qgis.AreaUnit DistanceUnit=Qgis.DistanceUnit DistanceUnitType=Qgis.DistanceUnitType LayoutUnit=Qgis.LayoutUnit LayoutUnitType=Qgis.LayoutUnitType RenderUnit=Qgis.RenderUnit SystemOfMeasurement=Qgis.SystemOfMeasurement TemporalUnit=Qgis.TemporalUnit UnitType=Qgis.UnitType VolumeUnit=Qgis.VolumeUnit Qgis.AngleUnit>AngleDegrees:0,AngleGon:2,AngleMilNATO:7,AngleMilliradiansSI:6,AngleMinutesOfArc:3,AngleRadians:1,AngleSecondsOfArc:4,AngleTurn:5,AngleUnknownUnit:8 Qgis.AreaUnit>AreaAcres:6,AreaHectares:5,AreaSquareCentimeters:9,AreaSquareDegrees:8,AreaSquareFeet:2,AreaSquareKilometers:1,AreaSquareMeters:0,AreaSquareMiles:4,AreaSquareMillimeters:10,AreaSquareNauticalMiles:7,AreaSquareYards:3,AreaUnknownUnit:12,SquareInches Qgis.DistanceUnit>ChainsBritishBenoit1895A,ChainsBritishBenoit1895B,ChainsBritishSears1922,ChainsBritishSears1922Truncated,ChainsClarkes,ChainsInternational,ChainsUSSurvey,DistanceCentimeters:7,DistanceDegrees:6,DistanceFeet:2,DistanceKilometers:1,DistanceMeters:0,DistanceMiles:5,DistanceMillimeters:8,DistanceNauticalMiles:3,DistanceUnknownUnit:49,DistanceYards:4,Fathoms,FeetBritish1865,FeetBritish1936,FeetBritishBenoit1895A,FeetBritishBenoit1895B,FeetBritishSears1922,FeetBritishSears1922Truncated,FeetClarkes,FeetGoldCoast,FeetIndian,FeetIndian1937,FeetIndian1962,FeetIndian1975,FeetUSSurvey,Inches,LinksBritishBenoit1895A,LinksBritishBenoit1895B,LinksBritishSears1922,LinksBritishSears1922Truncated,LinksClarkes,LinksInternational,LinksUSSurvey,MetersGermanLegal,MilesUSSurvey,YardsBritishBenoit1895A,YardsBritishBenoit1895B,YardsBritishSears1922,YardsBritishSears1922Truncated,YardsClarkes,YardsIndian,YardsIndian1937,YardsIndian1962,YardsIndian1975 Qgis.DistanceUnitType>Geographic,Standard,UnknownType:2 Qgis.SystemOfMeasurement>ImperialSystem:2,MetricSystem:1,USCSSystem:3,UnknownSystem:0 Qgis.LayoutUnit>LayoutCentimeters:1,LayoutFeet:4,LayoutInches:3,LayoutMeters:2,LayoutMillimeters:0,LayoutPicas:6,LayoutPixels:7,LayoutPoints:5 Qgis.LayoutUnitType>LayoutPaperUnits:0,LayoutScreenUnits:1 Qgis.RenderUnit>RenderInches:5,RenderMapUnits:1,RenderMetersInMapUnits:7,RenderMillimeters:0,RenderPercentage:3,RenderPixels:2,RenderPoints:4,RenderUnknownUnit:6 Qgis.TemporalUnit>TemporalCenturies:9,TemporalDays:4,TemporalDecades:8,TemporalHours:3,TemporalIrregularStep:10,TemporalMilliseconds:0,TemporalMinutes:2,TemporalMonths:6,TemporalSeconds:1,TemporalUnknownUnit:11,TemporalWeeks:5,TemporalYears:7 Qgis.UnitType>TypeArea:1,TypeDistance:0,TypeTemporal:4,TypeUnknown:3,TypeVolume:2 Qgis.VolumeUnit>VolumeBarrel:3,VolumeCubicCentimeter:8,VolumeCubicDecimeter:4,VolumeCubicDegrees:9,VolumeCubicFeet:1,VolumeCubicInch:7,VolumeCubicMeters:0,VolumeCubicYards:2,VolumeGallonUS:6,VolumeLiters:5,VolumeUnknownUnit:10
+C QgsVectorDataProvider Capability=Qgis.VectorProviderCapability FeatureCountState=Qgis.FeatureCountState Qgis.VectorProviderCapability>AddAttributes,AddFeatures,CancelSupport,ChangeAttributeValues,ChangeFeatures,ChangeGeometries,CircularGeometries,CreateAttributeIndex,CreateLabeling,CreateRenderer,CreateSpatialIndex,DeleteAttributes,DeleteFeatures,EditingCapabilities,FastTruncate,FeatureSymbology,NoCapabilities,ReadLayerMetadata,ReloadData,RenameAttributes,SelectAtId,SelectEncoding,SimplifyGeometries,SimplifyGeometriesWithTopologicalValidation,TransactionSupport,WriteLayerMetadata Qgis.FeatureCountState>* ^QgsFeatureSink
+C QgsVectorFileWriter SymbologyExport=Qgis.FeatureSymbologyExport Qgis.FeatureSymbologyExport>FeatureSymbology:1,NoSymbology,SymbolLayerSymbology:2
+C QgsVectorLayer EditResult=Qgis.VectorEditResult SelectBehavior=Qgis.SelectBehavior VertexMarkerType=Qgis.VertexMarkerType Qgis.SelectBehavior>* Qgis.VertexMarkerType>* Qgis.VectorEditResult>* ^QgsFeatureSink ^QgsFeatureSink
+C QgsVertexId VertexType=Qgis.VertexType Qgis.VertexType>CurveVertex:2,SegmentVertex:1
+C QgsWkbTypes GeometryType=Qgis.GeometryType Type=Qgis.WkbType Qgis.WkbType>CircularString,CircularStringM,CircularStringZ,CircularStringZM,CompoundCurve,CompoundCurveM,CompoundCurveZ,CompoundCurveZM,CurvePolygon,CurvePolygonM,CurvePolygonZ,CurvePolygonZM,GeometryCollection,GeometryCollectionM,GeometryCollectionZ,GeometryCollectionZM,LineString,LineString25D,LineStringM,LineStringZ,LineStringZM,MultiCurve,MultiCurveM,MultiCurveZ,MultiCurveZM,MultiLineString,MultiLineString25D,MultiLineStringM,MultiLineStringZ,MultiLineStringZM,MultiPoint,MultiPoint25D,MultiPointM,MultiPointZ,MultiPointZM,MultiPolygon,MultiPolygon25D,MultiPolygonM,MultiPolygonZ,MultiPolygonZM,MultiSurface,MultiSurfaceM,MultiSurfaceZ,MultiSurfaceZM,NoGeometry,Point,Point25D,PointM,PointZ,PointZM,Polygon,Polygon25D,PolygonM,PolygonZ,PolygonZM,PolyhedralSurface,PolyhedralSurfaceM,PolyhedralSurfaceZ,PolyhedralSurfaceZM,TIN,TINM,TINZ,TINZM,Triangle,TriangleM,TriangleZ,TriangleZM,Unknown Qgis.GeometryType>LineGeometry:1,NullGeometry:4,PointGeometry:0,PolygonGeometry:2,UnknownGeometry:3
+C QgsAttributeForm ^QPaintDevice
+C QgsColorButton ^QToolButton ^QPaintDevice
+C QgsDoubleSpinBox ^QPaintDevice
+C QgsExtentGroupBox ^QPaintDevice
+C QgsExtentWidget ^QPaintDevice
+C QgsFileWidget ^QPaintDevice
+C QgsFilterLineEdit ^QPaintDevice
+C QgsHighlight UserType=65536
+C QgsMapCanvasAnnotationItem UserType=65536
+C QgsMapCanvasItem UserType=65536
+C QgsMapLayerAction Flag=Qgis.MapLayerActionFlag Target=Qgis.MapLayerActionTarget Qgis.MapLayerActionTarget>* Qgis.MapLayerActionFlag>EnabledOnlyWhenEditable
+C QgsProjectionSelectionWidget ^QPaintDevice
+C QgsRubberBand UserType=65536
+C QgsSpinBox ^QPaintDevice
+C QgsStatusBar ^QPaintDevice
+C QgsVertexMarker UserType=65536
+C QFile ^QFileDevice
+C QTemporaryFile ^QFileDevice
+C QPixmap ^QPaintDevice ^QPaintDevice
+C QLabel ^QPaintDevice ^QPaintDevice
+C QMenu ^QPaintDevice ^QPaintDevice
+C QMenuBar ^QPaintDevice
+C QToolBar ^QPaintDevice
+C QAbstractButton ^QPaintDevice
+C QPushButton ^QPaintDevice ^QPaintDevice
+C QCheckBox ^QPaintDevice ^QPaintDevice
+C QRadioButton ^QPaintDevice
+C QTextBrowser ^QAbstractScrollArea ^QPaintDevice
+C QSpinBox ^QPaintDevice ^QPaintDevice
+C QDoubleSpinBox ^QPaintDevice ^QPaintDevice
+C QDateEdit ^QDateTimeEdit ^QAbstractSpinBox ^QPaintDevice
+C QTimeEdit ^QDateTimeEdit ^QAbstractSpinBox ^QPaintDevice
+C QDial ^QPaintDevice
+C QScrollBar ^QPaintDevice
+C QGroupBox ^QPaintDevice ^QPaintDevice
+C QStackedWidget ^QPaintDevice
+C QToolBox ^QFrame ^QPaintDevice
+C QScrollArea ^QAbstractScrollArea ^QPaintDevice ^QAbstractScrollArea ^QPaintDevice
+C QSplitter ^QPaintDevice
+C QErrorMessage ^QPaintDevice
+C QProgressDialog ^QPaintDevice
+C QStatusBar ^QPaintDevice
+C QStyledItemDelegate ^QAbstractItemDelegate
+C QItemDelegate ^QAbstractItemDelegate
+C QTableView ^QAbstractScrollArea ^QPaintDevice
+C QTreeView ^QAbstractScrollArea ^QPaintDevice ^QAbstractScrollArea ^QPaintDevice
+C QTableWidget ^QAbstractScrollArea ^QPaintDevice
+C QListWidget ^QAbstractScrollArea ^QPaintDevice
+C QTreeWidget ^QAbstractScrollArea ^QPaintDevice
+C QgsFeatureStore ^QgsFeatureSink
+C QgsHashedLineSymbolLayer ^QgsLineSymbolLayer
+C QgsInvertedPolygonRenderer ^QgsMergedFeatureRenderer
+C QgsMarkerLineSymbolLayer ^QgsLineSymbolLayer
+C QgsPresetSchemeColorRamp ^QgsColorScheme
+C QgsSimpleLineSymbolLayer ^QgsLineSymbolLayer
+C QgsRuntimeProfiler ^QAbstractItemModel
+C QgsMapCanvas ^QGraphicsView ^QAbstractScrollArea ^QFrame ^QPaintDevice
+C QgsMapCanvasSnappingUtils ^QgsSnappingUtils
+C QgsMessageBarItem ^QPaintDevice
+C QgsMessageBar ^QPaintDevice
+C QgsMessageViewer ^QgsMessageOutput ^QPaintDevice
+C QgsMapLayerComboBox ^QPaintDevice
+C QgsFieldComboBox ^QPaintDevice
+C QgsFieldExpressionWidget ^QPaintDevice
+C QgsExpressionLineEdit ^QPaintDevice
+C QgsExpressionBuilderDialog ^QPaintDevice
+C QgsPasswordLineEdit ^QPaintDevice
+C QgsHighlightableLineEdit ^QPaintDevice
+C QgsCheckableComboBox ^QComboBox ^QPaintDevice
+C QgsColorDialog ^QPaintDevice
+C QgsColorRampButton ^QToolButton ^QPaintDevice
+C QgsOpacityWidget ^QPaintDevice
+C QgsScaleWidget ^QPaintDevice
+C QgsScaleComboBox ^QComboBox ^QPaintDevice
+C QgsProjectionSelectionDialog ^QPaintDevice
+C QgsCollapsibleGroupBoxBasic ^QPaintDevice
+C QgsCollapsibleGroupBox ^QPaintDevice
+C QgsDockWidget ^QPaintDevice
+C QgsPanelWidget ^QPaintDevice
+C QgsScrollArea ^QAbstractScrollArea ^QPaintDevice
+C QgsDateTimeEdit ^QAbstractSpinBox ^QPaintDevice
+C QgsDateEdit ^QAbstractSpinBox ^QPaintDevice
+C QgsTimeEdit ^QAbstractSpinBox ^QPaintDevice
+C QgsAuthConfigSelect ^QPaintDevice
+C QgsAttributeDialog ^QPaintDevice
+C QgsLayerTreeView ^QAbstractScrollArea ^QPaintDevice
+C QgsOptionsPageWidget ^QPaintDevice
+C QgsMapLayerConfigWidget ^QPaintDevice
+C QgsDialog ^QPaintDevice
+C QgsNewNameDialog ^QPaintDevice
+C QgsBusyIndicatorDialog ^QPaintDevice
+C QgsLayerPropertiesDialog ^QPaintDevice

@@ -1,0 +1,912 @@
+/*
+ * Looks for the widgets QGIS plugins make. Every colour and size is a variable, so an application can give plugins its
+ * own look: set them on :root or on the element the windows go in. Light and dark follow `color-scheme`.
+ */
+:where(:root) {
+  --qt-font: 12px/1.35 system-ui, 'Segoe UI', 'Noto Sans', sans-serif;
+  --qt-window: light-dark(#f0f0f0, #2d2d2d);
+  --qt-base: light-dark(#fff, #1e1e1e);
+  --qt-stripe: light-dark(#f7f7f7, #262626);
+  --qt-text: light-dark(#1b1b1b, #e8e8e8);
+  --qt-quiet: light-dark(#616161, #b0b0b0);
+  --qt-off: light-dark(#8a8a8a, #808080);
+  --qt-line: light-dark(#c6c6c6, #4a4a4a);
+  --qt-field-line: light-dark(#8c8c8c, #767676);
+  --qt-button: light-dark(#fdfdfd, #3b3b3b);
+  --qt-hover: light-dark(#e3eefa, #40464d);
+  --qt-pressed: light-dark(#cce0f5, #34404c);
+  --qt-accent: light-dark(#0067c0, #4cb2ff);
+  --qt-accent-text: light-dark(#fff, #06131f);
+  --qt-picked: light-dark(#cce4f7, #2b4a66);
+  --qt-shadow: 0 6px 24px rgb(0 0 0 / 0.28);
+  --qt-radius: 3px;
+  --qt-row: 24px;
+  --qt-layer: 1000;
+}
+.qt-window,
+.qt-widget,
+.qt-menu,
+.qt-dock-frame,
+.qt-tip {
+  box-sizing: border-box;
+  font: var(--qt-font);
+  color: var(--qt-text);
+}
+.qt-window *,
+.qt-widget *,
+.qt-menu *,
+.qt-dock-frame * {
+  box-sizing: border-box;
+}
+.qt-widget {
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+
+/* Windows, docks and menus */
+.qt-window {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  background: var(--qt-window);
+  border: 1px solid var(--qt-line);
+  border-radius: 6px;
+  box-shadow: var(--qt-shadow);
+  overflow: hidden;
+  outline: none;
+}
+.qt-window > .qt-widget {
+  flex: 1 1 auto;
+  outline: none;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+.qt-veil {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.12);
+}
+.qt-titlebar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 2px 0 10px;
+  background: var(--qt-base);
+  border-bottom: 1px solid var(--qt-line);
+  user-select: none;
+  touch-action: none;
+}
+.qt-window > .qt-titlebar {
+  cursor: default;
+}
+.qt-titlebar img {
+  width: 16px;
+  height: 16px;
+}
+.qt-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.qt-close {
+  flex: none;
+  width: 30px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--qt-radius);
+  background: none;
+  color: inherit;
+  font: 18px/1 system-ui;
+  cursor: pointer;
+}
+.qt-close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+.qt-grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.qt-dock-frame {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  flex: 1 1 0;
+  background: var(--qt-window);
+  border: 1px solid var(--qt-line);
+  overflow: hidden;
+}
+.qt-dock-frame[hidden] {
+  display: none;
+}
+.qt-dock {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+/* A panel that is too tall scrolls; its title stays. */
+.qt-dock-frame > .qt-dock {
+  min-height: 0 !important;
+}
+.qt-items .qt-picture {
+  margin-right: 4px;
+}
+.qt-dock > .qt-widget {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+.qt-menu {
+  min-width: 140px;
+  max-height: 100vh;
+  overflow: auto;
+  padding: 4px;
+  background: var(--qt-base);
+  border: 1px solid var(--qt-line);
+  border-radius: 5px;
+  box-shadow: var(--qt-shadow);
+}
+.qt-menu hr {
+  margin: 4px 6px;
+  border: 0;
+  border-top: 1px solid var(--qt-line);
+}
+.qt-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 26px;
+  padding: 2px 8px 2px 4px;
+  border: 0;
+  border-radius: var(--qt-radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+}
+.qt-menu-item:hover:not(:disabled),
+.qt-menu-item:focus-visible {
+  background: var(--qt-hover);
+}
+.qt-menu-item:disabled {
+  color: var(--qt-off);
+}
+.qt-menu-mark {
+  width: 16px;
+  text-align: center;
+}
+.qt-menu-text {
+  flex: 1;
+}
+.qt-menu kbd {
+  font: inherit;
+  color: var(--qt-quiet);
+}
+.qt-bars {
+  display: flex;
+  flex-direction: column;
+}
+/* Menus sit above the toolbars, whichever a plugin made first. */
+.qt-menubar {
+  order: -1;
+}
+.qt-menubar,
+.qt-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+}
+.qt-tip {
+  position: fixed;
+  z-index: calc(var(--qt-layer) + 200000);
+  max-width: 320px;
+  padding: 4px 8px;
+  background: var(--qt-base);
+  border: 1px solid var(--qt-line);
+  border-radius: var(--qt-radius);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
+  pointer-events: none;
+}
+.qt-separator {
+  align-self: stretch;
+  width: 1px;
+  margin: 3px 4px;
+  background: var(--qt-line);
+}
+.qt-mainwindow {
+  display: flex;
+  flex-direction: column;
+}
+/* The middle of a window with its docks round it. */
+.qt-room {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template: auto 1fr auto / auto 1fr auto;
+}
+.qt-room > .qt-fill {
+  grid-area: 2 / 2;
+  display: flex;
+  flex-direction: column;
+}
+.qt-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.qt-side-1 {
+  grid-area: 2 / 1;
+}
+.qt-side-2 {
+  grid-area: 2 / 3;
+}
+.qt-side-4 {
+  grid-area: 1 / 1 / 2 / 4;
+}
+.qt-side-8 {
+  grid-area: 3 / 1 / 4 / 4;
+}
+.qt-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+  padding: 0 8px;
+}
+
+/* Layouts. Growth and cells are set on the elements. */
+.qt-layout {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+}
+.qt-v {
+  flex-direction: column;
+}
+.qt-h {
+  flex-direction: row;
+  align-items: center;
+}
+.qt-grid {
+  display: grid;
+  align-items: center;
+  align-content: normal;
+}
+.qt-form {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 10px;
+  align-items: center;
+}
+.qt-main {
+  flex: 1 1 auto;
+  padding: 9px;
+  width: 100%;
+}
+.qt-v > * {
+  max-width: 100%;
+}
+.qt-h > .qt-group,
+.qt-grid > .qt-group,
+.qt-grid > .qt-items,
+.qt-grid > .qt-tabs,
+.qt-grid > .qt-text,
+.qt-grid > .qt-frame,
+.qt-grid > .qt-scroll,
+.qt-grid > .qt-splitter,
+.qt-grid > .qt-stack,
+.qt-grid > .qt-grid,
+.qt-grid > .qt-v,
+.qt-grid > .qt-widget:has(> .qt-main),
+.qt-grid > .qt-widget:has(> .qt-web),
+.qt-h > .qt-stack,
+.qt-h > .qt-widget:has(> .qt-web),
+.qt-h > .qt-items,
+.qt-h > .qt-tabs,
+.qt-h > .qt-text,
+.qt-h > .qt-layout.qt-v,
+.qt-h > .qt-frame,
+.qt-h > .qt-scroll,
+.qt-h > .qt-splitter {
+  align-self: stretch;
+}
+.qt-fill {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.qt-layout > .qt-widget:not([hidden], .qt-group):has(> .qt-main) {
+  display: flex;
+  flex-direction: column;
+}
+.qt-frame[data-frame='box'] {
+  border: 1px solid var(--qt-line);
+  border-radius: var(--qt-radius);
+}
+.qt-frame[data-frame='hline'] {
+  height: 1px;
+  background: var(--qt-line);
+}
+.qt-frame[data-frame='vline'] {
+  width: 1px;
+  align-self: stretch;
+  background: var(--qt-line);
+}
+.qt-splitter {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.qt-splitter[data-way='v'] {
+  flex-direction: column;
+}
+.qt-splitter-bar {
+  flex: 0 0 6px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.qt-splitter[data-way='v'] > .qt-splitter-bar {
+  cursor: row-resize;
+}
+.qt-splitter-bar:hover {
+  background: var(--qt-hover);
+}
+.qt-scroll {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+.qt-scroll > .qt-widget {
+  flex: 1 0 auto;
+}
+
+/* Text and pictures */
+.qt-label {
+  align-content: center;
+  user-select: text;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.qt-label p,
+.qt-rich p {
+  margin: 0 0 6px;
+}
+.qt-window a,
+.qt-dock-frame a {
+  color: var(--qt-accent);
+}
+.qt-picture {
+  max-width: none;
+}
+.qt-button .qt-picture,
+.qt-tool .qt-picture,
+.qt-menu .qt-picture,
+.qt-tab .qt-picture,
+.qt-items .qt-picture {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+.qt-toolbar .qt-tool .qt-picture {
+  width: 20px;
+  height: 20px;
+}
+
+/* Buttons */
+.qt-button,
+.qt-tool,
+.qt-collapse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid var(--qt-line);
+  border-radius: var(--qt-radius);
+  background: var(--qt-button);
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+.qt-button {
+  min-height: var(--qt-row);
+  min-width: 72px;
+  padding: 2px 12px;
+}
+.qt-tool {
+  min-height: var(--qt-row);
+  min-width: 26px;
+  padding: 2px 4px;
+}
+.qt-toolbar .qt-tool,
+.qt-menubar .qt-tool,
+.qt-tool[data-flat='true'],
+.qt-button[data-flat]:not([data-flat='false']) {
+  border-color: transparent;
+  background: none;
+}
+.qt-button[data-flat]:not([data-flat='false']) {
+  min-width: 26px;
+  padding: 2px 6px;
+}
+.qt-button[data-default='true'] {
+  border-color: var(--qt-accent);
+  box-shadow: inset 0 0 0 1px var(--qt-accent);
+}
+.qt-button:hover:not(:disabled),
+.qt-tool:hover:not(:disabled) {
+  background: var(--qt-hover);
+}
+.qt-button:active:not(:disabled),
+.qt-tool:active:not(:disabled),
+.qt-button[aria-pressed='true'],
+.qt-tool[aria-pressed='true'] {
+  background: var(--qt-pressed);
+  border-color: var(--qt-accent);
+}
+.qt-button:disabled,
+.qt-tool:disabled {
+  color: var(--qt-off);
+}
+.qt-button:disabled img,
+.qt-tool:disabled img {
+  opacity: 0.4;
+}
+.qt-window :focus-visible,
+.qt-dock-frame :focus-visible,
+.qt-toolbar :focus-visible,
+.qt-menubar :focus-visible {
+  outline: 2px solid var(--qt-accent);
+  outline-offset: -1px;
+}
+.qt-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.qt-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+}
+.qt-check input {
+  flex: none;
+  margin: 0;
+  width: 14px;
+  height: 14px;
+  accent-color: var(--qt-accent);
+}
+
+/* Fields */
+.qt-field,
+.qt-combo {
+  min-height: var(--qt-row);
+  min-width: 0;
+  padding: 2px 6px;
+  border: 1px solid var(--qt-field-line);
+  border-radius: var(--qt-radius);
+  background: var(--qt-base);
+  color: inherit;
+  font: inherit;
+}
+.qt-window .qt-field:disabled,
+.qt-combo:disabled {
+  color: var(--qt-off);
+  background: var(--qt-window);
+}
+.qt-v > .qt-field,
+.qt-v > .qt-combo,
+.qt-form > .qt-field,
+.qt-form > .qt-combo {
+  width: 100%;
+}
+.qt-combo-wrap {
+  display: inline-flex;
+  min-width: 0;
+  position: relative;
+}
+.qt-combo-wrap > .qt-combo {
+  flex: 1;
+}
+.qt-combo-wrap > .qt-combo-edit {
+  position: absolute;
+  inset: 1px 20px 1px 1px;
+  min-height: 0;
+  border: 0;
+}
+.qt-text {
+  display: flex;
+  min-height: 48px;
+}
+.qt-text > * {
+  flex: 1;
+  min-width: 0;
+}
+.qt-text > textarea {
+  resize: none;
+  min-height: 48px;
+}
+.qt-text > .qt-rich {
+  overflow: auto;
+  padding: 4px 6px;
+  border: 1px solid var(--qt-line);
+  border-radius: var(--qt-radius);
+  background: var(--qt-base);
+  user-select: text;
+}
+.qt-spin,
+.qt-date {
+  display: inline-flex;
+  align-items: stretch;
+  min-width: 76px;
+  min-height: var(--qt-row);
+  border: 1px solid var(--qt-field-line);
+  border-radius: var(--qt-radius);
+  background: var(--qt-base);
+}
+.qt-spin > .qt-field {
+  flex: 1;
+  width: 40px;
+  min-height: 0;
+  border: 0;
+  background: none;
+}
+.qt-suffix {
+  align-self: center;
+  padding-right: 4px;
+  color: var(--qt-quiet);
+  white-space: pre;
+}
+.qt-suffix:empty {
+  display: none;
+}
+.qt-steps {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: 17px;
+  border-left: 1px solid var(--qt-line);
+}
+.qt-steps button {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--qt-quiet);
+  font: 8px/1 system-ui;
+}
+.qt-steps button:hover {
+  background: var(--qt-hover);
+}
+.qt-slider {
+  min-width: 60px;
+  accent-color: var(--qt-accent);
+}
+.qt-slider[data-way='v'] {
+  writing-mode: vertical-lr;
+  direction: rtl;
+}
+.qt-scrollbar {
+  overflow: auto;
+  min-width: 14px;
+  min-height: 14px;
+}
+.qt-progress {
+  position: relative;
+  min-width: 80px;
+  height: 18px;
+  border: 1px solid var(--qt-line);
+  border-radius: var(--qt-radius);
+  background: var(--qt-base);
+  overflow: hidden;
+}
+.qt-progress > div {
+  height: 100%;
+  background: color-mix(in srgb, var(--qt-accent) 45%, var(--qt-base));
+}
+.qt-progress[data-busy='true'] > div {
+  width: 30% !important;
+  animation: qt-busy 1.4s linear infinite;
+}
+.qt-progress > span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+@keyframes qt-busy {
+  from {
+    translate: -100%;
+  }
+  to {
+    translate: 340%;
+  }
+}
+.qt-colour {
+  flex: none;
+  width: 34px;
+  height: var(--qt-row);
+  padding: 1px;
+  border: 1px solid var(--qt-field-line);
+  border-radius: var(--qt-radius);
+  background: var(--qt-base);
+}
+
+/* Groups, tabs and pages */
+.qt-group {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 0 0;
+  border: 1px solid var(--qt-line);
+  border-radius: var(--qt-radius);
+}
+.qt-group > .qt-widget {
+  max-width: 100%;
+}
+.qt-group > legend {
+  margin-left: 8px;
+  padding: 0 4px;
+  font-weight: 600;
+}
+.qt-group > legend label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.qt-group[data-collapsed] > .qt-layout {
+  display: none;
+}
+.qt-collapse {
+  min-width: 0;
+  padding: 0 3px;
+  border: 0;
+  background: none;
+}
+.qt-tabs {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.qt-tab-strip {
+  flex: none;
+  display: flex;
+  overflow-x: auto;
+}
+.qt-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 3px 12px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+.qt-tab:hover {
+  background: var(--qt-hover);
+}
+.qt-tab[aria-selected='true'] {
+  background: var(--qt-base);
+  border-color: var(--qt-line);
+  box-shadow: inset 0 2px var(--qt-accent);
+}
+.qt-tab:disabled {
+  color: var(--qt-off);
+}
+.qt-tab-pages {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  border: 1px solid var(--qt-line);
+}
+.qt-tab-pages > .qt-widget,
+.qt-stack > .qt-widget {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+.qt-stack {
+  display: flex;
+}
+
+/* Lists, trees and tables */
+.qt-items {
+  overflow: auto;
+  min-height: 60px;
+  border: 1px solid var(--qt-line);
+  border-radius: var(--qt-radius);
+  background: var(--qt-base);
+}
+.qt-items table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.qt-items th {
+  position: sticky;
+  top: 0;
+  padding: 3px 6px;
+  background: var(--qt-window);
+  border: solid var(--qt-line);
+  border-width: 0 1px 1px 0;
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+.qt-items td {
+  height: 22px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+.qt-items[data-grid='true'] td {
+  border: solid var(--qt-line);
+  border-width: 0 1px 1px 0;
+}
+.qt-items[data-stripes='true'] tbody tr:nth-child(even) {
+  background: var(--qt-stripe);
+}
+.qt-items tbody tr:hover {
+  background: var(--qt-hover);
+}
+.qt-items [aria-selected='true'] {
+  background: var(--qt-picked) !important;
+}
+.qt-items td input[type='checkbox'] {
+  margin: 0 5px 0 0;
+  vertical-align: -2px;
+  accent-color: var(--qt-accent);
+}
+.qt-items td.qt-has-widget {
+  padding: 1px;
+}
+.qt-items td.qt-has-widget > .qt-widget {
+  width: 100%;
+}
+.qt-branch {
+  width: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--qt-quiet);
+}
+.qt-chip {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 5px;
+  vertical-align: -1px;
+  border: 1px solid var(--qt-line);
+}
+
+/* Messages */
+.qt-messages {
+  display: flex;
+  flex-direction: column;
+}
+.qt-message {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 3px 6px 3px 10px;
+  background: light-dark(#e5f1fb, #1f3447);
+  border-left: 4px solid #0067c0;
+}
+.qt-message[data-icon='success'] {
+  background: light-dark(#e3f4e5, #20381f);
+  border-color: #2e8b36;
+}
+.qt-message[data-icon='warning'] {
+  background: light-dark(#fff4d6, #413512);
+  border-color: #c98a00;
+}
+.qt-message[data-icon='critical'] {
+  background: light-dark(#fde7e5, #45211e);
+  border-color: #c42b1c;
+}
+
+/* Drawn by the plugin itself */
+.qt-painted {
+  overflow: hidden;
+}
+.qt-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.qt-mapcanvas {
+  min-width: 60px;
+  min-height: 60px;
+  outline: none;
+}
+.qt-scene {
+  overflow: hidden;
+  min-height: 80px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .qt-progress[data-busy='true'] > div {
+    animation: none;
+  }
+}
+
+/* The places an application's plugins are given (`createQgisPlugins`). */
+.qgis-place.qgis-windows {
+  position: fixed;
+  inset: 0;
+  z-index: var(--qt-layer);
+  pointer-events: none;
+}
+.qgis-windows > * {
+  pointer-events: auto;
+}
+.qgis-right {
+  display: grid;
+  gap: 8px;
+}
+.qgis-right .qt-dock-frame {
+  max-width: 100%;
+  overflow: auto;
+  border: 1px solid var(--qt-line);
+}
+/* A panel is narrower than QGIS's docks: long labels wrap, so the fields stay whole. */
+.qgis-right .qt-form {
+  grid-template-columns: fit-content(55%) minmax(0, 1fr);
+}
+.qgis-right .qt-form > .qt-label {
+  white-space: normal;
+  min-width: 0 !important;
+}
+/* A sidebar is narrower than the windows plugins are drawn for: a row of controls goes on below. */
+.qgis-toolkit .qt-dock-frame .qt-h:has(> .qt-button, > .qt-spin) {
+  flex-wrap: wrap;
+}
+/* In this package's own panel, plugins take the toolkit theme's colours. */
+.qgis-toolkit {
+  --qt-window: hsl(var(--background));
+  --qt-base: hsl(var(--background));
+  --qt-stripe: hsl(var(--muted) / 0.5);
+  --qt-text: hsl(var(--foreground));
+  --qt-quiet: hsl(var(--muted-foreground));
+  --qt-off: hsl(var(--muted-foreground) / 0.7);
+  --qt-line: hsl(var(--border));
+  --qt-field-line: hsl(var(--input));
+  --qt-button: hsl(var(--background));
+  --qt-hover: hsl(var(--accent));
+  --qt-pressed: hsl(var(--accent));
+  --qt-accent: hsl(var(--link));
+  --qt-accent-text: hsl(var(--background));
+  --qt-picked: hsl(var(--selected));
+  --qt-radius: calc(var(--radius) - 4px);
+}

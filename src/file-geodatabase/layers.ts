@@ -1,0 +1,117 @@
+/**
+ * What `vector-files` asks of a dataset, answered by this package's own File Geodatabase reader. `null` means
+ * this one is for GDAL: a datum shift, a 3D surface, or something in the file the reader does not know.
+ */
+import type { Feature, FeatureCollection, Position } from 'geojson'
+import type { DetectedDataset, LayerInfo, ReadOptions } from '../vector-files.js'
+import { unzipEntry, zipEntries } from '../zip-entries.js'
+import { nameOf, type Project, projectBox, projection, touches } from './project.js'
+import { blobSource, type ByteSource, type FieldType, FileGeodatabase, UnsupportedGeodatabase } from './index.js'
+
+const opened = new WeakMap<DetectedDataset, Promise<FileGeodatabase>>()
+
+async function open(dataset: DetectedDataset): Promise<FileGeodatabase> {
+  const files = new Map<string, ByteSource | (() => Promise<ByteSource>)>()
+  const inFolder = (path: string, root: string) =>
+    path.startsWith(root + '/') && !path.slice(root.length + 1).includes('/') ? path.slice(root.length + 1) : null
+  if (dataset.innerPath) {
+    const zip = dataset.files[0].file
+    for (const entry of await zipEntries(zip)) {
+      const name = inFolder(entry.name, dataset.innerPath)
+      if (name) files.set(name, async () => blobSource(await unzipEntry(zip, entry)))
+    }
+  } else
+    for (const { path, file } of dataset.files) {
+      const name = inFolder(path, dataset.relativePath)
+      if (name) files.set(name, blobSource(file))
+    }
+  return new FileGeodatabase(files)
+}
+function geodatabase(dataset: DetectedDataset): Promise<FileGeodatabase> {
+  let found = opened.get(dataset)
+  if (!found) opened.set(dataset, (found = open(dataset)))
+  return found
+}
+
+/** What a person can act on is said; anything else is left for GDAL to try, and to report on if it fails too. */
+async function orGdal<T>(work: () => Promise<T | null>): Promise<T | null> {
+  try {
+    return await work()
+  } catch (error) {
+    if (error instanceof UnsupportedGeodatabase) throw error
+    return null
+  }
+}
+
+// The names GDAL gives them, which is what a caller of `vector-files` sees whichever reader answers.
+const TYPES: Partial<Record<FieldType, string>> = { int16: 'Integer', int32: 'Integer', int64: 'Integer64', float32: 'Real', float64: 'Real', datetime: 'DateTime', datetimeoffset: 'DateTime', date: 'Date', time: 'Time', binary: 'Binary', raster: 'Binary' } // prettier-ignore
+const SHAPES = { point: 'Point', multipoint: 'MultiPoint', line: 'MultiLineString', polygon: 'MultiPolygon', multipatch: 'MultiPolygon', mixed: 'Geometry' } // prettier-ignore
+
+export function listGeodatabase(dataset: DetectedDataset): Promise<LayerInfo[] | null> {
+  return orGdal(async () => {
+    const source = await geodatabase(dataset)
+    const names = await source.layerNames()
+    // An empty list is more likely something this reader missed than an empty geodatabase.
+    if (!names.length) return null
+    return Promise.all(
+      names.map(async (name) => {
+        const layer = await source.layer(name)
+        return {
+          name,
+          featureCount: layer.featureCount,
+          geometryType: layer.geometry && SHAPES[layer.geometry],
+          fields: layer.fields.map((f) => ({ name: f.name, type: TYPES[f.type] ?? 'String' })),
+          crs: layer.geometry && nameOf(layer.wkid, layer.wkt),
+          epsg: layer.wkid,
+        }
+      }),
+    )
+  })
+}
+
+/** Moves every vertex in place and rounds it. */
+function place(coordinates: unknown[], project: Project | null, unit: number) {
+  if (typeof coordinates[0] !== 'number') {
+    for (const inner of coordinates) place(inner as unknown[], project, unit)
+    return
+  }
+  const at = coordinates as Position
+  const [x, y] = project ? project(at[0], at[1]) : at
+  at[0] = Math.round(x * unit) / unit
+  at[1] = Math.round(y * unit) / unit
+}
+
+export function readGeodatabase(
+  dataset: DetectedDataset,
+  name: string,
+  target: number,
+  precision: number,
+  options: ReadOptions,
+): Promise<FeatureCollection | null> {
+  return orGdal(async () => {
+    const source = await geodatabase(dataset)
+    const layer = await source.layer(name)
+    if (layer.geometry === 'multipatch' || layer.geometry === 'mixed') return null
+    const from = options.assumeEpsg ?? layer.wkid
+    const [there, back] = layer.geometry
+      ? [from && projection(from, target), from && projection(target, from)]
+      : [null, null]
+    if (layer.geometry && (!there || !back)) return null
+    const wanted = new Set(options.fields.map((f) => f.toLowerCase()))
+    const read = await source.read(name, {
+      ...(wanted.size && { fields: layer.fields.map((f) => f.name).filter((f) => wanted.has(f.toLowerCase())) }),
+      ...(options.boxes && back && { boxes: options.boxes.map((box) => projectBox(box, back)) }),
+    })
+    if (read.unreadable.length) return null
+    const project = from === target ? null : there || null
+    const features: Feature[] = []
+    for (const feature of read.features) {
+      if (feature.geometry) {
+        place((feature.geometry as GeoJSON.MultiPolygon).coordinates, project, 10 ** precision)
+        if (options.boxes && !options.boxes.some((box) => touches(feature.geometry, box))) continue
+      }
+      features.push(feature)
+    }
+    return { type: 'FeatureCollection', features }
+  })
+}

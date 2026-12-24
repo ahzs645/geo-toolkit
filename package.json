@@ -23,6 +23,18 @@
       "types": "./dist/editing/index.d.ts",
       "default": "./dist/editing/index.js"
     },
+    "./analysis": {
+      "types": "./dist/analysis/index.d.ts",
+      "import": "./dist/analysis/index.js"
+    },
+    "./catalogue": {
+      "types": "./dist/catalogue/index.d.ts",
+      "default": "./dist/catalogue/index.js"
+    },
+    "./credentials": {
+      "types": "./dist/credentials/index.d.ts",
+      "default": "./dist/credentials/index.js"
+    },
     "./calculations": {
       "types": "./dist/calculations/index.d.ts",
       "default": "./dist/calculations/index.js"
@@ -39,6 +51,23 @@
       "types": "./dist/grids/index.d.ts",
       "default": "./dist/grids/index.js"
     },
+    "./file-geodatabase": {
+      "types": "./dist/file-geodatabase/index.d.ts",
+      "default": "./dist/file-geodatabase/index.js"
+    },
+    "./qgis": {
+      "types": "./dist/qgis/index.d.ts",
+      "default": "./dist/qgis/index.js"
+    },
+    "./qgis/react": {
+      "types": "./dist/qgis/react.d.ts",
+      "default": "./dist/qgis/react.js"
+    },
+    "./qgis/vite": {
+      "types": "./dist/qgis/vite.d.mts",
+      "default": "./dist/qgis/vite.mjs"
+    },
+    "./qgis/qt.css": "./dist/qgis/qt.css",
     "./terrain": {
       "types": "./dist/terrain/index.d.ts",
       "default": "./dist/terrain/index.js"
@@ -176,7 +205,9 @@
     "class-variance-authority": "^0.7.1",
     "@radix-ui/react-slot": "^1.2.4",
     "jsts": "^2.12.1",
-    "polyclip-ts": "^0.16.8"
+    "jszip": "^3.10.2",
+    "polyclip-ts": "^0.16.8",
+    "proj4": "^2.20.9"
   },
   "peerDependencies": {
     "react": "^18.3.1 || ^19.0.0",
@@ -244,7 +275,9 @@
     "@vitejs/plugin-react": "^6.0.1",
     "vite": "^8.0.3",
     "three": "0.186.1",
-    "@types/three": "0.186.0"
+    "@types/three": "0.186.0",
+    "jsdom": "^31.3.0",
+    "pyodide": "314.0.8"
   },
   "license": "MIT",
   "engines": {
