@@ -18,6 +18,7 @@ not a promise that every historical module is stable.
 | `/vector-files`, `/bc-albers`        | `createVectorFiles(loadGdal)`: list and read the layers of File Geodatabases, shapefiles, GeoPackages, GeoJSON, KML and zips of them, and write a File Geodatabase; `detectDatasets`, `expandZips`; `lngLatToAlbers`, `albersToLngLat`, `trueNorthAt`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | GDAL as WebAssembly, supplied by the application (gdal3.js); not downloaded to read most File Geodatabases               |
 | `/file-geodatabase`                  | `FileGeodatabase` (`layerNames`, `layer`, `read` with fields, boxes, heights, curve deviation, progress and an abort signal), `blobSource`, `DamagedGeodatabase`, `UnsupportedGeodatabase`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | None                                                                                                                     |
 | `/qgis`                              | [QGIS plugins, unmodified](#running-qgis-plugins): `startQgis`, `QgisHost`, `OfferedLayer`, `OfferedRaster`, `readPluginZip`, `readMetadata`, `openGeoTiff`, `canWait`; `/qgis/qt.css`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Pyodide 314 or later, supplied by the application; `maplibre-gl` for the map                                             |
+| `/arcpy`                             | [ArcGIS toolboxes without ArcGIS](#reading-and-running-arcgis-toolboxes): `readToolbox`, `sourceCollector`, `repairedToolboxes`, `scan`, `supportedBy`, `createToolRunner`, `pythonFiles`; `serveTools` in `/arcpy/worker`; `toolPackages` in `/arcpy/vite`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `/catalogue`                         | BC Data Catalogue: `searchCatalogue`, `catalogueRecord`, `readRecord` (licence, audience, `access` and the ways in, best first); `browseServer`, `serviceLayers`, `loadLayer` for the features of a WFS or ArcGIS REST layer in a box; `ServiceError`; `LayerSource`, `LoadedLayer`, `ServiceAccess`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `/credentials`                       | `createCredentials`: one credential per service origin, in memory (ArcGIS token, OAuth bearer, HTTP basic, API-key header), with an optional gateway and persistence; `arcgisSignIn`, `serviceOrigin`; `Credential`, `CredentialSummary`, `CredentialGateway`, `CredentialPersistence`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `/calculations`                      | `scoreRecords`, `normalizeValues`, coverage, drivers, sensitivity, geographic (`haversineKm`, `greatCircleArc`; on the ellipsoid, `/calculations/geodesic` has `geodesicDistance`, `geodesicLength`, `geodesicRingArea`; `geometryBounds`, `featureCollectionBounds`), timeline and join helpers (`crosswalkResolver`, `groupByJoin`, `groupValue`, `joinDiagnostics`, `canEncodeAsArea`); sun and moon (`sunPosition`, `solarEvents`, `skyLightAt`, `moonPhase`, `moonPosition`, `moonTimes`, `zonedTime`, `zonedClock`); GPS tracks (`parseTrackFile`, `parseGpx`, `parseTcx`, `parseFit`, `trackStats`, `trackProgress`, `simplifyTrack`, `trackToGpx`); magnetic declination (`magneticField`, `magneticDeclination`), bearings (`normalizeBearing`, `trueToMagnetic`, `magneticToTrue`, `bearingInReference`, `formatBearing`, `cardinalDirection`) and Munter travel times (`munterHours`, `profileTravelTime`, `calibrateMunterRate`, `formatDuration`); their configuration/result types | None                                                                                                                     |
@@ -346,6 +347,74 @@ from other sites (CORS). A plugin that opens a dialog and waits for it needs a b
 PyPI, unless `packages` is `false`. QGIS's icons are GPL, so give your own through `themeIcon` or buttons show their text.
 
 `src/qgis/conformance.test.ts` compares the answers with those of QGIS 3.44 and GDAL; it also lists the differences.
+
+## Reading and running ArcGIS toolboxes
+
+`/arcpy` opens the toolboxes of ArcGIS Pro and ArcMap (`.atbx`, `.pyt`, `.tbx`), says which calls each tool makes, and
+runs its script or model in the page. The scripts are not changed: their `import arcpy` finds a stand-in written for this
+package, which works on the application's own layers with Shapely, pyproj, SciPy and rasterio. ArcGIS isn't needed.
+
+```ts
+import {
+  createToolRunner,
+  pythonFiles,
+  readToolbox,
+  scan,
+  sourceCollector,
+  supportedBy,
+} from '@pgmaps/geo-toolkit/arcpy'
+
+// `files` is what the person chose, by path: a toolbox and the scripts beside it, or a whole folder or ZIP.
+const box = await readToolbox(await files.get(path)!(), path) // title, sections of tools with their fields, problems
+const tool = box.sections[0].tools[0]
+
+// The script it runs with the modules that imports, found again by name where the toolbox points to an office drive.
+const python = sourceCollector(files)
+const code = await python.resolve(path, tool.code!)
+
+// Read, not run: each arcpy call with its lines and whether it is here, and what stands in the way.
+const { uses, problems, rasters } = scan(code, python.sources, supportedBy(await pythonFiles()), 'Atlas')
+
+const runner = createToolRunner({
+  app: 'Atlas', // what messages call the application
+  worker: () => new Worker(new URL('./tools.worker.ts', import.meta.url), { type: 'module' }),
+})
+const { ok, outputs, files: written, messages, missing } = await runner.run(job, signal, { message, step })
+```
+
+The worker is the application's own file, so that its bundler finds it and Pyodide (314 or later) comes from where the
+application has it:
+
+```ts
+import { serveTools } from '@pgmaps/geo-toolkit/arcpy/worker'
+
+serveTools({
+  pyodide: async () => (await import(/* @vite-ignore */ location.origin + '/pyodide/pyodide.mjs')).loadPyodide(),
+  wheels: location.origin + '/python/', // openpyxl and XlsxWriter, which Pyodide lacks: toolPackages() of /arcpy/vite
+})
+```
+
+- **A job** (`Job`) is the tool's `code` and `sources`, a value per parameter in the script's order, and the layers it may
+  use (GeoJSON features with their EPSG number) or files. Layers a script would change or delete are kept; what it made
+  or changed comes back as new layers (`outputs`). Stopping a run ends its worker.
+- **Problems.** A file that is no toolbox throws an error with the reason; tools that can't be read are named in `problems` while the others still open. What a hidden field holds, such as a password, is not returned; a script's own text is.
+- **Repair.** `repairedToolboxes` gives back `.atbx` files whose links to scripts were made relative again, so they open in
+  ArcGIS Pro without "ERROR 000576".
+
+**What it can't do.** A call that isn't here ends the run with its exact name, unless the script can do without it; then
+the result says what was left out. Databases (`.sde`), map documents (`arcpy.mapping`), windows of the script's own
+(tkinter) and compiled extensions don't work. Where ArcGIS doesn't publish its method, such as PAEK smoothing, the run
+says that the numbers can differ a little.
+
+**Trust.** Scripts run in a worker with the page's origin: they can't reach the page itself, but can fetch what it can.
+Run only toolboxes the person chose.
+
+**Licences.** No Esri code, text or data is in this package. The three wheels in `dist/arcpy/wheels` are unmodified (MIT and
+BSD; `provenance.json` has their sources and hashes) and `toolPackages` serves their licences with them. A toolbox belongs
+to its author: read its terms before passing it on.
+
+`src/arcpy/checks` compares every tool with numbers worked out by hand: `python3 src/arcpy/checks/checks.py`, or in Pyodide
+as part of `npm test`.
 
 ## Finding and loading British Columbia's public layers
 

@@ -26,15 +26,15 @@ async function copyAssets(directory) {
     }
   }
 }
-/** The QGIS layer's Python, as one module: a page loads it only when it starts QGIS. */
-async function packPython() {
-  const from = path.join(root, 'src', 'qgis', 'python')
+/** The Python of the QGIS or arcpy layer, as one module: a page loads it only when it starts that. */
+async function packPython(layer) {
+  const from = path.join(root, 'src', layer, 'python')
   const sources = {}
   for (const file of (await files(from)).sort())
     if (/\.(py|txt)$/.test(file))
       sources[file.split(path.sep).join('/')] = await readFile(path.join(from, file), 'utf8')
-  await mkdir(path.join(output, 'qgis'), { recursive: true })
-  await writeFile(path.join(output, 'qgis', 'python-files.mjs'), `export default ${JSON.stringify(sources)}\n`)
+  await mkdir(path.join(output, layer), { recursive: true })
+  await writeFile(path.join(output, layer, 'python-files.mjs'), `export default ${JSON.stringify(sources)}\n`)
 }
 async function files(directory, prefix = '') {
   const result = []
@@ -50,7 +50,9 @@ try {
   // retain the last working package instead of breaking the running consumer.
   run('tsc', ['-p', 'tsconfig.json', '--noEmitOnError', '--outDir', output])
   await copyAssets(path.join(root, 'src'))
-  await packPython()
+  await packPython('qgis')
+  await packPython('arcpy')
+  await cp(path.join(root, 'src', 'arcpy', 'wheels'), path.join(output, 'arcpy', 'wheels'), { recursive: true })
   run('tailwindcss', [
     '-c',
     'tailwind.config.js',

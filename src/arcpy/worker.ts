@@ -1,0 +1,95 @@
+/** What runs in the application's worker: scripts work away from the page, so it stays usable and a run can be stopped. */
+import { wheelsFor } from './packages.js'
+
+export type Ask = {
+  python: Record<string, string>
+  /** What messages call the application. */
+  app?: string
+  sources: string[]
+  job: string
+  /** Whether it needs what works on rasters. */
+  grids: boolean
+}
+export type Told =
+  | { kind: 'step' | 'progress'; text: string }
+  | { kind: 'message'; level: 0 | 1 | 2; text: string }
+  | { kind: 'done'; result: string }
+  | { kind: 'failed'; text: string }
+type Quiet = { messageCallback: () => void }
+/** The part of Pyodide this uses. */
+export type ToolPyodide = {
+  FS: { mkdirTree(path: string): void; writeFile(path: string, text: string): void }
+  loadPackage(names: string[], options: Quiet): Promise<unknown>
+  loadPackagesFromImports(source: string, options: Quiet): Promise<unknown>
+  runPython(source: string): unknown
+  pyimport(name: string): {
+    start(job: string, tell: (level: number, text: string) => void): string
+    destroy(): void
+  }
+}
+export type ServeOptions = {
+  /** Loads Pyodide 314 or later, with its packages. Called once, at the first run. */
+  pyodide: () => Promise<unknown>
+  /**
+   * Where the packages of `/arcpy/vite` are served, ending in "/". Without it a script that imports openpyxl or
+   * XlsxWriter stops at the import.
+   */
+  wheels?: string
+}
+/** Writes the stand-in where Python finds it, and returns its runner's place. */
+export function installTools(py: ToolPyodide, python: Record<string, string>, app?: string) {
+  const files = app ? { ...python, 'arcpy/app.py': 'APP = ' + JSON.stringify(app) + '\n' } : python
+  for (const [path, text] of Object.entries(files)) {
+    const at = '/arcpy-tools/' + path
+    py.FS.mkdirTree(at.slice(0, at.lastIndexOf('/')))
+    py.FS.writeFile(at, text)
+  }
+  py.FS.mkdirTree('/work')
+  py.runPython("import os, sys\nsys.path.insert(0, '/arcpy-tools')\nos.chdir('/work')\nimport run")
+}
+/** Answers the runner of `createToolRunner`. Call it once, as the worker starts. */
+export function serveTools({ pyodide, wheels }: ServeOptions) {
+  const scope = self as unknown as {
+    onmessage: ((event: MessageEvent<Ask>) => void) | null
+    postMessage(told: Told): void
+  }
+  const tell = (told: Told) => scope.postMessage(told)
+  const quiet = { messageCallback: () => {} }
+  const fetched = new Set<string>()
+  let starting: Promise<ToolPyodide> | undefined
+  async function start({ python, app }: Ask) {
+    tell({ kind: 'step', text: 'Starting Python…' })
+    const py = (await pyodide()) as ToolPyodide
+    tell({ kind: 'step', text: 'Fetching the geometry library…' })
+    await py.loadPackage(['shapely', 'pyproj'], quiet)
+    installTools(py, python, app)
+    return py
+  }
+  async function answer(ask: Ask) {
+    const py = await (starting ??= start(ask))
+    if (ask.grids && !fetched.has('rasterio')) {
+      tell({ kind: 'step', text: 'Fetching the libraries for rasters…' })
+      await py.loadPackage(['scipy', 'rasterio'], quiet)
+      fetched.add('rasterio')
+    }
+    // Packages such as pandas come only when the script imports them.
+    for (const source of ask.sources) {
+      await py.loadPackagesFromImports(source, quiet)
+      const { files, more } = wheelsFor(source)
+      const missing = [...more, ...(wheels ? files.map((file) => wheels + file) : [])].filter((n) => !fetched.has(n))
+      if (missing.length) await py.loadPackage(missing, quiet)
+      missing.forEach((name) => fetched.add(name))
+    }
+    tell({ kind: 'step', text: 'Running…' })
+    const run = py.pyimport('run')
+    const result = run.start(ask.job, (level, text) =>
+      tell(level < 0 ? { kind: 'progress', text } : { kind: 'message', level: level as 0 | 1 | 2, text }),
+    )
+    run.destroy()
+    tell({ kind: 'done', result })
+  }
+  scope.onmessage = ({ data }) =>
+    void answer(data).catch((error) =>
+      tell({ kind: 'failed', text: error instanceof Error ? error.message : String(error) }),
+    )
+}

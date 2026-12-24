@@ -1,0 +1,48 @@
+{
+  "about": "Pure Python packages for the scripts of imported toolboxes. Pyodide does not have them. One is fetched only when a script imports it.",
+  "packages": [
+    {
+      "name": "et_xmlfile",
+      "version": "2.0.0",
+      "purpose": "Needed by openpyxl.",
+      "file": "et_xmlfile-2.0.0-py3-none-any.whl",
+      "source": "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl",
+      "project": "https://pypi.org/project/et_xmlfile/2.0.0/",
+      "sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+      "license": "MIT, with parts under the Python Software Foundation License",
+      "licenseFiles": [
+        "LICENSE-et_xmlfile.txt",
+        "LICENSE-et_xmlfile.python.txt"
+      ],
+      "modifications": "None: the wheel as PyPI serves it."
+    },
+    {
+      "name": "openpyxl",
+      "version": "3.1.5",
+      "purpose": "Reads and writes .xlsx workbooks.",
+      "file": "openpyxl-3.1.5-py2.py3-none-any.whl",
+      "source": "https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl",
+      "project": "https://pypi.org/project/openpyxl/3.1.5/",
+      "sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+      "license": "MIT",
+      "licenseFiles": [
+        "LICENSE-openpyxl.txt"
+      ],
+      "modifications": "None: the wheel as PyPI serves it."
+    },
+    {
+      "name": "XlsxWriter",
+      "version": "3.3.4",
+      "purpose": "Writes .xlsx workbooks.",
+      "file": "xlsxwriter-3.3.4-py3-none-any.whl",
+      "source": "https://files.pythonhosted.org/packages/a4/f4/42d98147a0e3e2ae905a1c51bd6fcac1e551e4223b35fbf5d9769f59ffb6/xlsxwriter-3.3.4-py3-none-any.whl",
+      "project": "https://pypi.org/project/XlsxWriter/3.3.4/",
+      "sha256": "da62fecb24fdd0f003c874c86109b9e1245ae89533052745ab85a085eb2b04d7",
+      "license": "BSD-2-Clause",
+      "licenseFiles": [
+        "LICENSE-xlsxwriter.txt"
+      ],
+      "modifications": "None: the wheel as PyPI serves it."
+    }
+  ]
+}
