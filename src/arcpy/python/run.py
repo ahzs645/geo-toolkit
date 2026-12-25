@@ -11,14 +11,16 @@ import sys
 import traceback
 import types
 
+import numpy as np
 import shapely
 from shapely.geometry import mapping, shape
 
 import arcpy
+import direct
 from arcpy import database, legacy, raster
 from arcpy.app import APP
 from arcpy.core import TOOLS, find, key, known, listed, pieces, table_of
-from arcpy.data import Dataset, Field, Layer, SpatialReference, _to, single
+from arcpy.data import Dataset, Field, Layer, SpatialReference, _to
 from arcpy.modeltools import PATH_PARTS, Untold
 from arcpy.state import Unsupported, env, state
 from arcpy.winpaths import accept
@@ -26,6 +28,7 @@ from fixed import geodatabases
 
 GDB = "project.gdb"  # a run can give it another name
 GROUP = "Layers"  # the feature dataset for a tool that asks for one
+TYPES = ("Point", "LineString", "LinearRing", "Polygon", "MultiPoint", "MultiLineString", "MultiPolygon", "GeometryCollection")  # by the number shapely gives them
 SHAPES = {"Point": "Point", "MultiPoint": "Multipoint", "LineString": "Polyline", "MultiLineString": "Polyline", "Polygon": "Polygon", "MultiPolygon": "Polygon"}
 KINDS = {"Short": "SHORT", "Long": "LONG", "Big Integer": "BIGINTEGER", "Float": "FLOAT", "Double": "DOUBLE", "Date": "DATE", "GUID": "TEXT", "Global ID": "TEXT"}
 FOLDER = "out"  # where a tool that asks for a folder writes
@@ -43,24 +46,74 @@ def name_of(title):
     return "T" + name if name[0].isdigit() else name
 
 
+def system(job):
+    """What the layers of a run are worked with in: by its number, or as well known text for one that has none."""
+    return job.get("wkt") or job["epsg"]
+
+
+class Crossing:
+    """The shapes that come with a job and go back with its outcome, as well-known binary (see src/arcpy/shapes.ts).
+    In the JSON each is its number. Without it the shapes are in the JSON itself."""
+
+    given = back = None
+
+    def open(self, packed):
+        self.given, self.back = None, None
+        if packed is not None:
+            ends, data = (x.to_py() if hasattr(x, "to_py") else x for x in packed)
+            ends = np.asarray(ends, "f8").astype("i8").tolist()
+            self.given, self.back = shapely.from_wkb([bytes(data[a:b]) for a, b in zip([0, *ends], ends)], on_invalid="fix") if ends else [], []
+
+    def tell(self, g):
+        if self.back is None:
+            return mapping(g)
+        self.back.append(g)
+        return len(self.back) - 1
+
+    def close(self):
+        """Where each shape that goes back ends, and their bytes."""
+        texts = shapely.to_wkb(np.array(self.back or [], object), flavor="iso", byte_order=1)
+        self.given = self.back = None
+        return np.cumsum([len(t) for t in texts], dtype="f8").tobytes(), b"".join(texts)
+
+
+crossing = Crossing()
+packed = crossing.close
+
+
 def load(layer, epsg, path=None):
     """A project layer as a feature class of the project's geodatabase, with a layer of the same name on it; or only the feature class, at a path of its own."""
     source, to = SpatialReference(layer["epsg"]), SpatialReference(epsg)
     fields = [Field(f["name"], KINDS.get(f["type"], "TEXT"), f.get("length") or (4000 if f["type"] not in KINDS else None)) for f in layer["fields"] if f["name"].upper() not in SYSTEM]
-    features = [(f.get("properties") or {}, single(shapely.force_2d(shape(f["geometry"]))) if f.get("geometry") else None) for f in layer["features"]]
+    shapes = np.empty(len(layer["features"]), object)
+    shapes[:] = [crossing.given[g] if isinstance(g, int) else shape(g) if g else None for g in (f.get("geometry") for f in layer["features"])]
+    shapes = shapely.force_2d(shapes)
+    # A line or polygon as a multipart shape of one part is that part.
+    alone = np.isin(shapely.get_type_id(shapes), (5, 6)) & (shapely.get_num_geometries(shapes) == 1)
+    shapes[alone] = shapely.get_geometry(shapes[alone], 0)
     # Files give single points as multipoints too. They are points when no feature has more than one.
-    if all(g is None or g.geom_type == "Point" or g.geom_type == "MultiPoint" and len(g.geoms) == 1 for _, g in features):
-        features = [(row, g.geoms[0] if g is not None and g.geom_type == "MultiPoint" else g) for row, g in features]
-    kinds = {SHAPES[g.geom_type] for _, g in features if g is not None}
+    id, many = shapely.get_type_id(shapes), shapely.get_num_geometries(shapes)
+    if ((id == -1) | (id == 0) | (id == 4) & (many == 1)).all():
+        shapes[id == 4] = shapely.get_geometry(shapes[id == 4], 0)
+    kinds = {SHAPES[TYPES[i]] for i in np.unique(shapely.get_type_id(shapes)) if i >= 0}
     if len(kinds - {"Point", "Multipoint"}) + bool(kinds & {"Point", "Multipoint"}) > 1:
         raise Unsupported("a layer that mixes points, lines and polygons (%s)" % layer["name"])
     kind = None if layer.get("table") else "Multipoint" if "Multipoint" in kinds else next(iter(kinds), layer.get("shape") or "Polygon")
     d = Dataset(key(path or "%s/%s" % (GDB, name_of(layer["name"]))), kind, None if layer.get("table") else to, fields)
     names = {f.name for f in fields}
     text = {f.name for f in fields if f.type == "String"}
-    for row, g in features:
-        g = shapely.multipoints([g]) if kind == "Multipoint" and g is not None and g.geom_type == "Point" else g
-        d.add({k: (json.dumps(v) if isinstance(v, (dict, list)) else str(v)) if k in text and v is not None else v for k, v in row.items() if k in names}, _to(g, source, to.crs) if g is not None else None)
+    # The features keep their numbers, which the outputs of many tools refer to.
+    given = [str(f.get("id")) for f in layer["features"]]
+    own = [int(i) for i in given] if all(re.fullmatch("[1-9][0-9]{0,8}", i) for i in given) and len(set(given)) == len(given) else range(1, len(given) + 1)
+    if kind == "Multipoint":
+        lone = shapely.get_type_id(shapes) == 0
+        shapes[lone] = [shapely.multipoints([g]) for g in shapes[lone]]
+    if kinds:
+        shapes = _to(shapes, source, to.crs)
+    for number, f, g in zip(own, layer["features"], shapes):
+        d.next = number
+        d.add({k: (json.dumps(v) if isinstance(v, (dict, list)) else str(v)) if k in text and v is not None else v for k, v in (f.get("properties") or {}).items() if k in names}, g)
+    d.next = max(own, default=0) + 1
     state.data[d.path.lower()] = d
     if path:
         return d
@@ -142,7 +195,7 @@ def stand_ins(job):
     """For a script that opens a layer of the project by a fixed path in a geodatabase of its author: the geodatabases it
     names so exist in this run, with that layer in its place."""
     out = []
-    here = {database.plain(name_of(l["name"])): (l, open_) for some, open_ in ((job["layers"], lambda l, at: load(l, job["epsg"], at)), (job.get("rasters") or [], load_raster)) for l in some}
+    here = {database.plain(name_of(l["name"])): (l, open_) for some, open_ in ((job["layers"], lambda l, at: load(l, system(job), at)), (job.get("rasters") or [], load_raster)) for l in some}
     fixed = geodatabases((job.get("files") or {}).get(job.get("main")) or "")
     wanted = [(gdb, inside, *here[database.plain(re.split(r"[\\/]", inside)[-1])]) for gdb, names in fixed.items() for inside in names if database.plain(re.split(r"[\\/]", inside)[-1]) in here]
     if not wanted:
@@ -208,7 +261,7 @@ def files_of(folder, before, results=()):
         for f in sorted(names):
             path = os.path.join(at, f)
             stamp = os.stat(path)
-            if f.endswith((".pyc", ".sde")) or before.get(path) == (stamp.st_mtime_ns, stamp.st_size):
+            if f.endswith((".pyc", ".sde")) or f == "gdb" and at.lower().endswith(".gdb") or before.get(path) == (stamp.st_mtime_ns, stamp.st_size):
                 continue
             # A path as Windows writes it is one file name here.
             name = re.split(r"[\\/]", f)[-1] or "file"
@@ -227,25 +280,39 @@ def dump_raster(d, edited):
     if d.isInteger and (d.table or len(raster.np.unique(d.v[d.known])) <= 1000):
         table = [{"type": "Feature", "id": i, "properties": {k: v for k, v in row.items() if k != "SHAPE"}, "geometry": None} for i, row in d.rows.items()]
     return {"name": re.sub(r"(?i)\.(tiff?|img|asc|png|jpe?g|bil)$", "", d.name), "shape": "Raster", "epsg": 4326, "crs": d.sr.crs.name if d.sr and d.sr.crs else "", "edited": edited,
-            "fields": [{"name": x.name, "type": x.type, "length": x.length} for x in d.fields] if table else [], "features": table,
+            "fields": [{"name": x.name, "type": x.type, "length": x.length} for x in d.fields] if table else [], "features": table, **spelled(d.sr),
             "raster": {"width": f.cols, "height": f.rows, "cellX": f.cx, "cellY": f.cy, "low": d.minimum, "high": d.maximum, "whole": d.isInteger, "data": base64.b64encode(raster.geotiff(d)).decode("ascii")}}
 
 
-def dump(d, edited=False):
+def wkt_of(d, own):
+    """The system a dataset is in, which its lengths and areas are measured in, unless `epsg` says it all."""
+    return {} if own or not d.shape else spelled(d.sr)
+
+
+def spelled(sr):
+    if not sr or not sr.crs:
+        return {}
+    try:
+        return {"wkt": sr.crs.to_wkt("WKT1_ESRI")}
+    except Exception:  # not every system can be written that way
+        return {}
+
+
+def dump(d, edited=False, shapes=True):
     """A dataset for the page: BC Albers stays as it is, everything else goes to longitude and latitude."""
     if getattr(d, "raster", False):
         return dump_raster(d, edited)
     own = d.sr and d.sr.factoryCode == 3005
-    rows = []
-    for i, row in d.rows.items():
-        g = row["SHAPE"]
-        if g is not None and not own:
-            if not d.sr or not d.sr.crs:
-                raise arcpy.ExecuteError("%s has no coordinate system, so it cannot be placed on the map." % d.name)
-            g = _to(g, d.sr, SpatialReference(4326).crs)
+    rows, placed = [], np.empty(len(d.rows), object)
+    placed[:] = [row["SHAPE"] if shapes else None for row in d.rows.values()]
+    if not own and any(g is not None for g in placed):
+        if not d.sr or not d.sr.crs:
+            raise arcpy.ExecuteError("%s has no coordinate system, so it cannot be placed on the map." % d.name)
+        placed = _to(placed, d.sr, SpatialReference(4326).crs)
+    for (i, row), g in zip(d.rows.items(), placed):
         values = {k: v if isinstance(v, (int, float, str, type(None))) else v.isoformat() if hasattr(v, "isoformat") else str(v) for k, v in row.items() if k != "SHAPE"}
-        rows.append({"type": "Feature", "id": i, "properties": values, "geometry": mapping(g) if g is not None else None})
-    return {"name": re.sub(r"(?i)\.(shp|dbf)$", "", d.name), "shape": d.shape, "epsg": 3005 if own else 4326, "crs": d.sr.crs.name if d.sr and d.sr.crs else "", "edited": edited,
+        rows.append({"type": "Feature", "id": i, "properties": values, "geometry": crossing.tell(g) if g is not None else None})
+    return {"name": re.sub(r"(?i)\.(shp|dbf)$", "", d.name), "shape": d.shape, "epsg": 3005 if own else 4326, "crs": d.sr.crs.name if d.sr and d.sr.crs else "", **wkt_of(d, own), "edited": edited,
             "fields": [{"name": f.name, "type": f.type, "length": f.length} for f in d.fields], "features": rows}
 
 
@@ -284,6 +351,9 @@ def value_of(text, kind, direction, columns=None):
         return uploads[text]
     if direction == "Output" and re.search("file|kml|text", kind) and not re.search("shapefile", kind):
         return text if re.search(r"[\\/]", text) else "%s/%s" % (FOLDER, text)
+    # A script that makes the geodatabase splits its path in a folder and a name, so there has to be a folder.
+    if direction == "Output" and "workspace" in kind and not re.search(r"[\\/]", text):
+        return "%s/%s" % (FOLDER, text)
     if direction == "Output":
         return text if re.search(r"[\\/]", text) else "%s/%s" % (GDB, text) if re.search("feature|table|dataset|shapefile|raster", kind) else text
     layer = state.layers.get(text.lower())
@@ -467,9 +537,11 @@ def run_steps(held, steps):
             held.made[p["ids"][0]] = result[result.outputCount - 1] if low.endswith("count") else result[0]
 
 
-def start(job, listen=None):
-    """Runs a job (see src/arcpy/engine.ts) and returns its outcome as JSON."""
+def start(job, listen=None, shapes=None):
+    """Runs a job (see src/arcpy/engine.ts) and returns its outcome as JSON. With `shapes`, those of the job come beside
+    it, and `packed` then gives those of the outcome."""
     global GDB
+    crossing.open(shapes)
     job = json.loads(job) if isinstance(job, str) else job
     GDB = job.get("workspace") or "project.gdb"
     home = os.getcwd()
@@ -500,6 +572,9 @@ def start(job, listen=None):
         uploads[name] = os.path.join(at, last)
         paths = put(at if name in chosen else uploads[name], {**({last: chosen[name]} if name in chosen else {}), **given.get(name, {})})
         laid += paths if name in given else []
+    session, kept = job.get("lines") is not None, None
+    if session and direct.names:
+        kept = direct.Kept()
     env.reset()
     state.reset()
     state.listen = listen
@@ -510,17 +585,17 @@ def start(job, listen=None):
         os.makedirs(os.path.join(main_folder, place), exist_ok=True)
     modules, paths, argv, stdout = set(sys.modules), list(sys.path), sys.argv, sys.stdout
     before = {(path := os.path.join(at, f)): (os.stat(path).st_mtime_ns, os.stat(path).st_size) for at, _, names in os.walk(folder) for f in names}
-    ok, shown, inputs, outputs, files = True, [], [], [], []
+    ok, shown, inputs, outputs, files, values, before_run = True, [], [], [], [], [], None
     try:
         if wrong:
             raise wrong
         for layer in job["layers"]:
-            d = load(layer, job["epsg"])
+            d = load(layer, system(job))
             d.edits = 0
             inputs.append((layer["name"], d, {f.name for f in d.fields}, len(d.rows), d.path))
         # Kept apart from the project's layers, so that a script that copies BLOCKS under the same name finds its copy.
         for layer in job.get("tables") or []:
-            d = load(layer, job["epsg"], "database.sde/" + layer["name"])
+            d = load(layer, system(job), "database.sde/" + layer["name"])
             d.edits = 0
             state.tables[database.plain(layer["name"])] = d
         for given in job.get("rasters") or []:
@@ -536,7 +611,14 @@ def start(job, listen=None):
         os.chdir(main_folder)
         connections_of(job["params"])
         sys.stdout = _Print()
-        if job.get("model"):
+        if kept:
+            kept.back()
+        before_run = direct.Before({l["name"]: l["epsg"] for l in job["layers"]}) if job.get("live") else None
+        if job.get("call"):
+            shown, values = direct.call(job, value_of)
+        elif session:
+            ok = direct.lines(job["lines"])
+        elif job.get("model"):
             shown = [find(v)[0] for v in model(job)]
         else:
             script(job, folder)
@@ -585,10 +667,11 @@ def start(job, listen=None):
     files, left = files_of(folder, before, {os.path.normpath(os.path.join(main_folder, p.replace("\\", "/"))).lower() for p in places})
     if left:
         state.say(1, "Too big to pass on: %s" % ", ".join(left[:5]))
-    changed = spared(inputs)
+    # A run on the project itself tells what it changed; one on copies only what it would have changed.
+    changed = [] if before_run else spared(inputs)
     # A model shows what it marks for the map; a script everything it leaves in a geodatabase, and its outputs.
     # What a model writes in a folder has no such mark, and in ArcGIS it is there after the run.
-    own = [d for d in state.data.values() if any(d is c for c in state.created) and not d.path.lower().startswith(("memory/", "scratch/")) and not (job.get("model") and ok and ".gdb/" in d.path.lower())]
+    own = [d for d in state.data.values() if any(d is c for c in state.created) and not d.path.lower().startswith("scratch/" if session else ("memory/", "scratch/")) and not (job.get("model") and ok and ".gdb/" in d.path.lower())]
     for d in [*own, *shown]:
         if not any(d is o for o in outputs) and not any(d is i[1] for i in inputs):
             outputs.append(d)
@@ -600,5 +683,6 @@ def start(job, listen=None):
             given.append({**dump(d, edited), "place": d.path.rpartition("/")[0].rpartition("/")[2], **({} if main else {"working": True})})
         except Exception as e:
             ok = False
-            state.say(2, e if isinstance(e, arcpy.ExecuteError) else "%s could not be passed on: %s" % (d.name, e))
-    return json.dumps({"ok": ok, "messages": state.messages, "calls": state.calls, "missing": state.missing, "outputs": given, "files": files}, allow_nan=False, default=str)
+            state.say(2, str(e) if isinstance(e, arcpy.ExecuteError) else "%s could not be passed on: %s" % (d.name, e))
+    told = {"values": values, "changes": before_run.told(dump, crossing.tell) if ok or session else []} if before_run else {}
+    return json.dumps({**told, "ok": ok, "messages": state.messages, "calls": state.calls, "missing": state.missing, "outputs": given, "files": files}, allow_nan=False, default=str)

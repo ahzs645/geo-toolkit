@@ -3,10 +3,12 @@ import functools
 import inspect
 import re
 
+import numpy as np
 import shapely
 
 from .data import Dataset, Extent, Field, Geometry, Layer, SpatialReference, _to
 from . import database
+from .parts import touching
 from .state import ExecuteError, Unsupported, env, state
 
 TOOLS = {}
@@ -131,8 +133,11 @@ def windowed(groups, sr, sources):
         # The extent of a whole layer counts, not that of its selection.
         every = [list(shapes(d, list(d.rows), sr).values()) for d in sources]
         window = shapely.intersection_all([shapely.box(*shapely.total_bounds(g)) for g in every]) if all(every) else shapely.Point()
-    elif isinstance(e, str) and re.fullmatch(r"\s*(-?[\d.eE+-]+\s+){3}-?[\d.eE+-]+(\s+NaN)*\s*", e):
-        window = shapely.box(*map(float, e.split()[:4]))
+    elif isinstance(e, str) and (m := re.fullmatch(r"\s*((?:-?[\d.eE+-]+\s+){3}-?[\d.eE+-]+)(?:\s+NaN)*(?:\s+(\w+\[.*))?\s*", e, re.S)):
+        window = shapely.box(*map(float, m[1].split()))
+        # ArcGIS Pro writes the coordinate system of the numbers after them.
+        if m[2] and sr and sr.crs:
+            window = _to(shapely.segmentize(window, max(window.bounds[2] - window.bounds[0], window.bounds[3] - window.bounds[1]) / 16 or 1), SpatialReference(m[2]), sr.crs)
     elif isinstance(e, Extent):
         window = shapely.box(e.XMin, e.YMin, e.XMax, e.YMax)
         if e.spatialReference and e.spatialReference.crs and sr and sr.crs:
@@ -159,6 +164,7 @@ class Result:
     def getOutput(self, i): return str(self.outputs[i])
     def __getitem__(self, i): return self.outputs[i]
     def __str__(self): return str(self.outputs[0])
+    def __repr__(self): return "<Result %r>" % str(self.outputs[0])
     outputCount = property(lambda s: len(s.outputs))
     def getMessages(self, *_): return ""
 
@@ -315,7 +321,7 @@ def shapes(d, ids, sr=None):
     """Geometry by row, in the asked coordinate system."""
     out = {i: d.rows[i]["SHAPE"] for i in ids if d.rows[i]["SHAPE"] is not None}
     if sr and sr.crs and d.sr and d.sr.crs and d.sr.crs != sr.crs:
-        out = {i: _to(g, d.sr, sr.crs) for i, g in out.items()}
+        out = dict(zip(out, _to(np.array(list(out.values()), object), d.sr, sr.crs)))
     return out
 
 
@@ -588,5 +594,6 @@ def pairs(a, b, predicate="intersects"):
     ka, kb = list(a), list(b)
     if not ka or not kb:
         return []
-    left, right = shapely.STRtree([b[k] for k in kb]).query([a[k] for k in ka], predicate=predicate)
+    A, B = [a[k] for k in ka], [b[k] for k in kb]
+    left, right = touching(A, B) if predicate == "intersects" else shapely.STRtree(B).query(A, predicate=predicate)
     return sorted((ka[i], kb[j]) for i, j in zip(left, right))

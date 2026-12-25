@@ -1,4 +1,5 @@
 import type { Sources, ToolModel } from './code.js'
+import { packJob, unpackOutcome } from './shapes.js'
 import type { Ask, Told } from './worker.js'
 
 export type JobLayer = {
@@ -25,6 +26,8 @@ export type Job = {
   tool?: string
   /** The coordinate system the layers are worked with in. */
   epsg: number
+  /** The same as well known text, for a system without an EPSG number. It goes before `epsg`. */
+  wkt?: string
   layers: JobLayer[]
   /** Tables of a database, by SCHEMA.TABLE, read before the run. A script finds them through any connection file, not among the layers. */
   tables?: JobLayer[]
@@ -37,8 +40,14 @@ export type Job = {
     type: string
     direction: 'Input' | 'Output'
     multiple?: boolean
-    value: string | string[] | null
+    value: string | string[] | string[][] | null
   }[]
+  /** A tool to run by its name in arcpy ("analysis.SpatialJoin") with `params`, instead of a script. See `toolJob`. */
+  call?: { tool: string; settings?: Record<string, string> }
+  /** Lines typed at a prompt. Their names stay for the next lines of the same worker, and a value alone is shown. */
+  lines?: string
+  /** The run is meant for the project itself: `changes` says what to do with its layers. */
+  live?: boolean
   model?: Omit<ToolModel, 'variables'> & {
     variables: (ToolModel['variables'][number] & { given?: boolean; direction?: string })[]
   }
@@ -50,6 +59,8 @@ export type Made = {
   shape: string | null
   epsg: 3005 | 4326
   crs: string
+  /** The system the shapes were made in, unless that is BC Albers: `features` are then in longitude and latitude. That of any raster. */
+  wkt?: string
   edited: boolean
   /** The geodatabase or folder it lies in. */
   place?: string
@@ -73,12 +84,33 @@ export type Made = {
     /** A GeoTIFF, in base64. */ data: string
   }
 }
+/** What a live run changed in a layer it was given. Rows are counted from 0, in the order of the job. */
+export type Change = {
+  layer: string
+  deleted?: true
+  /** All fields, when these or any value changed. */
+  fields?: Made['fields']
+  /** All rows that are left, in order. `from` is the place it had; a new row has none. A shape that is the same is left out. */
+  rows?: { from?: number; properties: Record<string, unknown>; geometry?: import('geojson').Geometry | null }[]
+  /** Set when the layer's coordinate system was changed. */
+  crs?: string
+  epsg?: 3005 | 4326
+  wkt?: string
+  /** The places of the selected rows, or null where nothing is selected any more. */
+  selected?: number[] | null
+  /** The joins it now has. `made` is a table the run made for one, which is in no layer of the job. */
+  joins?: { field: string; table: string; tableField: string; keep: boolean; many: boolean; made?: Made }[]
+}
 export type Outcome = {
   ok: boolean
   messages: Message[]
   calls: string[]
   missing: string[]
   outputs: Made[]
+  /** Results of a tool run by name that are not data, such as a count. */
+  values?: string[]
+  /** After a live run. */
+  changes?: Change[]
   /** Files it wrote, in base64. */ files: { name: string; data: string; working?: true }[]
 }
 export type Watch = { step: (text: string) => void; message: (level: 0 | 1 | 2, text: string) => void }
@@ -122,12 +154,12 @@ export function createToolRunner({ worker: open, app }: RunnerOptions) {
       worker.onerror = (event) => end(() => reject(Error(event.message || 'Python stopped unexpectedly.')))
       worker.onmessage = ({ data }: MessageEvent<Told>) => {
         if (data.kind === 'message') watch.message(data.level, data.text)
-        else if (data.kind === 'done') end(() => resolve(JSON.parse(data.result)), true)
+        else if (data.kind === 'done') end(() => resolve(unpackOutcome(data.result, data.shapes)), true)
         else if (data.kind === 'failed') end(() => reject(Error(data.text)))
         else watch.step(data.text)
       }
-      const ask: Ask = { python, app, sources: Object.values(job.files), job: JSON.stringify(job), grids: !!job.grids }
-      worker.postMessage(ask)
+      const ask: Ask = { python, app, sources: Object.values(job.files), ...packJob(job), grids: !!job.grids }
+      worker.postMessage(ask, [ask.shapes!.bytes.buffer, ask.shapes!.ends.buffer] as Transferable[])
     })
   }
   return {

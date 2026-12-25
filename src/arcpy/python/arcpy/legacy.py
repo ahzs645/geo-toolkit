@@ -181,7 +181,7 @@ class Geoprocessor:
         if found:
             return found
         # It finds a tool without the name of its toolbox too: gp.Merge.
-        same = {k.partition(".")[0]: f for k, f in T.TOOLS.items() if k.partition(".")[2] == low}
+        same = {k.partition(".")[0]: f for k, f in T.TOOLS.items() if k.partition(".")[2] == low and not k.startswith("functions.")}
         if len(same) > 1:
             raise Unsupported("gp.%s without its toolbox, as several have it (%s)" % (name, ", ".join(sorted(same))))
         return next(iter(same.values()), None) or arcpy.__getattr__(name)

@@ -51,6 +51,14 @@
       "types": "./dist/grids/index.d.ts",
       "default": "./dist/grids/index.js"
     },
+    "./archives": {
+      "types": "./dist/archives/index.d.ts",
+      "default": "./dist/archives/index.js"
+    },
+    "./arcgis-project": {
+      "types": "./dist/arcgis-project/index.d.ts",
+      "default": "./dist/arcgis-project/index.js"
+    },
     "./file-geodatabase": {
       "types": "./dist/file-geodatabase/index.d.ts",
       "default": "./dist/file-geodatabase/index.js"
@@ -100,6 +108,14 @@
       "types": "./dist/map/index.d.ts",
       "default": "./dist/map/index.js"
     },
+    "./map/open-basemaps": {
+      "types": "./dist/map/open-basemaps.d.ts",
+      "default": "./dist/map/open-basemaps.js"
+    },
+    "./map/layer-blend": {
+      "types": "./dist/map/layer-blend.d.ts",
+      "default": "./dist/map/layer-blend.js"
+    },
     "./map/raster-snapshot": {
       "types": "./dist/map/raster-snapshot.d.ts",
       "default": "./dist/map/raster-snapshot.js"
@@ -131,6 +147,10 @@
     "./patterns": {
       "types": "./dist/patterns/index.d.ts",
       "default": "./dist/patterns/index.js"
+    },
+    "./layout": {
+      "types": "./dist/layout/index.d.ts",
+      "default": "./dist/layout/index.js"
     },
     "./poster": {
       "types": "./dist/poster/index.d.ts",

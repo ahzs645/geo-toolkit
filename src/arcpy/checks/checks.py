@@ -17,7 +17,9 @@ sys.dont_write_bytecode = True
 os.chdir(tempfile.mkdtemp())
 
 import calls  # noqa: E402
+import directs  # noqa: E402
 import habits  # noqa: E402
+import large  # noqa: E402
 import run  # noqa: E402
 
 CHECKS = []
@@ -104,6 +106,24 @@ def buffer_in_degrees_is_measured_on_the_ground():
     fails('arcpy.analysis.Buffer("P", "b", 5)', "unit", layers=[points], epsg=4326)
     # And with GEODESIC on projected data the size on the ground, not on the flat: Albers is true to area.
     near(area(made('arcpy.analysis.Buffer("Plots", "b", "100 Meters", method="GEODESIC")'))[0], math.pi * 1e4, 1e-3)
+
+
+@check
+def a_run_works_in_a_system_without_a_number():
+    # South America Albers, true to area, which has no EPSG number. Its result says what it was made in.
+    import pyproj
+    from pyproj import Transformer
+    albers = pyproj.CRS.from_user_input("ESRI:102033").to_wkt("WKT1_ESRI")
+    road = layer("Way", [({"type": "Point", "coordinates": [-63.0, -10.8]}, {"N": 1})], epsg=4326)
+    r = script('import arcpy\narcpy.analysis.Buffer("Way", "b", "5.5 Kilometers")\nprint(arcpy.Describe("b").spatialReference.name)', layers=[road], epsg=32720, wkt=albers)
+    out = r["outputs"][-1]
+    assert r["messages"][-1][1].startswith("South_America_Albers"), r["messages"]
+    assert out["epsg"] == 4326 and "Albers" in out["wkt"]
+    from shapely.geometry import shape
+    from shapely.ops import transform
+    there = Transformer.from_crs(4326, pyproj.CRS.from_user_input(out["wkt"]), always_xy=True).transform
+    near(transform(there, shape(out["features"][0]["geometry"])).area, math.pi * 5500**2, 2e-4)
+    assert "wkt" not in made('arcpy.analysis.Buffer("Plots", "b", "20 Meters")')
 
 
 @check
@@ -535,11 +555,13 @@ arcpy.management.DeleteRows("TREES.NOTES")
 
 
 bad = 0
-CHECKS += calls.CHECKS + habits.CHECKS
+CHECKS += calls.CHECKS + directs.CHECKS + habits.CHECKS + large.CHECKS
 if importlib.util.find_spec("scipy") and importlib.util.find_spec("rasterio"):
+    import functions
     import grids
+    import overlays
     import rasters
-    CHECKS += grids.CHECKS + rasters.CHECKS
+    CHECKS += grids.CHECKS + rasters.CHECKS + overlays.CHECKS + functions.CHECKS
 else:
     print("ok   without the checks of rasters, which need scipy and rasterio")
 for f in CHECKS:

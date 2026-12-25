@@ -13,12 +13,14 @@ not a promise that every historical module is stable.
 
 | Entry point                          | Supported capability                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Additional runtime peers                                                                                                 |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `/editing`                           | Planar polygon editing, validation, line buffers, vertex operations, sketch completion and undo history                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | None                                                                                                                     |
+| `/editing`                           | Planar polygon editing, validation, line buffers, vertex operations, reshape, split, merge and snap, sketch completion and undo history                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | None                                                                                                                     |
 | `/analysis`                          | Layer overlays that keep attributes (`clipLayer`, `intersectLayers`, `eraseLayer`, `identityLayers`, `unionLayers`, `updateLayer`, `dissolveLayer`); [buffers, summaries and selection by location](#buffers-summaries-and-selection-by-location) (`bufferLayer`, `summarizeWithin`, `relate`, `sizeOf`, unit tables); cruise plot layouts (`cruiseGrid`, `cruiseLine`); neighbouring polygons (`buildQueenContiguity`, `weightsForValues`); grid operations (`slopePercent`, `burnPolygon`, `burnLine`, `distanceToMarked`, `costDistance`, `inverseDistance`, `focal3`, `labelPatches`); contours (`gridContours` for printed sheets, `contourLines` as features at exactly the interval asked for, `contourPolygons` for the areas between them); surface grids and water flow (`fillDepressions`, `conditionDrainageSurface`, `flowDirections`, `flowAccumulation`, `extractStreams`, `routeSurface`)                                                                                        |
 | `/vector-files`, `/bc-albers`        | `createVectorFiles(loadGdal)`: list and read the layers of File Geodatabases, shapefiles, GeoPackages, GeoJSON, KML and zips of them, and write a File Geodatabase; `detectDatasets`, `expandZips`; `lngLatToAlbers`, `albersToLngLat`, `trueNorthAt`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | GDAL as WebAssembly, supplied by the application (gdal3.js); not downloaded to read most File Geodatabases               |
-| `/file-geodatabase`                  | `FileGeodatabase` (`layerNames`, `layer`, `read` with fields, boxes, heights, curve deviation, progress and an abort signal), `blobSource`, `DamagedGeodatabase`, `UnsupportedGeodatabase`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | None                                                                                                                     |
+| `/archives`                          | 7z files: `isSevenZip`, `sevenZipEntries`, `unpackSevenZip` (LZMA, LZMA2, x86 and delta filters, checked sums, limits, progress, abort); one file out of a zip: `zipEntries`, `unzipEntry`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | None                                                                                                                     |
+| `/arcgis-project`                    | `readArcgisProject` (.aprx, .ppkx, .mapx, .mpkx, .lyrx, .lpkx, .pagx as a plain description), `isArcgisFile`, `sourcesNeeded`, `filesOfSource`, `resolvePath`, `plainLook`, `rampColor`, `rampColors`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | None                                                                                                                     |
+| `/file-geodatabase`                  | `FileGeodatabase` (`layerNames`, `rasterNames`, `layer`, `read` with fields, boxes, heights, curve deviation, progress and an abort signal), `blobSource`, `DamagedGeodatabase`, `UnsupportedGeodatabase`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | None                                                                                                                     |
 | `/qgis`                              | [QGIS plugins, unmodified](#running-qgis-plugins): `startQgis`, `QgisHost`, `OfferedLayer`, `OfferedRaster`, `readPluginZip`, `readMetadata`, `openGeoTiff`, `canWait`; `/qgis/qt.css`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Pyodide 314 or later, supplied by the application; `maplibre-gl` for the map                                             |
-| `/arcpy`                             | [ArcGIS toolboxes without ArcGIS](#reading-and-running-arcgis-toolboxes): `readToolbox`, `sourceCollector`, `repairedToolboxes`, `scan`, `databaseTables`, `supportedBy`, `createToolRunner`, `pythonFiles`; `serveTools` in `/arcpy/worker`; `toolPackages` in `/arcpy/vite`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `/arcpy`                             | [ArcGIS toolboxes without ArcGIS](#reading-and-running-arcgis-toolboxes): `readToolbox`, `sourceCollector`, `repairedToolboxes`, `scan`, `databaseTables`, `supportedBy`, `createToolRunner`, `pythonFiles`; `systemTools`, `toolJob`, `toolPython` for ArcGIS's own tools; `rasterFunctions`, `functionJob`, `readFunctionTemplate` for its raster functions; `serveTools` in `/arcpy/worker`; `toolPackages` in `/arcpy/vite`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `/catalogue`                         | BC Data Catalogue: `searchCatalogue`, `catalogueRecord`, `readRecord` (licence, audience, `access` and the ways in, best first); `browseServer`, `serviceLayers`, `loadLayer` for the features of a WFS or ArcGIS REST layer in a box; `ServiceError`; `LayerSource`, `LoadedLayer`, `ServiceAccess`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `/credentials`                       | `createCredentials`: one credential per service origin, in memory (ArcGIS token, OAuth bearer, HTTP basic, API-key header), with an optional gateway and persistence; `arcgisSignIn`, `serviceOrigin`; `Credential`, `CredentialSummary`, `CredentialGateway`, `CredentialPersistence`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `/calculations`                      | `scoreRecords`, `normalizeValues`, coverage, drivers, sensitivity, geographic (`haversineKm`, `greatCircleArc`; on the ellipsoid, `/calculations/geodesic` has `geodesicDistance`, `geodesicLength`, `geodesicRingArea`; `geometryBounds`, `featureCollectionBounds`), timeline and join helpers (`crosswalkResolver`, `groupByJoin`, `groupValue`, `joinDiagnostics`, `canEncodeAsArea`); sun and moon (`sunPosition`, `solarEvents`, `skyLightAt`, `moonPhase`, `moonPosition`, `moonTimes`, `zonedTime`, `zonedClock`); GPS tracks (`parseTrackFile`, `parseGpx`, `parseTcx`, `parseFit`, `trackStats`, `trackProgress`, `simplifyTrack`, `trackToGpx`); magnetic declination (`magneticField`, `magneticDeclination`), bearings (`normalizeBearing`, `trueToMagnetic`, `magneticToTrue`, `bearingInReference`, `formatBearing`, `cardinalDirection`) and Munter travel times (`munterHours`, `profileTravelTime`, `calibrateMunterRate`, `formatDuration`); their configuration/result types | None                                                                                                                     |
@@ -27,7 +29,7 @@ not a promise that every historical module is stable.
 | `/scales`                            | `resolvePaletteScale`, `samplePalette`, `paletteInterpolator`, `paletteContrast`, color helpers, `createScaleLegend`, `areaRadiusScale`, `cohortRows`; their options and legend types                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | None                                                                                                                     |
 | `/visualizations`                    | `renderDonutSvg`, `DonutOptions` (count-sized or fixed `radius`, centre `label`, `emphasizedBand`); `layoutDonutRing`, `assignRing`, `ringSlots`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | None                                                                                                                     |
 | `/visualizations/react`              | `TimeSeriesChart`, `LineBandChart`, `ScatterPlot`, `ChartViewport`, `XYPlot`, `SizedChart`, `DonutRingMap`, canvas points and typed series/axis contracts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | React, React DOM                                                                                                         |
-| `/grids`                             | `decodePngPixels`, `reconstructImageClassGrid`, `rasterGridCellRing`, grid constants and data types                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | None                                                                                                                     |
+| `/grids`                             | `decodePngPixels`, `reconstructImageClassGrid`, `rasterGridCellRing`, `hillshadeGrid`; the names and colours of a raster's values: `tiffColorMap`, `auxiliaryValues` (`.aux.xml`), `dbfValues` (`.vat.dbf`), `rasterValueTable` (rows of any table); `writeGeoTiff` (several bands, any type, no-data value, coordinate system, colours); grid constants and data types                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | None                                                                                                                     |
 | `/grids/map-raster-grid`             | `createRasterGridLayer`, `RasterGridPick`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `@deck.gl/core`, `@deck.gl/geo-layers`, `@deck.gl/layers`                                                                |
 | `/terrain`                           | Terrarium DEM tiles: `ElevationGrid` (bilinear, `NaN` for missing ground), `loadElevationGrid` with an injectable decoder and `createTerrainTileStore`, `createTerrainTileCache`, tile ranges, Web Mercator and pixel conversions, `ElevationSource`, `CanopySource`; DOM-free terrain analysis (`slopeAspectGrid`, `aspectSector`, `shadeGrid`, `sunAngleAt`, `terrainAnalysisRgba`, `terrainAnalysisLegend`, `tileCellSizeMeters`, slope-class and aspect colours); relief views, skyline, landform, water level, ground block and red-cyan pictures                                                                                                                                                                                                                                                                                                                                                                                                                                           | None; `slopeAspectGrid` (`method: 'horn'` matches ArcGIS); `testSightline`, `computeViewshed`, `computeCombinedViewshed` |
 | `/indoor`                            | `createIndoorDirectory`, `openIndoorMapsDirectory`, `createIndoorRouter`, `indoorLinkFilter`, `floorJourney`, `distanceFromJourney`, `indoorOverview`, `selectIndoorJourney`, `decodeOpenIndoorDrawing`, `projectOpenIndoorPoint`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | None                                                                                                                     |
@@ -46,6 +48,7 @@ not a promise that every historical module is stable.
 | `/projects`                          | Scene/layer types, codecs, repositories and JSON import/export/share ports                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | None                                                                                                                     |
 | `/export`                            | `toCsv`, `csvRows`, `csvCell`, `downloadBlob`, `downloadText`, `createZip`, `zipBlob`, `crc32`; `CsvColumn`, `CsvOptions`, `ZipEntry`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | None; downloads need a browser DOM                                                                                       |
 | `/format`                            | `formatMeasure`, `formatNumber`, `formatPercent`, currency/date/byte/length/area formatters                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | None                                                                                                                     |
+| `/layout`                            | Print layouts: `PAGE_SIZES` (ANSI, Architectural, ISO) and `pagePoints`; a legend, scale bar, north arrow and wrapped text (`legendMarks`, `scaleBarMarks`, `northArrowMarks`, `textMarks`) as marks that `pageSvg`, `pagePdf` and `printHtml` draw alike                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | None                                                                                                                     |
 | `/poster`                            | Posters, wallpapers and social images: size presets (`POSTER_SIZE_PRESETS`, `posterPresetsIn`, `nearestPosterPreset`, `printPixels`), frames (`posterFrame`, `POSTER_LAYOUTS`, including the holiday card) and nine title anchors (`titleAnchor`), typography (`POSTER_FONTS`, `fillTrackedText`, `fitTrackedText`, `formatPosterCoordinates`), `paintPoster`; the exploded layer stack (`layerStackPlacements` for stack, cascade and unfold, `layerStackCss`, `fitLayerStack`, `paintLayerStack`); marks over the map (`paintMarker`, `paintRoute`, `paintOrnament`, `paintMoonPhase`); time-of-day light and weather (`atmosphereLight`, `paintAtmosphere`, `paintWeather`, `seasonalWeather`)                                                                                                                                                                                                                                                                                                | None; painting needs a 2D canvas                                                                                         |
 | `/patterns`                          | Organic hatch fields (`organicHatchStrokes`, `organicHatchTileStrokes`, `organicHatchSvgGroup`; the hatch that grows with a zoom, `growingHatchTile`; patch style `patchHatchStrokes`, `patchHatchTileStrokes`, `patchHatchSvgGroup`), saved recipes (`OrganicHatchRecipe`, `parseOrganicHatchRecipe`, `recipeStrokes`, `ORGANIC_HATCH_PRESETS`), clipped SVG layers (`organicHatchSvgLayer`) and RGBA tiles or chunks (`organicHatchTile`, `organicHatchChunk`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | None                                                                                                                     |
 | `/radar`                             | Weather radar, DOM-free: `.pal` colour tables (`parseColourTable`, `colourAt`, `sampleColourTable`), `bunzip2`, NEXRAD Level 3 (`readLevel3`, `level3Value`, `LEVEL3_PRODUCTS`, bucket keys), sweeps on Web Mercator (`rasterizeSweep`, `sweepBox`, `boxCorners`, `colourCodes`), code colours (`codeColours`, `tableCodeColours`, `defaultRadarTable`, `hydrometeorColours`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                     |
@@ -217,6 +220,48 @@ A plot up to `edge` metres (5) outside its type counts unless another type holds
 its own spacing brought in by `step` (10 m) down to `closest` (10 m); `types[].short` marks those that still have too
 few. These lay plots out; they do not check a layout against a cruise standard.
 
+## ArcGIS Pro projects, maps and layers
+
+`/arcgis-project` reads the files ArcGIS Pro saves and shares: projects (`.aprx`), maps (`.mapx`), layers (`.lyrx`),
+layouts (`.pagx`) and packages of them (`.ppkx`, `.mpkx`, `.lpkx`), from 2.x and 3.x. It needs no DOM and no network, so
+it can run in a worker, which is best for packages: unpacking takes about a second for 5 MB.
+
+```ts
+import { filesOfSource, plainLook, readArcgisProject, sourcesNeeded } from '@pgmaps/geo-toolkit/arcgis-project'
+
+const project = await readArcgisProject(file.name, file, { signal, onProgress: (done, total) => {} })
+const map = project.maps.find(({ id }) => id === project.activeMap) ?? project.maps[0]
+for (const source of sourcesNeeded([...map.layers, ...map.tables])) {
+  // A package brings its data in `files`; for an .aprx alone, ask for the folder and pass its files instead.
+  const files = filesOfSource(source, project.files)
+}
+```
+
+- **A map** has its coordinate system, view, bookmarks, tables and layers. Layers come from the top down with groups
+  as `layers` inside a layer; each has its `source`, `joins`, `fields` (alias, hidden), `queries` and `activeQuery`,
+  scale range, `transparency` (0 to 100), `blend`, `featureBlend`, `labels` and `renderer`. Basemap layers have `basemap: true`.
+- **A renderer** is `simple`, `unique`, `breaks` (by colour or size), `unclassed` or `heat`, and for rasters `stretch`,
+  `rasterBreaks`, `rasterUnique`, `rgb` or `relief`. Others are `{ type: 'other', name }`.
+- **A symbol** lists its strokes, fills, hatches, pictures and markers from the top down, in points and with sRGB
+  colours. `plainLook(symbol)` gives one fill, line, dash, casing, size and shape for maps that draw simple symbols, the
+  marker's outlines for those that are no simple shape, and in `lost` the names of what it leaves out.
+- **A layout** is measured in points from the page's upper left corner, its elements from the lowest up.
+- **Paths**: `source.workspace` starts at the package's root, or at the folder of a file that came alone. `filesOfSource`
+  looks there first and then for the same geodatabase or file name anywhere.
+- Toolboxes that hold tools, notebooks and tasks are named in `items`, documents that cannot be read in `damaged`.
+  ArcMap's `.mxd` and `.lyr` are not read. CMYK colours are turned by formula, not by a press profile.
+
+`/archives` holds the 7z reader on its own:
+
+```ts
+import { unpackSevenZip } from '@pgmaps/geo-toolkit/archives'
+
+const files = await unpackSevenZip(blob, { wanted: (name) => name.endsWith('.csv'), limits: { bytes: 100e6 } })
+```
+
+It refuses names that lead out of the archive and more than `limits` (2 GB, 100,000 files), and says so by name when an
+archive is encrypted or packed with a method it lacks (PPMd, BZip2, BCJ2).
+
 ## Reading GIS files in the browser
 
 `/vector-files` reads what `ui/picked-files` picks up, without a server. The application supplies GDAL,
@@ -242,10 +287,18 @@ const blocks = await gis.readLayer(datasets, datasets[0], layers[0].name, { fiel
 Layers come back in BC Albers metres (`targetEpsg` for another system), ready for the overlays above, without
 their heights; true curves become short straight segments.
 
+A GeoJSON or KML layer can mix points, lines and polygons. `LayerInfo.kinds` then says how many of each it holds;
+polygons and multipolygons together are one kind, and `geometryType` says so. Read a truly mixed layer one kind at a
+time with `readLayer(…, { fields: [], dimension: 2 })`. `listRasters(dataset)` names the rasters of a File Geodatabase;
+`describeRaster` says what one is, and `rasterGeoTiff` gives it whole as a GeoTIFF.
+
+`LayerInfo.extent` is the extent the file gives for the layer in the layer's own coordinates: enough to choose
+`targetEpsg` by before reading it.
+
 File Geodatabases are read by the toolkit's own reader, so `load` is not called for them unless the layer needs
 something it leaves to GDAL: a change of datum (it knows NAD83 and WGS84 in degrees, UTM, BC Albers and web
 Mercator), a 3D surface, or a shape it cannot decode. Other formats and `writeGeodatabase` always use GDAL.
-Binary and raster attributes are left out.
+Binary and raster attributes of a layer are left out.
 
 `/file-geodatabase` is that reader on its own, for heights, progress, a finer or coarser curve deviation, or
 coordinates exactly as stored:
@@ -258,9 +311,76 @@ const { wkid, featureCount } = await gdb.layer('Blocks')
 const { features, unreadable } = await gdb.read('Blocks', { fields: ['NAME'], boxes: [box], heights: true })
 ```
 
+Raster datasets are read too, cell for cell as stored:
+
+```ts
+const dem = await gdb.raster('slope') // size, pixel type, compression, place, wkid, wkt, attribute table
+const { bands } = await gdb.readRaster('slope') // { bands: [2], level: 1 } for one band of a pyramid level
+const { values, known } = bands[0] // row by row from the top; known is 0 where a cell has no value
+```
+
+Every pixel type is read, plain, LZ77, JPEG and JPEG 2000 (the last two with 8 bits to a cell, to within 1 of what other
+decoders give where the compression loses detail). `gdb.rasterNames()` also names mosaics and raster catalogues, which
+`raster` refuses with an `UnsupportedRaster` that says what they are, as it does an unknown compression. A colour map kept
+inside the geodatabase is not read; colours in the attribute table (Red, Green, Blue) are.
 Check `unreadable`: those features are returned without a shape. Tables the geodatabase does not list itself (a
 network dataset's or a raster's internal ones) are not shown. Layers compressed in ArcGIS Pro (`.cdf`) must be
 uncompressed there first; `UnsupportedGeodatabase` says so. Dates have no time zone, as stored.
+
+Fields of a File Geodatabase also carry what the file says about them: `alias`, `length`, the type as `stored`
+(a short integer from a long one) and `domain`, the descriptions of its coded values.
+
+### Text files and Excel tables
+
+`/table-files` reads tables without shapes: text split by commas, tabs, semicolons or bars, and `.xlsx` or `.xlsm`
+workbooks. The first row names the fields, as a geodatabase would (`2010 pop` becomes `F2010_pop`, with the
+heading kept as `alias`).
+
+```ts
+import { decodeText, openWorkbook, readTextTable } from '@pgmaps/geo-toolkit/table-files'
+
+const { fields, rows } = readTextTable(decodeText(new Uint8Array(await file.arrayBuffer())))
+const workbook = await openWorkbook(file)
+const sheet = await workbook.read(workbook.sheets[0])
+```
+
+Every value counts towards a field's type. Numbers with leading zeros or over 16 digits stay text, and so do dates
+written with slashes when the day and the month cannot be told apart. In a workbook, mixed columns are text and
+formulas give the values Excel saved. `coordinateFields(fields)` suggests which fields hold x, y and z.
+
+### Coordinate systems
+
+`coordinateSystem(epsgOrWkt)` from `/coordinate-systems` turns coordinates into and out of longitude and latitude,
+for the codes in `knownSystems`, some national grids and continental projections besides (by EPSG code or Esri's own),
+or the `wkt` of a layer. It makes no datum shift that needs a grid file.
+`mapPositions(geometry, project)` moves a whole shape. `systemFromGeoKeys(keys)` works out the system of a GeoTIFF that
+spells it out key by key in place of a code (Albers, Lambert, Transverse Mercator and the like, in metres or feet), or
+null where it cannot.
+
+## Joins, statistics and sizes in tables
+
+All from `/analysis`, on plain rows:
+
+```ts
+import { geometryAttribute, matchTables, pointsFromTable, summaryStatistics } from '@pgmaps/geo-toolkit/analysis'
+
+const { records, matched } = matchTables({ rows: blocks, field: 'ZONE' }, { rows: zones, field: 'CODE' })
+const { names, rows } = summaryStatistics(blocks, { cases: ['ZONE'], fields: [{ field: 'HA', statistic: 'SUM' }] })
+const hectares = geometryAttribute(shape, 'AREA_GEODESIC', { system: coordinateSystem(3005)!, unit: 'Hectares' })
+const { features, empty, outside } = pointsFromTable(rows, {
+  x: 'LONGITUDE',
+  y: 'LATITUDE',
+  system: coordinateSystem(4326)!,
+})
+```
+
+- `matchTables` pairs rows as Add Join does: the first match whatever its capitals, or with `many` one record for
+  each match, capitals counting. `transferFields` is Join Field, and `validateJoin` says what a join would do.
+- `summaryStatistics` is Summary Statistics. Standard deviation and variance are those of a sample.
+- `geometryAttribute` gives any of `geometryProperties` (ArcGIS's Calculate Geometry Attributes) in `lengthUnits`
+  or `surfaceUnits`. `planarRefusal` says why a planar size is refused in degrees and on Web Mercator.
+- `pointsFromTable` is XY Table To Point. Rows without coordinates stay, without a shape; longitudes or latitudes
+  beyond 400 degrees are left out.
 
 ## Running QGIS plugins
 
@@ -402,7 +522,41 @@ serveTools({
 
 - **A job** (`Job`) is the tool's `code` and `sources`, a value per parameter in the script's order, and the layers it may
   use (GeoJSON features with their EPSG number) or files. Layers a script would change or delete are kept; what it made
-  or changed comes back as new layers (`outputs`). Stopping a run ends its worker.
+  or changed comes back as new layers (`outputs`). Stopping a run ends its worker. The run works in the system `epsg`, or
+  in `wkt` for one without a number; an output in longitude and latitude says in its own `wkt` what it was made in.
+- **A tool by its name.** `systemTools` declares the common tools of ArcGIS Pro (`SystemTool`): toolbox and toolset, and for
+  each parameter its name in Python, its label, type, default, choices, the parameters its fields come from, when it counts,
+  and why a choice is not here (`missing`). One form can draw them all. `toolDefaults(tool)` is what it holds at first;
+  `toolJob(tool, values, settings)` gives the parts of a job that run it, and `toolPython(…)` the same run as Python for
+  ArcGIS. Values are plain JSON. `systemSettings` declares the environments in the same way, and `fieldMapFor` fills in a
+  field map. For the Raster Calculator, `rastersIn(expression)` finds the names in quotes, whose rasters go with the job,
+  and `calculatorParts` lists the operators and tools to put in. Weighted Overlay and Topo to Raster keep a table of layers as
+  text: `readWeightedTable`, `writeWeightedTable`, `readTopoInputs` and `writeTopoInputs` turn it into rows and back, and
+  `layersIn(parameter, value)` names the layers in any such text. A new tool is one more declaration in
+  `src/arcpy/system-tools`; the tests run every tool with every choice its form offers.
+- **Raster functions.** `rasterFunctionList` is ArcGIS Pro's Raster Functions pane: headings with the functions to open (`call`)
+  and those that aren't here with the reason (`missing`). `rasterFunction(call)` declares one like a tool without an output, so
+  the same form draws it. A chain is plain JSON (`FunctionStep`): a function, its values, a pixel type, and in `inputs` what
+  stands behind the names of its rasters (another step, or `{ layer }`). `functionLayers(step)` names the layers it reads,
+  and `functionJob(step, output)` gives the parts of a job that works all of it out; the arithmetic is the tools' own.
+  `bandOrder` says which bands an index of Band Arithmetic asks for. `readFunctionTemplate(xml)` reads a `.rft.xml` of
+  Attribute Table, Remap, Band Arithmetic (a formula) and Plus, Minus, Times or Divide, with the rasters it `asks` for,
+  and names any other function it finds.
+- **Several bands.** A raster goes in and comes out with all its bands (`Raster.bandCount`, `getRasterBands`, "raster/Band_3").
+  Clip, Copy Raster, Resample, Project Raster, Extract by Mask and the raster functions keep them; the other tools work on
+  the first and say so.
+- **Topo to Raster** is an own method, not Esri's ANUDEM, whose program isn't published. It finds the surface that bends least
+  through the heights (a thin plate with a little tension, solved on ever coarser grids), opens the sinks along the way over
+  the lowest pass within the two tolerances, makes the ground fall along streams, keeps lakes flat and breaks at cliffs.
+  Contours at 20 m of a real 25 m elevation model came back within 1.4 m (RMSE; 2.3 m by triangles), without steps at the
+  contours or sinks. It takes up to 2 million cells. Roughness penalties and the diagnostic outputs aren't here.
+- **A geodatabase a script makes.** `withGeodatabases(files, made, write)` puts the feature classes a run made into the
+  geodatabase, or the ZIP of one, that it left among its files. The application writes the geodatabase itself.
+- **A live job.** With `live`, the run is meant for the project itself: `changes` says by row what became of each layer
+  (values, shapes, selection, joins, deleted), for the application to apply, and nothing is said about copies. `values`
+  has results that are not data, such as a count.
+- **A prompt.** `lines` runs Python typed at a prompt. Names stay for the next lines of the same worker, and a value alone is
+  shown, as in ArcGIS Pro's Python window.
 - **Databases.** A script's own connection (`.sde`) is never made and its login is not used. `databaseTables(code)` lists the
   tables it names, as `SCHEMA.TABLE`. What the application reads of them goes in the job's `tables`, and the script finds it
   through any connection file. A layer of the project with a table's name takes its place otherwise.
@@ -451,6 +605,9 @@ if (record.access === 'open') {
   who can sign in to it.
 - `loadLayer` reads 1,000 features at a time up to `maxFeatures` (5,000) and says when there were more. A longitude and
   latitude box is widened to the BC Albers box around it, because DataBC's WFS does not finish the other kind.
+- A WFS is never asked to sort: DataBC's times out on a large table such as the forest inventory (VRI), even for a small
+  box. What does not fit one answer is read by dividing the box, so a read that stops at `maxFeatures` holds the
+  features of part of the area rather than some from all over it.
 - Features are told apart by `OBJECTID`: the ids DataBC's WFS writes change with every request. A layer without one is
   read in a single page. An answer in another coordinate system, or lying elsewhere, is an error.
 - DataBC's servers let a page read them by its `Referer`. The requests here send the page's origin even when the page's
@@ -660,6 +817,25 @@ Palette ranges never crop the numeric domain.
 Categorical data can use explicit color registries and `colorForKey` for stable
 fallback colors. Generic numeric classification should not be used to invent
 new category thresholds.
+
+### Classes by upper value
+
+Desktop GIS lists a class by its upper value, inclusive, which is the opposite of
+the palette scale's boundaries. For such a class list, `/scales` has:
+
+- `upperClassBreaks(values, { method, classes, interval, deviations })`: ascending
+  upper values, the last one the maximum. `method` is `natural-breaks` (the same
+  Jenks partition as `naturalBreaks`), `quantile`, `equal-interval`,
+  `defined-interval` (classes end on multiples of `interval`), `geometric-interval`
+  (widths in a geometric series that may turn once, evening out the counts; zero
+  and negative values are fine) or `standard-deviation` (`deviations` wide, the
+  middle class straddling the mean, to three deviations either side). Missing
+  values are ignored; tied values can leave fewer classes than asked for.
+- `upperClassOf(value, upper)`: the class a value falls in, or `-1` for a missing
+  value and one past the last upper value.
+- `normalizeColumn(values, normalization)`: `{ by: 'values', divisors }`,
+  `{ by: 'percent-of-total' }` or `{ by: 'log' }` (base 10). What has no answer is
+  `null`, never zero.
 
 ### Proportional symbols and joins
 
@@ -1329,6 +1505,34 @@ it uses: it adds the image, re-adds it after `styleimagemissing` and removes it
 when the last layer releases it. Change the image's id whenever its pixels
 change.
 
+## Print layouts
+
+`/layout` draws a page of map frames and map surrounds. Everything is in points from the top left corner of the page.
+Each builder returns `Mark`s for a box of its own, and `placeMarks` puts them on the page:
+
+```ts
+import { legendMarks, pagePdf, pagePoints, PAGE_SIZES, placeMarks, scaleBarMarks } from '@pgmaps/geo-toolkit/layout'
+
+const page = pagePoints(PAGE_SIZES[0], true) // Letter, landscape
+const marks = [
+  { type: 'image' as const, x: 36, y: 36, width: 540, height: 540, jpeg, pixelWidth: 2250, pixelHeight: 2250 },
+  ...placeMarks(legendMarks({ width: 180, height: 300 }, items, { title: 'Legend' }).marks, 594, 36),
+  ...placeMarks(scaleBarMarks({ width: 180, height: 30 }, { scale: 50_000 }).marks, 594, 546),
+]
+const file = pagePdf(page, marks, { title: 'Study area' })
+```
+
+- `pageSvg` and `pagePdf` take the same marks, so what is on the screen is what is printed. Text is measured with
+  Helvetica's own widths (`textWidth`), without a browser.
+- A PDF has real lines and letters, and a map frame as the JPEG it is given. Its built-in fonts cover Western European
+  languages; `pdfCanWrite` says when a page has other letters, and then the host draws the SVG into one picture.
+- `scaleBarMarks` takes the widest round division that fits. `legendMarks` goes on in the next column when one is full
+  and makes the letters smaller until everything fits; `size` in its answer is what it came to.
+- `printHtml(page, marks, { paper, tiling, title })` is a document that prints the page in a browser with nothing cut
+  off, scaled or spilt onto a blank sheet: on paper of its own size, or of another at its own size (`actual`), made to
+  fit (`fit`) or over several sheets (`tile`); `printSheets` has the sums. `printDocument(html)` opens the browser's
+  print window for it, where the printer and the copies are chosen.
+
 ## Exports and display formatting
 
 `/export` serializes tables and saves files. `toCsv(columns, rows, options)`
@@ -1647,6 +1851,39 @@ one label, such as a value badge whose text follows its class colour.
 ```
 
 See the independent consumer's `/dashboard` route for a working example.
+
+### Labels and markers drawn by the map
+
+`MapSymbolLayer` from `/map` draws text and marker images from GeoJSON in WebGL, for a
+map whose style has glyphs: hundreds of labels, labels along lines, and collisions
+against each other. `text` is a literal or an expression (`['get', 'label']`; line
+breaks are kept), `font` a glyph stack of the style, and `placement` `point`, `line`
+(repeated every `spacing` pixels) or `line-center`. A point's label takes one
+`textAnchor` with a `textOffset`, or tries the sides in `textVariableAnchor` in turn
+at `textRadialOffset`. `icon` names one of `images` (`MapStyleImage`s). It is
+click-through: pair icons with a `MapCircleLayer` to pick them.
+
+A polygon label needs a point: `interiorPoint(geometry)` from `/calculations` is the
+place inside farthest from the outline, holes respected, and `longestAxis(geometry)`
+the direction the polygon lies in, for text along it (`textRotate` is clockwise, so
+negate it). `roomAround(geometry, point, angle)` says how long a label can be there, along
+and across. All are planar: pass projected or locally scaled coordinates where the angle
+matters.
+
+`heatPeak(points, radius)` from `/map` is the highest density a `MapHeatmapLayer` of these
+points reaches, from their places in pixels: an intensity of `1 / heatPeak(…)` gives the
+densest spot the ramp's last colour, for all points or only those in view.
+
+```tsx
+<MapSymbolLayer
+  data={anchors}
+  text={['get', 'label']}
+  font={['Noto Sans Regular']}
+  haloColor="#fff"
+  haloWidth={1.3}
+  minZoom={9}
+/>
+```
 
 ## Clicks, draw order and host-painted rasters
 
@@ -2089,6 +2326,17 @@ settled viewport observation. A null map uses singleton fallback. The host owns
 marker rendering, priority meaning, and cluster-click behavior. This API does not
 replace the map-source clustering used by `MapClusterLayer`.
 
+### Point clusters by zoom
+
+`pointClusters(points, { radius, maxZoom })` from `/calculations` clusters `[longitude, latitude]` places for
+every zoom without a map: `at(zoom)` returns `{ clusters, singles }`, where a cluster has its middle
+(`longitude`, `latitude`) and `members`, and both lists name points by their place in the input. Use it where the
+features of a cluster matter (their values, a selection, labels for the single ones), or to list clusters outside the
+map; a map that only draws them can leave it to its GeoJSON source. `radius` is in screen pixels. The clusters of a
+zoom are made of those one zoom closer, so zooming in only splits them, and panning changes nothing. Points at one
+place stay a cluster at `maxZoom` (default 22) and closer. A zoom is worked out when first asked for: 100,000 points
+take about a third of a second.
+
 ## Offline maps and site framing
 
 `@pgmaps/geo-toolkit/map/raster-snapshot` exports `layoutRasterTileSnapshot` (pure)
@@ -2136,9 +2384,41 @@ tile server, glyphs or sprites. Pass it as both `styles.light` and
 `styles.dark` (with theme colours) for static sites and exports. Without
 glyphs, label places with markers rather than symbol layers.
 
+`<MapOpenBasemap basemap="topographic" />` puts one of the world basemaps of
+`OPEN_BASEMAPS` under the layers of a map that is open: satellite imagery with
+or without names, streets by day or night, topographic, terrain, light gray and
+dark gray. They come from OpenFreeMap (OpenStreetMap), the 2016 Sentinel-2
+mosaic of EOX (CC BY 4.0) and AWS Terrain Tiles, which need no key and allow any
+use with credit: show the `credits` of the chosen one wherever the map is seen.
+`visible={{ base, reference }}` switches the ground and the place names, which
+stand at `referenceOrder` above the data. The last basemap stays until the next
+one has loaded. `onStatus` says `loading`, `ready` or `failed` (no network); it
+is asked for again once there is one. `nearestOpenBasemap('World_Imagery')`
+gives the id of the one most like a basemap of ArcGIS Pro, or null. The list and
+this function are also at `@pgmaps/geo-toolkit/map/open-basemaps`, without MapLibre.
+
+`glyphsFrom([{ url, ranges, fonts }, { url }])` makes the `glyphs` of a style
+that reads letters from the host's own files first and from a service
+(`OPEN_BASEMAP_GLYPHS`) for the rest.
+
 `pointBounds(points, { trim, pad, minSpan })` frames finite `[lon, lat]` points;
 `trim` drops a quantile from each end so a few overseas sites do not shrink the
 rest. `fitMapToPoints(map, points, options)` applies it with `fitBounds`.
+
+### Layer effects
+
+`<MapLayerEffect orders={[2.99, 3.01]} blend="multiply" opacity={0.6} />` treats every layer with a
+`layerOrder` between the two as one picture, and mixes it with what lies under it. `layers` takes
+the ids of neighbouring layers instead. `LAYER_BLEND_MODES` has the 21 modes with their names and
+groups: those of the W3C compositing specification, and the linear, pin and vivid ones of image
+editors. `window` shows the picture in a part of the map only, and `windowRef` the same without a
+render, for a swipe: change `ref.current` and call `map.triggerRepaint()`. `featureBlend` mixes the
+features within the group with each other, by the modes in `FEATURE_BLEND_MODES`.
+
+It works for vectors, rasters, heat maps, hillshades and labels, and in anything read from the
+map's canvas. It copies the canvas twice a frame for each effect; a map without one draws as
+before. It is not for a map with 3D terrain. `blendColors(mode, background, layer)` gives a colour
+without a map, also at `@pgmaps/geo-toolkit/map/layer-blend`.
 
 ## Form fields and numeric ranges
 
@@ -2340,14 +2620,14 @@ Lab), `customRampColorAt`, `customRampCss`, `parseCustomRamp`,
 `/scales` exports `COLOR_RAMPS` (20 ramps read from d3's schemes, each `{ id,
 label, kind, colors }` with nine anchors low to high), `colorRamp(id)`,
 `colorRampCss(colors, reverse)` and `COLOR_RAMP_KIND_LABELS`. Ramp ids are
-saved in styles: rename a label, never an id.
+saved in styles: rename a label, never an id. `COLOR_SETS` and `colorSet(id)` are
+ColorBrewer's eight sets for categories.
 
 `resolvePaletteScale` classes by `equal-interval`, `quantile`, `natural-breaks`,
 `standard-deviation`, `geometric-interval` or `manual`. `naturalBreaks`,
 `standardDeviationBreaks` and `geometricBreaks` (`/scales`) take observations
 sorted ascending and return interior boundaries. Natural breaks is Fisher–Jenks
-on every observation (a sample past `NATURAL_BREAKS_MAX_VALUES` is thinned
-evenly) and may end on the maximum; a geometric scale needs a positive minimum
+on every observation, however many, and may end on the maximum; a geometric scale needs a positive minimum
 and falls back to equal intervals without one.
 
 `/scales` exports the colour spaces the picker is drawn in: `hexToOkhsv`,
@@ -3384,3 +3664,20 @@ polygons. `splitSurface(mask, lines)` requires a real split. `checkCoverage(peer
 reports invalid input and positive-area peer overlaps, plus gaps and spill when given a parent.
 The optional tolerance applies to each reported area in squared input units and defaults to zero.
 It does not modify geometry. Exceptions during overlay mean coverage is unknown and must be surfaced.
+
+### Shapes for editing tools
+
+These work in the units of the coordinates they are given: use one planar coordinate system for a feature, its
+neighbours and the sketch. They throw an `Error` whose message can be shown when a sketch does not fit.
+
+- `reshapeGeometry(geometry, sketch)` gives a line or an area the course of the sketch between the first and the last
+  place where they meet. An area gains what the sketch closes outside it; cut in two, it keeps the larger piece.
+- `splitPath(path, cutter)` cuts a line where a cutter meets it. `splitSurface` does the same for areas; give
+  it `pastEnds(cutter)` when the cutter's ends were snapped to an edge, which they miss by the last digit.
+- `completePolygon(sketch, neighbours)` makes the polygon between a sketch and the areas it starts and ends on, with
+  their exact edges.
+- `mergeGeometries(geometries)` makes one geometry of several of a kind.
+- `moveGeometry`, `rotateGeometry` (counter-clockwise), `scaleGeometry`, `mapPositions`, `centreOf` and `containsPoint(area, point)`.
+- `rectangleSketch(a, b, through)` and `circleSketch(centre, edge, sides?)` give the corners for `finishSketch`.
+- `findSnap(point, geometries, project, { pixels, kinds })` finds the nearest point, endpoint, vertex, intersection or
+  edge in reach on the screen, and prefers a corner to the edge beside it. It returns the exact coordinate, its kind and which geometry it is on.

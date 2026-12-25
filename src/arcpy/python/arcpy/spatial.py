@@ -6,6 +6,7 @@ the path to write it to. `gives` registers both. The page reads the names from t
 import inspect
 import math
 import re
+import shlex
 
 import numpy as np
 import shapely
@@ -19,12 +20,12 @@ from .state import ExecuteError, env, state
 
 # In arcpy.sa and arcpy.ia.
 SPATIAL = """
-Abs ACos ASin Aspect ATan ATan2 BooleanAnd BooleanNot BooleanOr BooleanXOr Con Cos CreateConstantRaster DistanceAccumulation Divide EqualTo EucDistance EuclideanDistance Exp Exp10 Exp2
+Abs ACos ACosH ASin ASinH Aspect ATan ATan2 ATanH BooleanAnd BooleanNot BooleanOr BooleanXOr Con Cos CosH CreateConstantRaster DistanceAccumulation Divide EqualTo EucDistance EuclideanDistance Exp Exp10 Exp2
 ExtractByAttributes ExtractByMask Fill Float FlowAccumulation FlowDirection FlowDistance FocalStatistics GreaterThan GreaterThanEqual Hillshade HillShade Int IsNull LessThan LessThanEqual LineDensity
-Ln Log10 Log2 Minus Mod Negate NotEqual Pick Plus Power RasterCalculator Reclassify RoundDown RoundUp SetNull Sin SingleOutputMapAlgebra Slice Slope Square SquareRoot Tan Times Viewshed Visibility
+Ln Log10 Log2 Minus Mod Negate NotEqual Pick Plus Power RasterCalculator Reclassify RoundDown RoundUp SetNull Sin SinH SingleOutputMapAlgebra Slice Slope Square SquareRoot Tan TanH Times TopoToRaster Viewshed Visibility WeightedOverlay ZonalStatistics
 """.split()
 # Of these, in arcpy.ddd too.
-THREE_D = "Aspect Divide Float Hillshade HillShade Int Minus Plus Reclassify Slice Slope Times Viewshed Visibility".split()
+THREE_D = "Aspect Divide Float Hillshade HillShade Int Minus Plus Reclassify Slice Slope Times TopoToRaster Viewshed Visibility ZonalStatistics".split()
 
 
 def gives(at, *names, out="out_raster"):
@@ -65,7 +66,7 @@ def paired(name, f, whole=None):
 
 for _n, _f, _w in (("Float", lambda x: x, False), ("Int", np.trunc, True), ("Abs", np.abs, None), ("Negate", np.negative, None), ("Square", np.square, None), ("SquareRoot", np.sqrt, False), ("RoundDown", np.floor, False),
                    ("RoundUp", np.ceil, False), ("Exp", np.exp, False), ("Exp2", np.exp2, False), ("Exp10", lambda x: 10.0 ** x, False), ("Ln", np.log, False), ("Log2", np.log2, False), ("Log10", np.log10, False),
-                   ("Sin", np.sin, False), ("Cos", np.cos, False), ("Tan", np.tan, False), ("ASin", np.arcsin, False), ("ACos", np.arccos, False), ("ATan", np.arctan, False), ("BooleanNot", lambda x: _known(x == 0, x), True)):
+                   ("Sin", np.sin, False), ("Cos", np.cos, False), ("Tan", np.tan, False), ("ASin", np.arcsin, False), ("ACos", np.arccos, False), ("ATan", np.arctan, False), ("SinH", np.sinh, False), ("CosH", np.cosh, False), ("TanH", np.tanh, False), ("ASinH", np.arcsinh, False), ("ACosH", np.arccosh, False), ("ATanH", np.arctanh, False), ("BooleanNot", lambda x: _known(x == 0, x), True)):
     alone(_n, _f, _w)
 for _n, _f, _w in (("Plus", np.add, None), ("Minus", np.subtract, None), ("Times", np.multiply, None), ("Power", np.power, None), ("Mod", np.fmod, None), ("ATan2", np.arctan2, False)):
     paired(_n, _f, _w)
@@ -181,6 +182,9 @@ def Reclassify(in_raster, reclass_field, remap, missing_values="DATA"):
     r = ras(in_raster)
     f = analysis([r])
     v = sample(r, f)
+    if isinstance(remap, str):  # "0 10 1;10 90 2", "'open field' 9", as a form and a model keep it
+        remap = [shlex.split(p) for p in remap.split(";") if p.strip()]
+        remap = (RemapValue if all(len(p) == 2 for p in remap) else RemapRange)(remap)
     field = str(reclass_field).upper()
     if field != "VALUE":
         look = {row["Value"]: row[r.field(str(reclass_field)).name] for row in r.rows.values()}
@@ -190,13 +194,11 @@ def Reclassify(in_raster, reclass_field, remap, missing_values="DATA"):
             names = {str(a): i for i, a in enumerate(sorted(set(map(str, look.values()))))}
             u, back = np.unique(np.nan_to_num(v), return_inverse=True)
             v = np.where(np.isnan(v), np.nan, np.array([names.get(str(look.get(int(x))), -1) for x in u], float)[back].reshape(v.shape))
-            remap = RemapValue([[names[str(a)], b] for a, b in remap.table if str(a) in names])
+            remap = RemapValue([[names.get(str(a), a), b] for a, b in remap.table if str(a) in names or str(a).upper() == "NODATA"])
         else:
             u, back = np.unique(np.nan_to_num(v), return_inverse=True)
             v = np.where(np.isnan(v), np.nan, np.array([look.get(int(x), np.nan) for x in u], float)[back].reshape(v.shape))
-    if isinstance(remap, str):
-        rows = [p.split() for p in remap.split(";") if p.strip()]
-    elif isinstance(remap, RemapRange):
+    if isinstance(remap, RemapRange):
         rows = remap.table
     else:
         raise ExecuteError("Reclassify needs a remap table.")
@@ -337,6 +339,8 @@ def ExtractByMask(in_raster, in_mask_data, extraction_area="INSIDE", analysis_ex
             return ExtractByMask(r, in_mask_data, extraction_area)
         finally:
             env.extent = old
+    if r.more:
+        return each_band(r, lambda b: ExtractByMask(b, in_mask_data, extraction_area))
     m = ras(in_mask_data, False)
     inside = chosen(extraction_area, "INSIDE") == "INSIDE"
     sr = out_sr(r.sr)
@@ -571,16 +575,8 @@ def FlowDistance(in_stream_raster, in_surface_raster, in_flow_direction_raster=N
 # --- zones
 
 
-@tool("sa.ZonalStatisticsAsTable", "ddd.ZonalStatisticsAsTable")
-def ZonalStatisticsAsTable(in_zone_data, zone_field, in_value_raster, out_table, ignore_nodata="DATA", statistics_type="ALL", *more):
-    if any(blank(x) and str(x).upper() not in ("CURRENT_SLICE", "ARITHMETIC", "90", "AUTO_DETECT") for x in more):
-        cannot("ZonalStatisticsAsTable with percentiles, circular or multidimensional options")
-    r = ras(in_value_raster)
-    how = chosen(statistics_type, "ALL")
-    names = {"ALL": ["MIN", "MAX", "RANGE", "MEAN", "STD", "SUM"] + (["VARIETY", "MAJORITY", "MINORITY", "MEDIAN"] if r.isInteger else ["MEDIAN"]), "MEAN": ["MEAN"], "MIN_MAX": ["MIN", "MAX"], "MIN_MAX_MEAN": ["MIN", "MAX", "MEAN"], "MAXIMUM": ["MAX"], "MINIMUM": ["MIN"],
-             "SUM": ["SUM"], "STD": ["STD"], "RANGE": ["RANGE"], "MEAN_STD": ["MEAN", "STD"], "MEDIAN": ["MEDIAN"], "MAJORITY": ["MAJORITY"], "MINORITY": ["MINORITY"], "VARIETY": ["VARIETY"]}.get(how)
-    if not names:
-        cannot("ZonalStatisticsAsTable with %s" % statistics_type)
+def _zones(in_zone_data, zone_field, r):
+    """The cells of each zone by its value, the values of `r` there, their frame and the field of the zones."""
     zr = ras(in_zone_data, False)
     groups = {}
     if zr is not None:
@@ -608,27 +604,62 @@ def ZonalStatisticsAsTable(in_zone_data, zone_field, in_value_raster, out_table,
             if len(a):
                 groups.setdefault(d.get(i, src.name), []).append(a * f.cols + b)
         field = Field("OBJECTID_1", "Integer") if src.type == "OID" else src.copy()
-    flat, rows = v.ravel(), []
-    for k in sorted(groups, key=lambda x: (x is None, x)):
-        if k is None:
+    return {k: np.unique(np.concatenate(groups[k])) for k in sorted(groups, key=lambda x: (x is None, x)) if k is not None}, v, f, field
+
+
+def _often(x, least):
+    u, c = np.unique(x, return_counts=True)
+    return u[np.argmin(c) if least else np.argmax(c)]
+
+
+ZONAL = {"MIN": np.min, "MAX": np.max, "RANGE": np.ptp, "MEAN": np.mean, "STD": np.std, "SUM": np.sum, "MEDIAN": np.median, "VARIETY": lambda x: len(np.unique(x)), "MAJORITY": lambda x: _often(x, False), "MINORITY": lambda x: _often(x, True)}
+WHOLE = ("MIN", "MAX", "RANGE", "MAJORITY", "MINORITY")
+
+
+def _summed(groups, v, ignore_nodata):
+    """The values of each zone, but for zones that have none."""
+    for k, at in groups.items():
+        x = v.ravel()[at]
+        none = np.isnan(x)
+        if none.all() or none.any() and not agreed(ignore_nodata, "DATA", True):
             continue
-        x = flat[np.unique(np.concatenate(groups[k]))]
-        if not agreed(ignore_nodata, "DATA", True) and np.isnan(x).any():
-            continue
-        x = x[~np.isnan(x)]
-        if not len(x):
-            continue
-        def often(least):
-            u, c = np.unique(x, return_counts=True)
-            return u[np.argmin(c) if least else np.argmax(c)]
-        make = {"MIN": np.min, "MAX": np.max, "RANGE": np.ptp, "MEAN": np.mean, "STD": np.std, "SUM": np.sum, "MEDIAN": np.median, "VARIETY": lambda y: len(np.unique(y)), "MAJORITY": lambda y: often(False), "MINORITY": lambda y: often(True)}
-        rows.append({field.name: k, "COUNT": len(x), "AREA": len(x) * f.cx * f.cy, **{n: float(make[n](x)) for n in names}})
+        yield k, at, x[~none]
+
+
+@tool("sa.ZonalStatisticsAsTable", "ddd.ZonalStatisticsAsTable")
+def ZonalStatisticsAsTable(in_zone_data, zone_field, in_value_raster, out_table, ignore_nodata="DATA", statistics_type="ALL", *more):
+    if any(blank(x) and str(x).upper() not in ("CURRENT_SLICE", "ARITHMETIC", "90", "AUTO_DETECT") for x in more):
+        cannot("ZonalStatisticsAsTable with percentiles, circular or multidimensional options")
+    r = ras(in_value_raster)
+    how = chosen(statistics_type, "ALL")
+    names = {"ALL": ["MIN", "MAX", "RANGE", "MEAN", "STD", "SUM"] + (["VARIETY", "MAJORITY", "MINORITY", "MEDIAN"] if r.isInteger else ["MEDIAN"]), "MEAN": ["MEAN"], "MIN_MAX": ["MIN", "MAX"], "MIN_MAX_MEAN": ["MIN", "MAX", "MEAN"], "MAXIMUM": ["MAX"], "MINIMUM": ["MIN"],
+             "SUM": ["SUM"], "STD": ["STD"], "RANGE": ["RANGE"], "MEAN_STD": ["MEAN", "STD"], "MEDIAN": ["MEDIAN"], "MAJORITY": ["MAJORITY"], "MINORITY": ["MINORITY"], "VARIETY": ["VARIETY"]}.get(how)
+    if not names:
+        cannot("ZonalStatisticsAsTable with %s" % statistics_type)
+    groups, v, f, field = _zones(in_zone_data, zone_field, r)
+    rows = [{field.name: k, "COUNT": len(x), "AREA": len(x) * f.cx * f.cy, **{n: float(ZONAL[n](x)) for n in names}} for k, _, x in _summed(groups, v, ignore_nodata)]
     if len(rows) < len(groups):
         note("ZonalStatisticsAsTable: some zones hold no cell with a value and are left out.")
-    out = T.new(out_table, None, None, [field, Field("COUNT", "Double"), Field("AREA", "Double")] + [Field(n, "Integer" if n == "VARIETY" or r.isInteger and n in ("MIN", "MAX", "RANGE", "MAJORITY", "MINORITY") else "Double") for n in names])
+    out = T.new(out_table, None, None, [field, Field("COUNT", "Double"), Field("AREA", "Double")] + [Field(n, "Integer" if n == "VARIETY" or r.isInteger and n in WHOLE else "Double") for n in names])
     for row in rows:
         out.add(row)
     return T.Result(out.path)
+
+
+@gives(3)
+def ZonalStatistics(in_zone_data, zone_field, in_value_raster, statistics_type="MEAN", ignore_nodata="DATA", *more):
+    if any(blank(x) and str(x).upper() not in ("CURRENT_SLICE", "ARITHMETIC", "90", "AUTO_DETECT") for x in more):
+        cannot("ZonalStatistics with percentiles, circular or multidimensional options")
+    r = ras(in_value_raster)
+    how = chosen(statistics_type, "MEAN")
+    name = {"MAXIMUM": "MAX", "MINIMUM": "MIN"}.get(how, how)
+    if name not in ZONAL:
+        cannot("ZonalStatistics with %s" % statistics_type)
+    groups, v, f, _ = _zones(in_zone_data, zone_field, r)
+    out = np.full(v.size, np.nan)
+    for _, at, x in _summed(groups, v, ignore_nodata):
+        out[at] = ZONAL[name](x)
+    return made(masked(out.reshape(v.shape), f), f, name == "VARIETY" or r.isInteger and name in WHOLE)
 
 
 # --- sight

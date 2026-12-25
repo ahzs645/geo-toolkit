@@ -81,8 +81,11 @@ LOWEST = float(np.finfo(np.float32).min)
 
 
 class Raster(Dataset):
-    """A single band of cells. Whole numbers are kept as such with a mask; real ones as 32-bit floats with NaN for NoData."""
-    raster, flat, fixed, shape, bandCount, bandNames, compressionType = True, False, False, None, 1, ["Band_1"], "LZ77"
+    """Cells on a grid. Whole numbers are kept as such with a mask; real ones as 32-bit floats with NaN for NoData.
+
+    `v` is the first band, which the tools work on. The others, each a raster of one band on the same grid, are in `more`.
+    """
+    raster, flat, fixed, shape, compressionType = True, False, False, None, "LZ77"
     file = None  # what the file of a raster of the project was called
 
     def __init__(self, item=None, is_multidimensional=False):
@@ -91,9 +94,33 @@ class Raster(Dataset):
             item = (d.path, d.v, d.known_, d.frame, d.pixelType)
         path, self.v, self.known_, self.frame, self.pixelType = item
         self.table = d.table if d is not None else None
+        self.more, self.named = (list(d.more), d.named) if d is not None else ([], None)
         self.path, self.edits, self.shortened, self.temporary = path, 0, {}, not path
 
-    sr = property(lambda s: s.frame.sr, lambda s, v: setattr(s, "frame", s.frame._replace(sr=v)))
+    def _sr(self, sr):
+        for r in (self, *self.more):
+            r.frame = r.frame._replace(sr=sr)
+    sr = property(lambda s: s.frame.sr, _sr)
+    bandCount = property(lambda s: 1 + len(s.more))
+    bandNames = property(lambda s: list(s.named or ["Band_%d" % (i + 1) for i in range(s.bandCount)]))
+
+    def bands(self):
+        """Each band as a raster of its own."""
+        if not self.more:
+            return [self]
+        return [temporary(b.v, b.known_, self.frame, b.pixelType) for b in (self, *self.more)]
+
+    def getRasterBands(self, band_ids=None):
+        asked = self.bandNames if band_ids is None else band_ids if isinstance(band_ids, (list, tuple)) else [band_ids]
+        return stacked([self.bands()[self._band(b)] for b in asked], [self.bandNames[self._band(b)] for b in asked])
+
+    def _band(self, asked):
+        names = [n.lower() for n in self.bandNames]
+        at = names.index(asked.lower()) if isinstance(asked, str) and asked.lower() in names else int(asked) - 1 if str(asked).isdigit() else -1
+        if not 0 <= at < self.bandCount:
+            raise ExecuteError("The raster has no band %s. Its bands are %s." % (asked, ", ".join(self.bandNames)))
+        return at
+
     isInteger = property(lambda s: s.pixelType[0] != "F")
     isTemporary = property(lambda s: s.temporary)
     catalogPath = property(lambda s: s.path)
@@ -197,12 +224,31 @@ def made(v, frame, whole=False, kind=None):
     return temporary(np.where(known, v, 0).astype(np.int64 if kind == "U32" else np.int32), known, frame, kind or "S32")
 
 
+def stacked(bands, names=None):
+    """One raster of several bands, which lie on the same grid."""
+    first = bands[0]
+    if len(bands) == 1:
+        out = first if names is None or names == ["Band_1"] else Raster(first)
+    else:
+        out = temporary(first.v, first.known_, first.frame, first.pixelType)
+        out.more = [temporary(b.v, b.known_, first.frame, b.pixelType) for b in bands[1:]]
+    if names and names != ["Band_%d" % (i + 1) for i in range(len(bands))]:
+        out.named = list(names)
+    return out
+
+
+def each_band(r, f):
+    """A raster with `f` done to each of its bands."""
+    return f(r) if not r.more else stacked([f(b) for b in r.bands()], r.named)
+
+
 def put(r, out):
     """Keeps a raster under a path, as a tool's output."""
     k = T.key(out)
     if k.lower() in state.data and not env.overwriteOutput and not k.lower().startswith("memory/") and state.data[k.lower()] is not r:
         raise ExecuteError("ERROR 000725: Output %s already exists" % out)
     d = Raster((k, r.v, r.known_, r.frame, r.pixelType))
+    d.more, d.named = list(r.more), r.named
     if r.table is not None:
         d.table = ([f.copy() for f in r.table[0]], {i: dict(row) for i, row in r.table[1].items()})
     state.data[k.lower()] = d
@@ -219,7 +265,9 @@ def ras(item, strict=True):
         layer = state.layers.get(item.lower())
         if layer is None:
             k = T.key(item).lower()
-            item = state.data.get(k) or state.data.get(re.sub(r"/band_1$", "", k)) or _loose.get(k) or T.raster_named(item) or item
+            band = re.fullmatch(r"(.+)/(band_\d+)", k)
+            whole = state.data.get(band[1]) if band else None
+            item = state.data.get(k) or (whole.getRasterBands(band[2]) if whole is not None and getattr(whole, "raster", False) else None) or _loose.get(k) or T.raster_named(item) or item
     if layer is not None:
         d = layer.data
         if getattr(d, "raster", False) and (layer.clause or layer.selected is not None):
@@ -327,6 +375,9 @@ def analysis(rasters, cell=None, box=None, joined="MINOF", sr=None):
     for name, plain in (("cellAlignment", "DEFAULT"), ("cellSizeProjectionMethod", "CONVERT_UNITS"), ("resamplingMethod", "NEAREST"), ("nodata", "NONE")):
         if chosen(getattr(env, name), plain) != plain:
             cannot("the setting arcpy.env.%s = %s" % (name, getattr(env, name)))
+    for r in rasters:
+        if r.more:
+            note("%s has %d bands. Tools work on the first one; Extract Bands or Composite Bands picks another." % (r.name if r.path and not r.temporary else "A raster", r.bandCount))
     first = rasters[0].frame if rasters else None
     sr = out_sr(sr or (first and first.sr))
     size = cell_of(cell if blank(cell) is not None else env.cellSize, rasters)
@@ -688,6 +739,8 @@ def query(v, clause, r):
 
 def RasterToNumPyArray(in_raster, lower_left_corner=None, ncols=None, nrows=None, nodata_to_value=None):
     r = ras(in_raster)
+    if r.more:
+        return np.stack([RasterToNumPyArray(b, lower_left_corner, ncols, nrows, nodata_to_value) for b in r.bands()])
     f, c0, bottom = r.frame, 0, 0
     if lower_left_corner is not None:
         c0, bottom = int(math.floor((lower_left_corner.X - f.x) / f.cx + 1e-6)), int(math.floor((lower_left_corner.Y - f.y) / f.cy + 1e-6))
@@ -715,10 +768,10 @@ def RasterToNumPyArray(in_raster, lower_left_corner=None, ncols=None, nrows=None
 
 def NumPyArrayToRaster(in_array, lower_left_corner=None, x_cell_size=1.0, y_cell_size=None, value_to_nodata=None, mdinfo=None):
     a = np.asarray(in_array)
-    if a.ndim == 3 and a.shape[0] == 1:
-        a = a[0]
+    if a.ndim == 3:
+        return stacked([NumPyArrayToRaster(b, lower_left_corner, x_cell_size, y_cell_size, value_to_nodata, mdinfo) for b in a])
     if a.ndim != 2:
-        cannot("NumPyArrayToRaster with several bands")
+        raise ValueError("NumPyArrayToRaster takes an array of rows and columns, or of bands, rows and columns.")
     cx, _ = cell_of(x_cell_size)
     cy = cell_of(y_cell_size)[1] if blank(y_cell_size) is not None else cx
     p = lower_left_corner or Point(0, 0)
@@ -766,19 +819,23 @@ def load(path, source, epsg=None):
         # `memory` has to stay named until the reading is done: GDAL reads from it.
         memory = MemoryFile(inflated(source)) if isinstance(source, (bytes, bytearray)) else None
         with (memory.open() if memory else rasterio.open(source)) as s:
-            if s.count != 1:
-                cannot("rasters with %d bands" % s.count)
             t = s.transform
             if t.b or t.d or t.e > 0:
                 cannot("a rotated raster")
-            counted(s.height * s.width)
-            a = s.read(1)
-            v = a.astype(np.float64)
-            v[s.read_masks(1) == 0] = np.nan
-            whole = np.issubdtype(a.dtype, np.integer)
-            kind = {"uint8": "U8", "int8": "S8", "uint16": "U16", "int16": "S16", "uint32": "U32", "int32": "S32", "float64": "F64"}.get(a.dtype.name, "F32")
+            counted(s.height * s.width * s.count)
             sr = SpatialReference(epsg) if epsg else SpatialReference(pyproj.CRS.from_wkt(s.crs.to_wkt())) if s.crs else None
-            r = made(v, Frame(t.c, t.f + t.e * s.height, t.a, -t.e, s.height, s.width, sr), whole, kind)
+            f = Frame(t.c, t.f + t.e * s.height, t.a, -t.e, s.height, s.width, sr)
+
+            def band(i):
+                a = s.read(i)
+                v = a.astype(np.float64)
+                # An alpha band says what is clear, and is no NoData of the others.
+                flags = s.mask_flag_enums[i - 1]
+                if not any(flag.name == "alpha" for flag in flags):
+                    v[s.read_masks(i) == 0] = np.nan
+                kind = {"uint8": "U8", "int8": "S8", "uint16": "U16", "int16": "S16", "uint32": "U32", "int32": "S32", "float64": "F64"}.get(a.dtype.name, "F32")
+                return made(v, f, np.issubdtype(a.dtype, np.integer), kind)
+            r = stacked([band(i) for i in range(1, s.count + 1)], [name or "Band_%d" % (i + 1) for i, name in enumerate(s.descriptions)])
     r.path = re.sub("/+", "/", path.replace("\\", "/"))
     r.temporary = False
     state.data[r.path.lower()] = r
@@ -849,15 +906,32 @@ def geotiff(r, path=None):
     import rasterio
     from rasterio.io import MemoryFile
     from rasterio.transform import from_origin
-    f, kind = r.frame, {"F32": "float32", "F64": "float64", "S32": "int32", "S16": "int16", "U16": "uint16", "S8": "int8", "U32": "uint32"}.get(r.pixelType, "uint8")
-    empty = r.noDataValue
-    v = np.where(r.known, r.v, 0 if empty is None else empty).astype(kind)
-    make = dict(driver="GTiff", width=f.cols, height=f.rows, count=1, dtype=kind, nodata=empty, transform=from_origin(f.x, f.top, f.cx, f.cy), compress="lzw", crs=named(f.sr.crs) if f.sr and f.sr.crs else None)
+    f, bands = r.frame, r.bands()
+    kinds = {b.pixelType for b in bands}
+    if len(kinds) > 1:  # one file has one type: the widest of them, or one that holds both ends
+        low, high = (min if i == 0 else max for i in (0, 1))
+        whole = [RANGE[k] for k in kinds if k[0] != "F"]
+        ends = (low(a for a, _ in whole), high(b for _, b in whole)) if len(whole) == len(kinds) else None
+        kinds = {next(k for k in ("U8", "S8", "U16", "S16", "S32", "U32", "F64") if k == "F64" or RANGE[k][0] <= ends[0] and RANGE[k][1] >= ends[1]) if ends else "F64" if kinds & {"F64", "S32", "U32"} else "F32"}
+    kind = kinds.pop()
+    if kind[0] == "U" and kind != "U32" and any(b.known_ is not None for b in bands) and any((b.v[b.known] == RANGE[kind][1]).any() for b in bands):
+        kind = {"U1": "U2", "U2": "U4", "U4": "U8", "U8": "S16", "U16": "S32"}[kind]  # its top value marks NoData
+    dtype = {"F32": "float32", "F64": "float64", "S32": "int32", "S16": "int16", "U16": "uint16", "S8": "int8", "U32": "uint32"}.get(kind, "uint8")
+    empty = None if all(b.noDataValue is None for b in bands) else LOWEST if kind[0] == "F" else float(RANGE[kind][0] if kind[0] == "S" else RANGE[kind][1])
+    make = dict(driver="GTiff", width=f.cols, height=f.rows, count=len(bands), dtype=dtype, nodata=empty, transform=from_origin(f.x, f.top, f.cx, f.cy), compress="lzw", crs=named(f.sr.crs) if f.sr and f.sr.crs else None)
+    if len(bands) > 3:
+        make["photometric"] = "MINISBLACK"  # else the fourth band of whole bytes would be taken for alpha
+
+    def fill(o):
+        for i, b in enumerate(bands, 1):
+            o.write(np.where(b.known, b.v, 0 if empty is None else empty).astype(dtype), i)
+            if r.named:
+                o.set_band_description(i, r.named[i - 1])
     if path:
         with rasterio.open(path, "w", **make) as o:
-            o.write(v, 1)
+            fill(o)
         return path
     with MemoryFile() as m:
         with m.open(**make) as o:
-            o.write(v, 1)
+            fill(o)
         return m.read()

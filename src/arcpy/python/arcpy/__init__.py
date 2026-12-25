@@ -9,7 +9,7 @@ import types as _types
 
 import shapely as _shapely
 
-from . import analysis as _a, core as _c, database as _b, formats as _f, heights as _h, legacy as _l, management as _m, modeltools as _mt, openproject as _o, proximity as _p, raster as _r, rasterdata as _d, smooth as _s, spatial as _sa, views as _v  # noqa: F401  (each registers its tools)
+from . import analysis as _a, core as _c, database as _b, formats as _f, functions as _fn, heights as _h, legacy as _l, management as _m, modeltools as _mt, openproject as _o, proximity as _p, raster as _r, rasterdata as _d, smooth as _s, spatial as _sa, topo as _tp, views as _v, weighted as _w  # noqa: F401  (each registers its tools)
 from .app import APP as _APP
 from .core import FieldInfo, FieldMap, FieldMappings, Result
 from .data import (Array, Dataset as _Dataset, Extent, Field, Geometry, KIND as _KIND, Layer as _Layer, Multipoint, Point, PointGeometry, Polygon, Polyline, SpatialReference, lacking as _lacking,
@@ -29,7 +29,7 @@ ListTables ListTransformations Multipoint NumPyArrayToRaster Parameter ParseFiel
 ResetProgressor SearchCursor SetParameter SetParameterAsText SetParameterSymbology SetProgressor SetProgressorLabel SetProgressorPosition SpatialReference UpdateCursor ValidateFieldName ValidateTableName ValueTable env da
 analysis management conversion cartography edit ddd sa lr stats mp mapping metadata ia gp
 """.split()
-_DA = "Editor InsertCursor ListDatabaseSequences ListDomains SearchCursor UpdateCursor Walk".split()
+_DA = "Describe Editor InsertCursor ListDatabaseSequences ListDomains SearchCursor UpdateCursor Walk".split()
 _EXTENSIONS = {"spatial": "sa", "3d": "ddd", "imageanalyst": "ia"}
 _SUFFIX = {"3d": "ddd", **{n: n for n in "analysis management conversion cartography edit ddd sa lr stats ia server da".split()}}
 
@@ -211,10 +211,24 @@ def ListDomains(workspace=None): return []  # layers here carry no domains
 def ListDatabaseSequences(workspace=None): return []
 
 
+def _told(d):
+    """What `da.Describe` gives: a dictionary of the same properties, with the fields and anything inside it as they are."""
+    out = {}
+    for name in {*dir(d), *(d.OF_RASTER if isinstance(d, _RasterDescription) else ())}:
+        if name.startswith("_") or name in ("OF_RASTER", "layer", "dataElement", "featureClass", "table"):
+            continue
+        value = getattr(d, name)
+        if not callable(value):
+            out[name] = [_told(v) if isinstance(v, (_Description, _RasterDescription)) and v is not d else v for v in value if v is not d] if name == "children" else value
+    if out.get("FIDSet") is not None:
+        out["FIDSet"] = [int(i) for i in out["FIDSet"].split(";") if i.strip()] or None
+    return out
+
+
 da = _types.ModuleType("arcpy.da")
-da.__dict__.update({n: globals()[n] for n in _DA}, __all__=_DA, __getattr__=lambda name: _missing("da." + name))
+da.__dict__.update({n: globals()[n] for n in _DA if n != "Describe"}, Describe=lambda value, datatype=None: _told(Describe(value, datatype)), __all__=_DA, __getattr__=lambda name: _missing("da." + name))
 for _n in _DA:
-    del globals()[_n]
+    globals().pop(_n, None)
 SearchCursor, UpdateCursor, InsertCursor = _OldSearch, _OldUpdate, _OldInsert  # arcpy's own work another way
 _sys.modules["arcpy.da"] = da
 _sys.modules["arcpy.env"] = env
@@ -305,6 +319,7 @@ class _RasterDescription:
     """A raster and its one band."""
     dataType = property(lambda s: "RasterLayer" if s._layer else "RasterDataset")
     datasetType, extension, sensorType, permanent = "RasterDataset", "", "", True
+    OF_RASTER = ("extent", "spatialReference", "meanCellWidth", "meanCellHeight", "height", "width", "pixelType", "isInteger", "noDataValue", "bandCount", "format", "compressionType")
 
     def __init__(self, item):
         self._r, self._layer = _r.ras(item), _c.layer_of(item)
@@ -316,7 +331,7 @@ class _RasterDescription:
         if name in ("fields", "hasOID", "OIDFieldName"):
             whole = self._r.isInteger
             return self._r.all_fields() if name == "fields" else whole if name == "hasOID" else "OBJECTID" if whole else ""
-        if name in ("extent", "spatialReference", "meanCellWidth", "meanCellHeight", "height", "width", "pixelType", "isInteger", "noDataValue", "bandCount", "format", "compressionType"):
+        if name in self.OF_RASTER:
             return getattr(self._r, name)
         return _lacking("Describe", name)
 

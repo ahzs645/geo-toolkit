@@ -26,6 +26,14 @@ import {
   interpolateViridis,
   interpolateYlGnBu,
   interpolateYlOrRd,
+  schemeAccent,
+  schemeDark2,
+  schemePaired,
+  schemePastel1,
+  schemePastel2,
+  schemeSet1,
+  schemeSet2,
+  schemeSet3,
 } from 'd3'
 
 /**
@@ -72,6 +80,24 @@ export const COLOR_RAMPS: readonly ColorRamp[] = [
   ramp('spectral', 'Spectral', 'diverging', interpolateSpectral),
   ramp('turbo', 'Turbo', 'rainbow', interpolateTurbo),
 ]
+
+/** Colours for categories: ColorBrewer's qualitative sets, each in the order its first colours tell apart best. */
+export interface ColorSet {
+  id: string
+  label: string
+  colors: readonly string[]
+}
+export const COLOR_SETS: readonly ColorSet[] = [
+  { id: 'accent', label: 'Accent', colors: schemeAccent },
+  { id: 'dark2', label: 'Dark 2', colors: schemeDark2 },
+  { id: 'paired', label: 'Paired', colors: schemePaired },
+  { id: 'pastel1', label: 'Pastel 1', colors: schemePastel1 },
+  { id: 'pastel2', label: 'Pastel 2', colors: schemePastel2 },
+  { id: 'set1', label: 'Set 1', colors: schemeSet1 },
+  { id: 'set2', label: 'Set 2', colors: schemeSet2 },
+  { id: 'set3', label: 'Set 3', colors: schemeSet3 },
+]
+export const colorSet = (id: string): ColorSet | undefined => COLOR_SETS.find((entry) => entry.id === id)
 
 export const COLOR_RAMP_KIND_LABELS: Record<ColorRampKind, string> = {
   sequential: 'Low to high',

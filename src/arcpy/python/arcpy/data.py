@@ -5,10 +5,11 @@ import functools
 import math
 import re
 
+import numpy as np
 import pyproj
 import shapely
 from shapely.geometry import LineString, MultiLineString, MultiPoint, MultiPolygon, Point as SPoint, Polygon as SPolygon
-from shapely.ops import substring, transform
+from shapely.ops import substring
 
 from .app import APP
 from .sql import where as query, written
@@ -18,7 +19,7 @@ from .state import ExecuteError, Unsupported, lack, state
 UNITS = {
     "meters": 1, "meter": 1, "m": 1, "metre": 1, "metres": 1, "kilometers": 1000, "kilometer": 1000, "km": 1000, "feet": 0.3048, "foot": 0.3048, "feetint": 0.3048,
     "usfeet": 1200 / 3937, "ussurveyfeet": 1200 / 3937, "ussurveyfoot": 1200 / 3937, "feetus": 1200 / 3937, "footus": 1200 / 3937, "yards": 0.9144, "yard": 0.9144, "yardsint": 0.9144, "yardsus": 3600 / 3937,
-    "miles": 1609.344, "mile": 1609.344, "milesint": 1609.344, "statutemiles": 1609.344, "milesus": 6336000 / 3937, "nauticalmiles": 1852, "nauticalmile": 1852, "nauticalmilesint": 1852, "inches": 0.0254, "centimeters": 0.01,
+    "miles": 1609.344, "mile": 1609.344, "milesint": 1609.344, "statutemiles": 1609.344, "milesus": 6336000 / 3937, "nauticalmiles": 1852, "nauticalmile": 1852, "nauticalmilesint": 1852, "inches": 0.0254, "inchesint": 0.0254, "centimeters": 0.01,
     "decimeters": 0.1, "millimeters": 0.001,
 }
 AREAS = {
@@ -30,7 +31,7 @@ GEOD = pyproj.Geod(ellps="WGS84")
 
 
 def unit(text, table):
-    key = re.sub(r"[\s_]", "", str(text)).lower()
+    key = re.sub(r"international$", "int", re.sub(r"[\s_]", "", str(text)).lower())
     if key not in table:
         raise ExecuteError("Unknown unit: %s" % text)
     return table[key]
@@ -151,16 +152,17 @@ def only(shape, dimension):
     """The parts of a result with this dimension: an overlay of polygons also gives shared edges and corners."""
     if shape is None or shape.is_empty:
         return None
-    parts = [g for g in shapely.get_parts(shapely.get_parts(shape)) if not g.is_empty and shapely.get_dimensions(g) == dimension]
+    parts = shapely.get_parts(shapely.get_parts(shape))
+    parts = parts[~shapely.is_empty(parts) & (shapely.get_dimensions(parts) == dimension)]
     if dimension == 2:
-        parts = [g for g in parts if g.area > 0]
-    if not parts:
+        parts = parts[shapely.area(parts) > 0]
+    if not len(parts):
         return None
     if len(parts) == 1:
         return parts[0]
     if dimension == 1:
-        return shapely.line_merge(MultiLineString(parts), directed=True)
-    return (MultiPoint if dimension == 0 else MultiPolygon)(parts)
+        return shapely.line_merge(shapely.multilinestrings(parts), directed=True)
+    return (shapely.multipoints if dimension == 0 else shapely.multipolygons)(parts)
 
 
 def single(shape):
@@ -369,9 +371,15 @@ def _planar(method, sr):
 
 
 def _to(shape, sr, crs):
+    """A shape, or an array of them, in another coordinate system."""
     if not sr or not sr.crs:
         raise ExecuteError("The data has no coordinate system.")
-    return shape if sr.crs == crs else transform(_way(sr.crs, crs), shape)
+    if sr.crs == crs:
+        return shape
+    way, high = _way(sr.crs, crs), shapely.has_z(shape)
+    if np.any(high) and not np.all(high):
+        return np.array([None if g is None else _to(g, sr, crs) for g in shape], object)
+    return shapely.transform(shape, lambda c: np.column_stack(way(*c.T)), include_z=bool(np.any(high)))
 
 
 @functools.lru_cache(64)

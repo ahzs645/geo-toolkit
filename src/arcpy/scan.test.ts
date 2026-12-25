@@ -42,6 +42,7 @@ test('the page reads what the stand-in has from its source', () => {
   expect(has.tools.size).toBeGreaterThan(60)
   expect(has.names).toContain('GetParameterAsText')
   expect([...has.data]).toEqual([
+    'Describe',
     'Editor',
     'InsertCursor',
     'ListDatabaseSequences',

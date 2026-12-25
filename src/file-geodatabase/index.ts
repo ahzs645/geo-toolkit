@@ -7,19 +7,33 @@
  * Bézier curves, ellipses) become short straight segments no farther from the curve than `deviation`.
  */
 import type { Feature } from 'geojson'
+import { codedDomain, domainsOf, type CodedDomain } from './domains.js'
 import { type ByteSource, DamagedGeodatabase } from './bytes.js'
 import { type Box, readShape } from './geometry.js'
+import { rasterValueTable, type RasterValueTable } from '../grids/rasterValues.js'
+import { type RasterBands, type RasterLayout, type RasterRead, readBands, readCells, UnsupportedRaster } from './raster.js' // prettier-ignore
 import { type Field, type FieldType, Table, type TableGeometry } from './table.js'
 
 export { blobSource, type ByteSource, DamagedGeodatabase } from './bytes.js'
 export { UnsupportedShape } from './geometry.js'
+export type { CodedDomain } from './domains.js'
 export type { FieldType } from './table.js'
+export { UnsupportedRaster } from './raster.js'
+export type { RasterCells, RasterCompression, RasterLayout, RasterPixel, RasterRead } from './raster.js'
 
 export class UnsupportedGeodatabase extends Error {
   override name = 'UnsupportedGeodatabase'
 }
 
-export type GeodatabaseField = { name: string; alias: string; type: FieldType }
+export type GeodatabaseField = {
+  name: string
+  alias: string
+  type: FieldType
+  /** The most characters a text field takes. */
+  length?: number
+  /** The values its domain allows, with the description of each; only a domain of coded values has them. */
+  domain?: CodedDomain
+}
 export type GeodatabaseLayer = {
   name: string
   /** Null for a table without shapes. */
@@ -58,9 +72,34 @@ export type LayerRead = {
   unreadable: Array<{ id: number; reason: string }>
 }
 
+export type GeodatabaseRaster = RasterLayout & {
+  name: string
+  /** EPSG or Esri code of the coordinate system, where the geodatabase names one. */
+  wkid: number | null
+  /** Esri's description of the coordinate system. */
+  wkt: string | null
+  /** Its attribute table: what each value is called, how many cells have it, and its colour if the table has one. */
+  values: RasterValueTable | null
+}
+export type ReadRasterOptions = {
+  /** Counted from 1. All of them when left out. */
+  bands?: number[]
+  /** 0 is every cell; 1 the first pyramid level, half as wide, and so on up to the raster's `pyramids`. */
+  level?: number
+  signal?: AbortSignal
+  onProgress?: (blocks: number, total: number) => void
+}
+
 type Listed = { name: string; number: number; definition: string | null }
 const SPATIAL = '{70737809-852C-4A03-9E22-2CECEA5B9BFA}'
 const PLAIN = '{CD06BC3B-789D-4C51-AAFA-A467912B8965}'
+/** Null for one that is read here, or what it is called. */
+const RASTERS: Record<string, string | null> = {
+  '{5ED667A3-9CA9-44A2-8029-D95BF23704B9}': null,
+  '{F8413DCB-2248-4935-BFE9-315F397E5110}': 'a mosaic dataset',
+  '{35B601F7-45CE-4AFF-ADB7-7702D3839B12}': 'a raster catalogue',
+}
+const CODED = '{8C368B12-A12E-4C7E-9638-C9C64E69E98F}'
 const fileName = (number: number) => `a${number.toString(16).padStart(8, '0')}`
 
 // Esri's own codes for systems that EPSG numbers too.
@@ -83,9 +122,23 @@ function wkidOf(definition: string | null, wkt: string | null): number | null {
   return code ? (SAME[Number(code[1])] ?? (Number(code[1]) || null)) : null
 }
 
+/** UTM zones, which Esri's descriptions name without a code. */
+function zoneOf(wkt: string | null): number | null {
+  const found = wkt && /^PROJCS\["(NAD_1983|WGS_1984)_UTM_Zone_(\d+)([NS])"/.exec(wkt)
+  if (!found) return null
+  const zone = Number(found[2])
+  return found[1] === 'WGS_1984' ? (found[3] === 'N' ? 32600 : 32700) + zone : found[3] === 'N' && zone <= 23 ? 26900 + zone : null // prettier-ignore
+}
+
 export class FileGeodatabase {
   private tables = new Map<string, Promise<Table>>()
   private listed: Promise<Listed[]> | null = null
+  /** By name: null, or why one is not read. */
+  private rasters = new Map<string, string | null>()
+  /** The number of every table by its name in small letters, the system's own included. */
+  private numbers = new Map<string, number>()
+  private bands = new Map<string, Promise<RasterBands>>()
+  private domains = new Map<string, CodedDomain>()
 
   /** `files` are the geodatabase folder's files by name, without the folder. */
   constructor(private files: Map<string, ByteSource | (() => Promise<ByteSource>)>) {
@@ -126,7 +179,9 @@ export class FileGeodatabase {
     for await (const rows of (await this.table(1)).rows())
       for (const { id, row } of rows) {
         const name = (await this.table(1)).values(row, (f) => f.name === 'Name')?.Name
-        if (typeof name === 'string') numbers.set(name, id)
+        if (typeof name !== 'string') continue
+        numbers.set(name, id)
+        this.numbers.set(name.toLowerCase(), id)
       }
     const items = numbers.get('GDB_Items')
     const listed: Listed[] = []
@@ -135,13 +190,19 @@ export class FileGeodatabase {
       for await (const rows of table.rows())
         for (const { row } of rows) {
           const item = table.values(row, (f) => ['Type', 'Name', 'Definition'].includes(f.name))
+          const kind = RASTERS[String(item?.Type)]
+          if (kind !== undefined) this.rasters.set(String(item!.Name), kind)
+          if (item?.Type === CODED) {
+            const domain = codedDomain(String(item.Definition ?? ''))
+            if (domain) this.domains.set(domain.name, domain)
+          }
           if (item?.Type !== SPATIAL && item?.Type !== PLAIN) continue
           const number = numbers.get(String(item.Name))
           if (number) listed.push({ name: String(item.Name), number, definition: item.Definition as string | null })
         }
     }
     // Version 9 geodatabases, and any with a damaged list: every table that is not the system's own.
-    if (!listed.length)
+    if (!listed.length && !this.rasters.size)
       for (const [name, number] of numbers) if (!/^GDB_/i.test(name)) listed.push({ name, number, definition: null })
     // A deleted table can stay on the list after its files are gone.
     const tables = [...this.files.keys()].filter((name) => /\.(gdbtable|cdf|sdc)$/.test(name))
@@ -158,14 +219,80 @@ export class FileGeodatabase {
     return (await this.list()).map((l) => l.name)
   }
 
+  /** The rasters it holds, by name, with the mosaics and raster catalogues that `raster` refuses. */
+  async rasterNames(): Promise<string[]> {
+    await this.list()
+    return [...this.rasters.keys()]
+  }
+
+  private async rasterTable(name: string, prefix: string): Promise<Table> {
+    await this.list()
+    const kind = this.rasters.get(name)
+    if (kind === undefined) throw new Error(`This geodatabase has no raster named ${name}.`)
+    if (kind) throw new UnsupportedRaster(`${name} is ${kind}, which cannot be read here. Raster datasets can.`)
+    const number = this.numbers.get((prefix + name).toLowerCase())
+    if (!number || !this.files.has(fileName(number) + '.gdbtable'))
+      throw new DamagedGeodatabase(`The files of the raster ${name} are not all here. Choose every file in the geodatabase’s folder.`) // prettier-ignore
+    return this.table(number)
+  }
+  private rasterBands(name: string): Promise<RasterBands> {
+    let bands = this.bands.get(name)
+    if (!bands) {
+      bands = this.rasterTable(name, 'fras_bnd_').then((table) => readBands(table, name))
+      this.bands.set(name, bands)
+    }
+    return bands
+  }
+
+  /** What a raster dataset is, without its cells. `UnsupportedRaster` says why one can't be read. */
+  async raster(name: string): Promise<GeodatabaseRaster> {
+    const { layout } = await this.rasterBands(name)
+    // Its cells are in tables of their own, and can be read where this one can't.
+    const table = await this.rasterTable(name, '').catch(() => null)
+    const wkt = table?.fields.find((f) => f.type === 'raster')?.wkt ?? null
+    return { name, ...layout, wkid: wkidOf(null, wkt) ?? zoneOf(wkt), wkt, values: await this.rasterValues(name) }
+  }
+  private async rasterValues(name: string): Promise<RasterValueTable | null> {
+    const number = this.numbers.get(`vat_${name}`.toLowerCase())
+    if (!number || !this.files.has(fileName(number) + '.gdbtable')) return null
+    const table = await this.table(number).catch(() => null)
+    if (!table) return null
+    const columns = table.fields.filter((f) => ['int16', 'int32', 'int64', 'float32', 'float64', 'string'].includes(f.type)) // prettier-ignore
+    const rows: (string | number | null)[][] = []
+    for await (const batch of table.rows())
+      for (const { row } of batch) {
+        const values = table.values(row, (f) => columns.includes(f)) ?? {}
+        rows.push(columns.map((f) => (values[f.name] as string | number | null | undefined) ?? null))
+      }
+    return rasterValueTable(
+      columns.map((f) => f.name),
+      rows,
+    )
+  }
+
+  /** The cells of a raster dataset, row by row from the top. */
+  async readRaster(name: string, options: ReadRasterOptions = {}): Promise<RasterRead> {
+    const { bands, level = 0, signal, onProgress } = options
+    const known = await this.rasterBands(name)
+    if (!Number.isInteger(level) || level < 0 || level > known.layout.pyramids)
+      throw new RangeError(`${name} has ${known.layout.pyramids} pyramid levels, and no level ${level}.`)
+    return readCells(await this.rasterTable(name, 'fras_blk_'), known, name, { chosen: bands, level, signal, onProgress }) // prettier-ignore
+  }
+
   async layer(name: string): Promise<GeodatabaseLayer> {
     const { number, definition } = await this.find(name)
     const { fields, geometry, rowCount } = await this.table(number)
+    const domains = domainsOf(definition ?? '')
     return {
       name,
       geometry: geometry?.kind ?? null,
       featureCount: rowCount,
-      fields: fields.filter((f) => f.type !== 'objectid' && f.type !== 'geometry').map(({ name, alias, type }) => ({ name, alias, type })), // prettier-ignore
+      fields: fields
+        .filter((f) => f.type !== 'objectid' && f.type !== 'geometry')
+        .map(({ name, alias, type, length }) => {
+          const domain = this.domains.get(domains.get(name) ?? '')
+          return { name, alias, type, ...(length && { length }), ...(domain && { domain }) }
+        }),
       wkid: geometry && wkidOf(definition, geometry.wkt),
       wkt: geometry?.wkt ?? null,
       hasZ: geometry?.hasZ ?? false,

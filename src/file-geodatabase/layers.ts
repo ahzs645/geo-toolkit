@@ -3,10 +3,11 @@
  * this one is for GDAL: a datum shift, a 3D surface, or something in the file the reader does not know.
  */
 import type { Feature, FeatureCollection, Position } from 'geojson'
+import { writeGeoTiff } from '../grids/writeGeoTiff.js'
 import type { DetectedDataset, LayerInfo, ReadOptions } from '../vector-files.js'
 import { unzipEntry, zipEntries } from '../zip-entries.js'
 import { nameOf, type Project, projectBox, projection, touches } from './project.js'
-import { blobSource, type ByteSource, type FieldType, FileGeodatabase, UnsupportedGeodatabase } from './index.js'
+import { blobSource, type ByteSource, type FieldType, FileGeodatabase, type GeodatabaseRaster, type RasterRead, type ReadRasterOptions, UnsupportedGeodatabase } from './index.js' // prettier-ignore
 
 const opened = new WeakMap<DetectedDataset, Promise<FileGeodatabase>>()
 
@@ -52,7 +53,7 @@ export function listGeodatabase(dataset: DetectedDataset): Promise<LayerInfo[] |
     const source = await geodatabase(dataset)
     const names = await source.layerNames()
     // An empty list is more likely something this reader missed than an empty geodatabase.
-    if (!names.length) return null
+    if (!names.length) return (await source.rasterNames()).length ? [] : null
     return Promise.all(
       names.map(async (name) => {
         const layer = await source.layer(name)
@@ -60,13 +61,50 @@ export function listGeodatabase(dataset: DetectedDataset): Promise<LayerInfo[] |
           name,
           featureCount: layer.featureCount,
           geometryType: layer.geometry && SHAPES[layer.geometry],
-          fields: layer.fields.map((f) => ({ name: f.name, type: TYPES[f.type] ?? 'String' })),
+          fields: layer.fields.map(({ name, alias, type, length, domain }) => ({
+            name,
+            type: TYPES[type] ?? 'String',
+            stored: type,
+            ...(alias !== name && { alias }),
+            ...(length && { length }),
+            ...(domain && { domain }),
+          })),
           crs: layer.geometry && nameOf(layer.wkid, layer.wkt),
           epsg: layer.wkid,
+          wkt: layer.wkt,
+          ...(layer.extent && { extent: layer.extent }),
         }
       }),
     )
   })
+}
+
+export const listGeodatabaseRasters = (dataset: DetectedDataset): Promise<string[] | null> =>
+  orGdal(async () => (await geodatabase(dataset)).rasterNames())
+
+// GDAL is not asked for these: what can't be read is said.
+export const describeRaster = async (dataset: DetectedDataset, name: string): Promise<GeodatabaseRaster> =>
+  (await geodatabase(dataset)).raster(name)
+export const readRaster = async (
+  dataset: DetectedDataset,
+  name: string,
+  options?: ReadRasterOptions,
+): Promise<RasterRead> =>
+  // prettier-ignore
+  (await geodatabase(dataset)).readRaster(name, options)
+
+/** A whole raster as a GeoTIFF, which every other raster tool reads. Its attribute table's colours go with it. */
+export async function rasterGeoTiff(dataset: DetectedDataset, name: string, options?: ReadRasterOptions) {
+  const raster = await describeRaster(dataset, name)
+  const { width, height, bands } = await readRaster(dataset, name, options)
+  const scale = 2 ** (options?.level ?? 0)
+  const { left, top, cellX, cellY, wkid, wkt, values } = raster
+  const colored = values?.rows.filter((row) => row.color) ?? []
+  const tiff = await writeGeoTiff({
+    width, height, bands, left, top, cellX: cellX * scale, cellY: cellY * scale, epsg: wkid, wkt,
+    ...(colored.length && { colors: Object.fromEntries(colored.map(({ value, color }) => [value, color!])) }),
+  }) // prettier-ignore
+  return { raster, tiff }
 }
 
 /** Moves every vertex in place and rounds it. */
@@ -81,12 +119,25 @@ function place(coordinates: unknown[], project: Project | null, unit: number) {
   at[1] = Math.round(y * unit) / unit
 }
 
+/** Every vertex, in order. */
+function vertices(coordinates: unknown[], into: Position[]) {
+  if (typeof coordinates[0] === 'number') into.push(coordinates as Position)
+  else for (const inner of coordinates) vertices(inner as unknown[], into)
+}
+/** Moves vertices in place between systems this package does not turn into each other. False when it could not. */
+export type Shift = (from: { wkid: number | null; wkt: string | null }, vertices: Position[]) => Promise<boolean>
+
+/**
+ * `shift` is used where the two systems need a datum shift, for whole layers: a layer sorted here and shifted by
+ * GDAL is read in seconds where GDAL alone takes minutes over a polygon of many parts.
+ */
 export function readGeodatabase(
   dataset: DetectedDataset,
   name: string,
   target: number,
   precision: number,
   options: ReadOptions,
+  shift?: Shift,
 ): Promise<FeatureCollection | null> {
   return orGdal(async () => {
     const source = await geodatabase(dataset)
@@ -96,7 +147,9 @@ export function readGeodatabase(
     const [there, back] = layer.geometry
       ? [from && projection(from, target), from && projection(target, from)]
       : [null, null]
-    if (layer.geometry && (!there || !back)) return null
+    if (layer.geometry && (!there || !back)) {
+      if (!shift || options.boxes || !(from || layer.wkt)) return null
+    }
     const wanted = new Set(options.fields.map((f) => f.toLowerCase()))
     const read = await source.read(name, {
       ...(wanted.size && { fields: layer.fields.map((f) => f.name).filter((f) => wanted.has(f.toLowerCase())) }),
@@ -104,6 +157,12 @@ export function readGeodatabase(
     })
     if (read.unreadable.length) return null
     const project = from === target ? null : there || null
+    if (layer.geometry && !there) {
+      const all: Position[] = []
+      for (const { geometry } of read.features)
+        if (geometry) vertices((geometry as GeoJSON.MultiPolygon).coordinates, all)
+      if (!(await shift!({ wkid: from ?? null, wkt: options.assumeEpsg ? null : layer.wkt }, all))) return null
+    }
     const features: Feature[] = []
     for (const feature of read.features) {
       if (feature.geometry) {

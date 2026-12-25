@@ -4,9 +4,11 @@ import math
 import os
 import random
 import re
+import shutil
 import time
 
 import shapely
+from shapely.affinity import rotate
 from shapely.ops import substring
 
 from .analysis import _relation, overlay_inputs, related
@@ -113,6 +115,33 @@ def copied(item, out, clause=None, table=False, field_mapping=None, order=None):
     return Result(o.path)
 
 
+@tool("management.XYTableToPoint")
+def XYTableToPoint(in_table, out_feature_class, x_field, y_field, z_field=None, coordinate_system=None):
+    if z_field:
+        raise Unsupported("XYTableToPoint with a Z field")
+    d, ids = find(in_table)
+    sr = SpatialReference(coordinate_system or 4326)
+    for name in (x_field, y_field):
+        kind = next((f.type for f in d.all_fields() if f.name.upper() == str(name).upper()), None) if not d.found(str(name)) else d.found(str(name)).type
+        if kind in ("String", "Date", "Geometry"):
+            raise ExecuteError("ERROR 000308: %s does not hold numbers. X and Y have to be number fields." % name)
+    rows, wrong = [], []
+    for i in ids:
+        x, y = d.get(i, str(x_field)), d.get(i, str(y_field))
+        if x is not None and y is not None and sr.type == "Geographic" and max(abs(x), abs(y)) > 400:
+            wrong.append(i)
+            continue
+        rows.append((i, shapely.Point(x, y) if x is not None and y is not None else None))
+    if wrong:
+        state.say(1, "WARNING 002642: %d rows have coordinates that are not degrees, and were left out: %s" % (len(wrong), ", ".join(map(str, wrong[:10]))))
+    out = new(out_feature_class, "Point", sr, kept(d))
+    lets = windowed([{i: g for i, g in rows if g is not None}], sr, [out])[0]
+    for i, g in rows:
+        if i in lets or g is None and not extent_set():
+            out.add(values(d, i, d.copied()), g)
+    return Result(out.path)
+
+
 def ordered(d, ids, sort_field):
     ids = list(ids)
     for name, way in reversed(table_of(sort_field, 2)):
@@ -185,7 +214,7 @@ def TableToGeodatabase(Input_Table, Output_Geodatabase):
     return into(Input_Table, Output_Geodatabase, True)
 
 
-@tool("management.Merge", fixed={"add_source": ("FALSE",), "field_match_mode": ("AUTOMATIC", "MANUAL")})
+@tool("management.Merge", fixed={"field_match_mode": ("AUTOMATIC", "MANUAL", "MANUAL_EDIT", "USE_FIRST_SCHEMA")})
 def Merge(inputs, output, field_mappings=None, add_source="NO_SOURCE_INFO", field_match_mode=None):
     found = [find(i) for i in listed(inputs)]
     first = found[0][0]
@@ -195,11 +224,15 @@ def Merge(inputs, output, field_mappings=None, add_source="NO_SOURCE_INFO", fiel
     for d, _ in found:
         for f in kept(d):
             fields.setdefault(f.name.upper(), f)
+        if str(field_match_mode).upper() == "USE_FIRST_SCHEMA":
+            break
+    source = flag(add_source, "ADD_SOURCE_INFO", "NO_SOURCE_INFO")
     rows, sr = [], working(first.sr) if first.shape else None
     every = windowed([shapes(d, ids, sr) for d, ids in found], sr, [d for d, _ in found]) if first.shape else [{}] * len(found)
     for (d, ids), g in zip(found, every):
-        rows += [(mapped(maps, d, [i]) if maps else values(d, i, d.copied()), g.get(i)) for i in ids if i in g or not extent_set() or not first.shape]
-    out = new(output, first.shape, sr, [m.outputField.copy() for m in maps.maps] if maps else list(fields.values()))
+        row = lambda i: mapped(maps, d, [i]) if maps else {k: v for k, v in values(d, i, d.copied()).items() if k.upper() in fields}
+        rows += [({**row(i), **({"MERGE_SRC": d.path} if source else {})}, g.get(i)) for i in ids if i in g or not extent_set() or not first.shape]
+    out = new(output, first.shape, sr, ([m.outputField.copy() for m in maps.maps] if maps else list(fields.values())) + ([Field("MERGE_SRC", "String")] if source else []))
     for row, g in rows:
         out.add(row, g)
     return Result(out.path)
@@ -208,7 +241,8 @@ def Merge(inputs, output, field_mappings=None, add_source="NO_SOURCE_INFO", fiel
 @tool("management.Append", fixed={k: () for k in ("subtype", "match_fields", "update_geometry", "enforce_domains", "feature_service_mode", "candidate_fields", "skip_options", "truncate_table")})
 def Append(inputs, target, schema_type="TEST", field_mapping=None, subtype=None, expression=None, match_fields=None, update_geometry=None, enforce_domains=None, feature_service_mode=None, candidate_fields=None, skip_options=None, truncate_table=None):
     out, _ = edit(target)
-    test = choice(schema_type, "TEST", "NO_TEST") == "TEST"
+    how = choice(schema_type, "TEST", "NO_TEST", "TEST_AND_SKIP")
+    test = how != "NO_TEST"
     found = [find(i) for i in listed(inputs)]
     if expression:
         given, found = found, []
@@ -220,6 +254,9 @@ def Append(inputs, target, schema_type="TEST", field_mapping=None, subtype=None,
         if d.shape != out.shape:
             raise ExecuteError("ERROR 000366: %s and %s have different geometry types" % (d.name, out.name))
         if test and {f.name.upper() for f in d.fields} != {f.name.upper() for f in out.fields}:
+            if how == "TEST_AND_SKIP":
+                state.say(1, "%s was skipped: its fields do not match those of %s" % (d.name, out.name))
+                continue
             raise ExecuteError("ERROR 000466: the fields of %s do not match those of %s" % (d.name, out.name))
         g = inside(d, ids, out.sr) if d.shape else {}
         for i in [i for i in ids if i in g or not extent_set() or not d.shape]:
@@ -268,6 +305,8 @@ def Delete(in_data, data_type=None):
         path = str(item).replace("\\", "/")
         if os.path.isfile(path):
             os.remove(path)
+        elif path.lower().endswith(".gdb"):
+            shutil.rmtree(path, ignore_errors=True)
     return Result("true")
 
 
@@ -309,9 +348,21 @@ def place(folder, name, sr=None):
     return Result(path)
 
 
+GEODATABASE = "geo-toolkit: the files of a geodatabase"
+
+
 @tool("management.CreateFileGDB")
 def CreateFileGDB(out_folder_path, out_name, out_version=None):
-    return place(out_folder_path, out_name if str(out_name).lower().endswith(".gdb") else str(out_name) + ".gdb")
+    made = place(out_folder_path, out_name if str(out_name).lower().endswith(".gdb") else str(out_name) + ".gdb")
+    # Scripts list the files of a geodatabase, to put them in an archive. This one stands for all of them until the
+    # page writes the geodatabase itself (src/arcpy/archives.ts).
+    try:
+        os.makedirs(made[0], exist_ok=True)
+        with open(os.path.join(made[0], "gdb"), "w", encoding="ascii") as f:
+            f.write(GEODATABASE)
+    except OSError:
+        pass
+    return made
 
 
 @tool("management.CreateFolder")
@@ -645,10 +696,26 @@ def circle(g):
     return shapely.minimum_bounding_circle(g).centroid.buffer(r, 64) if r else None
 
 
+def narrow(g):
+    """The rectangle of the least width: one of its sides lies along an edge of the hull."""
+    hull = g.convex_hull
+    if shapely.get_dimensions(hull) != 2:
+        return None
+    at = shapely.get_coordinates(hull.exterior)
+    best = None
+    for (x, y), (u, v) in zip(at, at[1:]):
+        turn = math.atan2(v - y, u - x)
+        box = rotate(hull, -turn, (x, y), use_radians=True).bounds
+        width = min(box[2] - box[0], box[3] - box[1])
+        if best is None or width < best[0] - 1e-9:
+            best = width, rotate(shapely.box(*box), turn, (x, y), use_radians=True)
+    return best[1]
+
+
 @tool("management.MinimumBoundingGeometry", fixed={"mbg_fields_option": ("FALSE",)})
 def MinimumBoundingGeometry(in_features, out_feature_class, geometry_type="RECTANGLE_BY_AREA", group_option="NONE", group_field=None, mbg_fields_option="NO_MBG_FIELDS"):
     d, ids = find(in_features)
-    shape = {"ENVELOPE": lambda g: g.envelope, "CONVEX_HULL": lambda g: g.convex_hull, "RECTANGLE_BY_AREA": shapely.oriented_envelope, "CIRCLE": circle}.get(str(geometry_type).upper())
+    shape = {"ENVELOPE": lambda g: g.envelope, "CONVEX_HULL": lambda g: g.convex_hull, "RECTANGLE_BY_AREA": shapely.oriented_envelope, "RECTANGLE_BY_WIDTH": narrow, "CIRCLE": circle}.get(str(geometry_type).upper())
     if not shape:
         raise Unsupported("MinimumBoundingGeometry with " + str(geometry_type))
     group = choice(group_option, "NONE", "ALL", "LIST")

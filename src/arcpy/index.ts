@@ -12,4 +12,61 @@ export type { Scan, Use } from './scan.js'
 export { supportedBy } from './supported.js'
 export type { Supported } from './supported.js'
 export { createToolRunner, pythonFiles } from './engine.js'
-export type { Job, JobLayer, Made, Message, Outcome, RunnerOptions, Watch } from './engine.js'
+export { withGeodatabases } from './archives.js'
+export type { Change, Job, JobLayer, Made, Message, Outcome, RunnerOptions, Watch } from './engine.js'
+export {
+  applies,
+  calculatorParts,
+  distanceUnits,
+  fieldMapFor,
+  fieldMapText,
+  isEmpty,
+  layersIn,
+  rastersIn,
+  readTopoInputs,
+  readWeightedTable,
+  systemSettings,
+  systemTool,
+  systemTools,
+  toolDefaults,
+  toolJob,
+  toolPython,
+  topoTypes,
+  writeTopoInputs,
+  writeWeightedTable,
+} from './system-tools/index.js'
+export type {
+  CalculatorPart,
+  LayerField,
+  MappedField,
+  SystemTool,
+  ToolChoice,
+  ToolColumn,
+  ToolEffect,
+  ToolParameter,
+  ToolSettings,
+  ToolType,
+  ToolValue,
+  ToolValues,
+  TopoInput,
+  WeightedRaster,
+  WeightedTable,
+} from './system-tools/index.js'
+export {
+  bandOrder,
+  functionJob,
+  functionLayers,
+  functionNames,
+  pixelTypes,
+  rasterFunction,
+  rasterFunctionList,
+  rasterFunctions,
+  readFunctionTemplate,
+} from './raster-functions/index.js'
+export type {
+  FunctionEntry,
+  FunctionInput,
+  FunctionStep,
+  FunctionTemplate,
+  RasterFunction,
+} from './raster-functions/index.js'

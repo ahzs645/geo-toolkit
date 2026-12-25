@@ -14,8 +14,12 @@ export type Field = {
   alias: string
   type: FieldType
   nullable: boolean
+  /** The most characters a text field takes. */
+  length?: number
   /** Where a raster is kept; 1 is a number in the row, the others are bytes. */
   rasterKind?: number
+  /** Esri's description of a raster field's coordinate system. */
+  wkt?: string | null
 }
 export type TableGeometry = {
   kind: 'point' | 'multipoint' | 'line' | 'polygon' | 'multipatch' | 'mixed'
@@ -112,14 +116,14 @@ export class Table {
       this.fields.push(field)
       return
     }
-    if (type === 'string') from.skip(4)
+    if (type === 'string') field.length = from.i32()
     else from.skip(1)
     const flag = from.u8()
     field.nullable = (flag & 1) !== 0
     if (type === 'geometry') this.geometry = this.readGeometryField(from, flags)
     else if (type === 'raster') {
       from.skip(from.u8() * 2)
-      this.readGrid(from, true)
+      field.wkt = this.readGrid(from, true).wkt
       field.rasterKind = from.u8()
     } else if (type === 'string') from.skip(from.varuint())
     else if (type !== 'binary' && type !== 'guid' && type !== 'globalid' && type !== 'xml') from.skip(from.u8())
@@ -202,8 +206,8 @@ export class Table {
     }
   }
 
-  /** Every row's object id and bytes, a window of the file at a time. Deleted rows are not given. */
-  async *rows(signal?: AbortSignal): AsyncGenerator<Array<{ id: number; row: Cursor }>> {
+  /** Every row's object id and bytes, up to `most` at a time. Deleted rows are not given. */
+  async *rows(signal?: AbortSignal, most = 4096): AsyncGenerator<Array<{ id: number; row: Cursor }>> {
     const { blocks, width, last } = await this.readIndex()
     const pages = new Pages(this.data)
     for (let part = 0; part < blocks.length; part += 64) {
@@ -223,7 +227,7 @@ export class Table {
           if (size < 0) continue
           const body = pages.peek(offset, 4 + size) ?? (await pages.load(offset, 4 + size))
           batch.push({ id, row: new Cursor(body.bytes, body.at + 4, body.at + 4 + size) })
-          if (batch.length < 4096) continue
+          if (batch.length < most) continue
           yield batch
           signal?.throwIfAborted()
           batch = []
@@ -234,12 +238,14 @@ export class Table {
 
   /**
    * A row's values. `want` says which fields to decode; the shape is handed to `shape` as its own bytes, and
-   * returning false from it stops there, so a row outside the area asked for costs next to nothing.
+   * returning false from it stops there, so a row outside the area asked for costs next to nothing. `binary` takes the
+   * bytes of binary fields, which are otherwise given as text.
    */
   values(
     row: Cursor,
     want: (field: Field) => boolean,
     shape?: (bytes: Cursor) => boolean,
+    binary?: (bytes: Uint8Array, field: Field) => void,
   ): Record<string, Value> | null {
     const nulls = row.slice(Math.ceil(this.nullable / 8))
     const out: Record<string, Value> = {}
@@ -258,6 +264,10 @@ export class Table {
       const wanted = want(field)
       if (missing) {
         if (wanted) out[field.name] = null
+        continue
+      }
+      if (binary && field.type === 'binary') {
+        binary(row.slice(row.varuint()), field)
         continue
       }
       const value = this.value(field, row, wanted)

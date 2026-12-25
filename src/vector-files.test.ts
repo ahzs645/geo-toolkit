@@ -70,6 +70,50 @@ describe('reading and writing', () => {
     expect(calls[1]).toEqual(expect.arrayContaining(['EPSG:4326', 'COORDINATE_PRECISION=9', '-select', 'ID']))
   })
 
+  it('tells the kinds in a layer without a declared type, and reads one of them', async () => {
+    const calls: string[][] = []
+    const asked = (options: string[]) => options[options.indexOf('-where') + 1] ?? ''
+    const held = { a: { POINT: 1, POLYGON: 4 }, b: { POLYGON: 2 }, c: { LINESTRING: 5 } } as const
+    const files = createVectorFiles(async () => ({
+      open: async () => ({ datasets: [{ path: '/input/x' }], errors: [] }),
+      close: async () => undefined,
+      ogrinfo: async (_: GdalDataset, options: string[] = []) => {
+        const layer = (name: keyof typeof held, featureCount: number) => ({
+          name,
+          featureCount,
+          fields: [],
+          geometryFields: [{ type: name === 'c' ? 'Line String' : 'Geometry' }],
+        })
+        if (options.includes('-al')) return { layers: [layer('a', 5), layer('b', 2), layer('c', 5)] }
+        const name = options.at(-1) as keyof typeof held
+        const met = Object.entries(held[name]).filter(([type]) => asked(options).includes(`'${type}'`))
+        return { layers: [layer(name, met.length ? met[0][1] : 0)] }
+      },
+      ogr2ogr: async (_: GdalDataset, options: string[] = []) => {
+        calls.push(options)
+        return { local: '', real: '' }
+      },
+      getFileBytes: async () => new TextEncoder().encode('{"type":"FeatureCollection","features":[]}'),
+      getOutputFiles: async () => [],
+    }))
+    const all = detectDatasets([picked('a.geojson')], 't')
+    const layers = await files.listLayers(all, all[0])
+    expect(layers.map(({ geometryType, kinds }) => [geometryType, kinds])).toEqual([
+      [
+        'Geometry',
+        [
+          { dimension: 2, featureCount: 4 },
+          { dimension: 0, featureCount: 1 },
+        ],
+      ],
+      // Polygons beside multipolygons are one kind.
+      ['MultiPolygon', [{ dimension: 2, featureCount: 2 }]],
+      ['Line String', undefined],
+    ])
+    await files.readLayer(all, all[0], 'a', { fields: [], dimension: 0 })
+    expect(calls[0]).toEqual(expect.arrayContaining(['MULTIPOINT', "OGR_GEOMETRY IN ('POINT', 'MULTIPOINT')"]))
+  })
+
   it('types columns from the values, not the first row', () => {
     const row = (properties: object) => ({ type: 'Feature', geometry: null as never, properties }) as GeoJSON.Feature
     const json = layerGeoJson({
