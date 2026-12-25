@@ -70,6 +70,9 @@ describe('systemTools', () => {
       { extent: '0 0 1 1' },
     )
     expect(text).toMatch(/^with arcpy\.EnvManager\(extent="0 0 1 1"\):\n {4}arcpy\.analysis\.MultipleRingBuffer\(\n/)
+    expect(toolPython(rings, toolDefaults(rings), { outputCoordinateSystem: '3005', extent: '' })).toMatch(
+      /^with arcpy\.EnvManager\(outputCoordinateSystem=arcpy\.SpatialReference\(3005\)\):\n/,
+    )
     expect(text).toContain('Distances=[1, 2.5],')
     expect(text).toContain('Outside_Polygons_Only="FULL",')
     const table = systemTool('analysis.Statistics')!

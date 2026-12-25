@@ -3,6 +3,7 @@ import { conversionTools } from './conversion.js'
 import { generalTools } from './general.js'
 import { overlayTools } from './overlay.js'
 import { rasterTools } from './raster.js'
+import { systemSettings } from './settings.js'
 import { shapeTools } from './shapes.js'
 import { tableTools } from './tables.js'
 import type { Job } from '../engine.js'
@@ -10,7 +11,7 @@ import type { MappedField, SystemTool, ToolParameter, ToolValue } from './types.
 
 export type * from './types.js'
 export { fieldMapFor, type LayerField } from './field-map.js'
-export { systemSettings } from './settings.js'
+export { systemSettings }
 export { distanceUnits } from './shared.js'
 
 const byTitle = (a: SystemTool, b: SystemTool) => a.title.localeCompare(b.title)
@@ -90,6 +91,10 @@ export function toolPython(tool: SystemTool, values: ToolValues, settings: ToolS
   const call = `arcpy.${tool.call}(\n${lines.join(',\n')}\n)`
   const set = Object.entries(settings).filter(([, value]) => value)
   if (!set.length) return call
+  const written = ([name, value]: [string, string]) => {
+    const setting = systemSettings.find((s) => s.name === name)
+    return name + '=' + (setting ? literal(setting, value) : python(value))
+  }
   const inside = call.split('\n').map((line) => '    ' + line)
-  return `with arcpy.EnvManager(${set.map(([name, value]) => name + '=' + python(value)).join(', ')}):\n${inside.join('\n')}`
+  return `with arcpy.EnvManager(${set.map(written).join(', ')}):\n${inside.join('\n')}`
 }
