@@ -5,9 +5,12 @@
  */
 import type { Geometry, Position } from 'geojson'
 import proj4 from 'proj4'
+import { statePlanes } from './state-plane.js'
 
 export type CoordinateSystem = {
   name: string
+  /** For proj4: a PROJ string, or the description the file gave. */
+  definition: string
   kind: 'geographic' | 'projected'
   /** Metres in one unit of a projected system; 1 for degrees. */
   metres: number
@@ -62,6 +65,7 @@ const otherSystems = new Map(
       ...zones(28300, 48, 58, 'GDA_1994_MGA_Zone_', '+south ' + grs80),
       ...zones(7800, 46, 59, 'GDA2020_MGA_Zone_', '+south ' + grs80),
       ...zones(6329, 1, 19, 'NAD_1983_2011_UTM_Zone_', grs80),
+      ...statePlanes,
     ] as [number, string, string][]
   ).map(([epsg, name, definition]) => [epsg, { name, definition }]),
 ) // prettier-ignore
@@ -69,8 +73,8 @@ const otherSystems = new Map(
 const sameAs: Record<number, number> = { 102100: 3857, 102113: 3857, 900913: 3857, 102190: 3005, 3153: 3005 }
 
 /**
- * Null when the code is neither in `knownSystems` nor one of the national grids and continental projections known
- * besides, or the text describes a projection that cannot be worked out.
+ * Null when the code is neither in `knownSystems` nor one of the national grids, state planes and continental projections
+ * known besides, or the text describes a projection that cannot be worked out.
  */
 export function coordinateSystem(of: number | string): CoordinateSystem | null {
   const code = typeof of === 'number' ? (sameAs[of] ?? of) : null
@@ -83,6 +87,7 @@ export function coordinateSystem(of: number | string): CoordinateSystem | null {
     const geographic = projName === 'longlat'
     return {
       name: known?.name ?? /^\w+\["([^"]+)"/.exec(definition)?.[1] ?? 'Unknown',
+      definition,
       kind: geographic ? 'geographic' : 'projected',
       metres: geographic ? 1 : to_meter || 1,
       fromLngLat: (lng, lat) => both.forward([lng, lat]) as [number, number],
@@ -162,7 +167,9 @@ export function systemFromGeoKeys(
     const text = words(...names)[0]
       ?.replace(/\|\s*$/, '')
       .trim()
-    const plain = text && (/(?:PCS Name|GCS Name)\s*=\s*([^|]+)/.exec(text)?.[1].trim() ?? text)
+    // GDAL writes a description it has read as a name again, without its quotes.
+    const plain =
+      text && (/(?:PCS Name|GCS Name|(?:PROJCS|GEOGCS)\[)\s*=?\s*"?([^|",]+)/.exec(text)?.[1].trim() ?? text)
     return (plain && !/=|\n/.test(plain) ? plain : fallback).replace(/_/g, ' ')
   }
   const degrees = ({ 9101: DEGREE, 9102: 1, 9105: 0.9 } as Record<number, number>)[number('GeogAngularUnits') ?? 9102]
