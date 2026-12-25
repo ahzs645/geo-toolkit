@@ -230,26 +230,6 @@ export const shapeTools: SystemTool[] = [
     forShapes,
   ),
   tool(
-    'management.PointsToLine',
-    'Points To Line',
-    'Features',
-    'Joins points to lines in their order.',
-    [
-      features('Input_Features', 'Input Features', 'The points to join.', { geometry: ['Point'] }),
-      outFeatures('Output_Feature_Class'),
-      param('Line_Field', 'Line Field', 'Field', 'Points with equal values here make one line. Without it, all do.', {
-        optional: true,
-        from: ['Input_Features'],
-      }),
-      param('Sort_Field', 'Sort Field', 'Field', 'The order of the points. Without it, that of the table.', {
-        optional: true,
-        from: ['Input_Features'],
-      }),
-      check('Close_Line', 'Close Line', ['CLOSE', 'NO_CLOSE'], false, 'Ends each line where it starts.'),
-    ],
-    forShapes,
-  ),
-  tool(
     'management.PolygonToLine',
     'Polygon To Line',
     'Features',
