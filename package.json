@@ -63,6 +63,10 @@
       "types": "./dist/file-geodatabase/index.d.ts",
       "default": "./dist/file-geodatabase/index.js"
     },
+    "./addins": {
+      "types": "./dist/addins/index.d.ts",
+      "default": "./dist/addins/index.js"
+    },
     "./arcpy": {
       "types": "./dist/arcpy/index.d.ts",
       "default": "./dist/arcpy/index.js"
