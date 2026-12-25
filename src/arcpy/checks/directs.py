@@ -90,6 +90,15 @@ def changes_of_a_layer_come_back_by_row():
     assert [x["from"] for x in c["rows"]] == [0, 2, 3]
     (c,) = good("management.Delete", [PLOTS, BLOCKS], in_data=["Plots"])["changes"]
     assert c == {"layer": "Plots", "deleted": True}
+    # A run in another system leaves the layer in its own, and does not repeat shapes that stayed.
+    (c,) = good("management.AddField", [BLOCKS], epsg=32610, in_table="Blocks", field_name="NOTE", field_type="TEXT")["changes"]
+    assert "epsg" not in c and "geometry" not in c["rows"][0]
+    (c,) = good("management.Append", [PLOTS, layer("More", (point(1, 2), {"N": 9}))], epsg=32610, inputs=["More"], target="Plots")["changes"]
+    x, y = c["rows"][4]["geometry"]["coordinates"]
+    assert abs(x - X - 1) < 0.001 and abs(y - Y - 2) < 0.001
+    # The same numbers in another system are other places.
+    (c,) = good("management.DefineProjection", [PLOTS], in_dataset="Plots", coor_system="32610")["changes"]
+    assert c["epsg"] == 4326 and "UTM zone 10N" in c["crs"] and all(-140 < f["geometry"]["coordinates"][0] < -110 for f in c["rows"])
 
 
 @check

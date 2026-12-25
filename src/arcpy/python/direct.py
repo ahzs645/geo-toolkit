@@ -113,7 +113,10 @@ def lines(text):
 class Before:
     """The project's layers as a run was given them."""
 
-    def __init__(self):
+    def __init__(self, epsg):
+        """`epsg` has the number of each layer's own system: a run can work in another."""
+        self.epsg = epsg
+        self.sr = {l.name: l.data.sr for l in state.layers.values()}
         self.layers = {l.name: (l, l.data, list(l.data.rows), {i: r["SHAPE"] for i, r in l.data.rows.items()}, l.selected) for l in state.layers.values() if l.listed and not getattr(l.data, "raster", False)}
 
     def told(self, dump):
@@ -133,11 +136,15 @@ class Before:
                 out.append({**said, "deleted": True})
                 continue
             if d.edits:
-                own = d.sr and d.sr.factoryCode == 3005
-                place = lambda g: mapping(g if own else _to(g, d.sr, SpatialReference(4326).crs)) if g is not None else None
                 whole = dump(d, edited=True, shapes=False)
-                said.update(crs=whole["crs"], epsg=whole["epsg"], fields=whole["fields"], rows=[
-                    {"properties": f["properties"], **({"from": at[i]} if i in at else {}), **({} if i in at and d.rows[i]["SHAPE"] is shapes[i] else {"geometry": place(d.rows[i]["SHAPE"])})}
+                # With another system defined the same numbers are other places, for every row.
+                moved = d.sr is not self.sr[title]
+                if moved:
+                    said.update(crs=whole["crs"], epsg=whole["epsg"])
+                to = SpatialReference(whole["epsg"] if moved else self.epsg[title])
+                place = lambda g: mapping(g if d.sr.factoryCode == to.factoryCode else _to(g, d.sr, to.crs)) if g is not None else None
+                said.update(fields=whole["fields"], rows=[
+                    {"properties": f["properties"], **({"from": at[i]} if i in at else {}), **({} if i in at and not moved and d.rows[i]["SHAPE"] is shapes[i] else {"geometry": place(d.rows[i]["SHAPE"])})}
                     for i, f in zip(d.rows, whole["features"])])
             if joins:
                 said["joins"] = [{"field": j.on[0], "table": self.named(j.other), "tableField": j.on[1], "keep": j.keep, "many": j.many, **({} if any(d is j.other for _, d, *_ in self.layers.values()) else {"made": dump(j.other)})} for j in joins]

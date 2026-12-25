@@ -550,7 +550,7 @@ def start(job, listen=None):
         sys.stdout = _Print()
         if kept:
             kept.back()
-        before_run = direct.Before() if job.get("live") else None
+        before_run = direct.Before({l["name"]: l["epsg"] for l in job["layers"]}) if job.get("live") else None
         if job.get("call"):
             shown, values = direct.call(job, value_of)
         elif session:
