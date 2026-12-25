@@ -140,13 +140,9 @@ class SearchCursor:
         i = next(self.left, None)
         return None if i is None else Row(self.d, i, self.sr)
 
-    def __iter__(self): return self
-
-    def __next__(self):
-        row = self.next()
-        if row is None:
-            raise StopIteration
-        return row
+    # Published scripts for ArcGIS Pro write `row = next(rows)` and `while row:`, so that gives None after the last too.
+    def __iter__(self): return iter(self.next, None)
+    def __next__(self): return self.next()
 
     def __getattr__(self, name):
         own = {n.lower(): n for n in dir(type(self)) if not n.startswith("_")}.get(name.lower())

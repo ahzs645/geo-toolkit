@@ -282,3 +282,10 @@ def a_tolerance_passes_where_no_lines_lie_that_near():
     way = layer("Way", (line((0, 0), (300, 0)), {"N": 1}))
     assert says(cut, way, layer("Over", (line((50, -50), (50, 50)), {"M": 1})))[-1] == "1"
     assert "not small" in str(start(cut, way, layer("Over", (line((50, -50), (50, -0.005)), {"M": 1}))))
+
+
+@check
+def older_cursors_end_with_nothing():
+    code = "rows = arcpy.SearchCursor('Blocks')\nrow, n = next(rows), 0\nwhile row:\n    row, n = next(rows), n + 1\nprint(n, sum(1 for r in arcpy.SearchCursor('Blocks')))"
+    n = len(BLOCKS["features"])
+    assert last(code, BLOCKS) == "%d %d" % (n, n)
