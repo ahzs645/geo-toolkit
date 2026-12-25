@@ -208,9 +208,9 @@ export function gridMarks(
         )
         for (const t of new Set(places)) {
           const p = at(t)
-          if (!inside(p)) continue
           const text = label(value, axis)
           const wide = textWidth(text, interiorSize) + 3
+          if (!inside([p[0] - wide / 2, p[1]]) || !inside([p[0] + wide / 2, p[1]])) continue
           marks.push(
             { type: 'rect', x: p[0] - wide / 2, y: p[1] - interiorSize * 0.6, width: wide, height: interiorSize * 1.2, fill: '#ffffff', opacity: 0.8 },
             { type: 'text', x: p[0], y: p[1] + interiorSize * 0.36, text, size: interiorSize, color, align: 'center' },
