@@ -16,10 +16,12 @@ export { withGeodatabases } from './archives.js'
 export type { Change, Job, JobLayer, Made, Message, Outcome, RunnerOptions, Watch } from './engine.js'
 export {
   applies,
+  calculatorParts,
   distanceUnits,
   fieldMapFor,
   fieldMapText,
   isEmpty,
+  rastersIn,
   systemSettings,
   systemTool,
   systemTools,
@@ -28,6 +30,7 @@ export {
   toolPython,
 } from './system-tools/index.js'
 export type {
+  CalculatorPart,
   LayerField,
   MappedField,
   SystemTool,
