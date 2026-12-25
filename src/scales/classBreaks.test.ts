@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { geometricBreaks, naturalBreaks, NATURAL_BREAKS_MAX_VALUES, standardDeviationBreaks } from './classBreaks.js'
+import { geometricBreaks, naturalBreaks, standardDeviationBreaks } from './classBreaks.js'
 import { resolvePaletteScale } from './paletteScale.js'
 
 const sorted = (values: number[]) => [...values].sort((a, b) => a - b)
@@ -22,11 +22,13 @@ describe('class breaks', () => {
     expect(high).toBe(30)
   })
 
-  it('thins a large sample and still returns ascending boundaries inside the range', () => {
-    const values = sorted(Array.from({ length: NATURAL_BREAKS_MAX_VALUES * 3 }, (_, i) => (i * 7919) % 1000))
+  it('stays exact on a large sample', () => {
+    const values = sorted(Array.from({ length: 6000 }, (_, i) => (i * 7919) % 1000))
     const breaks = naturalBreaks(values, 6)
     expect(breaks).toHaveLength(5)
     expect(breaks.every((value, i) => value > 0 && value < 999 && (i === 0 || value > breaks[i - 1]))).toBe(true)
+    // One rare far value among many: thinning the sample would lose it.
+    expect(naturalBreaks([...Array<number>(30_000).fill(1), ...Array<number>(30_000).fill(2), 500], 2)).toEqual([500])
   })
 
   it('centres standard deviation classes on the mean and drops boundaries past the data', () => {
