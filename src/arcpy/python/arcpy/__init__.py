@@ -505,7 +505,7 @@ class Parameter:
         self.name, self.displayName, self.direction, self.datatype, self.parameterType = name, displayName, direction, datatype, parameterType
         self.enabled, self.category, self.symbology, self.multiValue = enabled, category, symbology, multiValue
         self.value, self.filter, self.filters, self.altered, self.hasBeenValidated = None, _Filter(), [_Filter() for _ in range(9)], False, True
-        self.parameterDependencies, self.schema, self.message, self.columns, self.controlCLSID = [], _types.SimpleNamespace(clone=False), "", None, None
+        self.parameterDependencies, self.schema, self.message, self.columns, self.controlCLSID, self._severity = [], _types.SimpleNamespace(clone=False), "", None, None, 0
 
     @property
     def valueAsText(self):
@@ -517,12 +517,17 @@ class Parameter:
         return str(v)
 
     values = property(lambda s: list(s.value) if isinstance(s.value, list) else s.value if s.value is None else [s.value], lambda s, v: setattr(s, "value", v))
-    def hasError(self): return False
-    def hasWarning(self): return False
-    def setErrorMessage(self, message): self.message = message
-    setWarningMessage = setErrorMessage
-    def clearMessage(self): self.message = ""
-    def setIDMessage(self, *_): return None
+    def hasError(self): return self._severity == 2
+    def hasWarning(self): return self._severity == 1
+    def isInputValueDerived(self): return False
+    def setErrorMessage(self, message): self.message, self._severity = str(message), 2
+    def setWarningMessage(self, message): self.message, self._severity = str(message), 1
+    def clearMessage(self): self.message, self._severity = "", 0
+
+    def setIDMessage(self, message_type, message_ID, add_argument1=None, add_argument2=None):
+        kind = str(message_type).upper()
+        text = " ".join(str(v) for v in (kind, "%06d" % int(message_ID), add_argument1, add_argument2) if v is not None)
+        self.setErrorMessage(text) if kind == "ERROR" else self.setWarningMessage(text)
 
 
 def GetParameterInfo(tool_name=None):

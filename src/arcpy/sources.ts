@@ -135,14 +135,19 @@ export function sourceCollector(files: ToolFiles) {
     }
   }
   /** What the manifest keeps of a tool's code. */
-  async function resolve(toolbox: string, { script, ...code }: FoundCode): Promise<ToolCode> {
-    if (!script) return code
+  async function resolve(toolbox: string, { script, validation, ...found }: FoundCode): Promise<ToolCode> {
+    if (!script) return found
+    const code: ToolCode = found
     const add = async (path: string, text: string) => {
       keep(path, text)
       await helpers(path)
     }
     const read = async (path: string) => add(path, sourceText(await files.get(path)!()))
     try {
+      if (validation) {
+        await add(toolbox + '/' + validation.name, validation.text)
+        code.validation = toolbox + '/' + validation.name
+      }
       if ('text' in script) {
         const main = toolbox + '/' + script.name
         await add(main, script.text)

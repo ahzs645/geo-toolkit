@@ -28,6 +28,7 @@ from arcpy.modeltools import PATH_PARTS, Untold
 from arcpy.state import Unsupported, env, state
 from arcpy.winpaths import accept
 from fixed import geodatabases
+from validation import checked, validator
 
 GDB = "project.gdb"  # a run can give it another name
 GROUP = "Layers"  # the feature dataset for a tool that asks for one
@@ -430,12 +431,16 @@ def script(job, folder):
                 p.value = [value_of(v, kind, p.direction) for v in given["value"]] if isinstance(given["value"], list) else value_of(given["value"], kind, p.direction, p.columns)
                 p.altered = True
         state.params = params
+        checked(t, params, params)
         t.execute(params, arcpy.Messages())
         return
     for given, v in zip(job["params"], values):
         p = arcpy.Parameter(name=given["name"], datatype=given["type"], direction=given["direction"], multiValue=bool(given.get("multiple")))
         p.value = v
+        p.altered = v is not None
         state.params.append(p)
+    if job.get("validation"):
+        checked(validator(os.path.join(folder, job["validation"])), state.params)
     sys.argv = [path] + [p.valueAsText or "#" for p in state.params]
     sys.modules["__main__"], before = module, sys.modules.get("__main__")
     try:

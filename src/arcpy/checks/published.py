@@ -115,3 +115,61 @@ def tables_become_arrays_and_come_back():
     r = start(head + "a = np.array([(5, %d, %d)], dtype=[('N', '<i2'), ('X', '<f8'), ('Y', '<f8')])\nda.NumPyArrayToFeatureClass(a, 'pts', ('X', 'Y'), arcpy.SpatialReference(3005))" % (X, Y))
     assert r["ok"] and r["outputs"][-1]["features"][0]["geometry"]["coordinates"] == [X, Y] and r["outputs"][-1]["features"][0]["properties"] == {"N": 5}, r
     assert last(head + "a = np.array([('bc', 7)], dtype=[('K', '<U4'), ('W', '<i4')])\narcpy.management.CopyFeatures('Roads', 'o')\nda.ExtendTable('o', 'NAME', a, 'K')\nprint([r for r in da.SearchCursor('o', ['NAME', 'W'])])", ROADS) == "[('a', None), ('bc', 7)]"
+
+
+TOOL = "import arcpy\narcpy.AddMessage(arcpy.GetParameterAsText(1))"
+CHECKER = """import os
+class ToolValidator:
+    def __init__(self):
+        self.params = arcpy.GetParameterInfo()
+    def updateParameters(self):
+        if self.params[0].value and not self.params[1].altered:
+            self.params[1].value = os.path.join("out", "Clip.zip")
+        return
+    def updateMessages(self):
+        if int(arcpy.management.GetCount(self.params[0].value)[0]) < 5:
+            self.params[0].%s
+        return
+"""
+
+
+def with_checks(code, output=None):
+    import json
+    import run
+    params = [{"name": "Zones", "type": "GPFeatureLayer", "direction": "Input", "value": "Blocks"}, {"name": "Out", "type": "DEFile", "direction": "Output", "value": output}]
+    return json.loads(run.start(json.dumps({"files": {"b/main.py": TOOL, "b/check.py": code}, "main": "b/main.py", "validation": "b/check.py", "epsg": 3005, "layers": [BLOCKS], "params": params})))
+
+
+@check
+def validation_code_runs_before_the_tool():
+    r = with_checks(CHECKER % 'setWarningMessage("Few features")')
+    assert r["ok"] and [1, "Zones: Few features"] in r["messages"] and r["messages"][-1][1] == "out/Clip.zip", r["messages"]
+    # A value that was given stays.
+    assert with_checks(CHECKER % "clearMessage()", "mine.zip")["messages"][-1][1] == "out/mine.zip"
+    r = with_checks(CHECKER % 'setErrorMessage("Too few")')
+    assert not r["ok"] and r["messages"][-1][1] == "Failed to execute. Parameters are not valid.", r["messages"]
+    # Code that fails, or asks for what is not here, does not take the tool with it.
+    r = with_checks(CHECKER % "value = arcpy.management.NoSuchTool()")
+    assert r["ok"] and "validation code stopped at line 11" in r["messages"][0][1] and r["messages"][-1][1] == "", r["messages"]
+
+
+@check
+def a_python_toolbox_checks_its_parameters_too():
+    import json
+    import run
+    code = """import arcpy
+class Toolbox:
+    pass
+class Small:
+    def getParameterInfo(self):
+        return [arcpy.Parameter(name="n", displayName="Number", datatype="GPLong", parameterType="Required", direction="Input")]
+    def updateMessages(self, parameters):
+        if parameters[0].value > 5:
+            parameters[0].setIDMessage("ERROR", 854, "5")
+    def execute(self, parameters, messages):
+        messages.addMessage("ran")
+"""
+    def ran(n): return json.loads(run.start(json.dumps({"files": {"a.pyt": code}, "main": "a.pyt", "tool": "Small", "epsg": 3005, "layers": [], "params": [{"name": "n", "type": "GPLong", "direction": "Input", "value": n}]})))
+    assert ran("3")["ok"]
+    r = ran("8")
+    assert not r["ok"] and r["messages"][0] == [2, "Number: ERROR 000854 5"], r["messages"]

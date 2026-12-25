@@ -24,6 +24,8 @@ export type Job = {
   workspace?: string
   main?: string
   tool?: string
+  /** Code that checks the parameters first, among `files`. */
+  validation?: string
   /** The coordinate system the layers are worked with in. */
   epsg: number
   /** The same as well known text, for a system without an EPSG number. It goes before `epsg`. */
