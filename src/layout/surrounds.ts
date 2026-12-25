@@ -1,5 +1,5 @@
 import { placeMarks, type Mark, type Point } from './marks.js'
-import { textWidth, wrapText } from './text.js'
+import { textWidth } from './text.js'
 
 export interface Box {
   width: number
@@ -308,20 +308,93 @@ function flow(box: Box, items: readonly LegendItem[], title: string | undefined,
   return { marks, fits: wide <= box.width + 0.01 && tall <= box.height + size * 0.4 }
 }
 /* ---- Text ---- */
-export interface TextOptions {
+export interface TextStyle {
   size?: number
   bold?: boolean
   color?: string
-  align?: 'left' | 'center' | 'right'
 }
-/** A paragraph wrapped to its box, from the top. */
+/** A part of a text in a style of its own, over the one of the whole. */
+export type TextRun = TextStyle & { text: string }
+export interface TextOptions extends TextStyle {
+  /** `justify` fills every line of a paragraph but its last. */
+  align?: 'left' | 'center' | 'right' | 'justify'
+}
+type Piece = Required<Pick<TextRun, 'text' | 'size'>> & TextStyle & { width: number }
+type Word = { pieces: Piece[]; space: Piece; width: number }
+const sameStyle = (a: TextStyle, b: TextStyle) => a.size === b.size && !a.bold === !b.bold && a.color === b.color
+/** A text, or parts of it in styles of their own, wrapped to its box from the top. */
 export function textMarks(
   box: Box,
-  text: string,
+  text: string | readonly TextRun[],
   { size = 12, bold, color, align = 'left' }: TextOptions = {},
 ): Mark[] {
-  const x = align === 'left' ? 0 : align === 'center' ? box.width / 2 : box.width
-  return wrapText(text, box.width, size, bold).flatMap((line, i): Mark[] =>
-    line ? [{ type: 'text', x, y: size + i * size * 1.2, text: line, size, bold, color, align }] : [],
-  )
+  const runs = typeof text === 'string' ? [{ text }] : text
+  const paragraphs: Word[][] = [[]]
+  let open: Word | undefined
+  for (const run of runs) {
+    const style = { size: run.size ?? size, bold: run.bold ?? bold, color: run.color ?? color }
+    const piece = (part: string): Piece => ({ ...style, text: part, width: textWidth(part, style.size, style.bold) })
+    run.text.split(/\r?\n/).forEach((paragraph, line) => {
+      if (line) {
+        paragraphs.push([])
+        open = undefined
+      }
+      paragraph.split(' ').forEach((part, i) => {
+        if (i || !open) paragraphs.at(-1)!.push((open = { pieces: [], space: piece(' '), width: 0 }))
+        if (part) {
+          const added = piece(part)
+          open.pieces.push(added)
+          open.width += added.width
+        }
+      })
+    })
+  }
+  const marks: Mark[] = []
+  let top = 0
+  const put = (line: Word[], last: boolean) => {
+    const tall = Math.max(...line.flatMap(({ pieces }) => pieces.map((p) => p.size)), 0) || size
+    const width = line.reduce((sum, word, i) => sum + word.width + (i ? word.space.width : 0), 0)
+    const free = box.width - width
+    const extra = align === 'justify' && !last && line.length > 1 ? Math.max(0, free) / (line.length - 1) : 0
+    // What stands side by side in one style is one text, so that a file keeps its words together.
+    const parts: (Piece & { x: number })[] = []
+    let x = align === 'center' ? free / 2 : align === 'right' ? free : 0
+    const add = (piece: Piece) => {
+      const before = parts.at(-1)
+      if (before && !extra && sameStyle(before, piece)) {
+        before.text += piece.text
+        before.width += piece.width
+      } else parts.push({ ...piece, x })
+      x += piece.width
+    }
+    line.forEach((word, i) => {
+      if (i && extra) x += word.space.width + extra
+      else if (i) add(word.space)
+      word.pieces.forEach(add)
+    })
+    const whole = parts.length === 1 && align !== 'justify'
+    for (const part of parts) {
+      if (!part.text.trim()) continue
+      const at = !whole ? part.x : align === 'center' ? box.width / 2 : align === 'right' ? box.width : 0
+      marks.push({ type: 'text', x: at, y: top + tall, text: part.text, size: part.size, bold: part.bold, color: part.color, align: whole ? align : 'left' }) // prettier-ignore
+    }
+    top += tall * 1.2
+  }
+  for (const words of paragraphs) {
+    let line: Word[] = []
+    let width = 0
+    for (const word of words) {
+      const longer = width + word.space.width + word.width
+      if (line.some((w) => w.pieces.length) && longer > box.width) {
+        put(line, false)
+        line = [word]
+        width = word.width
+      } else {
+        width = line.length ? longer : word.width
+        line.push(word)
+      }
+    }
+    put(line, true)
+  }
+  return marks
 }

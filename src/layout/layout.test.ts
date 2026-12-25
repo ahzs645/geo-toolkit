@@ -45,6 +45,34 @@ describe('text', () => {
   })
 })
 
+describe('text on a page', () => {
+  type Text = Extract<Mark, { type: 'text' }>
+  const lines = (...args: Parameters<typeof textMarks>) => textMarks(...args) as Text[]
+  const box = { width: 100, height: 100 }
+  it('writes parts in styles of their own, one after the other', () => {
+    const [bold, rest, next] = lines(box, [{ text: 'This map', bold: true }, { text: ' was\nmade' }], { size: 10 })
+    expect([bold.text, bold.bold, bold.x]).toEqual(['This map', true, 0])
+    expect(rest).toMatchObject({ text: ' was', x: textWidth('This map', 10, true), y: 10 })
+    expect(next).toMatchObject({ text: 'made', x: 0, y: 22 })
+    // A word in two styles is not broken, and a larger part makes room for itself.
+    const [small, middle, large] = lines({ width: 40, height: 50 }, [{ text: 'aa bb' }, { text: 'cc', size: 20 }], {
+      size: 10,
+    })
+    expect([small.text, small.y, middle.text, middle.y, large.text, large.y]).toEqual(['aa', 10, 'bb', 32, 'cc', 32])
+  })
+  it('keeps one text for a line in one style, whichever side it stands on', () => {
+    expect(lines(box, 'a  b', { align: 'right' })).toMatchObject([{ text: 'a  b', x: 100, align: 'right' }])
+    const [a, b] = lines(box, [{ text: 'a' }, { text: 'b', bold: true }], { align: 'center' })
+    expect(a.x + (b.x + textWidth('b', 12, true))).toBeCloseTo(100)
+  })
+  it('justifies every line but the last of a paragraph', () => {
+    const words = lines(box, 'one two three four five six', { size: 12, align: 'justify' })
+    const first = words.filter((w) => w.y === 12)
+    expect(first.at(-1)!.x + textWidth(first.at(-1)!.text, 12)).toBeCloseTo(100)
+    expect(words.at(-1)).toMatchObject({ text: 'four five six'.slice(-words.at(-1)!.text.length), x: 0 })
+  })
+})
+
 describe('scale bar', () => {
   it('takes the widest round division that fits, and is as long as its label says', () => {
     for (const [scale, units, metres] of [

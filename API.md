@@ -1524,6 +1524,8 @@ const file = pagePdf(page, marks, { title: 'Study area' })
 
 - `pageSvg` and `pagePdf` take the same marks, so what is on the screen is what is printed. Text is measured with
   Helvetica's own widths (`textWidth`), without a browser.
+- `textMarks` takes a text, or parts of one with a `size`, `bold` or `color` of their own; `align: 'justify'` fills every
+  line but the last of a paragraph.
 - A PDF has real lines and letters, and a map frame as the JPEG it is given. Its built-in fonts cover Western European
   languages; `pdfCanWrite` says when a page has other letters, and then the host draws the SVG into one picture.
 - `scaleBarMarks` takes the widest round division that fits. `legendMarks` goes on in the next column when one is full
