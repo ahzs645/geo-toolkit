@@ -213,6 +213,7 @@ export function MapLoader({
         'pointer-events-none absolute inset-0 z-20 flex items-center justify-center overflow-hidden transition-[background-color,backdrop-filter] duration-[1700ms] ease-in-out',
         exiting ? 'bg-background/0 backdrop-blur-0' : 'bg-background/45 backdrop-blur-[2px]',
       )}
+      data-map-loader={visible ? 'loading' : 'leaving'}
       role={visible ? 'status' : undefined}
       aria-live={visible ? 'polite' : undefined}
       aria-label={visible ? label : undefined}

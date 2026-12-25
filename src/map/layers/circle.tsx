@@ -209,6 +209,8 @@ export function MapCircleLayer({
     const unregisterHover = registerHoverLayer(map, layerId, () => !!hoverHtmlRef.current, {
       clickable: () => !!onClickRef.current || !!clickHtmlRef.current,
       priority: () => pickPriorityRef.current,
+      hoverHtml: () => hoverHtmlRef.current,
+      clickHtml: () => clickHtmlRef.current,
     })
 
     const releaseOrder = registerMapLayerOrder(map, [layerId, selectedLayerId], layerOrder)

@@ -1,6 +1,6 @@
 import type * as MapLibreGL from 'maplibre-gl'
 import { describe, expect, it, vi } from 'vitest'
-import { isClickOutranked, isTopHoverLayer, registerHoverLayer } from './hover-arbiter.js'
+import { isClickOutranked, isTopHoverLayer, mapLayerCards, registerHoverLayer } from './hover-arbiter.js'
 
 /** A map whose rendered features at any point are `stack`, topmost first. */
 function fakeMap(stack: string[], existing = stack) {
@@ -88,5 +88,21 @@ describe('click arbiter', () => {
     expect(isClickOutranked(map, [10, 10], 'polygons')).toBe(false)
     expect(isClickOutranked(map, [10, 10], 'point')).toBe(false)
     expect(queryRenderedFeatures).not.toHaveBeenCalled()
+  })
+
+  it('hands out the cards a layer shows now, and none for a layer without them', () => {
+    const { map } = fakeMap(['points', 'lines'])
+    let hover: ((p: Record<string, unknown>) => string) | null = null
+    registerHoverLayer(map, 'points', () => !!hover, {
+      hoverHtml: () => hover,
+      clickHtml: () => (p) => `<b>${String(p.name)}</b>`,
+    })
+    registerHoverLayer(map, 'lines')
+    expect(mapLayerCards(map, 'points').hover).toBeNull()
+    hover = (p) => String(p.name)
+    expect(mapLayerCards(map, 'points').hover?.({ name: 'A' })).toBe('A')
+    expect(mapLayerCards(map, 'points').click?.({ name: 'A' })).toBe('<b>A</b>')
+    expect(mapLayerCards(map, 'lines')).toEqual({ hover: null, click: null })
+    expect(mapLayerCards(map, 'unknown')).toEqual({ hover: null, click: null })
   })
 })

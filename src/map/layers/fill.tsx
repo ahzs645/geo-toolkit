@@ -370,6 +370,8 @@ export function MapFillLayer({
       ? registerHoverLayer(map, fillLayerId, () => !!hoverHtmlRef.current, {
           clickable: () => !!onClickRef.current || !!clickHtmlRef.current,
           priority: () => pickPriorityRef.current,
+          hoverHtml: () => hoverHtmlRef.current,
+          clickHtml: () => clickHtmlRef.current,
         })
       : () => {}
 

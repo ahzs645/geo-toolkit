@@ -206,6 +206,7 @@ export function MapPmtilesFillLayer({
     const unregisterHoverLayer = registerPmtilesHoverLayer(map, hitLayerId, {
       clickable: () => !!onClickRef.current,
       priority: () => pickPriorityRef.current,
+      hoverHtml: () => hoverHtmlRef.current,
     })
 
     const removeTooltip = () => {

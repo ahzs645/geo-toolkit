@@ -9,6 +9,7 @@ export type {
   MapFeatureClickHandler,
   MapFeatureHtml,
 } from './layers/types.js'
+export { mapLayerCards } from './layers/hover-arbiter.js'
 export { MapFillLayer, type MapFillLayerProps } from './layers/fill.js'
 export { syncFeatureState, type MapFeatureStateById } from './map-feature-state.js'
 export { MapCircleLayer, type MapCircleLayerProps } from './layers/circle.js'

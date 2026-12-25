@@ -595,7 +595,15 @@ export { MapContext, useMap } from './map-context.js'
 
 export { MapLoader, DEFAULT_MAP_LOADER, type MapLoaderVariant } from './map-loader.js'
 
-export { MapMarker, MarkerContent, MarkerPopup, MarkerTooltip, MarkerLabel, MapPopup } from './map-markers.js'
+export {
+  MapMarker,
+  MarkerContent,
+  MarkerPopup,
+  MarkerTooltip,
+  markerTooltipContent,
+  MarkerLabel,
+  MapPopup,
+} from './map-markers.js'
 
 export { MapControls, WORKSPACE_MAP_CONTROLS, MapScaleBar, DEFAULT_MAP_CONTROLS } from './map-controls.js'
 export {

@@ -1,16 +1,26 @@
 import type * as MapLibreGL from 'maplibre-gl'
+import type { MapFeatureHtml } from './types.js'
 
 /**
  * A layer that answers the pointer: whether it shows hover cards now (its `hoverHtml` may come and go), whether a click
  * on it does anything, and its pick priority.
  */
-type PickLayerEntry = { active: () => boolean; clickable: () => boolean; priority: () => number }
+type PickLayerEntry = {
+  active: () => boolean
+  clickable: () => boolean
+  priority: () => number
+  hoverHtml: () => MapFeatureHtml | null | undefined
+  clickHtml: () => MapFeatureHtml | null | undefined
+}
 
 export type PickLayerOptions = {
   /** Whether a click on the layer does something (a click card or `onFeatureClick`). */
   clickable?: () => boolean
   /** The layer's `pickPriority`: where layers overlap under the pointer, a higher one answers first. Default 0. */
   priority?: () => number
+  /** The layer's `hoverHtml` and `clickHtml` now, for `mapLayerCards`. */
+  hoverHtml?: () => MapFeatureHtml | null | undefined
+  clickHtml?: () => MapFeatureHtml | null | undefined
 }
 
 const pickLayersByMap = new WeakMap<MapLibreGL.Map, Map<string, PickLayerEntry>>()
@@ -31,12 +41,27 @@ export function registerHoverLayer(
     active,
     clickable: options.clickable ?? (() => false),
     priority: options.priority ?? (() => 0),
+    hoverHtml: options.hoverHtml ?? (() => null),
+    clickHtml: options.clickHtml ?? (() => null),
   })
   pickLayersByMap.set(map, layers)
   return () => {
     layers.delete(layerId)
     if (layers.size === 0) pickLayersByMap.delete(map)
   }
+}
+
+/**
+ * What `layerId` shows for a feature: its hover card's and its click card's HTML from the feature's properties, each
+ * null when the layer has none. For a host that carries the map elsewhere, such as a saved page, and wants the same
+ * cards there. Properties go in as MapLibre hands them to a layer event: a nested value is its JSON text.
+ */
+export function mapLayerCards(
+  map: MapLibreGL.Map,
+  layerId: string,
+): { hover: MapFeatureHtml | null; click: MapFeatureHtml | null } {
+  const entry = pickLayersByMap.get(map)?.get(layerId)
+  return { hover: entry?.hoverHtml() ?? null, click: entry?.clickHtml() ?? null }
 }
 
 /** Registered layers of `map` that exist and pass `keep`. A layer hidden with `visibility: none` returns no rendered
