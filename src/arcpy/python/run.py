@@ -15,6 +15,7 @@ import shapely
 from shapely.geometry import mapping, shape
 
 import arcpy
+import direct
 from arcpy import database, legacy, raster
 from arcpy.app import APP
 from arcpy.core import TOOLS, find, key, known, listed, pieces, table_of
@@ -58,9 +59,14 @@ def load(layer, epsg, path=None):
     d = Dataset(key(path or "%s/%s" % (GDB, name_of(layer["name"]))), kind, None if layer.get("table") else to, fields)
     names = {f.name for f in fields}
     text = {f.name for f in fields if f.type == "String"}
-    for row, g in features:
+    # The features keep their numbers, which the outputs of many tools refer to.
+    given = [str(f.get("id")) for f in layer["features"]]
+    own = [int(i) for i in given] if all(re.fullmatch("[1-9][0-9]{0,8}", i) for i in given) and len(set(given)) == len(given) else range(1, len(given) + 1)
+    for number, (row, g) in zip(own, features):
+        d.next = number
         g = shapely.multipoints([g]) if kind == "Multipoint" and g is not None and g.geom_type == "Point" else g
         d.add({k: (json.dumps(v) if isinstance(v, (dict, list)) else str(v)) if k in text and v is not None else v for k, v in row.items() if k in names}, _to(g, source, to.crs) if g is not None else None)
+    d.next = max(own, default=0) + 1
     state.data[d.path.lower()] = d
     if path:
         return d
@@ -208,7 +214,7 @@ def files_of(folder, before, results=()):
         for f in sorted(names):
             path = os.path.join(at, f)
             stamp = os.stat(path)
-            if f.endswith((".pyc", ".sde")) or before.get(path) == (stamp.st_mtime_ns, stamp.st_size):
+            if f.endswith((".pyc", ".sde")) or f == "gdb" and at.lower().endswith(".gdb") or before.get(path) == (stamp.st_mtime_ns, stamp.st_size):
                 continue
             # A path as Windows writes it is one file name here.
             name = re.split(r"[\\/]", f)[-1] or "file"
@@ -231,14 +237,14 @@ def dump_raster(d, edited):
             "raster": {"width": f.cols, "height": f.rows, "cellX": f.cx, "cellY": f.cy, "low": d.minimum, "high": d.maximum, "whole": d.isInteger, "data": base64.b64encode(raster.geotiff(d)).decode("ascii")}}
 
 
-def dump(d, edited=False):
+def dump(d, edited=False, shapes=True):
     """A dataset for the page: BC Albers stays as it is, everything else goes to longitude and latitude."""
     if getattr(d, "raster", False):
         return dump_raster(d, edited)
     own = d.sr and d.sr.factoryCode == 3005
     rows = []
     for i, row in d.rows.items():
-        g = row["SHAPE"]
+        g = row["SHAPE"] if shapes else None
         if g is not None and not own:
             if not d.sr or not d.sr.crs:
                 raise arcpy.ExecuteError("%s has no coordinate system, so it cannot be placed on the map." % d.name)
@@ -284,6 +290,9 @@ def value_of(text, kind, direction, columns=None):
         return uploads[text]
     if direction == "Output" and re.search("file|kml|text", kind) and not re.search("shapefile", kind):
         return text if re.search(r"[\\/]", text) else "%s/%s" % (FOLDER, text)
+    # A script that makes the geodatabase splits its path in a folder and a name, so there has to be a folder.
+    if direction == "Output" and "workspace" in kind and not re.search(r"[\\/]", text):
+        return "%s/%s" % (FOLDER, text)
     if direction == "Output":
         return text if re.search(r"[\\/]", text) else "%s/%s" % (GDB, text) if re.search("feature|table|dataset|shapefile|raster", kind) else text
     layer = state.layers.get(text.lower())
@@ -500,6 +509,9 @@ def start(job, listen=None):
         uploads[name] = os.path.join(at, last)
         paths = put(at if name in chosen else uploads[name], {**({last: chosen[name]} if name in chosen else {}), **given.get(name, {})})
         laid += paths if name in given else []
+    session, kept = job.get("lines") is not None, None
+    if session and direct.names:
+        kept = direct.Kept()
     env.reset()
     state.reset()
     state.listen = listen
@@ -510,7 +522,7 @@ def start(job, listen=None):
         os.makedirs(os.path.join(main_folder, place), exist_ok=True)
     modules, paths, argv, stdout = set(sys.modules), list(sys.path), sys.argv, sys.stdout
     before = {(path := os.path.join(at, f)): (os.stat(path).st_mtime_ns, os.stat(path).st_size) for at, _, names in os.walk(folder) for f in names}
-    ok, shown, inputs, outputs, files = True, [], [], [], []
+    ok, shown, inputs, outputs, files, values, before_run = True, [], [], [], [], [], None
     try:
         if wrong:
             raise wrong
@@ -536,7 +548,14 @@ def start(job, listen=None):
         os.chdir(main_folder)
         connections_of(job["params"])
         sys.stdout = _Print()
-        if job.get("model"):
+        if kept:
+            kept.back()
+        before_run = direct.Before({l["name"]: l["epsg"] for l in job["layers"]}) if job.get("live") else None
+        if job.get("call"):
+            shown, values = direct.call(job, value_of)
+        elif session:
+            ok = direct.lines(job["lines"])
+        elif job.get("model"):
             shown = [find(v)[0] for v in model(job)]
         else:
             script(job, folder)
@@ -585,10 +604,11 @@ def start(job, listen=None):
     files, left = files_of(folder, before, {os.path.normpath(os.path.join(main_folder, p.replace("\\", "/"))).lower() for p in places})
     if left:
         state.say(1, "Too big to pass on: %s" % ", ".join(left[:5]))
-    changed = spared(inputs)
+    # A run on the project itself tells what it changed; one on copies only what it would have changed.
+    changed = [] if before_run else spared(inputs)
     # A model shows what it marks for the map; a script everything it leaves in a geodatabase, and its outputs.
     # What a model writes in a folder has no such mark, and in ArcGIS it is there after the run.
-    own = [d for d in state.data.values() if any(d is c for c in state.created) and not d.path.lower().startswith(("memory/", "scratch/")) and not (job.get("model") and ok and ".gdb/" in d.path.lower())]
+    own = [d for d in state.data.values() if any(d is c for c in state.created) and not d.path.lower().startswith("scratch/" if session else ("memory/", "scratch/")) and not (job.get("model") and ok and ".gdb/" in d.path.lower())]
     for d in [*own, *shown]:
         if not any(d is o for o in outputs) and not any(d is i[1] for i in inputs):
             outputs.append(d)
@@ -600,5 +620,6 @@ def start(job, listen=None):
             given.append({**dump(d, edited), "place": d.path.rpartition("/")[0].rpartition("/")[2], **({} if main else {"working": True})})
         except Exception as e:
             ok = False
-            state.say(2, e if isinstance(e, arcpy.ExecuteError) else "%s could not be passed on: %s" % (d.name, e))
-    return json.dumps({"ok": ok, "messages": state.messages, "calls": state.calls, "missing": state.missing, "outputs": given, "files": files}, allow_nan=False, default=str)
+            state.say(2, str(e) if isinstance(e, arcpy.ExecuteError) else "%s could not be passed on: %s" % (d.name, e))
+    told = {"values": values, "changes": before_run.told(dump) if ok or session else []} if before_run else {}
+    return json.dumps({**told, "ok": ok, "messages": state.messages, "calls": state.calls, "missing": state.missing, "outputs": given, "files": files}, allow_nan=False, default=str)

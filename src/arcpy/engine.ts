@@ -37,8 +37,14 @@ export type Job = {
     type: string
     direction: 'Input' | 'Output'
     multiple?: boolean
-    value: string | string[] | null
+    value: string | string[] | string[][] | null
   }[]
+  /** A tool to run by its name in arcpy ("analysis.SpatialJoin") with `params`, instead of a script. See `toolJob`. */
+  call?: { tool: string; settings?: Record<string, string> }
+  /** Lines typed at a prompt. Their names stay for the next lines of the same worker, and a value alone is shown. */
+  lines?: string
+  /** The run is meant for the project itself: `changes` says what to do with its layers. */
+  live?: boolean
   model?: Omit<ToolModel, 'variables'> & {
     variables: (ToolModel['variables'][number] & { given?: boolean; direction?: string })[]
   }
@@ -73,12 +79,32 @@ export type Made = {
     /** A GeoTIFF, in base64. */ data: string
   }
 }
+/** What a live run changed in a layer it was given. Rows are counted from 0, in the order of the job. */
+export type Change = {
+  layer: string
+  deleted?: true
+  /** All fields, when these or any value changed. */
+  fields?: Made['fields']
+  /** All rows that are left, in order. `from` is the place it had; a new row has none. A shape that is the same is left out. */
+  rows?: { from?: number; properties: Record<string, unknown>; geometry?: import('geojson').Geometry | null }[]
+  /** Set when the layer's coordinate system was changed. */
+  crs?: string
+  epsg?: 3005 | 4326
+  /** The places of the selected rows, or null where nothing is selected any more. */
+  selected?: number[] | null
+  /** The joins it now has. `made` is a table the run made for one, which is in no layer of the job. */
+  joins?: { field: string; table: string; tableField: string; keep: boolean; many: boolean; made?: Made }[]
+}
 export type Outcome = {
   ok: boolean
   messages: Message[]
   calls: string[]
   missing: string[]
   outputs: Made[]
+  /** Results of a tool run by name that are not data, such as a count. */
+  values?: string[]
+  /** After a live run. */
+  changes?: Change[]
   /** Files it wrote, in base64. */ files: { name: string; data: string; working?: true }[]
 }
 export type Watch = { step: (text: string) => void; message: (level: 0 | 1 | 2, text: string) => void }

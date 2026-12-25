@@ -6,6 +6,7 @@ the path to write it to. `gives` registers both. The page reads the names from t
 import inspect
 import math
 import re
+import shlex
 
 import numpy as np
 import shapely
@@ -181,6 +182,9 @@ def Reclassify(in_raster, reclass_field, remap, missing_values="DATA"):
     r = ras(in_raster)
     f = analysis([r])
     v = sample(r, f)
+    if isinstance(remap, str):  # "0 10 1;10 90 2", "'open field' 9", as a form and a model keep it
+        remap = [shlex.split(p) for p in remap.split(";") if p.strip()]
+        remap = (RemapValue if all(len(p) == 2 for p in remap) else RemapRange)(remap)
     field = str(reclass_field).upper()
     if field != "VALUE":
         look = {row["Value"]: row[r.field(str(reclass_field)).name] for row in r.rows.values()}
@@ -190,13 +194,11 @@ def Reclassify(in_raster, reclass_field, remap, missing_values="DATA"):
             names = {str(a): i for i, a in enumerate(sorted(set(map(str, look.values()))))}
             u, back = np.unique(np.nan_to_num(v), return_inverse=True)
             v = np.where(np.isnan(v), np.nan, np.array([names.get(str(look.get(int(x))), -1) for x in u], float)[back].reshape(v.shape))
-            remap = RemapValue([[names[str(a)], b] for a, b in remap.table if str(a) in names])
+            remap = RemapValue([[names.get(str(a), a), b] for a, b in remap.table if str(a) in names or str(a).upper() == "NODATA"])
         else:
             u, back = np.unique(np.nan_to_num(v), return_inverse=True)
             v = np.where(np.isnan(v), np.nan, np.array([look.get(int(x), np.nan) for x in u], float)[back].reshape(v.shape))
-    if isinstance(remap, str):
-        rows = [p.split() for p in remap.split(";") if p.strip()]
-    elif isinstance(remap, RemapRange):
+    if isinstance(remap, RemapRange):
         rows = remap.table
     else:
         raise ExecuteError("Reclassify needs a remap table.")

@@ -64,7 +64,7 @@ def hint(path):
     return ". %s reaches no database: add the layer %s to the project and it takes this table's place" % (APP, other) if name else ""
 
 
-FAR = "The script names this place outright. It is on its author's computer or network, which cannot be reached from here: that line would have to take a parameter or a layer of the project instead"
+FAR = "This path is on someone's own computer or network, which cannot be reached from here. Use a layer of the project instead; where the script itself names the path, that line would have to take a parameter"
 
 
 def elsewhere(path):

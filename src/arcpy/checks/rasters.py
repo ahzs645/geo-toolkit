@@ -118,6 +118,7 @@ def classes():
     ok("a shared end goes to the lower range", same(Reclassify(s, "VALUE", RemapRange([[0, 10, 1], [10, 30, 2], [30, 90, 3]])).nan(), [[1, 1, 2], [2, 3, N]]))
     ok("other values stay", same(Reclassify(s, "VALUE", RemapRange([[0, 10, 1], ["NODATA", "NODATA", 0]])).nan(), [[1, 1, 10], [30, 45, 0]]))
     ok("other values go", same(Reclassify(s, "VALUE", "0 10 1;30 30 NODATA", "NODATA").nan(), [[1, 1, N], [N, N, N]]))
+    ok("single values as text", same(Reclassify(s, "VALUE", "10 7;NODATA NODATA", "NODATA").nan(), [[N, 7, N], [N, N, N]]))
     ok("single values", same(Reclassify(a, "Value", RemapValue([[1, 11], [9, 99]]), "NODATA").nan(), np.where(A == 1, 11, np.where(A == 9, 99, N))))
     ground = np.arange(1000.).reshape(20, 50)
     grid("ground", ground)
@@ -207,6 +208,9 @@ def cells_to_shapes():
     arcpy.conversion.RasterToPolygon("both", "back", "NO_SIMPLIFY", "VALUE")
     ok("polygons", dict(rows("back", "gridcode", "SHAPE@AREA")) == {5: 2500.0, 7: 2000.0})
     stops(lambda: arcpy.conversion.RasterToPolygon("plane", "zz"), arcpy.ExecuteError, "000863")
+    arcpy.conversion.RasterToPoint(grid("holes", F), "dots")
+    dots = rows("dots", "pointid", "SHAPE@X", "SHAPE@Y", "grid_code")
+    ok("points in the middles of cells with a value", dots[:3] == [(1, 5, 25, 1), (2, 25, 25, 3), (3, 5, 15, 4)] and len(dots) == 8, dots)
     arcpy.conversion.RasterToPolygon("both", "simple")
     ok("simplified outlines say so", any(level == 1 and "ArcGIS does not publish" in text for level, text in state.messages))
     ContourList("plane", "c1", [101, 105])
@@ -436,6 +440,23 @@ def a_raster_opened_by_a_path_elsewhere():
     given = [{"name": "a_dem", "file": "81a-dem", "data": given["data"]}, {"name": "a_dem_2", "file": "82a-dem", "data": other}]
     out = json.loads(run.start(json.dumps({"files": {"t.py": code.replace("t1", "82a")}, "main": "t.py", "epsg": 3005, "layers": [], "rasters": given, "params": []})))
     ok("by its file's name", [t for _, t in out["messages"] if re.fullmatch(r"[\d.]+", t)] == ["100.0"], out["messages"])
+
+
+@check
+def a_raster_tool_runs_by_its_name_and_form():
+    import run
+    # The ground rises 1 for each 10 across: a slope of 10 percent, facing west.
+    given = [{"name": "dem", "data": base64.b64encode(R.geotiff(grid("d", [[float(c) for c in range(6)]] * 5))).decode()}]
+    ask = lambda call, *params: json.loads(run.start(json.dumps({"files": {}, "epsg": 3005, "layers": [], "rasters": given, "live": True, "call": {"tool": call}, "params": [{"name": n, "type": t, "direction": "Output" if n.startswith("out_") else "Input", "value": v} for n, t, v in params]})))
+    out = ask("sa.Slope", ("in_raster", "Raster Layer", "dem"), ("out_raster", "Raster Dataset", "steep"), ("output_measurement", "String", None))
+    assert out["ok"], out["messages"]
+    out = ask("sa.Slope", ("in_raster", "Raster Layer", "dem"), ("out_raster", "Raster Dataset", "steep"), ("output_measurement", "String", "PERCENT_RISE"))
+    (made,) = out["outputs"]
+    assert made["name"] == "steep" and abs(made["raster"]["low"] - 10) < 1e-4 and abs(made["raster"]["high"] - 10) < 1e-4
+    out = ask("sa.Contour", ("in_raster", "Raster Layer", "dem"), ("out_polyline_features", "Feature Class", "lines"), ("contour_interval", "Double", "2"))
+    assert out["ok"] and sorted(f["properties"]["Contour"] for f in out["outputs"][0]["features"]) == [2, 4], out["messages"]
+    out = json.loads(run.start(json.dumps({"files": {}, "epsg": 3005, "layers": [], "rasters": given, "params": [], "lines": 'd = arcpy.da.Describe("dem")\nd["meanCellWidth"], d["width"], d["bandCount"]'})))
+    assert out["messages"] == [[0, "(10.0, 6, 1)"]], out["messages"]
 
 
 @check

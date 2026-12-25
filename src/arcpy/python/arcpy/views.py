@@ -1,7 +1,8 @@
 """Layers that show more or less than their dataset: with another table joined, or with fields hidden or renamed."""
 import re
 
-from .core import FieldInfo, Result, as_layer, choice, find, flag, layer_of, tool
+from .analysis import matched, overlay_inputs
+from .core import FieldInfo, Result, as_layer, choice, edit, find, flag, kept, layer_of, mapped, mappings, tool, values
 from .data import Dataset, Field
 from .state import ExecuteError, Unsupported, env, state
 
@@ -170,6 +171,47 @@ def AddJoin(in_layer_or_view, in_field, join_table, join_field, join_type="KEEP_
         state.say(0, "Some rows match several rows of %s. Both tables are in one geodatabase here, so each match gives a row; from two workspaces ArcGIS would take one match." % other.name if many else "Some rows match several rows of %s. The first match is taken." % other.name)
     layer.data = view
     rekey(layer, lambda i: after.get(i, []))
+    return Result(layer)
+
+
+@tool("management.AddSpatialJoin", fixed={"join_operation": ("JOIN_ONE_TO_ONE",), "match_fields": ()})
+def AddSpatialJoin(target_features, join_features, join_operation=None, join_type="KEEP_ALL", field_mapping=None, match_option="INTERSECT", search_radius=None, distance_field_name=None, permanent_join="NO_PERMANENT_FIELDS", match_fields=None):
+    ((d, _, a), (e, _, b)), sr = overlay_inputs([target_features, join_features])
+    if d is e:
+        raise Unsupported("a spatial join of a layer to itself")
+    maps = mappings(field_mapping, [e])
+    hit, away = matched(a, b, sr, match_option, search_radius)
+    names = e.copied()
+    count = Field("Join_Count", "Integer")
+    fields = [m.outputField.copy() for m in maps.maps] if maps else kept(e)
+    if distance_field_name and str(match_option).upper() == "CLOSEST":
+        fields.append(Field(distance_field_name, "Double"))
+    rows = {i: {"Join_Count": len(js), **(mapped(maps, e, js) if maps else values(e, js[0], names)), **({distance_field_name: away[i]} if distance_field_name and i in away else {})} for i, js in hit.items()}
+    if flag(permanent_join, "PERMANENT_FIELDS", "NO_PERMANENT_FIELDS"):
+        # Every target feature stays, whatever is asked for, and the fields become its own.
+        d, _ = edit(target_features)
+        used, to = {f.name.upper() for f in d.all_fields()}, {}
+        for f in [count, *fields]:
+            name, n = f.name, 0
+            while name.upper() in used:
+                n += 1
+                name = "%s_%d" % (f.name, n)
+            used.add(name.upper())
+            to[f.name] = name
+            d.fields.append(f.copy(name))
+        for i, row in d.rows.items():
+            row.update({to[k]: v for k, v in {**dict.fromkeys(to), "Join_Count": 0, **rows.get(i, {})}.items()})
+        return Result(layer_of(target_features) or d.path)
+    layer = as_layer(target_features)
+    # The joined values are a copy of now, in a table of their own. Changes of the join features do not reach it.
+    table = Dataset("memory/%s" % bare(e.name), None, None, [count, Field("TARGET_FID", "Integer"), *fields])
+    for i in a:
+        if i in rows or flag(join_type, "KEEP_ALL", "KEEP_COMMON"):
+            table.add({"TARGET_FID": i, "Join_Count": 0, **rows.get(i, {})})
+    state.data[table.path.lower()] = table
+    view = Joined(layer.data, "OBJECTID", table, "TARGET_FID", flag(join_type, "KEEP_ALL", "KEEP_COMMON"), False)
+    layer.data = view
+    rekey(layer, lambda i: [i] if i in view.now().keys else [])
     return Result(layer)
 
 

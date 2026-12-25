@@ -17,6 +17,7 @@ sys.dont_write_bytecode = True
 os.chdir(tempfile.mkdtemp())
 
 import calls  # noqa: E402
+import directs  # noqa: E402
 import habits  # noqa: E402
 import run  # noqa: E402
 
@@ -535,7 +536,7 @@ arcpy.management.DeleteRows("TREES.NOTES")
 
 
 bad = 0
-CHECKS += calls.CHECKS + habits.CHECKS
+CHECKS += calls.CHECKS + directs.CHECKS + habits.CHECKS
 if importlib.util.find_spec("scipy") and importlib.util.find_spec("rasterio"):
     import grids
     import rasters
