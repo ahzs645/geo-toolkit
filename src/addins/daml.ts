@@ -257,9 +257,10 @@ export function readDaml(root: Element): Daml {
     else if (/^(update|delete)/.test(name) && (kind || /^delete/.test(name))) {
       if (children(e).some((c) => /^insert/.test(c.localName))) insertions(e, 'other')
       else other(e)
-    } else if ((name === 'tab' || name === 'insertTab') && id)
+    } else if ((name === 'tab' || name === 'insertTab') && (id || attr(e, 'caption')))
       daml.tabs.push({
-        id,
+        // Nothing refers to a tab without an ID, but it is still there.
+        id: id || attr(e, 'caption'),
         caption: attr(e, 'caption') || readableId(id),
         keytip: attr(e, 'keytip'),
         condition: attr(e, 'condition'),

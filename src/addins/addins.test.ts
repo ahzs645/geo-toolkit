@@ -197,6 +197,12 @@ describe('readDaml', () => {
     expect(daml.panes[0]).toMatchObject({ id: 'Creek_Pane', view: 'PaneView', docked: true })
     expect(daml.others.map((o) => o.name)).toEqual(['dropHandlers'])
   })
+  it('keeps a tab that has a caption and no id', () => {
+    const { tabs } = readDaml(
+      new DOMParser().parseFromString('<ArcGIS><modules><insertModule id="m"><tabs><tab caption="Brook"/></tabs></insertModule></modules></ArcGIS>', 'text/xml').documentElement, // prettier-ignore
+    )
+    expect(tabs).toMatchObject([{ id: 'Brook', caption: 'Brook' }])
+  })
   it('makes a name from an id', () => {
     expect(readableId('Creek_ZoomToBtn')).toBe('Zoom To')
     expect(readableId('esri_mapping_navigateGroup')).toBe('navigate Group')
