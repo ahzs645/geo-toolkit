@@ -175,7 +175,7 @@ def TopoToRaster(in_topo_features, cell_size=None, extent=None, Margin=20, minim
     streams = [s for g, _ in of("Stream") for x in g.values() for s in course(x)]
     got = topogrid.surface(rows, cols, X, Y, Z, W, streams, sunk, lakes, [p for g, _ in of("Cliff") for x in g.values() for p in lined(x)], force, max(1e-6, num(discrete_error_factor, 1)), num(vertical_standard_error, 0),
                            num(tolerance_1, 2.5 if lines else 0.0), num(tolerance_2, 100.0 if lines else 200.0), int(num(maximum_iterations, 20)), low, high, lines)
-    note("Topo to Raster here is an own method, not Esri's ANUDEM: the smoothest surface through the heights, with sinks opened and streams running down. Heights between the inputs differ from ArcGIS's.")
+    note("Topo to Raster here uses its own method, not Esri's ANUDEM: the smoothest surface through the heights, with sinks opened and streams running down. Heights between the inputs differ from ArcGIS's.")
     place = lambda way: shapely.linestrings(wide.x + (np.asarray(way) % cols + 0.5) * wide.cx, wide.top - (np.asarray(way) // cols + 0.5) * wide.cy)
     if blank(out_stream_features) is not None:
         out = T.new(out_stream_features, "Polyline", sr, [Field("Code", "Integer")])
