@@ -37,7 +37,7 @@ export type Job = {
     name: string
     file?: string
     data: string
-    table?: { fields: JobLayer['fields']; rows: Record<string, unknown>[] }
+    table?: { fields: JobLayer['fields']; rows: object[] }
   }[]
   /** Whether it may work on rasters: then the packages for that are fetched too. */
   grids?: boolean
