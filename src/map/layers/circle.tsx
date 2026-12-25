@@ -34,6 +34,8 @@ export type MapCircleLayerProps = MapLayerZoomRange & {
   opacity?: MapStyleValue<number>
   strokeColor?: MapStyleValue<string>
   strokeWidth?: MapStyleValue<number>
+  /** Default 1: `opacity` is the fill's alone. */
+  strokeOpacity?: MapStyleValue<number>
   idProperty?: string
   selectedId?: string | number | null
   selectionColor?: string
@@ -58,6 +60,7 @@ export function MapCircleLayer({
   opacity = 0.92,
   strokeColor = '#ffffff',
   strokeWidth = 1.25,
+  strokeOpacity = 1,
   idProperty = 'id',
   selectedId = null,
   selectionColor: selectionColorProp,
@@ -119,6 +122,7 @@ export function MapCircleLayer({
         'circle-opacity': opacity as never,
         'circle-stroke-color': strokeColor as never,
         'circle-stroke-width': strokeWidth as never,
+        'circle-stroke-opacity': strokeOpacity as never,
       },
     })
     map.addLayer({
@@ -268,7 +272,8 @@ export function MapCircleLayer({
     map.setPaintProperty(layerId, 'circle-opacity', opacity as never)
     map.setPaintProperty(layerId, 'circle-stroke-color', strokeColor as never)
     map.setPaintProperty(layerId, 'circle-stroke-width', strokeWidth as never)
-  }, [color, isLoaded, layerId, map, opacity, radius, strokeColor, strokeWidth])
+    map.setPaintProperty(layerId, 'circle-stroke-opacity', strokeOpacity as never)
+  }, [color, isLoaded, layerId, map, opacity, radius, strokeColor, strokeOpacity, strokeWidth])
 
   // The highlight follows the host theme, which can change while the layer is mounted.
   useEffect(() => {
