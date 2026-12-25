@@ -218,7 +218,7 @@ const cells: SystemTool[] = [
         'Reclassification',
         'Remap',
         'The new value for each range, or for each value. A value on the end of two ranges belongs to the lower one.',
-        { from: ['in_raster', 'reclass_field'] },
+        { from: ['in_raster'] },
       ),
       output,
       check(
