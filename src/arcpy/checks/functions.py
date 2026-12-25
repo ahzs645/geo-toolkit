@@ -56,6 +56,7 @@ def surfaces():
     ok("percent", same(inner(fn.Slope("plane", "PERCENT_RISE", 2)), np.full((4, 5), 100), 1e-4))
     # 10 ^ 0.664 x 0.024 = 0.11072, so the ground is 1.11072 times as steep.
     ok("scaled", same(inner(fn.Slope("plane", "SCALED")), np.full((4, 5), np.degrees(np.arctan(0.5 * (1 + 10 ** 0.664 * 0.024)))), 1e-4))
+    ok("up to the edge", same(fn.Slope("plane").nan(), np.full((6, 7), 26.565052), 1e-4) and same(fn.Aspect("plane").nan(), np.full((6, 7), 216.8699), 1e-3))
     ok("no edge", np.isnan(fn.Slope("plane", remove_edge_effect="true").nan()).sum() == 22)
     # It faces 216.87 degrees: cos 45 x cos 26.565 + sin 45 x sin 26.565 x cos(315 - 216.87) = 0.5877
     ok("hillshade", same(inner(fn.Hillshade("plane")), np.full((4, 5), 150)))

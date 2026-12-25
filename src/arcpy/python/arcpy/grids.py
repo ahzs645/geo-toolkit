@@ -19,8 +19,10 @@ def blocks(rows, size=256):
 # --- surfaces
 
 
-def _gradients(z, a, b):
-    """The weighted rises of Esri's 3x3 window for rows a..b, still to be divided by the cell sizes, and where they are defined."""
+def _gradients(z, a, b, edges=False):
+    """The weighted rises of Esri's 3x3 window for rows a..b, still to be divided by the cell sizes, and where they are defined.
+
+    With `edges`, a neighbour without a height is where the ground would be if it went on from the other side, so cells beside an edge count too."""
     rows, cols = z.shape
     w = np.full((b - a + 2, cols + 2), np.nan)
     lo, hi = max(a - 1, 0), min(b + 1, rows)
@@ -30,6 +32,8 @@ def _gradients(z, a, b):
     for dr, dc in STEPS:
         count += known[1 + dr:w.shape[0] - 1 + dr, 1 + dc:w.shape[1] - 1 + dc]
     ok = known[1:-1, 1:-1] & (count >= 7)
+    if edges:
+        return _with_edges(w)
     v = np.where(known, w, 0.0)
 
     def side(places):
@@ -47,31 +51,40 @@ def _gradients(z, a, b):
     return east - west, south - north, ok
 
 
-def slope(z, cx, cy, percent=False, zf=1.0):
+def _with_edges(w):
+    c = w[1:-1, 1:-1]
+    at = lambda dr, dc: w[1 + dr:w.shape[0] - 1 + dr, 1 + dc:w.shape[1] - 1 + dc]
+    or_else = lambda known, guess: np.where(np.isnan(known), guess, known)
+    n, s, e, west = (or_else(at(dr, dc), or_else(2 * c - at(-dr, -dc), c)) for dr, dc in ((-1, 0), (1, 0), (0, 1), (0, -1)))
+    ne, se, sw, nw = (or_else(at(dr, dc), up + side - c) for dr, dc, up, side in ((-1, 1, n, e), (1, 1, s, e), (1, -1, s, west), (-1, -1, n, west)))
+    return (ne + 2 * e + se) - (nw + 2 * west + sw), (sw + 2 * s + se) - (nw + 2 * n + ne), ~np.isnan(c)
+
+
+def slope(z, cx, cy, percent=False, zf=1.0, edges=False):
     out = np.full(z.shape, np.nan, np.float32)
     for a, b in blocks(z.shape[0]):
-        x, y, ok = _gradients(z, a, b)
+        x, y, ok = _gradients(z, a, b, edges)
         rise = np.hypot(x / (8 * cx), y / (8 * cy)) * zf
         out[a:b] = np.where(ok, rise * 100 if percent else np.arctan(rise) * 57.29578, np.nan)
     return out
 
 
-def aspect(z):
+def aspect(z, edges=False):
     """Compass degrees the slope faces, -1 where flat."""
     out = np.full(z.shape, np.nan, np.float32)
     for a, b in blocks(z.shape[0]):
-        x, y, ok = _gradients(z, a, b)
+        x, y, ok = _gradients(z, a, b, edges)
         turn = np.degrees(np.arctan2(y, -x))
         face = np.where(turn > 90, 450.0 - turn, 90.0 - turn)
         out[a:b] = np.where(ok, np.where((x == 0) & (y == 0), -1.0, face), np.nan)
     return out
 
 
-def hillshade(z, cx, cy, azimuth=315.0, altitude=45.0, zf=1.0):
+def hillshade(z, cx, cy, azimuth=315.0, altitude=45.0, zf=1.0, edges=False):
     out = np.full(z.shape, np.nan, np.float32)
     zenith, light = math.radians(90 - altitude), math.radians((450.0 - azimuth) % 360)
     for a, b in blocks(z.shape[0]):
-        x, y, ok = _gradients(z, a, b)
+        x, y, ok = _gradients(z, a, b, edges)
         x, y = x / (8 * cx), y / (8 * cy)
         s = np.arctan(np.hypot(x, y) * zf)
         face = np.arctan2(y, -x)

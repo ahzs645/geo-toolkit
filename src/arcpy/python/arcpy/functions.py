@@ -167,7 +167,7 @@ def Hillshade(raster, hillshade_type="TRADITIONAL", azimuth=315, altitude=45, sc
         cannot("Hillshade with light from several directions")
     z, f = surface(raster)
     zf = _scaled(z_factor, chosen(scaling, "NONE") == "ADJUSTED", f, pixel_size_power, pixel_size_factor)
-    return made(_rimless(grids.hillshade(z, f.cx, f.cy, number(azimuth, 315), number(altitude, 45), zf), z, remove_edge_effect), f, True, "U8")
+    return made(_rimless(grids.hillshade(z, f.cx, f.cy, number(azimuth, 315), number(altitude, 45), zf, True), z, remove_edge_effect), f, True, "U8")
 
 
 @tool("functions.ShadedRelief")
@@ -191,12 +191,13 @@ def Slope(dem, scaling="DEGREE", z_factor=1, pixel_size_power=0.664, pixel_size_
     z, f = surface(dem)
     how = chosen(scaling, "DEGREE")
     zf = _scaled(z_factor, how == "SCALED", f, pixel_size_power, pixel_size_factor)
-    return made(_rimless(grids.slope(z, f.cx, f.cy, how == "PERCENT_RISE", zf), z, remove_edge_effect), f)
+    return made(_rimless(grids.slope(z, f.cx, f.cy, how == "PERCENT_RISE", zf, True), z, remove_edge_effect), f)
 
 
 @tool("functions.Aspect")
 def Aspect(raster):
-    return _aspect(raster)
+    z, f = surface(raster)
+    return made(grids.aspect(z, True), f)
 
 
 @tool("functions.Curvature")
@@ -218,7 +219,7 @@ _FACES = "north northeast east southeast south southwest west northwest".split()
 @tool("functions.AspectSlope")
 def AspectSlope(raster, z_factor=1):
     z, f = surface(raster)
-    steep, face = grids.slope(z, f.cx, f.cy, False, number(z_factor, 1)), grids.aspect(z)
+    steep, face = grids.slope(z, f.cx, f.cy, False, number(z_factor, 1), True), grids.aspect(z, True)
     way = np.floor(((face + 22.5) % 360) / 45) + 1
     strength = np.where(steep < 20, 20, np.where(steep < 40, 30, 40))
     v = np.where(np.isnan(steep), np.nan, np.where(steep < 5, 19, strength + way))
