@@ -12,4 +12,27 @@ export type { Scan, Use } from './scan.js'
 export { supportedBy } from './supported.js'
 export type { Supported } from './supported.js'
 export { createToolRunner, pythonFiles } from './engine.js'
-export type { Job, JobLayer, Made, Message, Outcome, RunnerOptions, Watch } from './engine.js'
+export type { Change, Job, JobLayer, Made, Message, Outcome, RunnerOptions, Watch } from './engine.js'
+export {
+  applies,
+  distanceUnits,
+  fieldMapText,
+  isEmpty,
+  systemTool,
+  systemTools,
+  toolDefaults,
+  toolJob,
+  toolPython,
+} from './system-tools/index.js'
+export type {
+  MappedField,
+  SystemTool,
+  ToolChoice,
+  ToolColumn,
+  ToolEffect,
+  ToolParameter,
+  ToolSettings,
+  ToolType,
+  ToolValue,
+  ToolValues,
+} from './system-tools/index.js'

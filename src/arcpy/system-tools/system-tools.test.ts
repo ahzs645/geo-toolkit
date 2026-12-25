@@ -1,0 +1,271 @@
+// @vitest-environment node
+import { loadPyodide } from 'pyodide'
+import { describe, expect, it } from 'vitest'
+import python from '../python-files.mjs'
+import { supportedBy } from '../supported.js'
+import { installTools, type ToolPyodide } from '../worker.js'
+import type { Job, JobLayer, Outcome } from '../engine.js'
+import { applies, fieldMapText, systemTool, systemTools, toolDefaults, toolJob, toolPython } from './index.js'
+import type { SystemTool, ToolParameter, ToolValues } from './index.js'
+
+const sources = Object.values(python).join('\n')
+/** The names the stand-in's own function takes. */
+function taken(call: string) {
+  const [box, name] = call.split('.')
+  const known = `"${call}"`
+  const at = box === 'sa' && !sources.includes(known) ? sources.indexOf(`def ${name}(`) : sources.indexOf(known)
+  const args = new RegExp(`def \\w+\\(([^)]*)\\)`).exec(sources.slice(at))![1]
+  return args.split(', ').map((arg) => arg.split('=')[0])
+}
+
+describe('systemTools', () => {
+  const supported = supportedBy(python)
+  it.each(systemTools.map((tool) => [tool.call, tool] as const))(
+    '%s is declared as the stand-in runs it',
+    (call, tool) => {
+      expect(supported.tools).toContain(call.toLowerCase())
+      const names = tool.params.map((p) => p.name)
+      expect(new Set(names).size).toBe(names.length)
+      // A raster tool of map algebra has no output in Python, but one in its form.
+      const args = taken(call)
+      expect(
+        names.filter((name) => !args.includes(name) && !(call.startsWith('sa.') && name === 'out_raster')),
+      ).toEqual([])
+      for (const p of tool.params) {
+        for (const from of [...(p.from ?? []), ...(p.when ? [p.when.name] : [])]) expect(names).toContain(from)
+        if (p.choices && p.default !== undefined)
+          expect(p.choices.find((c) => c.value === p.default)).toMatchObject({ value: p.default })
+        if (p.type === 'Boolean')
+          expect([p.keywords?.length, p.default]).toEqual([2, expect.stringMatching(/^(true|false)$/)])
+        if (p.missing) expect(p.optional).toBe(true)
+        expect(p.help).not.toBe('')
+      }
+    },
+  )
+  it('writes Python that ArcGIS runs as well', () => {
+    const select = systemTool('Analysis.Select')!
+    expect(
+      toolPython(select, { in_features: 'Roads', out_feature_class: 'memory\\big', where_clause: "KIND = 'A'" }),
+    ).toBe(
+      `arcpy.analysis.Select(
+    in_features="Roads",
+    out_feature_class=r"memory\\big",
+    where_clause="KIND = 'A'"
+)`,
+    )
+    const rings = systemTool('analysis.MultipleRingBuffer')!
+    const text = toolPython(
+      rings,
+      { ...toolDefaults(rings), Input_Features: 'Old roads', Distances: ['1', '2.5'] },
+      { extent: '0 0 1 1' },
+    )
+    expect(text).toMatch(/^with arcpy\.EnvManager\(extent="0 0 1 1"\):\n {4}arcpy\.analysis\.MultipleRingBuffer\(\n/)
+    expect(text).toContain('Distances=[1, 2.5],')
+    expect(text).toContain('Outside_Polygons_Only="FULL",')
+    const table = systemTool('analysis.Statistics')!
+    expect(toolPython(table, { statistics_fields: [['POP', 'SUM']], case_field: ['A', 'B'] })).toContain(
+      'statistics_fields=[["POP", "SUM"]],\n    case_field="A;B"',
+    )
+  })
+  it('leaves out what does not count', () => {
+    const near = systemTool('analysis.SpatialJoin')!
+    const values = { ...toolDefaults(near), search_radius: '5 Meters', match_option: 'WITHIN' }
+    const value = (name: string, given: ToolValues) => toolJob(near, given).params.find((p) => p.name === name)!.value
+    expect(applies(near.params.find((p) => p.name === 'search_radius')!, values)).toBe(false)
+    expect(value('search_radius', values)).toBeNull()
+    expect(value('search_radius', { ...values, match_option: 'CLOSEST' })).toBe('5 Meters')
+    expect(value('join_type', { ...values, join_type: 'false' })).toBe('KEEP_COMMON')
+  })
+  it('writes a field map as ArcGIS keeps it', () => {
+    const risk = {
+      name: 'RISK',
+      alias: 'Liquefaction Risk',
+      type: 'Text',
+      length: 50,
+      sources: [{ layer: 'My zones', field: 'CATEGORY' }],
+    }
+    expect(fieldMapText([risk])).toBe(
+      'RISK "Liquefaction Risk" true true false 50 Text 0 0,First,#,"My zones",CATEGORY,-1,-1',
+    )
+  })
+})
+
+const online = await fetch('https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide-lock.json', { method: 'HEAD' }).then(
+  (r) => r.ok,
+  () => false,
+)
+const [x, y] = [1_000_000, 500_000]
+const box = (left: number, low: number, size = 100) => ({
+  type: 'Polygon',
+  coordinates: [
+    [
+      [x + left, y + low],
+      [x + left + size, y + low],
+      [x + left + size, y + low + size],
+      [x + left, y + low + size],
+      [x + left, y + low],
+    ],
+  ],
+})
+const layer = (name: string, shape: JobLayer['shape'], shapes: unknown[]): JobLayer => ({
+  name,
+  epsg: 3005,
+  shape,
+  table: !shape,
+  fields: [
+    { name: 'KIND', type: 'Text' },
+    { name: 'VOL', type: 'Double' },
+  ],
+  features: shapes.map((geometry, i) => ({
+    id: i + 1,
+    geometry,
+    properties: { KIND: 'AB'[i % 2], VOL: 10 * (i + 1) },
+  })),
+})
+const areas = layer('Areas', 'Polygon', [box(0, 0), box(100, 0)])
+const zones = layer('Zones', 'Polygon', [box(50, 50), box(150, 50)])
+const lines = layer('Lines', 'Polyline', [
+  {
+    type: 'LineString',
+    coordinates: [
+      [x, y + 10],
+      [x + 90, y + 10],
+    ],
+  },
+  {
+    type: 'LineString',
+    coordinates: [
+      [x + 20, y],
+      [x + 20, y + 90],
+    ],
+  },
+])
+const paths = layer('Paths', 'Polyline', [
+  {
+    type: 'LineString',
+    coordinates: [
+      [x + 50, y],
+      [x + 50, y + 50],
+    ],
+  },
+  {
+    type: 'LineString',
+    coordinates: [
+      [x, y + 50],
+      [x + 90, y + 50],
+    ],
+  },
+])
+const points = layer('Points', 'Point', [
+  { type: 'Point', coordinates: [x + 10, y + 10] },
+  { type: 'Point', coordinates: [x + 160, y + 60] },
+])
+const rows = layer('Rows', undefined, [null, null])
+/** The properties of a shape that the tool takes from points or lines only. */
+const layersFor = (tool: SystemTool, choice = '') =>
+  /Near/.test(tool.call) && choice === 'GEODESIC'
+    ? 'Points'
+    : /Intersect$/.test(tool.call) && /^(LINE|POINT)$/.test(choice)
+      ? 'Lines'
+      : ofShape(tool, choice)
+const ofShape = (tool: SystemTool, choice: string) =>
+  /^LINE|^LENGTH/.test(choice) && tool.call.endsWith('Attributes')
+    ? 'Lines'
+    : /^POINT_[XY]$/.test(choice)
+      ? 'Points'
+      : 'Areas'
+function filled(tool: SystemTool, first: string): ToolValues {
+  const values = toolDefaults(tool)
+  const inputs = tool.params.filter((p) => /Layer|View|Element/.test(p.type) && !p.optional)
+  inputs.forEach((p, i) => {
+    const name = p.geometry?.[0] === 'Point' ? 'Points' : i && first !== 'Points' ? 'Zones' : first
+    values[p.name] = p.multiple
+      ? p.name === 'inputs' || p.name === 'in_features'
+        ? [first, first === 'Areas' ? 'Zones' : first === 'Lines' ? 'Paths' : first]
+        : [name]
+      : name
+  })
+  for (const p of tool.params) {
+    if (p.name in values || (p.optional && p.type !== 'Value Table')) continue
+    const field = p.numbers || p.type === 'Calculator Expression' ? 'VOL' : 'KIND'
+    if (p.output) values[p.name] = 'made'
+    else if (p.columns)
+      values[p.name] = [p.columns.map((c) => (c.type === 'Field' ? (c.open ? 'NEW' : 'VOL') : c.choices![0].value))]
+    else if (p.type === 'Field') values[p.name] = p.multiple ? [field] : field
+    else if (p.type === 'Linear Unit') values[p.name] = '20 Meters'
+    else if (p.type === 'Coordinate System') values[p.name] = '3005'
+    else if (p.type === 'Workspace') values[p.name] = 'project.gdb'
+    else if (p.type === 'Double') values[p.name] = p.multiple ? ['10', '20'] : '10'
+    else if (p.type === 'Calculator Expression') values[p.name] = '1'
+    else if (p.type === 'String') values[p.name] = 'NEW'
+  }
+  return values
+}
+/** Every choice a form offers, each with the others at their default. */
+const picks = (tool: SystemTool) =>
+  tool.params.flatMap((p: ToolParameter): [string, ToolValues][] => {
+    if (p.missing) return []
+    const of = (value: string | string[][]): ToolValues => ({
+      ...(p.when ? { [p.when.name]: p.when.is[0] } : {}),
+      [p.name]: value,
+    })
+    if (p.keywords)
+      return [
+        [p.name + ' off', of('false')],
+        [p.name + ' on', of('true')],
+      ]
+    const each = (p.choices ?? []).filter((c) => !c.missing).map((c): [string, ToolValues] => [c.value, of(c.value)])
+    const last = p.columns?.at(-1)?.choices ?? []
+    const cells = last.map((c): [string, ToolValues] => [
+      c.value,
+      of([p.columns!.length > 1 && p.columns![0].open ? ['NEW', c.value] : ['VOL', c.value]]),
+    ])
+    return [...each, ...cells]
+  })
+/** A distance in degrees needs data in degrees, and a unit of length needs lines. */
+const other = (tool: SystemTool, name: string) =>
+  name === 'DecimalDegrees' || (tool.call.endsWith('TabulateIntersection') && /^(KILO|MET|MILES_|FEET_)/.test(name))
+/** What a choice needs of the other parameters. */
+const needs: Record<string, ToolValues> = {
+  LIST: { dissolve_field: ['KIND'], group_field: ['KIND'] },
+  WITHIN_A_DISTANCE: { search_radius: '5 Meters', search_distance: '5 Meters' },
+  UNSPLIT_LINES: { statistics_fields: [] },
+  'unsplit_lines on': { statistics_fields: [] },
+  'multi_part off': { statistics_fields: [] },
+}
+
+it.skipIf(!online)(
+  'runs each tool with every choice its form offers',
+  async () => {
+    const py = (await loadPyodide()) as unknown as ToolPyodide
+    await py.loadPackage(['shapely', 'pyproj', 'scipy', 'rasterio'], { messageCallback: () => {} })
+    installTools(py, python)
+    const run = py.pyimport('run')
+    const failed: string[] = []
+    let count = 0
+    for (const tool of systemTools.filter((t) => !t.params.some((p) => p.type === 'Raster Layer'))) {
+      for (const [name, pick] of [['as it opens', {}] as [string, ToolValues], ...picks(tool)]) {
+        if (other(tool, name)) continue
+        const values = {
+          ...filled(tool, name.startsWith('unsplit') ? 'Lines' : layersFor(tool, name)),
+          ...pick,
+          ...needs[name],
+        }
+        for (const key of Object.keys(values)) if (!tool.params.some((p) => p.name === key)) delete values[key]
+        const job: Job = {
+          files: {},
+          epsg: 3005,
+          layers: [areas, zones, lines, paths, points, rows],
+          ...toolJob(tool, values),
+        }
+        const outcome = JSON.parse(run.start(JSON.stringify(job), () => {})) as Outcome
+        count++
+        if (!outcome.ok) failed.push(`${tool.call} ${name}: ${outcome.messages.at(-1)?.[1].split('\n')[0]}`)
+      }
+    }
+    run.destroy()
+    expect(failed).toEqual([])
+    expect(count).toBeGreaterThan(250)
+  },
+  600_000,
+)

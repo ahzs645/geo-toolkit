@@ -1,0 +1,278 @@
+import {
+  check,
+  choices,
+  domains,
+  features,
+  fieldMap,
+  fieldTypes,
+  forShapes,
+  keyword,
+  matchFields,
+  matches,
+  outTable,
+  param,
+  table,
+  tool,
+} from './shared.js'
+import type { SystemTool } from './types.js'
+
+/** Data Management tools on fields, joins and tables. */
+export const tableTools: SystemTool[] = [
+  tool(
+    'management.AddField',
+    'Add Field',
+    'Fields',
+    'Adds an empty field to a table.',
+    [
+      table(),
+      param('field_name', 'Field Name', 'String', 'The name of the new field: letters, digits and underscores.'),
+      param('field_type', 'Field Type', 'String', 'What the field can hold.', { default: 'LONG', choices: fieldTypes }),
+      param('field_length', 'Field Length', 'Long', 'The most characters a text can have.', {
+        optional: true,
+        when: { name: 'field_type', is: ['TEXT'] },
+      }),
+      param('field_alias', 'Field Alias', 'String', 'A longer name to show instead.', { optional: true }),
+      check(
+        'field_is_nullable',
+        'Field supports null values',
+        ['NULLABLE', 'NON_NULLABLE'],
+        true,
+        'Lets a row have no value here.',
+        { missing: 'Every field here can be empty.' },
+      ),
+      check(
+        'field_is_required',
+        'Field is required',
+        ['REQUIRED', 'NON_REQUIRED'],
+        false,
+        'Keeps the field from being deleted.',
+        {
+          missing: 'A field here can always be deleted.',
+        },
+      ),
+      param('field_domain', 'Field Domain', 'String', 'The values the field allows.', {
+        optional: true,
+        missing: 'Fields here have no domains.',
+      }),
+    ],
+    [],
+    { effect: 'rows' },
+  ),
+  tool(
+    'management.CalculateField',
+    'Calculate Field',
+    'Fields',
+    'Fills a field with what an expression gives for each row.',
+    [
+      table(),
+      param('field', 'Field Name (Existing or New)', 'Field', 'The field to fill. A new name makes a new field.', {
+        from: ['in_table'],
+        open: true,
+      }),
+      param('expression_type', 'Expression Type', 'String', 'The language of the expression.', {
+        optional: true,
+        default: 'PYTHON3',
+        choices: choices(
+          'PYTHON3: Python',
+          'ARCADE: Arcade !Only Python runs here.',
+          'SQL: SQL !Only Python runs here.',
+        ),
+      }),
+      param('expression', 'Expression', 'Calculator Expression', 'What each row gets, such as !POP! / !AREA!.', {
+        from: ['in_table'],
+      }),
+      param('code_block', 'Code Block', 'Python Code', 'Python functions the expression can use.', { optional: true }),
+      param('field_type', 'Field Type', 'String', 'What a new field can hold.', {
+        optional: true,
+        default: 'TEXT',
+        choices: fieldTypes,
+      }),
+      domains,
+    ],
+    ['extent'],
+    { effect: 'rows' },
+  ),
+  tool(
+    'management.DeleteField',
+    'Delete Field',
+    'Fields',
+    'Removes fields from a table.',
+    [
+      table(),
+      param('drop_field', 'Fields', 'Field', 'The fields to remove, or to keep, as the method says.', {
+        multiple: true,
+        from: ['in_table'],
+      }),
+      param('method', 'Method', 'String', 'Whether the fields chosen go, or all others.', {
+        optional: true,
+        default: 'DELETE_FIELDS',
+        choices: choices('DELETE_FIELDS: Delete Fields', 'KEEP_FIELDS: Keep Fields'),
+      }),
+    ],
+    [],
+    { effect: 'rows' },
+  ),
+  tool(
+    'management.AddJoin',
+    'Add Join',
+    'Joins and Relates',
+    'Shows the fields of another table with a layer’s own, where two fields have the same value.',
+    [
+      table('in_layer_or_view', 'Input Table', 'The layer or table that gets the fields.'),
+      param('in_field', 'Input Field', 'Field', 'The field of the input to match by.', { from: ['in_layer_or_view'] }),
+      table('join_table', 'Join Table', 'The table that has the fields.'),
+      param('join_field', 'Join Field', 'Field', 'The field of the join table with the same values.', {
+        from: ['join_table'],
+      }),
+      check(
+        'join_type',
+        'Keep all input records',
+        ['KEEP_ALL', 'KEEP_COMMON'],
+        true,
+        'Off, rows without a match are left out.',
+      ),
+      check(
+        'index_join_fields',
+        'Index join fields',
+        ['INDEX_JOIN_FIELDS', 'NO_INDEX_JOIN_FIELDS'],
+        false,
+        'Makes joins faster.',
+        {
+          missing: 'Joins here need no index.',
+        },
+      ),
+      check(
+        'rebuild_index',
+        'Rebuild Joined Fields Indexes',
+        ['REBUILD_INDEX', 'NO_REBUILD_INDEX'],
+        false,
+        'Makes the indexes anew.',
+        { missing: 'Joins here need no index.' },
+      ),
+      param('join_operation', 'Join Operation', 'String', 'Which rows count when several match.', {
+        optional: true,
+        choices: choices('JOIN_ONE_TO_FIRST: Join one to first', 'JOIN_ONE_TO_MANY: Join one to many'),
+      }),
+    ],
+    [],
+    { effect: 'join' },
+  ),
+  tool(
+    'management.AddSpatialJoin',
+    'Add Spatial Join',
+    'Joins and Relates',
+    'Shows the fields of features that meet a layer’s own, or adds them to it for good.',
+    [
+      features('target_features', 'Target Features', 'The layer that gets the fields.'),
+      features('join_features', 'Join Features', 'The features whose attributes are added.'),
+      param('join_operation', 'Join Operation', 'String', 'What happens when several join features match one target.', {
+        optional: true,
+        default: 'JOIN_ONE_TO_ONE',
+        choices: choices(
+          'JOIN_ONE_TO_ONE: Join one to one',
+          'JOIN_ONE_TO_MANY: Join one to many !Use Spatial Join for one row per match.',
+        ),
+      }),
+      check(
+        'join_type',
+        'Keep All Target Features',
+        ['KEEP_ALL', 'KEEP_COMMON'],
+        true,
+        'Off, targets that match nothing are left out.',
+      ),
+      param('match_option', 'Match Option', 'String', 'How a join feature has to lie to match a target.', {
+        optional: true,
+        default: 'INTERSECT',
+        choices: matches,
+      }),
+      param('search_radius', 'Search Radius', 'Linear Unit', 'How far away a match can be.', {
+        optional: true,
+        when: { name: 'match_option', is: ['INTERSECT', 'WITHIN_A_DISTANCE', 'CLOSEST'] },
+      }),
+      param(
+        'distance_field_name',
+        'Distance Field Name',
+        'String',
+        'A new field for the distance to the closest match.',
+        {
+          optional: true,
+          when: { name: 'match_option', is: ['CLOSEST'] },
+        },
+      ),
+      check(
+        'permanent_join',
+        'Permanently Join Fields',
+        ['PERMANENT_FIELDS', 'NO_PERMANENT_FIELDS'],
+        false,
+        'Writes the fields into the layer. Off, they show until the join is removed.',
+      ),
+      fieldMap(['target_features', 'join_features']),
+      matchFields(['join_features', 'target_features'], 'Matching Attributes'),
+    ],
+    forShapes,
+    { effect: 'join' },
+  ),
+  tool(
+    'management.JoinField',
+    'Join Field',
+    'Joins and Relates',
+    'Copies fields of another table into this one, where two fields have the same value.',
+    [
+      table('in_data', 'Input Table', 'The table that gets the fields.'),
+      param('in_field', 'Input Field', 'Field', 'The field of the input to match by.', { from: ['in_data'] }),
+      table('join_table', 'Join Table', 'The table that has the fields.'),
+      param('join_field', 'Join Field', 'Field', 'The field of the join table with the same values.', {
+        from: ['join_table'],
+      }),
+      param('fm_option', 'Transfer Method', 'String', 'How the fields to copy are chosen.', {
+        optional: true,
+        default: 'NOT_USE_FM',
+        choices: choices('NOT_USE_FM: Select transfer fields', 'USE_FM: Use field mapping !Choose the fields below.'),
+      }),
+      param('fields', 'Transfer Fields', 'Field', 'The fields to copy. Without a choice, all of them.', {
+        optional: true,
+        multiple: true,
+        from: ['join_table'],
+      }),
+      param('index_join_fields', 'Index Join Fields', 'String', 'Whether to index the fields first, for speed.', {
+        optional: true,
+        default: 'NO_INDEXES',
+        choices: choices('NO_INDEXES: Do not add indexes'),
+        missing: 'Joins here need no index.',
+      }),
+    ],
+    [],
+    { effect: 'rows' },
+  ),
+  tool(
+    'management.RemoveJoin',
+    'Remove Join',
+    'Joins and Relates',
+    'Takes a joined table off a layer again.',
+    [
+      table('in_layer_or_view', 'Layer Name or Table View', 'The layer or table with the join.'),
+      param('join_name', 'Join', 'String', 'The joined table to take off. Without it, all of them.', {
+        optional: true,
+      }),
+    ],
+    [],
+    { effect: 'join' },
+  ),
+  tool(
+    'management.CopyRows',
+    'Copy Rows',
+    'Table',
+    'Copies a table, or its selected rows, to a new table.',
+    [table('in_rows', 'Input Rows', 'The table, or layer, to copy.'), outTable(), keyword()],
+    ['configKeyword', 'extent'],
+  ),
+  tool(
+    'management.GetCount',
+    'Get Count',
+    'Table',
+    'Counts the rows of a table, or those selected.',
+    [table('in_rows', 'Input Rows', 'The table, or layer, to count.')],
+    ['extent'],
+    { effect: 'count' },
+  ),
+]

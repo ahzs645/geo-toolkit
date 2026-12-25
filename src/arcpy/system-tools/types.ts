@@ -1,0 +1,101 @@
+/** A keyword a parameter takes, with the words a form shows for it. */
+export type ToolChoice = {
+  value: string
+  label: string
+  /** Why it cannot be chosen: the stand-in stops at it. */
+  missing?: string
+}
+/** A column of a value table. */
+export type ToolColumn = {
+  label: string
+  /** A field of the layer given to the parameter `from`, or one of `choices`. */
+  type: 'Field' | 'Choice' | 'Text'
+  choices?: ToolChoice[]
+  /** A name that is not a field yet can be typed. */
+  open?: true
+}
+/** Types as ArcGIS Pro's help names them. */
+export type ToolType =
+  | 'Feature Layer'
+  | 'Table View'
+  | 'Raster Layer'
+  | 'Data Element'
+  | 'Feature Class'
+  | 'Table'
+  | 'Raster Dataset'
+  | 'Workspace'
+  | 'Field'
+  | 'Value Table'
+  | 'Field Mappings'
+  | 'SQL Expression'
+  | 'Calculator Expression'
+  | 'Python Code'
+  | 'Linear Unit'
+  | 'Coordinate System'
+  | 'Boolean'
+  | 'String'
+  | 'Double'
+  | 'Long'
+export type ToolParameter = {
+  /** The name Python has for it. */
+  name: string
+  label: string
+  type: ToolType
+  help: string
+  output?: true
+  optional?: true
+  /** Several values. */
+  multiple?: true
+  /** What it holds when the tool opens, as text. "true" or "false" for a check box. */
+  default?: string
+  choices?: ToolChoice[]
+  /** What Python says for a check box: on, then off. */
+  keywords?: [on: string, off: string]
+  /** The parameters whose layers have the fields to choose from. A distance with these can be a field instead. */
+  from?: string[]
+  /** The kinds of layer it takes. All, when left out. */
+  geometry?: ('Point' | 'Polyline' | 'Polygon')[]
+  /** Only fields with numbers. */
+  numbers?: true
+  /** A name that is not a field yet can be typed. */
+  open?: true
+  columns?: ToolColumn[]
+  /** The heading it is folded away under. */
+  group?: string
+  /** Shown only while another parameter has one of these values. */
+  when?: { name: string; is: string[] }
+  /** Why it stays at its default: the stand-in takes no other value. */
+  missing?: string
+}
+/** A field of an output: what it is called, and where its values come from. */
+export type MappedField = {
+  name: string
+  alias?: string
+  /** As a geodatabase names it: "Text", "Double", "Long". */
+  type: string
+  length?: number
+  /** What becomes of several values: "First", "Sum", "Join"... First, when left out. */
+  rule?: string
+  /** What stands between values that are joined. */
+  separator?: string
+  sources: { layer: string; field: string }[]
+}
+/** A value in a form, as plain data: text, several texts, the rows of a value table, or a field map. */
+export type ToolValue = string | string[] | string[][] | MappedField[]
+/** What a tool does besides making a new layer or table. */
+export type ToolEffect = 'rows' | 'selection' | 'join' | 'delete' | 'count'
+export type SystemTool = {
+  /** As Python calls it, without `arcpy.`: "analysis.SpatialJoin". */
+  call: string
+  title: string
+  toolbox: string
+  toolset: string
+  /** One line, for a list of tools and the top of its help. */
+  about: string
+  /** Its page in Esri's tool reference, for a link. */
+  page: string
+  params: ToolParameter[]
+  /** The settings it reads: those the stand-in keeps to, and those a form can only show. */
+  settings: string[]
+  effect?: ToolEffect
+}
