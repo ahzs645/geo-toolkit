@@ -4,6 +4,7 @@ import math
 import os
 import random
 import re
+import shutil
 import time
 
 import shapely
@@ -304,6 +305,8 @@ def Delete(in_data, data_type=None):
         path = str(item).replace("\\", "/")
         if os.path.isfile(path):
             os.remove(path)
+        elif path.lower().endswith(".gdb"):
+            shutil.rmtree(path, ignore_errors=True)
     return Result("true")
 
 
@@ -345,9 +348,21 @@ def place(folder, name, sr=None):
     return Result(path)
 
 
+GEODATABASE = "geo-toolkit: the files of a geodatabase"
+
+
 @tool("management.CreateFileGDB")
 def CreateFileGDB(out_folder_path, out_name, out_version=None):
-    return place(out_folder_path, out_name if str(out_name).lower().endswith(".gdb") else str(out_name) + ".gdb")
+    made = place(out_folder_path, out_name if str(out_name).lower().endswith(".gdb") else str(out_name) + ".gdb")
+    # Scripts list the files of a geodatabase, to put them in an archive. This one stands for all of them until the
+    # page writes the geodatabase itself (src/arcpy/archives.ts).
+    try:
+        os.makedirs(made[0], exist_ok=True)
+        with open(os.path.join(made[0], "gdb"), "w", encoding="ascii") as f:
+            f.write(GEODATABASE)
+    except OSError:
+        pass
+    return made
 
 
 @tool("management.CreateFolder")

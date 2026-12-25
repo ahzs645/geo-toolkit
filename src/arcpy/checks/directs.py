@@ -1,7 +1,10 @@
 """Checks of tools run by name, as a form asks for them, and of what a run on the project itself says it changed.
 checks.py runs them together with its own."""
+import base64
+import io
 import json
 import math
+import zipfile
 
 import run
 
@@ -199,3 +202,20 @@ def a_new_geodatabase_has_a_folder_to_be_made_in():
     code = 'import arcpy, os\nat, name = os.path.split(arcpy.GetParameterAsText(0))\narcpy.management.CreateFileGDB(at, name)\narcpy.management.CopyFeatures("Blocks", os.path.join(at, name, "c"))'
     r = json.loads(run.start(json.dumps({"files": {"t.py": code}, "main": "t.py", "epsg": 3005, "layers": [BLOCKS], "params": [{"name": "g", "type": "DEWorkspace", "direction": "Output", "value": "New.gdb"}]})))
     assert r["ok"] and [(d["name"], d["place"]) for d in r["outputs"]] == [("c", "New.gdb")], r["messages"]
+
+
+@check
+def a_new_geodatabase_can_be_archived():
+    code = '''import arcpy, os, zipfile
+gdb, out = arcpy.GetParameterAsText(0), arcpy.GetParameterAsText(1)
+arcpy.CreateFileGDB_management(*os.path.split(gdb))
+arcpy.management.CopyFeatures("Blocks", os.path.join(gdb, "c"))
+with zipfile.ZipFile(out, "w") as z:
+    for f in os.listdir(gdb):
+        z.write(os.path.join(gdb, f), os.path.join(os.path.basename(gdb), f))'''
+    params = [{"name": n, "type": t, "direction": "Output", "value": v} for n, t, v in (("g", "DEWorkspace", "New.gdb"), ("z", "DEFile", "New.zip"))]
+    r = json.loads(run.start(json.dumps({"files": {"t.py": code}, "main": "t.py", "epsg": 3005, "layers": [BLOCKS], "params": params})))
+    # The page writes the geodatabase: here it is one small file, which is not offered by itself.
+    assert r["ok"] and [f["name"] for f in r["files"]] == ["New.zip"], r["messages"]
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(r["files"][0]["data"]))) as z:
+        assert z.namelist() == ["New.gdb/gdb"] and z.read("New.gdb/gdb") == b"geo-toolkit: the files of a geodatabase"

@@ -214,7 +214,7 @@ def files_of(folder, before, results=()):
         for f in sorted(names):
             path = os.path.join(at, f)
             stamp = os.stat(path)
-            if f.endswith((".pyc", ".sde")) or before.get(path) == (stamp.st_mtime_ns, stamp.st_size):
+            if f.endswith((".pyc", ".sde")) or f == "gdb" and at.lower().endswith(".gdb") or before.get(path) == (stamp.st_mtime_ns, stamp.st_size):
                 continue
             # A path as Windows writes it is one file name here.
             name = re.split(r"[\\/]", f)[-1] or "file"

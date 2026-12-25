@@ -12,6 +12,7 @@ export type { Scan, Use } from './scan.js'
 export { supportedBy } from './supported.js'
 export type { Supported } from './supported.js'
 export { createToolRunner, pythonFiles } from './engine.js'
+export { withGeodatabases } from './archives.js'
 export type { Change, Job, JobLayer, Made, Message, Outcome, RunnerOptions, Watch } from './engine.js'
 export {
   applies,
