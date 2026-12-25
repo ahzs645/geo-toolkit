@@ -164,6 +164,7 @@ describe('readDaml', () => {
       <groups><group id="Creek_Group" caption="Creek
  tools" appearsOnAddInTab="true" launcherButtonID="Creek_More"><button refID="Creek_Go" size="large"/><button refID="esri_core_saveProjectButton" size="small" separator="true"/><splitButton refID="Creek_Split"/></group></groups>
       <controls><button id="Creek_Go" caption="Go" className="Go" condition="creek_ready" keytip="G"><tooltip heading="Go far">To the creek<disabledText>Not ready</disabledText></tooltip></button><button id="Creek_ShowStreamOrderBtn" className="Order"/></controls>
+      <toolbars><toolbar id="Creek_Bar"><group><button refID="Creek_Go"/></group><group><button refID="Creek_ShowStreamOrderBtn"/></group></toolbar></toolbars>
       <splitButtons><splitButton id="Creek_Split"><button refID="Creek_Go"/></splitButton></splitButtons>
       <dockPanes><dockPane id="Creek_Pane" caption="Creek" className="PaneVM"><content className="PaneView"/></dockPane></dockPanes></insertModule>
       <updateModule refID="esri_mapping"><menus><updateMenu refID="esri_mapping_layerContextMenu"><insertButton refID="Creek_Go" placeWith="esri_mapping_zoomToLayerButton" insert="before"/></updateMenu></menus></updateModule></modules>
@@ -181,6 +182,10 @@ describe('readDaml', () => {
       { ref: 'Creek_Split', kind: 'splitButton' },
     ])
     expect(daml.controls.get('Creek_Go')).toMatchObject({ heading: 'Go far', tip: 'To the creek', disabledText: 'Not ready', keytip: 'G' }) // prettier-ignore
+    expect(daml.controls.get('Creek_Bar')!.items).toEqual([
+      { ref: 'Creek_Go', kind: 'button' },
+      { ref: 'Creek_ShowStreamOrderBtn', kind: 'button', separator: true },
+    ])
     expect(daml.controls.get('Creek_ShowStreamOrderBtn')).toMatchObject({ caption: 'Show Stream Order', captioned: false }) // prettier-ignore
     expect(daml.conditions.get('creek_ready')!.test).toEqual({ all: [{ state: 'esri_mapping_mapPane' }, { not: { state: 'busy' } }] }) // prettier-ignore
   })

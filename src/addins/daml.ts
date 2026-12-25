@@ -126,7 +126,12 @@ function itemOf(e: Element): DamlItem | undefined {
     ...(attr(e, 'separator') === 'true' && { separator: true as const }),
   }
 }
-const itemsOf = (e: Element) => children(e).flatMap((c) => itemOf(c) ?? [])
+/** A toolbar holds its controls in groups without names, with a line between them. */
+const itemsOf = (e: Element): DamlItem[] =>
+  children(e).flatMap((c, n) => {
+    if (c.localName !== 'group' || e.localName !== 'toolbar') return itemOf(c) ?? []
+    return itemsOf(c).map((item, i) => (n && !i ? { ...item, separator: true as const } : item))
+  })
 
 function controlOf(e: Element, kind: DamlKind): DamlControl {
   const id = attr(e, 'id')
