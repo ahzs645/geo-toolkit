@@ -229,3 +229,37 @@ def a_required_box_may_be_left_to_the_validation_code():
 def a_raster_gives_its_statistics_as_a_list():
     code = 'from arcpy.sa import *\nr = Raster(arcpy.NumPyArrayToRaster(numpy.array([[1, 2], [3, 6]]), arcpy.Point(%d, %d), 10, 10))\ns = r.getStatistics()\nprint(len(s), s[0]["min"], s[0]["max"], s[0]["mean"], s[0]["count"])' % (X, Y)
     assert last("import numpy\n" + code) == "1 1.0 6.0 3.0 4.0"
+
+
+@check
+def points_computed_on_a_line_meet_it():
+    way = layer("Way", (line((0, 0), (300, 100)), {"NAME": "a"}))
+    at = layer("At", *[({"type": "Point", "coordinates": [X + 300 * t, Y + 100 * t + off]}, {"N": 1}) for t, off in ((0.1, 0), (0.3, 0), (0.7, 0.0005), (0.9, 0.05))])
+    count = "\nprint(arcpy.management.GetCount('out'))"
+    join = "arcpy.analysis.SpatialJoin('At', 'Way', 'out', join_type='KEEP_COMMON')"
+    assert says(join + count, at, way)[-1] == "3"
+    assert says("arcpy.env.XYTolerance = '0.1 Meters'\n" + join + count, at, way)[-1] == "4"
+    pick = "print(arcpy.management.SelectLayerByLocation(arcpy.management.MakeFeatureLayer('At', 'l'), 'INTERSECT', 'Way').getOutput(2))"
+    assert says(pick, at, way)[-1] == "3"
+
+
+@check
+def unsplit_lines_have_the_statistics_of_their_parts():
+    # Two that meet end to end, and three round one place, which stay apart.
+    ways = layer("Ways", *[(line(a, b), {"N": n}) for a, b, n in (((0, 0), (10, 0), 1), ((20, 0), (10, 0), 5), ((20, 0), (30, 5), 7), ((20, 0), (30, -5), 9))])
+    code = "arcpy.management.Dissolve('Ways', 'out', None, 'N MAX;N MIN', 'SINGLE_PART', 'UNSPLIT_LINES')\n"
+    code += "print(sorted((round(l), a, b) for l, a, b in arcpy.da.SearchCursor('out', ['SHAPE@LENGTH', 'MAX_N', 'MIN_N'])))"
+    assert says(code, ways)[-1] == "[(11, 7, 7), (11, 9, 9), (20, 5, 1)]"
+
+
+@check
+def older_cursors_project_and_layers_name_a_coordinate_system():
+    code = "r = arcpy.SearchCursor('Blocks', '', arcpy.SpatialReference(4326)).next()\nx = r.getValue('Shape').centroid.X\n"
+    code += "arcpy.management.CreateFeatureclass(arcpy.env.workspace, 'made', 'POLYLINE', spatial_reference='Blocks')\nprint(-180 < x < 0, arcpy.Describe('made').spatialReference.factoryCode)"
+    assert says(code, BLOCKS)[-1] == "True 3005"
+
+
+@check
+def a_folder_that_is_made_takes_files():
+    code = "import os\narcpy.management.CreateFolder('out', 'log')\nopen(os.path.join('out', 'log', 'a.txt'), 'w').write('b')\nprint(os.path.exists('out/log/a.txt'))"
+    assert last(code) == "True"

@@ -44,6 +44,15 @@ def lacking(kind, name):
     raise AttributeError("%s.%s: %s does not have this yet." % (kind, name, APP))
 
 
+def system_of(name):
+    """The coordinate system of a dataset, by its name."""
+    from . import Describe, ExecuteError as Failed
+    try:
+        return Describe(name).spatialReference
+    except (Failed, AttributeError):
+        return None
+
+
 class SpatialReference:
     def __init__(self, item=None):
         if not isinstance(item, (SpatialReference, pyproj.CRS, str, int, type(None))):
@@ -52,7 +61,14 @@ class SpatialReference:
             item = item.crs
         if isinstance(item, str) and re.fullmatch(r"\s*\d+\s*", item):
             item = int(item)
-        self.crs = item if isinstance(item, pyproj.CRS) or item is None else pyproj.CRS.from_user_input(item)
+        try:
+            self.crs = item if isinstance(item, pyproj.CRS) or item is None else pyproj.CRS.from_user_input(item)
+        except pyproj.exceptions.CRSError:
+            # Tools take a layer's name for its coordinate system.
+            sr = system_of(item)
+            if sr is None:
+                raise
+            self.crs = sr.crs
 
     @property
     def factoryCode(self):
