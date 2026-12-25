@@ -17,6 +17,7 @@ import {
   seriesOrder,
   snapTo,
   tableMarks,
+  textWidth,
   zoomAtScale,
   type Mark,
 } from './index.js'
@@ -82,6 +83,31 @@ describe('grids', () => {
     // Each label is over its own meridian.
     for (const mark of labels.filter((m) => m.y < 0))
       expect(view.toPage([parseFloat(mark.text), 0])[0]).toBeCloseTo(mark.x, 3)
+  })
+  it('writes no label over another', () => {
+    const frame = { width: 648, height: 468 }
+    const camera = { lng: 133.45, lat: -24.9, zoom: zoomAtScale(30_000_000, -24.9) }
+    for (const vertical of [false, true]) {
+      const parts = ['lines', 'labels', 'corners', 'interior'] as const
+      const { marks } = gridMarks(camera, frame, {
+        interval: [10, 10],
+        parts,
+        vertical,
+        cornerSize: 8,
+        interiorSize: 8,
+      })
+      const boxes = texts(marks).map((m) => {
+        const [w, h] = [textWidth(m.text, m.size), m.size * 0.7]
+        const left = m.align === 'right' ? m.x - w : m.align === 'center' ? m.x - w / 2 : m.x
+        return m.turn ? [m.x - h, m.y - w / 2, m.x, m.y + w / 2] : [left, m.y - h, left + w, m.y]
+      })
+      expect(boxes.length).toBeGreaterThan(30)
+      boxes.forEach((a, i) =>
+        boxes.slice(i + 1).forEach((b) => expect(a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]).toBe(false)),
+      )
+      // Still all the corners, two labels each.
+      expect(texts(marks).filter((m) => /'/.test(m.text))).toHaveLength(8)
+    }
   })
   it('counts a measured grid in its own system, whose lines lean', () => {
     const utm = coordinateSystem(26910)!

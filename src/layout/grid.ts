@@ -117,6 +117,25 @@ export function gridMarks(
     else if (at === 'bottom') marks.push({ ...base, x, y: y + away + letters * 0.75, align: 'center' })
     else marks.push({ ...base, x: at === 'left' ? x - away : x + away, y: y + letters * 0.36, align: at === 'left' ? 'right' : 'left' }) // prettier-ignore
   }
+  // Corner labels run inwards from their corner. The label of a line beside one is left out rather than written over it.
+  const corners = (has('corners') ? (shape === 'rectangle' ? frameRing(frame, shape) : frameRing(frame, shape).slice(0, 1)) : []).flatMap((p) => {
+    const at = toGrid(p)
+    if (!Number.isFinite(at[0]) || !Number.isFinite(at[1])) return []
+    const sides: [axis: 0 | 1, side: Side][] = [[0, p[1] < height / 2 ? 'top' : 'bottom']]
+    if (shape === 'rectangle') sides.push([1, p[0] < width / 2 ? 'left' : 'right'])
+    return sides.map(([axis, side]) => {
+      const text = system ? Math.round(at[axis]).toLocaleString('en-US') : degreesText(at[axis], axis ? 'y' : 'x')
+      const long = axis === 0 || vertical ? textWidth(text, cornerSize) : 0
+      const inwards = shape !== 'rectangle' ? 0 : p[axis] < (axis ? height : width) / 2 ? 1 : -1
+      const middle: Point = axis ? [p[0], p[1] + (inwards * long) / 2] : [p[0] + (inwards * long) / 2, p[1]]
+      return { text, side, middle, axis, half: Math.max(long, cornerSize) / 2 }
+    })
+  }) // prettier-ignore
+  const free = (text: string, p: Point, at: Side) =>
+    corners.every(({ side, middle, axis, half }) => {
+      const own = axis === 0 || vertical ? textWidth(text, size) / 2 : size / 2
+      return side !== at || Math.abs(middle[axis] - p[axis]) > half + own + 2
+    })
   for (const axis of [0, 1] as const) {
     const [low, high] = ranges[axis ? 0 : 1]
     const samples = 96
@@ -175,19 +194,29 @@ export function gridMarks(
         if (across !== (axis === 0)) continue
         const out = { top: [0, -1], right: [1, 0], bottom: [0, 1], left: [-1, 0] }[where]
         if (tick) marks.push({ type: 'path', points: [p, [p[0] + out[0] * tick, p[1] + out[1] * tick]], ...ink })
-        if (has('labels')) write(label(value, axis), p, where, size, tick + 2)
+        if (has('labels') && free(label(value, axis), p, where)) write(label(value, axis), p, where, size, tick + 2)
       }
-      if (has('interior'))
-        for (const points of lines)
-          for (const share of [1 / 3, 2 / 3]) {
-            const p = points[Math.round((points.length - 1) * share)]
-            const text = label(value, axis)
-            const wide = textWidth(text, interiorSize) + 3
-            marks.push(
-              { type: 'rect', x: p[0] - wide / 2, y: p[1] - interiorSize * 0.6, width: wide, height: interiorSize * 1.2, fill: '#ffffff', opacity: 0.8 },
-              { type: 'text', x: p[0], y: p[1] + interiorSize * 0.36, text, size: interiorSize, color, align: 'center' },
-            ) // prettier-ignore
-          }
+      if (has('interior')) {
+        // Halfway between two crossings, so that no label stands on another line or its label.
+        const others = values(axis ? 0 : 1)
+        const step = steps[axis ? 0 : 1]
+        const between = (others.length ? [others[0] - step, ...others] : [])
+          .map((v) => (v + step / 2 - low) / (high - low))
+          .filter((t) => t > 0 && t < 1)
+        const places = [1 / 3, 2 / 3].map((share) =>
+          between.length ? between.reduce((a, b) => (Math.abs(b - share) < Math.abs(a - share) ? b : a)) : 1 / 2,
+        )
+        for (const t of new Set(places)) {
+          const p = at(t)
+          if (!inside(p)) continue
+          const text = label(value, axis)
+          const wide = textWidth(text, interiorSize) + 3
+          marks.push(
+            { type: 'rect', x: p[0] - wide / 2, y: p[1] - interiorSize * 0.6, width: wide, height: interiorSize * 1.2, fill: '#ffffff', opacity: 0.8 },
+            { type: 'text', x: p[0], y: p[1] + interiorSize * 0.36, text, size: interiorSize, color, align: 'center' },
+          ) // prettier-ignore
+        }
+      }
     }
   }
   if (has('crosses'))
@@ -200,18 +229,6 @@ export function gridMarks(
           { type: 'path', points: [[px, py - 4], [px, py + 4]], ...ink },
         ) // prettier-ignore
       }
-  if (has('corners')) {
-    const ring = frameRing(frame, shape)
-    // A round frame has one corner, where its line begins.
-    for (const p of shape === 'rectangle' ? ring : ring.slice(0, 1)) {
-      const [x, y] = toGrid(p)
-      if (!Number.isFinite(x) || !Number.isFinite(y)) continue
-      const exact = (value: number, axis: 0 | 1) =>
-        system ? Math.round(value).toLocaleString('en-US') : degreesText(value, axis ? 'y' : 'x')
-      const top = p[1] < height / 2
-      write(exact(x, 0), p, top ? 'top' : 'bottom', cornerSize, tick + 2)
-      if (shape === 'rectangle') write(exact(y, 1), p, p[0] < width / 2 ? 'left' : 'right', cornerSize, tick + 2)
-    }
-  }
+  for (const { text, side, middle } of corners) write(text, middle, side, cornerSize, tick + 2)
   return { marks, interval: steps }
 }
