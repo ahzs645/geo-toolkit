@@ -57,7 +57,8 @@ export function upperClassBreaks(
       return inside(Array.from({ length: count - 1 }, (_, i) => min + ((i + 1) * (max - min)) / count))
     case 'defined-interval': {
       if (!(interval! > 0)) throw new Error('Choose an interval above zero.')
-      const first = Math.ceil(min / interval!)
+      // The first class holds the lowest value, so one that is a multiple itself does not end it.
+      const first = Math.floor(min / interval!) + 1
       const steps = Math.ceil(max / interval!) - first
       if (steps + 1 > UPPER_BREAKS_MAX_CLASSES)
         throw new Error(`That interval makes more than ${UPPER_BREAKS_MAX_CLASSES} classes.`)

@@ -437,7 +437,11 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
       `read${outputCounter}`,
     )
     const bytes = await gdal.getFileBytes(output)
-    return JSON.parse(new TextDecoder().decode(bytes)) as GeoJSON.FeatureCollection
+    // A date column of a dBASE table that was left empty holds zeros. GDAL writes them out as if they were a day.
+    const plain = (_: string, value: unknown) =>
+      typeof value === 'string' && /^0000[-/]00[-/]00(T00:00:00Z?)?$/.test(value) ? null : value
+    const text = new TextDecoder().decode(bytes)
+    return JSON.parse(text, /"0000[-/]00[-/]00/.test(text) ? plain : undefined) as GeoJSON.FeatureCollection
   }
 
   /**

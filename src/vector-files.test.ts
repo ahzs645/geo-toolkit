@@ -70,6 +70,25 @@ describe('reading and writing', () => {
     expect(calls[1]).toEqual(expect.arrayContaining(['EPSG:4326', 'COORDINATE_PRECISION=9', '-select', 'ID']))
   })
 
+  it('reads an empty date of a shapefile as no value', async () => {
+    const row = { SURVEYED: '0000/00/00', SEEN: '0000-00-00', MADE: '2020-05-01', NOTE: '0000-00-00 or later' }
+    const read = JSON.stringify({
+      type: 'FeatureCollection',
+      features: [{ type: 'Feature', properties: row, geometry: null }],
+    })
+    const files = createVectorFiles(async () => ({
+      open: async () => ({ datasets: [{ path: '/input/x' }], errors: [] }),
+      close: async () => undefined,
+      ogrinfo: async () => ({ layers: [] }),
+      ogr2ogr: async () => ({ local: '', real: '' }),
+      getFileBytes: async () => new TextEncoder().encode(read),
+      getOutputFiles: async () => [],
+    }))
+    const all = detectDatasets([picked('a.shp'), picked('a.dbf')], 't')
+    const { features } = await files.readLayer(all, all[0], 'a', { fields: [] })
+    expect(features[0].properties).toEqual({ ...row, SURVEYED: null, SEEN: null })
+  })
+
   it('tells the kinds in a layer without a declared type, and reads one of them', async () => {
     const calls: string[][] = []
     const asked = (options: string[]) => options[options.indexOf('-where') + 1] ?? ''

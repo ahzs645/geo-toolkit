@@ -81,6 +81,17 @@ def squares():
 # --- joins and what a layer shows
 
 
+@check
+def join_field_takes_the_length_and_area_of_a_shape():
+    load(G + "A", [(box(0, 0, 2, 3), {"K": 1}), (box(5, 0, 6, 1), {"K": 2})])
+    load(G + "T", [(None, {"K": 2})])
+    load(G + "B", [(box(0, 0, 9, 9), {"K": 2})])
+    M.JoinField(G + "T", "K", G + "A", "K", ["Shape_Area", "Shape_Length"])
+    same(rows(G + "T", "Shape_Area", "Shape_Length"), [(1, 4)])
+    M.JoinField(G + "B", "K", G + "A", "K", ["Shape_Area"])
+    same((rows(G + "B", "Shape_Area_1", "Shape_Area"), own(G + "B")), ([(1, 81)], ["K", "Shape_Area_1", "Shape_Length", "Shape_Area"]))
+
+
 def tables():
     load(G + "A", [(box(i, 0, i + 1, 1), {"K": k}) for i, k in enumerate([1, 2, 2, 9])])
     for place in (G + "T", "other.gdb/T"):

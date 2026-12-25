@@ -764,6 +764,11 @@ def Sort(in_dataset, out_dataset, sort_field, spatial_sort_method=None):
     return copied(in_dataset, out_dataset, order=sort_field)
 
 
+def of_shape(d, name):
+    """Shape_Length or Shape_Area as a field of its own, if that is what a name says."""
+    return None if d.found(name) else next((Field(f.name, "Double") for f in d.all_fields() if f.name.upper() == str(name).upper() in ("SHAPE_LENGTH", "SHAPE_AREA")), None)
+
+
 @tool("management.JoinField", fixed={"fm_option": ("NOT_USE_FM", "FALSE"), "field_mapping": (), "index_join_fields": ("NO_INDEXES", "NEW_INDEXES", "REPLACE_INDEXES")})
 def JoinField(in_data, in_field, join_table, join_field, fields=None, fm_option=None, field_mapping=None, index_join_fields=None):
     d, _ = edit(in_data)
@@ -772,12 +777,13 @@ def JoinField(in_data, in_field, join_table, join_field, fields=None, fm_option=
     for j in other:
         at.setdefault(e.get(j, join_field), j)
     matched = {i: at.get(v) if (v := d.get(i, in_field)) is not None else None for i in d.rows}
-    for f in [e.field(n) for n in names_of(fields)] if fields else list(e.fields):
+    kept = {f.name.upper() for f in d.all_fields()}
+    for f in [of_shape(e, n) or e.field(n) for n in names_of(fields)] if fields else list(e.fields):
         name, n = f.name, 0
-        while d.has(name):
+        while name.upper() in kept or d.has(name):
             n += 1
             name = "%s_%d" % (f.name, n)
-        taken = {i: e.rows[j][f.name] if j is not None else None for i, j in matched.items()}
+        taken = {i: e.get(j, f.name) if j is not None else None for i, j in matched.items()}
         d.fields.append(f.copy(name))
         for i, v in taken.items():
             d.rows[i][name] = v

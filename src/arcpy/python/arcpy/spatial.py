@@ -399,6 +399,7 @@ def sources(item, cell, like=None):
         raise ExecuteError("ERROR 010151: The source has no features.")
     if like:
         f = analysis(like, cell)
+        g = placed(item, f.sr)[1]
     else:
         f = plan(g, cell, sr)
     on = np.zeros((f.rows, f.cols), bool)
@@ -463,10 +464,10 @@ def OptimalPathAsLine(in_destination_data, in_distance_accumulation_raster, in_b
             for k, t in look.items():
                 zone[zone == k] = t
     else:
-        d, g, _ = features(in_destination_data)
+        d, g = placed(in_destination_data, f.sr)
         value = valued(d, list(g), destination_field or "OBJECTID")[0]
         for i in sorted(value, reverse=True):
-            y, x = cells(_to(g[i], out_sr(d.sr), f.sr.crs) if not one_sr(out_sr(d.sr), f.sr) else g[i], f)
+            y, x = cells(g[i], f)
             zone[y, x] = value[i]
     reach = ~np.isnan(zone) & ~np.isnan(a)
     starts = []
@@ -593,11 +594,12 @@ def _zones(in_zone_data, zone_field, r):
                 groups.setdefault(tag[int(z.ravel()[part[0]])], []).append(part)
         field = src.copy()
     else:
-        d, g, sr = features(in_zone_data)
+        # The work is done in the system of the raster, whatever the zones are in.
+        d, g = placed(in_zone_data, out_sr(r.sr))
+        if not g:
+            raise ExecuteError("ERROR 010151: The zones have no features.")
         src = next((x for x in d.all_fields() if x.name.upper() == str(zone_field).upper()), None) or d.field(str(zone_field))
-        f = analysis([r], box=tuple(shapely.total_bounds(list(g.values()))), sr=sr if not one_sr(sr, r.sr) and env.outputCoordinateSystem else None)
-        if not one_sr(sr, f.sr):
-            g = {i: _to(x, sr, f.sr.crs) for i, x in g.items()}
+        f = analysis([r], box=tuple(shapely.total_bounds(list(g.values()))))
         v = masked(sample(r, f), f)
         for i, x in g.items():
             a, b = cells(x, f)

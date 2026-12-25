@@ -504,6 +504,14 @@ def features(item):
     return d, T.shapes(d, ids, sr), sr
 
 
+def placed(item, sr):
+    """Features and their shapes in the coordinate system of a grid."""
+    d, ids = T.find(item)
+    if not d.shape:
+        raise ExecuteError("%s has no shapes." % d.name)
+    return d, T.shapes(d, ids, sr)
+
+
 def plan(shapes, cell, sr):
     """The grid of a conversion from features."""
     state.windowed = True

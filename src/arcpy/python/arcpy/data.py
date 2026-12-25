@@ -467,6 +467,8 @@ def moment(value):
     if isinstance(value, datetime.date):
         value = value if isinstance(value, datetime.datetime) else datetime.datetime(value.year, value.month, value.day)
         return value.replace(tzinfo=None)
+    if re.match(r"\s*0000[-/]?00[-/]?00", str(value)):  # what a dBASE table holds for a date left empty
+        return None
     try:
         return written(value)
     except ValueError:
