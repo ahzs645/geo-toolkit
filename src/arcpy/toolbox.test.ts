@@ -90,12 +90,14 @@ class Prune:
         kind.parameterDependencies = [rows.name]
         cuts = arcpy.Parameter(name="cuts", datatype="GPString", multiValue=True)
         cuts.values = ["low", "high"]
-        return [rows, plots, kind, cuts]
+        classes = arcpy.Parameter(name="classes", datatype="GPSARemap", parameterType="Required", direction="Input")
+        return [rows, plots, kind, cuts, classes]
 `
   const box = await readToolbox(new TextEncoder().encode(source), 'Prune.pyt')
   const params = box.sections[0].tools[0].params!
-  expect(params.map((p) => p.depends)).toEqual([undefined, undefined, 'Rows', undefined])
+  expect(params.map((p) => p.depends)).toEqual([undefined, undefined, 'Rows', undefined, undefined])
   expect(params[3].default).toBe('low;high')
+  expect(params[4].type).toBe('Remap')
 })
 
 it('reads a Python toolbox through its helpers without running it', async () => {

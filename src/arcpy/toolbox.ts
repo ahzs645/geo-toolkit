@@ -45,7 +45,6 @@ const typeNames: Record<string, string> = {
   GPMultiValue: 'Multiple Value',
   GPRasterDataLayer: 'Raster Data Layer',
   GPRecordSet: 'Record Set',
-  GPSAExtractValues: 'Extract Values',
   GPSQLExpression: 'SQL Expression',
   GPStringHidden: 'String Hidden',
   GPType: 'Any Value',
@@ -53,8 +52,10 @@ const typeNames: Record<string, string> = {
 function typeName(type: string) {
   const name = type.trim()
   if (Object.prototype.hasOwnProperty.call(typeNames, name)) return typeNames[name]
-  // GPFeatureLayer, DEFeatureClass. Toolboxes may also use the display name directly.
-  return /^(GP|DE)[A-Z]/.test(name) ? name.slice(2).replace(/([a-z])([A-Z])/g, '$1 $2') : name || 'String'
+  // GPFeatureLayer, DEFeatureClass, GPSARemap. Toolboxes may also use the display name directly.
+  return /^(GP|DE)[A-Z]/.test(name)
+    ? name.replace(/^(GPSA(?=[A-Z][a-z])|GP|DE)/, '').replace(/([a-z])([A-Z])/g, '$1 $2')
+    : name || 'String'
 }
 type Definition = {
   name: string
