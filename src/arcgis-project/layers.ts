@@ -46,6 +46,8 @@ export type ProjectLayer = Rows & {
   transparency: number
   /** `Multiply`, `Screen`…, where the layer is blended with those under it. */
   blend?: string
+  /** The same for how its features are blended with each other. */
+  featureBlend?: string
   selectable: boolean
   editable: boolean
   renderer?: ProjectRenderer
@@ -119,7 +121,9 @@ export function layerOf(id: string, cim: Cim, find: Lookup, folder: string, dept
   const inner = kind === 'group' ? layersOf(cim.layers, find, folder, depth + 1) : undefined
   // A raster's connection lies on the layer itself.
   const rows = rowsOf(cim, table ?? given({ dataConnection: cim.dataConnection ?? cim.serviceConnection }), id, folder)
-  const blend = [cim.blendingMode, cim.featureBlendingMode].map(text).find((mode) => mode && !/^(Alpha|Normal|None)$/.test(mode)) // prettier-ignore
+  const [blend, featureBlend] = [cim.blendingMode, cim.featureBlendingMode]
+    .map(text)
+    .map((mode) => (mode && !/^(Alpha|Normal|None)$/.test(mode) ? mode : undefined))
   const labels = labelsOf(cim.labelClasses)
   return given<ProjectLayer>({
     ...rows,
@@ -131,6 +135,7 @@ export function layerOf(id: string, cim: Cim, find: Lookup, folder: string, dept
     ...scalesOf(cim),
     transparency: transparencyOf(cim),
     blend,
+    featureBlend,
     selectable: flag(cim.selectable, kind === 'feature'),
     editable: flag(table?.editable),
     renderer: rendererOf(one(cim.renderer) ?? one(cim.colorizer)),

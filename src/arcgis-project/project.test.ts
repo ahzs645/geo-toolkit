@@ -65,7 +65,7 @@ const roads = {
   transparency: 40,
   minScale: 100000,
   maxScale: 0,
-  featureBlendingMode: 'Alpha',
+  featureBlendingMode: 'Screen',
   blendingMode: 'Multiply',
   labelVisibility: true,
   featureTable: {
@@ -142,6 +142,7 @@ describe('readArcgisProject', () => {
       transparency: 40,
       minScale: 100000,
       blend: 'Multiply',
+      featureBlend: 'Screen',
       displayField: 'NAME',
       editable: true,
       activeQuery: 'Main',
