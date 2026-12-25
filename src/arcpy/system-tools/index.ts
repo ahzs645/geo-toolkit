@@ -3,6 +3,7 @@ import { conversionTools } from './conversion.js'
 import { generalTools } from './general.js'
 import { overlayTools } from './overlay.js'
 import { rasterTools } from './raster.js'
+import { rasterDataTools } from './raster-data.js'
 import { systemSettings } from './settings.js'
 import { shapeTools } from './shapes.js'
 import { tableTools } from './tables.js'
@@ -13,6 +14,7 @@ export type * from './types.js'
 export { fieldMapFor, type LayerField } from './field-map.js'
 export { systemSettings }
 export { distanceUnits } from './shared.js'
+export { calculatorParts, rastersIn, type CalculatorPart } from './calculator.js'
 
 const byTitle = (a: SystemTool, b: SystemTool) => a.title.localeCompare(b.title)
 /** The common tools of ArcGIS Pro that the stand-in runs, by title: what a form has to ask for each. */
@@ -22,6 +24,7 @@ export const systemTools: readonly SystemTool[] = [
   ...generalTools,
   ...overlayTools,
   ...rasterTools,
+  ...rasterDataTools,
   ...shapeTools,
   ...tableTools,
 ].sort(byTitle)
@@ -87,8 +90,15 @@ function literal(p: ToolParameter, value: string | string[] | string[][] | null)
 }
 /** The run as Python, as ArcGIS Pro's "Copy Python Command" writes it. A setting that is not at its default goes round it. */
 export function toolPython(tool: SystemTool, values: ToolValues, settings: ToolSettings = {}) {
-  const lines = tool.params.filter((p) => !p.missing).map((p) => `    ${p.name}=${literal(p, sent(p, values))}`)
-  const call = `arcpy.${tool.call}(\n${lines.join(',\n')}\n)`
+  // Map algebra gives its raster back, and `save` keeps it. Only the tool's form has a place for it.
+  const saved = tool.call.startsWith('sa.')
+    ? tool.params.find((p) => p.output && p.type === 'Raster Dataset' && !p.optional)
+    : undefined
+  const lines = tool.params
+    .filter((p) => !p.missing && p !== saved)
+    .map((p) => `    ${p.name}=${literal(p, sent(p, values))}`)
+  const run = `arcpy.${tool.call}(\n${lines.join(',\n')}\n)`
+  const call = saved ? `${saved.name} = ${run}\n${saved.name}.save(${literal(saved, sent(saved, values))})` : run
   const set = Object.entries(settings).filter(([, value]) => value)
   if (!set.length) return call
   const written = ([name, value]: [string, string]) => {

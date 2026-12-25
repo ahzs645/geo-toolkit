@@ -19,6 +19,9 @@ export type ToolType =
   | 'Feature Layer'
   | 'Table View'
   | 'Raster Layer'
+  /** A raster, or one number for every cell. */
+  | 'Raster Layer; Constant'
+  | 'Raster Layer; Feature Layer'
   | 'Data Element'
   | 'Feature Class'
   | 'Table'
@@ -29,6 +32,12 @@ export type ToolType =
   | 'Field Mappings'
   | 'SQL Expression'
   | 'Calculator Expression'
+  /** Map algebra: rasters by their names in quotes, `rastersIn` finds them. */
+  | 'Raster Calculator Expression'
+  /** "0 10 1;10 90 2;NODATA NODATA": from, to and the new value, or a value and its new one. */
+  | 'Remap'
+  /** "Rectangle 3 3 CELL", "Circle 3 CELL", "Annulus 1 3 MAP". */
+  | 'Neighborhood'
   | 'Python Code'
   | 'Linear Unit'
   | 'Coordinate System'

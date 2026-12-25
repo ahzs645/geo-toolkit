@@ -460,8 +460,12 @@ serveTools({
   each parameter its name in Python, its label, type, default, choices, the parameters its fields come from, when it counts,
   and why a choice is not here (`missing`). One form can draw them all. `toolDefaults(tool)` is what it holds at first;
   `toolJob(tool, values, settings)` gives the parts of a job that run it, and `toolPython(…)` the same run as Python for
-  ArcGIS. Values are plain JSON. A new tool, such as another one on rasters, is one more declaration in
+  ArcGIS. Values are plain JSON. `systemSettings` declares the environments in the same way, and `fieldMapFor` fills in a
+  field map. For the Raster Calculator, `rastersIn(expression)` finds the names in quotes, whose rasters go with the job,
+  and `calculatorParts` lists the operators and tools to put in. A new tool is one more declaration in
   `src/arcpy/system-tools`; the tests run every tool with every choice its form offers.
+- **A geodatabase a script makes.** `withGeodatabases(files, made, write)` puts the feature classes a run made into the
+  geodatabase, or the ZIP of one, that it left among its files. The application writes the geodatabase itself.
 - **A live job.** With `live`, the run is meant for the project itself: `changes` says by row what became of each layer
   (values, shapes, selection, joins, deleted), for the application to apply, and nothing is said about copies. `values`
   has results that are not data, such as a count.

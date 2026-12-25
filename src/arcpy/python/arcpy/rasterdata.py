@@ -136,6 +136,22 @@ def simpler(shapes, cell):
     return list(shapely.coverage_simplify(shapes, cell))
 
 
+@tool("conversion.RasterToPoint")
+def RasterToPoint(in_raster, out_point_features, raster_field="Value"):
+    """A point in the middle of every cell with a value, row by row from the top left."""
+    r, v, f = viewed(in_raster)
+    X, Y = np.meshgrid(*f.centres())
+    known = ~np.isnan(v)
+    src = None if str(blank(raster_field) or "Value").upper() == "VALUE" else r.field(str(raster_field))
+    field = Field("grid_code", "Integer" if r.isInteger else "Single") if src is None or src.type in ("Integer", "SmallInteger") else src.copy()
+    if src is not None:
+        look = {row["Value"]: row[src.name] for row in r.rows.values()}
+    out = T.new(out_point_features, "Point", f.sr, [Field("pointid", "Integer"), field])
+    for n, (x, y, z) in enumerate(zip(X[known].tolist(), Y[known].tolist(), v[known].tolist()), 1):
+        out.add({"pointid": n, field.name: look[int(z)] if src is not None else int(z) if r.isInteger else z}, shapely.Point(x, y))
+    return T.Result(out.path)
+
+
 @tool("conversion.RasterToPolygon", "ddd.RasterToPolygon")
 def RasterToPolygon(in_raster, out_polygon_features, simplify="SIMPLIFY", raster_field="Value", create_multipart_features="SINGLE_OUTER_PART", max_vertices_per_feature=None):
     r, v, f = viewed(in_raster)

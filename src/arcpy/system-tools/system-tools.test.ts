@@ -7,8 +7,10 @@ import { installTools, type ToolPyodide } from '../worker.js'
 import type { Job, JobLayer, Outcome } from '../engine.js'
 import {
   applies,
+  calculatorParts,
   fieldMapFor,
   fieldMapText,
+  rastersIn,
   systemSettings,
   systemTool,
   systemTools,
@@ -38,9 +40,8 @@ describe('systemTools', () => {
       expect(new Set(names).size).toBe(names.length)
       // A raster tool of map algebra has no output in Python, but one in its form.
       const args = taken(call)
-      expect(
-        names.filter((name) => !args.includes(name) && !(call.startsWith('sa.') && name === 'out_raster')),
-      ).toEqual([])
+      const own = (p: ToolParameter) => call.startsWith('sa.') && p.output && !p.optional
+      expect(tool.params.filter((p) => !p.missing && !own(p) && !args.includes(p.name)).map((p) => p.name)).toEqual([])
       for (const p of tool.params) {
         for (const from of [...(p.from ?? []), ...(p.when ? [p.when.name] : [])]) expect(names).toContain(from)
         if (p.choices && p.default !== undefined)
@@ -79,6 +80,33 @@ describe('systemTools', () => {
     expect(toolPython(table, { statistics_fields: [['POP', 'SUM']], case_field: ['A', 'B'] })).toContain(
       'statistics_fields=[["POP", "SUM"]],\n    case_field="A;B"',
     )
+  })
+  it('writes map algebra that ArcGIS runs as well', () => {
+    const slope = systemTool('sa.Slope')!
+    expect(toolPython(slope, { in_raster: 'dem', out_raster: 'steep', z_factor: '1' }, { mask: 'area' })).toBe(
+      `with arcpy.EnvManager(mask="area"):
+    out_raster = arcpy.sa.Slope(
+        in_raster="dem",
+        output_measurement=None,
+        z_factor=1,
+        method=None
+    )
+    out_raster.save("steep")`,
+    )
+    expect(toolPython(systemTool('sa.ZonalStatisticsAsTable')!, { out_table: 'sums' })).toMatch(
+      /^arcpy\.sa\.ZonalStatisticsAsTable\(/,
+    )
+  })
+  it('finds the rasters of an expression', () => {
+    expect(rastersIn(`Con("slope" <= 10, "my dem", "slope") + Con("dem", 1, 0, 'VALUE > 5')`)).toEqual([
+      'slope',
+      'my dem',
+      'dem',
+      'VALUE > 5',
+    ])
+    for (const { items } of calculatorParts)
+      for (const { label } of items.filter((i) => i.tool))
+        expect(supported.tools).toContain('sa.' + label.toLowerCase())
   })
   it('leaves out what does not count', () => {
     const near = systemTool('analysis.SpatialJoin')!
@@ -226,7 +254,11 @@ const ofShape = (tool: SystemTool, choice: string) =>
       : 'Areas'
 function filled(tool: SystemTool, first: string): ToolValues {
   const values = toolDefaults(tool)
-  const inputs = tool.params.filter((p) => /Layer|View|Element/.test(p.type) && !p.optional)
+  for (const p of tool.params)
+    if (/^Raster Layer(; Constant)?$/.test(p.type)) values[p.name] = p.optional ? '' : 'Classes'
+  const inputs = tool.params.filter(
+    (p) => /Layer|View|Element/.test(p.type) && !p.optional && !/^Raster Layer(; Constant)?$/.test(p.type),
+  )
   inputs.forEach((p, i) => {
     const name = p.geometry?.[0] === 'Point' ? 'Points' : i && first !== 'Points' ? 'Zones' : first
     values[p.name] = p.multiple
@@ -236,6 +268,7 @@ function filled(tool: SystemTool, first: string): ToolValues {
       : name
   })
   for (const p of tool.params) {
+    if (p.name === 'in_template_dataset') values[p.name] = 'Zones'
     if (p.name in values || (p.optional && p.type !== 'Value Table')) continue
     const field = p.numbers || p.type === 'Calculator Expression' ? 'VOL' : 'KIND'
     if (p.output) values[p.name] = 'made'
@@ -245,6 +278,10 @@ function filled(tool: SystemTool, first: string): ToolValues {
     else if (p.type === 'Linear Unit') values[p.name] = '20 Meters'
     else if (p.type === 'Coordinate System') values[p.name] = '3005'
     else if (p.type === 'Workspace') values[p.name] = 'project.gdb'
+    else if (p.type === 'Long') values[p.name] = '2'
+    else if (p.type === 'Remap') values[p.name] = '1 5;2 7'
+    else if (p.type === 'Raster Calculator Expression') values[p.name] = 'Con("Classes" > 1, "Classes" * 2)'
+    else if (p.type === 'SQL Expression') values[p.name] = 'VALUE > 1'
     else if (p.type === 'Double') values[p.name] = p.multiple ? ['10', '20'] : '10'
     else if (p.type === 'Calculator Expression') values[p.name] = '1'
     else if (p.type === 'String') values[p.name] = 'NEW'
@@ -293,7 +330,13 @@ it.skipIf(!online)(
     const run = py.pyimport('run')
     const failed: string[] = []
     let count = 0
-    for (const tool of systemTools.filter((t) => !t.params.some((p) => p.type === 'Raster Layer'))) {
+    // 40 by 30 cells of 5 m on the areas, 1 in the west and 2 in the east.
+    const data = py.runPython(`
+import base64
+from arcpy import raster
+base64.b64encode(raster.geotiff(raster.load("Classes", ([[1] * 20 + [2] * 20] * 30, ${x}, ${y}, 5), 3005))).decode()`) as string
+    for (const tool of systemTools) {
+      const onCells = tool.params.some((p) => /Raster/.test(p.type))
       for (const [name, pick] of [['as it opens', {}] as [string, ToolValues], ...picks(tool)]) {
         if (other(tool, name)) continue
         const values = {
@@ -306,6 +349,7 @@ it.skipIf(!online)(
           files: {},
           epsg: 3005,
           layers: [areas, zones, lines, paths, points, rows],
+          ...(onCells ? { rasters: [{ name: 'Classes', data }], grids: true } : {}),
           ...toolJob(tool, values),
         }
         const outcome = JSON.parse(run.start(JSON.stringify(job), () => {})) as Outcome
@@ -315,7 +359,7 @@ it.skipIf(!online)(
     }
     run.destroy()
     expect(failed).toEqual([])
-    expect(count).toBeGreaterThan(250)
+    expect(count).toBeGreaterThan(400)
   },
   600_000,
 )
