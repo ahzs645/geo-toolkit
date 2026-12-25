@@ -325,7 +325,7 @@ def schema(template):
     return [f.copy() for t in listed(template) for f in find(t)[0].fields] if template else []
 
 
-@tool("management.CreateFeatureclass", fixed={**GRIDS, "has_m": ("FALSE",), "has_z": ("FALSE",), "oid_type": ("32_BIT", "SAME_AS_TEMPLATE")})
+@tool("management.CreateFeatureclass", fixed={**GRIDS, "has_m": ("FALSE", "SAME_AS_TEMPLATE"), "has_z": ("FALSE", "SAME_AS_TEMPLATE"), "oid_type": ("32_BIT", "SAME_AS_TEMPLATE")})
 def CreateFeatureclass(out_path, out_name, geometry_type="POLYGON", template=None, has_m="DISABLED", has_z="DISABLED", spatial_reference=None, config_keyword=None, spatial_grid_1=None, spatial_grid_2=None, spatial_grid_3=None, out_alias=None, oid_type=None):
     if str(geometry_type).upper() not in KINDS:
         raise Unsupported("feature classes of type " + str(geometry_type))

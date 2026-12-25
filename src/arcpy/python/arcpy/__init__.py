@@ -4,12 +4,15 @@ Written from the published reference and built on Shapely and PROJ. It holds no 
 script with a message that names the call, instead of a result that looks right.
 """
 import contextlib as _contextlib
-import sys as _sys
+import glob  # noqa: F401  (scripts use arcpy.glob and arcpy.sys, which ArcGIS's arcpy imports for itself)
+import math as _math
+import sys
+import sys as _sys  # noqa: F811
 import types as _types
 
 import shapely as _shapely
 
-from . import analysis as _a, core as _c, database as _b, formats as _f, functions as _fn, heights as _h, legacy as _l, management as _m, modeltools as _mt, openproject as _o, proximity as _p, raster as _r, rasterdata as _d, smooth as _s, spatial as _sa, topo as _tp, views as _v, weighted as _w  # noqa: F401  (each registers its tools)
+from . import analysis as _a, arrays as _ar, core as _c, database as _b, formats as _f, functions as _fn, heights as _h, legacy as _l, management as _m, modeltools as _mt, openproject as _o, proximity as _p, raster as _r, rasterdata as _d, smooth as _s, spatial as _sa, topo as _tp, views as _v, weighted as _w, workspace as _ws  # noqa: F401  (each registers its tools)
 from .app import APP as _APP
 from .core import FieldInfo, FieldMap, FieldMappings, Result
 from .data import (Array, Dataset as _Dataset, Extent, Field, Geometry, KIND as _KIND, Layer as _Layer, Multipoint, Point, PointGeometry, Polygon, Polyline, SpatialReference, lacking as _lacking,
@@ -25,11 +28,11 @@ __all__ = """
 AddError AddFieldDelimiters AddIDMessage AddMessage AddReturnMessage AddWarning Array AsShape CheckExtension CheckInExtension CheckOutExtension CheckProduct ClearEnvironment
 CreateScratchName CreateUniqueName Describe EnvManager ExecuteError ExecuteWarning Exists Extent Field FieldInfo FieldMap FieldMappings FromWKT Geometry GetArgumentCount GetInstallInfo GetMaxSeverity
 GetMessage GetMessageCount GetMessages GetParameter GetParameterAsText GetParameterInfo GetSeverity InsertCursor ListDatasets ListEnvironments ListFeatureClasses ListFields ListIndexes ListRasters
-ListTables ListTransformations Multipoint NumPyArrayToRaster Parameter ParseFieldName ParseTableName Point PointGeometry Polygon Polyline ProductInfo Raster RasterToNumPyArray RefreshActiveView RefreshCatalog RefreshTOC ResetEnvironments
-ResetProgressor SearchCursor SetParameter SetParameterAsText SetParameterSymbology SetProgressor SetProgressorLabel SetProgressorPosition SpatialReference UpdateCursor ValidateFieldName ValidateTableName ValueTable env da
-analysis management conversion cartography edit ddd sa lr stats mp mapping metadata ia gp
+ListTables ListTransformations ListWorkspaces Multipoint NumPyArrayToRaster Parameter ParseFieldName ParseTableName Point PointGeometry Polygon Polyline ProductInfo Raster RasterToNumPyArray RefreshActiveView RefreshCatalog RefreshTOC ResetEnvironments
+ResetProgressor SearchCursor SetParameter SetParameterAsText SetParameterSymbology SetProgressor SetProgressorLabel SetProgressorPosition SpatialReference TestSchemaLock UpdateCursor ValidateFieldName ValidateTableName ValueTable env da glob sys
+analysis management conversion cartography edit ddd sa lr stats mp metadata ia gp
 """.split()
-_DA = "Describe Editor InsertCursor ListDatabaseSequences ListDomains SearchCursor UpdateCursor Walk".split()
+_DA = "Describe Editor ExtendTable FeatureClassToNumPyArray InsertCursor ListDatabaseSequences ListDomains NumPyArrayToFeatureClass NumPyArrayToTable SearchCursor TableToNumPyArray UpdateCursor Walk".split()
 _EXTENSIONS = {"spatial": "sa", "3d": "ddd", "imageanalyst": "ia"}
 _SUFFIX = {"3d": "ddd", **{n: n for n in "analysis management conversion cartography edit ddd sa lr stats ia server da".split()}}
 
@@ -41,10 +44,12 @@ def _missing(name):
 
 
 class _Toolbox(_types.ModuleType):
+    besides = ()  # what `from arcpy.sa import *` brings that is no tool
+
     @property
     def __all__(self):
         head = self.__name__.partition(".")[2] + "."
-        return [n[len(head):] for n in _c.NAMES if n.startswith(head)]
+        return [*self.besides, *(n[len(head):] for n in _c.NAMES if n.startswith(head))]
 
     def __getattr__(self, name):
         if name.startswith("__"):
@@ -53,8 +58,11 @@ class _Toolbox(_types.ModuleType):
         return _c.TOOLS.get("%s.%s" % (box, name.lower())) or _missing("%s.%s" % (box, name))
 
 
-for _n in ("analysis", "management", "conversion", "cartography", "edit", "ddd", "sa", "lr", "stats", "mp", "mapping", "metadata", "ia"):
+for _n in ("analysis", "management", "conversion", "cartography", "edit", "ddd", "sa", "lr", "stats", "mp", "metadata", "ia"):
     globals()[_n] = _sys.modules["arcpy." + _n] = _Toolbox("arcpy." + _n)
+# Published scripts have only `from arcpy.sa import *` and go on to use arcpy, sys and math, so that brings these too.
+for _n in (sa, ia):  # noqa: F821
+    _n.arcpy, _n.sys, _n.math, _n.besides = _sys.modules[__name__], _sys, _math, ("arcpy", "sys", "math")
 
 
 def _tool(name):
@@ -66,6 +74,8 @@ def _tool(name):
 def __getattr__(name):
     if name.startswith("__"):
         raise AttributeError(name)
+    if name == "mapping":  # ArcGIS Pro lacks it as well, and scripts for both find out which they are in by that
+        raise AttributeError("module 'arcpy' has no attribute 'mapping'. Only ArcMap has arcpy.mapping; ArcGIS Pro has arcpy.mp.")
     return _tool(name)
 
 
@@ -207,6 +217,9 @@ def Walk(top, topdown=True, onerror=None, followlinks=False, datatype=None, type
     yield from out if topdown else reversed(out)
 
 
+from .arrays import ExtendTable, FeatureClassToNumPyArray, NumPyArrayToFeatureClass, NumPyArrayToTable, TableToNumPyArray  # noqa: E402,F401
+
+
 def ListDomains(workspace=None): return []  # layers here carry no domains
 def ListDatabaseSequences(workspace=None): return []
 
@@ -215,7 +228,7 @@ def _told(d):
     """What `da.Describe` gives: a dictionary of the same properties, with the fields and anything inside it as they are."""
     out = {}
     for name in {*dir(d), *(d.OF_RASTER if isinstance(d, _RasterDescription) else ())}:
-        if name.startswith("_") or name in ("OF_RASTER", "layer", "dataElement", "featureClass", "table"):
+        if name.startswith("_") or name in ("MORE", "OF_RASTER", "layer", "dataElement", "featureClass", "table"):
             continue
         value = getattr(d, name)
         if not callable(value):
@@ -259,7 +272,16 @@ def ListTransformations(from_sr, to_sr, extent=None, vertical=None):
 # --- describing
 
 
-class _Description:
+class _Described:
+    """Scripts write the properties of Describe in any case: `Describe(x).SpatialReference`."""
+
+    def __getattr__(self, name):
+        same = None if name.startswith("_") else next((n for n in (*vars(self), *dir(type(self)), *self.MORE) if n.lower() == name.lower() and n != name), None)
+        return getattr(self, same) if same else _lacking("Describe", name)
+    MORE = ()
+
+
+class _Description(_Described):
     def __init__(self, item):
         d, ids = _c.find(item)
         layer = _c.layer_of(item)
@@ -287,11 +309,8 @@ class _Description:
             shapes = [d.rows[i]["SHAPE"] for i in d.rows if d.rows[i]["SHAPE"] is not None]
             self.extent = Extent(*(map(float, _shapely.total_bounds(shapes)) if shapes else (float("nan"),) * 4), d.sr)
 
-    def __getattr__(self, name):
-        return _lacking("Describe", name)
 
-
-class _Place:
+class _Place(_Described):
     def __init__(self, path):
         text = str(path).replace("\\", "/").rstrip("/")
         self.path, _, self.name = text.rpartition("/")
@@ -299,13 +318,11 @@ class _Place:
         sr = _state.places.get(_c.key(path).lower())
         self.dataType = "FeatureDataset" if sr else "Workspace" if self.name.lower().endswith((".gdb", ".sde")) or self.name.lower() in ("memory", "in_memory") else "Folder"
         self.workspaceType, self.workspaceFactoryProgID = "LocalDatabase" if self.dataType == "Workspace" else "FileSystem", ""
+        self.extension = self.name.rpartition(".")[2] if "." in self.name and self.dataType != "FeatureDataset" else ""
         if sr:
             head = _inside(path)
             self.spatialReference, self.datasetType = sr, "FeatureDataset"
             self.children = [_Description(d) for k, d in _state.data.items() if k.startswith(head)]
-
-    def __getattr__(self, name):
-        return _lacking("Describe", name)
 
 
 def _is_place(item):
@@ -315,11 +332,12 @@ def _is_place(item):
     return k in _state.places or str(item).replace("\\", "/").rstrip("/").lower() in _state.places
 
 
-class _RasterDescription:
+class _RasterDescription(_Described):
     """A raster and its one band."""
     dataType = property(lambda s: "RasterLayer" if s._layer else "RasterDataset")
     datasetType, extension, sensorType, permanent = "RasterDataset", "", "", True
     OF_RASTER = ("extent", "spatialReference", "meanCellWidth", "meanCellHeight", "height", "width", "pixelType", "isInteger", "noDataValue", "bandCount", "format", "compressionType")
+    MORE = ("fields", "hasOID", "OIDFieldName", *OF_RASTER)
 
     def __init__(self, item):
         self._r, self._layer = _r.ras(item), _c.layer_of(item)
@@ -333,7 +351,7 @@ class _RasterDescription:
             return self._r.all_fields() if name == "fields" else whole if name == "hasOID" else "OBJECTID" if whole else ""
         if name in self.OF_RASTER:
             return getattr(self._r, name)
-        return _lacking("Describe", name)
+        return super().__getattr__(name)
 
 
 def Describe(value, datatype=None):
@@ -369,6 +387,23 @@ def ListFeatureClasses(wild_card=None, feature_type=None, feature_dataset=None):
 
 def ListTables(wild_card=None, table_type=None): return [d.name for d in _listed(False, wild_card)]
 def ListIndexes(dataset, wild_card=None): return []
+
+
+def ListWorkspaces(wild_card=None, workspace_type="All"):
+    """The geodatabases and folders in the workspace, by their paths."""
+    kind = str(workspace_type or "All").upper()
+    if kind not in ("ALL", "FILEGDB", "FOLDER"):
+        return []
+    head = str(env.workspace or "").replace("\\", "/").rstrip("/") + "/"
+    found = [k for k, sr in _state.places.items() if sr is None and k.startswith(head.lower()) and "/" not in k[len(head):]]
+    return [head + k[len(head):] for k in found if kind in ("ALL", "FILEGDB" if k.endswith(".gdb") else "FOLDER") and _matches(k[len(head):], wild_card)]
+
+
+def TestSchemaLock(dataset):
+    """Nobody else has a run's data open."""
+    return Exists(dataset)
+
+
 def ListEnvironments(wild_card=None): return [k for k in env.__dict__ if _matches(k, wild_card)]
 
 

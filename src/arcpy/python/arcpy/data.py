@@ -140,6 +140,24 @@ class Extent:
     def polygon(self):
         return wrap(shapely.box(self.XMin, self.YMin, self.XMax, self.YMax), self.spatialReference)
 
+    def projectAs(self, spatial_reference, transformation_name=None):
+        """The box round this one in another system. Its sides bend there, so points along them are projected too."""
+        if transformation_name:
+            raise Unsupported("projectAs with the transformation " + str(transformation_name))
+        sr = SpatialReference(spatial_reference)
+        side = max(self.width, self.height) / 50
+        box = shapely.box(self.XMin, self.YMin, self.XMax, self.YMax)
+        return Extent(*map(float, _to(shapely.segmentize(box, side) if side else box, self.spatialReference, sr.crs).bounds), sr)
+
+    def _of(self, other): return other.polygon if isinstance(other, Extent) else other
+    def contains(self, other): return self.polygon.contains(self._of(other))
+    def within(self, other): return self.polygon.within(self._of(other))
+    def disjoint(self, other): return self.polygon.disjoint(self._of(other))
+    def overlaps(self, other): return self.polygon.overlaps(self._of(other))
+    def touches(self, other): return self.polygon.touches(self._of(other))
+    def crosses(self, other): return self.polygon.crosses(self._of(other))
+    def equals(self, other): return self.polygon.equals(self._of(other))
+
     def __str__(self):
         return "%s %s %s %s" % (self.XMin, self.YMin, self.XMax, self.YMax)
 

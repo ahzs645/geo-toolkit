@@ -1,9 +1,12 @@
 """Runs one tool of a toolbox, or the steps of a model, on the project's layers and gives back what it made."""
 import base64
+import importlib.abc
+import importlib.machinery
 import inspect
 import itertools
 import json
 import linecache
+import math
 import os
 import re
 import shutil
@@ -278,10 +281,14 @@ def dump_raster(d, edited):
     """A raster for the page: a GeoTIFF, what to say about it, and the attribute table of whole numbers with few values."""
     f, table = d.frame, []
     if d.isInteger and (d.table or len(raster.np.unique(d.v[d.known])) <= 1000):
-        table = [{"type": "Feature", "id": i, "properties": {k: v for k, v in row.items() if k != "SHAPE"}, "geometry": None} for i, row in d.rows.items()]
+        table = [{"type": "Feature", "id": i, "properties": values, "geometry": None} for i, values in zip(d.rows, passed_on(d))]
+    low, high = d.minimum, d.maximum
+    if not all(v is None or math.isfinite(v) for v in (low, high)):
+        cells = d.v[np.isfinite(d.v)]
+        low, high = (float(cells.min()), float(cells.max())) if cells.size else (None, None)
     return {"name": re.sub(r"(?i)\.(tiff?|img|asc|png|jpe?g|bil)$", "", d.name), "shape": "Raster", "epsg": 4326, "crs": d.sr.crs.name if d.sr and d.sr.crs else "", "edited": edited,
             "fields": [{"name": x.name, "type": x.type, "length": x.length} for x in d.fields] if table else [], "features": table, **spelled(d.sr),
-            "raster": {"width": f.cols, "height": f.rows, "cellX": f.cx, "cellY": f.cy, "low": d.minimum, "high": d.maximum, "whole": d.isInteger, "data": base64.b64encode(raster.geotiff(d)).decode("ascii")}}
+            "raster": {"width": f.cols, "height": f.rows, "cellX": f.cx, "cellY": f.cy, "low": low, "high": high, "whole": d.isInteger, "data": base64.b64encode(raster.geotiff(d)).decode("ascii")}}
 
 
 def wkt_of(d, own):
@@ -298,6 +305,23 @@ def spelled(sr):
         return {}
 
 
+def passed_on(d):
+    """The rows of a dataset as JSON has them. It has no infinity and no "not a number", so such a value goes on as null."""
+    lost, out = {}, []
+    for row in d.rows.values():
+        values = {}
+        for k, v in row.items():
+            if k == "SHAPE":
+                continue
+            if isinstance(v, float) and not math.isfinite(v):
+                lost[k], v = lost.get(k, 0) + 1, None
+            values[k] = v if isinstance(v, (int, float, str, type(None))) else v.isoformat() if hasattr(v, "isoformat") else str(v)
+        out.append(values)
+    for k, n in lost.items():
+        state.say(1, "%s: %d %s of the field %s %s infinite or not a number, and shown as <Null>." % (d.name, n, "value" if n == 1 else "values", k, "is" if n == 1 else "are"))
+    return out
+
+
 def dump(d, edited=False, shapes=True):
     """A dataset for the page: BC Albers stays as it is, everything else goes to longitude and latitude."""
     if getattr(d, "raster", False):
@@ -309,8 +333,7 @@ def dump(d, edited=False, shapes=True):
         if not d.sr or not d.sr.crs:
             raise arcpy.ExecuteError("%s has no coordinate system, so it cannot be placed on the map." % d.name)
         placed = _to(placed, d.sr, SpatialReference(4326).crs)
-    for (i, row), g in zip(d.rows.items(), placed):
-        values = {k: v if isinstance(v, (int, float, str, type(None))) else v.isoformat() if hasattr(v, "isoformat") else str(v) for k, v in row.items() if k != "SHAPE"}
+    for i, values, g in zip(d.rows, passed_on(d), placed):
         rows.append({"type": "Feature", "id": i, "properties": values, "geometry": crossing.tell(g) if g is not None else None})
     return {"name": re.sub(r"(?i)\.(shp|dbf)$", "", d.name), "shape": d.shape, "epsg": 3005 if own else 4326, "crs": d.sr.crs.name if d.sr and d.sr.crs else "", **wkt_of(d, own), "edited": edited,
             "fields": [{"name": f.name, "type": f.type, "length": f.length} for f in d.fields], "features": rows}
@@ -419,6 +442,19 @@ def script(job, folder):
         exec(code, module.__dict__)
     finally:
         sys.modules["__main__"] = before
+
+
+class Elsewhere(importlib.abc.MetaPathFinder):
+    """Modules of the import that do not lie beside the script. A toolbox's validation code puts their folder on sys.path
+    in ArcGIS, and a run has none of that, so a name nothing else has is looked for in the whole import."""
+
+    def __init__(self, folder): self.folder = folder
+
+    def find_spec(self, name, path=None, target=None):
+        if path is not None:
+            return None
+        found = [at for at, folders, files in os.walk(self.folder) if name + ".py" in files or name in folders and any(f.endswith(".py") for f in os.listdir(os.path.join(at, name)))]
+        return importlib.machinery.PathFinder.find_spec(name, [min(found, key=len)]) if found else None
 
 
 INLINE = {"scratchgdb": "scratch/scratch.gdb", "scratchfolder": "scratch", "scratchworkspace": "scratch/scratch.gdb"}
@@ -585,6 +621,7 @@ def start(job, listen=None, shapes=None):
         os.makedirs(os.path.join(main_folder, place), exist_ok=True)
     modules, paths, argv, stdout = set(sys.modules), list(sys.path), sys.argv, sys.stdout
     before = {(path := os.path.join(at, f)): (os.stat(path).st_mtime_ns, os.stat(path).st_size) for at, _, names in os.walk(folder) for f in names}
+    elsewhere = Elsewhere(folder)
     ok, shown, inputs, outputs, files, values, before_run = True, [], [], [], [], [], None
     try:
         if wrong:
@@ -608,6 +645,7 @@ def start(job, listen=None, shapes=None):
         dataset_of(job["params"])
         inputs = [(*i[:4], i[1].path) for i in inputs]
         sys.path.insert(0, main_folder)
+        sys.meta_path.append(elsewhere)
         os.chdir(main_folder)
         connections_of(job["params"])
         sys.stdout = _Print()
@@ -646,6 +684,8 @@ def start(job, listen=None, shapes=None):
     finally:
         sys.stdout, sys.argv = stdout, argv
         sys.path[:] = paths
+        if elsewhere in sys.meta_path:
+            sys.meta_path.remove(elsewhere)
         os.chdir(home)
         for n in set(sys.modules) - modules:
             if (getattr(sys.modules[n], "__file__", None) or "").startswith(folder):

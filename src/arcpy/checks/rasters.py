@@ -308,6 +308,14 @@ def expressions():
     grid("a", A), grid("f", F)
     arcpy.gp.RasterCalculator_sa('Con(IsNull("f"), 0, "a" * 2)', "r1")
     ok("RasterCalculator", same(cells("r1"), np.where(np.isnan(F), 0, A * 2)))
+    # The function of arcpy.sa takes a list of rasters and a name for each.
+    ok("RasterCalculator with names", same(RasterCalculator(["a", "f"], ["x", "y"], "x * y + 1").nan(), A * F + 1))
+    ok("RasterCalculator, one raster", same(RasterCalculator(["a"], ["x"], "(x / 4) * 100").nan(), A * 25))
+    # On another grid: 20 m cells that start 10 m to the right of a's 10 m cells.
+    grid("wide", np.array([[1.0, 2.0], [3.0, 4.0]]), cell=20, x=10)
+    first = RasterCalculator(["a", "wide"], ["x", "y"], "x + y")
+    ok("the first one's grid", (first.meanCellWidth, first.width) == (10, A.shape[1]) and np.isnan(first.nan()[:, 0]).all(), first.nan())
+    ok("the last one's", RasterCalculator(["a", "wide"], ["x", "y"], "y * 1", "LastOf", "LastOf").meanCellWidth == 20)
     arcpy.gp.SingleOutputMapAlgebra_sa("INT(([a] * 3.5) DIV 2)", "r2")
     ok("the old map algebra", same(cells("r2"), np.trunc(A * 1.75)))
     ok("which cuts whole numbers", same(SingleOutputMapAlgebra("[a] DIV 2").nan(), A // 2) and same(SingleOutputMapAlgebra("SQR(SIN([a] DIV 57.29577951))").nan(), np.sin(np.radians(A)) ** 2, 1e-6))

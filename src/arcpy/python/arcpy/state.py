@@ -72,6 +72,13 @@ class Env:
     def check(self):
         for name, fine in FIXED.items():
             value = self.__dict__[name]
+            if name == "XYTolerance" and value is not None and re.fullmatch(r"\s*\d*\.?\d+(e-?\d+)?\s*([a-z][a-z ]*)?", str(value), re.I):
+                # Nothing here snaps together, so it is said once. The overlays weigh it as their own cluster tolerance.
+                if float(re.match(r"[\s\d.]+(?:[eE]-?\d+)?", str(value))[0]):
+                    text = "arcpy.env.XYTolerance = %s was not applied: points and edges closer than that are not snapped together here." % value
+                    if (1, text) not in state.messages:
+                        state.say(1, text)
+                continue
             if value is not None and str(value).upper() not in fine:
                 raise Unsupported("the setting arcpy.env.%s = %s" % (name, value))
 

@@ -758,6 +758,48 @@ def Visibility(in_raster, in_observer_features, out_agl_raster=None, analysis_ty
 # --- expressions
 
 
+def _calculated(rasters, input_names=None, expression=None, extent_type="FirstOf", cellsize_type="FirstOf"):
+    """Map algebra on a list of rasters, each under a name of its own. The tool with a path for its output is below."""
+    if expression is None:
+        return RasterCalculator(rasters)
+    items, names = [Raster(ras(r)) for r in (T.listed(rasters) if isinstance(rasters, (list, tuple, str)) else [rasters])], T.listed(input_names)
+    if len(items) != len(names):
+        raise ExecuteError("RasterCalculator has %d rasters and %d names." % (len(items), len(names)))
+    first, frames = items[0].frame, [r.frame for r in items]
+    where, size = chosen(extent_type, "FIRSTOF"), chosen(cellsize_type, "FIRSTOF")
+    sizes = [(f.cx + f.cy) / 2 for f in frames]
+    if where not in ("FIRSTOF", "INTERSECTIONOF", "UNIONOF", "LASTOF") or size not in ("FIRSTOF", "MINOF", "MAXOF", "MEANOF", "LASTOF"):
+        cannot("RasterCalculator with %s and %s" % (extent_type, cellsize_type))
+    if all(first.same(f) for f in frames):
+        return _worked_out(expression, dict(zip(names, items)))
+    boxes = np.array([moved_box(f.box, f.sr, first.sr) for f in frames])
+    box = {"FIRSTOF": boxes[0], "LASTOF": boxes[-1], "UNIONOF": [*boxes[:, :2].min(0), *boxes[:, 2:].max(0)], "INTERSECTIONOF": [*boxes[:, :2].max(0), *boxes[:, 2:].min(0)]}[where]
+    if box[0] >= box[2] or box[1] >= box[3]:
+        raise ExecuteError("The rasters of RasterCalculator do not overlap.")
+    settings = {"extent": Extent(*map(float, box), first.sr), "cellSize": {"FIRSTOF": sizes[0], "LASTOF": sizes[-1], "MINOF": min(sizes), "MAXOF": max(sizes), "MEANOF": sum(sizes) / len(sizes)}[size], "snapRaster": items[-1 if where == "LASTOF" else 0]}
+    before = {k: getattr(env, k) for k in settings}
+    try:
+        for k, v in settings.items():
+            setattr(env, k, v)
+        return _worked_out(expression, dict(zip(names, items)))
+    finally:
+        for k, v in before.items():
+            setattr(env, k, v)
+
+
+def _worked_out(expression, names):
+    space = {n[3:]: T.TOOLS[n.lower()] for n in T.NAMES if n.startswith("sa.")}
+    space.update(names, math=math)
+    try:
+        code = compile(str(expression).strip(), "expression", "eval")
+    except SyntaxError as e:
+        raise ExecuteError("ERROR 000539: Invalid expression: %s" % e.msg)
+    got = eval(code, space)
+    if not isinstance(got, Raster):
+        raise ExecuteError("ERROR 000539: The expression does not give a raster.")
+    return got
+
+
 @gives(1, out="output_raster")
 def RasterCalculator(expression):
     """The Python expression of the tool; a raster's name stands in quotes."""
@@ -769,16 +811,10 @@ def RasterCalculator(expression):
         items.append(Raster(r))
         return "_r[%d]" % (len(items) - 1)
     text = re.sub(r"""(["'])(.*?)\1""", stand, text)
-    space = {n[3:]: T.TOOLS[n.lower()] for n in T.NAMES if n.startswith("sa.")}
-    space.update(_r=items, math=math)
-    try:
-        code = compile(text.strip(), "expression", "eval")
-    except SyntaxError as e:
-        raise ExecuteError("ERROR 000539: Invalid expression: %s" % e.msg)
-    got = eval(code, space)
-    if not isinstance(got, Raster):
-        raise ExecuteError("ERROR 000539: The expression does not give a raster.")
-    return got
+    return _worked_out(text, {"_r": items})
+
+
+tool("sa.RasterCalculator", "ia.RasterCalculator")(_calculated)
 
 
 _GRID = {"SQR": "Square", "SQRT": "SquareRoot", "SIN": "Sin", "COS": "Cos", "TAN": "Tan", "ASIN": "ASin", "ACOS": "ACos", "ATAN": "ATan", "ATAN2": "ATan2", "INT": "Int", "FLOAT": "Float", "ABS": "Abs", "EXP": "Exp", "LN": "Ln", "LOG10": "Log10",

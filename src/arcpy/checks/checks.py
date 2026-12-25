@@ -20,6 +20,7 @@ import calls  # noqa: E402
 import directs  # noqa: E402
 import habits  # noqa: E402
 import large  # noqa: E402
+import published  # noqa: E402
 import run  # noqa: E402
 
 CHECKS = []
@@ -291,7 +292,7 @@ def coordinate_systems():
 def what_is_not_there_stops_by_name():
     fails('arcpy.sa.CostDistance("dem", "cost")', "arcpy.sa.CostDistance")
     fails('arcpy.Clip_management("dem", "0 0 1 1", "out")', "ERROR 000732: Raster dem")  # the raster tool, not the overlay
-    fails('arcpy.env.XYTolerance = "1 Meters"\narcpy.management.CopyFeatures("Plots", "p")', "arcpy.env.XYTolerance")
+    fails('arcpy.env.XYResolution = "1 Meters"\narcpy.management.CopyFeatures("Plots", "p")', "arcpy.env.XYResolution")
     fails('arcpy.env.nonsense = 1', "arcpy.env.nonsense")
     fails('arcpy.analysis.Buffer("Road", "b", "1 Meters", "LEFT")', "line_side = LEFT")
     fails('arcpy.analysis.Clip("Road", "Zone", "b", "5 Meters")', "cluster_tolerance")
@@ -555,7 +556,7 @@ arcpy.management.DeleteRows("TREES.NOTES")
 
 
 bad = 0
-CHECKS += calls.CHECKS + directs.CHECKS + habits.CHECKS + large.CHECKS
+CHECKS += calls.CHECKS + directs.CHECKS + habits.CHECKS + large.CHECKS + published.CHECKS
 if importlib.util.find_spec("scipy") and importlib.util.find_spec("rasterio"):
     import functions
     import grids

@@ -6,7 +6,7 @@ from shapely.geometry import Point as SPoint
 from .core import Result, choice, edit, find, flag, inside, kept, layers_of, listed, mapped, mappings, merged, names_of, new, pairs, shapes, summarise, table_of, tool, values, windowed, working
 from .data import AREAS, DIMENSION, UNITS, Field, SpatialReference, _to, length_of, only, outline, unit
 from .parts import Beside, common, showing, without
-from .state import ExecuteError, Unsupported, state
+from .state import ExecuteError, Unsupported, env, state
 
 SMALL = 0.01  # the share of its areas or lengths that a cluster tolerance may move to count as small (tolerated)
 MULTI = {0: "Multipoint", 1: "Polyline", 2: "Polygon"}
@@ -17,7 +17,10 @@ def tolerated(tolerance, inputs, sr):
     """Lets a cluster tolerance pass that is small against the data, and says that nothing was snapped together; the tools
     here snap nothing. Within a tolerance t an edge moves by t at most, so areas change by less than perimeter x t, and a
     line by less than t at each end. It is small when that stays under SMALL, 1 %, of the areas and of the lengths of every
-    input. Between two layers of lines or points it decides which of them meet at all, however small it is: none passes."""
+    input. Between two layers of lines or points it decides which of them meet at all, however small it is: none passes.
+    arcpy.env.XYTolerance takes its place where a tool is given none."""
+    if tolerance is None and env.XYTolerance not in (None, ""):
+        tolerance = env.XYTolerance
     if tolerance is None or not length_of(tolerance if isinstance(tolerance, (int, float)) else str(tolerance).split()[0], sr):
         return
     t = length_of(tolerance, sr)

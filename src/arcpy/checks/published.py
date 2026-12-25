@@ -1,0 +1,117 @@
+"""Checks of what published toolboxes use besides tools: names a star import brings, a try around what ArcMap had, tables as
+NumPy arrays, properties in any case. checks.py runs them together with its own."""
+from habits import BLOCKS, X, Y, ZONE, layer, line, says, start
+
+CHECKS = []
+
+
+def check(f):
+    CHECKS.append(f)
+    return f
+
+
+def last(code, *layers, **more):
+    return says(code, *layers, **more)[-1]
+
+
+@check
+def a_star_import_brings_arcpy_sys_and_math():
+    code = "del arcpy\nfrom arcpy.sa import *\nprint(sys.version_info[0], math.floor(2.5), arcpy.env.workspace)"
+    assert last(code) == "3 2 project.gdb"
+    assert last("print(arcpy.glob.glob('*.no'), arcpy.sys.version_info[0])") == "[] 3"
+
+
+@check
+def arcpy_mapping_is_missing_as_in_arcgis_pro():
+    # A script for both ArcMap and Pro goes on without it, and its results count.
+    assert last("try:\n    m = arcpy.mapping.MapDocument('CURRENT')\nexcept AttributeError:\n    print('Pro')") == "Pro"
+    r = start("arcpy.mapping.MapDocument('CURRENT')")
+    assert not r["ok"] and "ArcGIS Pro has arcpy.mp" in str(r["messages"]), r["messages"]
+    # What Pro has and a run lacks still fails it, caught or not.
+    assert not start("try:\n    arcpy.management.NoSuchTool()\nexcept Exception:\n    pass")["ok"]
+
+
+@check
+def an_infinite_value_does_not_lose_the_result():
+    code = """
+arcpy.management.CopyFeatures("Blocks", "out")
+arcpy.management.AddField("out", "R", "DOUBLE")
+with arcpy.da.UpdateCursor("out", ["OID@", "R"]) as rows:
+    for i, _ in rows:
+        rows.updateRow([i, float("inf") if i == 1 else 2.5])
+"""
+    r = start(code, BLOCKS)
+    assert r["ok"], r["messages"]
+    assert [f["properties"]["R"] for f in r["outputs"][-1]["features"]] == [None, 2.5]
+    assert any("1 value of the field R is infinite" in t for _, t in r["messages"]), r["messages"]
+
+
+@check
+def a_module_from_elsewhere_in_the_import_is_found():
+    import json
+    import run
+    files = {"box/main.py": "import deep.part, alone\nprint(deep.part.N, alone.N)", "lib/more/deep/__init__.py": "", "lib/more/deep/part.py": "N = 1", "other/alone.py": "N = 2"}
+    r = json.loads(run.start(json.dumps({"files": files, "main": "box/main.py", "epsg": 3005, "layers": [], "params": []})))
+    assert r["ok"] and r["messages"][-1][1] == "1 2", r["messages"]
+
+
+@check
+def describe_takes_names_in_any_case():
+    assert last("d = arcpy.Describe('Blocks')\nprint(d.shapetype, d.SpatialReference.factoryCode, d.Extent.XMin)", BLOCKS) == "Polygon 3005 %.1f" % X
+    assert last("print(arcpy.Describe(arcpy.env.workspace).extension, arcpy.Describe('scratch').extension == '')") == "gdb True"
+    assert not start("arcpy.Describe('Blocks').noSuchThing", BLOCKS)["ok"]
+
+
+@check
+def an_extent_is_projected():
+    from pyproj import Transformer
+    code = "e = arcpy.Describe('Blocks').extent.projectAs(arcpy.SpatialReference(4326))\nprint(e.XMin, e.YMin, e.XMax, e.YMax, e.spatialReference.factoryCode)"
+    *got, sr = map(float, last(code, BLOCKS).split())
+    way = Transformer.from_crs(3005, 4326, always_xy=True)
+    corners = [way.transform(X + x, Y + y) for x in (0, 300) for y in (0, 100)]
+    want = [f(c[k] for c in corners) for f, k in ((min, 0), (min, 1), (max, 0), (max, 1))]
+    assert sr == 4326 and all(abs(a - b) < 1e-7 for a, b in zip(got, want)), (got, want)
+
+
+@check
+def an_xy_tolerance_is_said_and_a_large_one_stops_an_overlay():
+    clip = "arcpy.analysis.Clip('Blocks', 'Zone', 'out')"
+    said = says("arcpy.env.XYTolerance = '0.01 Meters'\narcpy.management.CopyFeatures('Blocks', 'a')\n" + clip, BLOCKS, ZONE)
+    assert sum("arcpy.env.XYTolerance = 0.01 Meters was not applied" in t for t in said) == 1, said
+    assert not start("arcpy.env.XYTolerance = '20 Meters'\n" + clip, BLOCKS, ZONE)["ok"]
+
+
+@check
+def a_new_feature_class_takes_z_and_m_as_its_template():
+    r = start("arcpy.management.CreateFeatureclass(arcpy.env.workspace, 'new', 'POLYGON', 'Blocks', 'SAME_AS_TEMPLATE', 'SAME_AS_TEMPLATE', 3005)\narcpy.management.Compact(arcpy.env.workspace)", BLOCKS)
+    assert r["ok"] and [f["name"] for f in r["outputs"][-1]["fields"]] == ["NAME"], r["messages"]
+    assert not start("arcpy.management.Compact('nothing.gdb')")["ok"]
+
+
+@check
+def workspaces_are_listed():
+    code = "arcpy.management.CreateFileGDB('out', 'one.gdb')\narcpy.management.CreateFolder('out', 'sub')\narcpy.env.workspace = 'out'\nprint(arcpy.ListWorkspaces('*', 'FileGDB'), arcpy.ListWorkspaces(None, 'Folder'), arcpy.TestSchemaLock('Blocks'))"
+    assert last(code, BLOCKS) == "['out/one.gdb'] ['out/sub'] True"
+
+
+ROADS = layer("Roads", (line((0, 0), (30, 40)), {"NAME": "a", "N": 3, "L": 1.5}), (line((0, 0), (10, 0), (10, 5)), {"NAME": "bc", "N": None, "L": None}), N="Long", L="Double")
+
+
+@check
+def tables_become_arrays_and_come_back():
+    head = "import numpy as np\nda = arcpy.da\n"
+    code = head + "a = da.FeatureClassToNumPyArray('Roads', ['OID@', 'SHAPE@LENGTH', 'NAME', 'L'])\nprint(a.dtype.names, [k.str for k in (a.dtype[0], a.dtype[1], a.dtype[3])], a['SHAPE@LENGTH'].sum(), a['NAME'].tolist(), a['L'].tolist())"
+    assert last(code, ROADS) == "('OID@', 'SHAPE@LENGTH', 'NAME', 'L') ['<i4', '<f8', '<f8'] 65.0 ['a', 'bc'] [1.5, nan]"
+    # A whole number has no null in an array.
+    assert not start(head + "da.TableToNumPyArray('Roads', 'N')", ROADS)["ok"]
+    assert last(head + "print(da.TableToNumPyArray('Roads', 'N', skip_nulls=True)['N'].tolist(), da.TableToNumPyArray('Roads', ('NAME', 'N'), null_value={'N': -9})['N'].tolist())", ROADS) == "[3] [3, -9]"
+    assert last(head + "a = da.FeatureClassToNumPyArray('Roads', ['OID@', 'SHAPE@XY', 'SHAPE@X'], explode_to_points=True)\nprint(a['OID@'].tolist(), (a['SHAPE@XY'] - [%d, %d]).tolist()[-1], a['SHAPE@X'][1] - %d)" % (X, Y, X), ROADS) == "[1, 1, 2, 2, 2] [10.0, 5.0] 30.0"
+    back = head + "a = np.array([(1, 2.5, 'x'), (2, float('nan'), 'yz')], dtype=[('A', '<i4'), ('B b', '<f8'), ('C', '<U4')])\nda.NumPyArrayToTable(a, 'project.gdb/back')"
+    r = start(back)
+    out = r["outputs"][-1]
+    assert r["ok"] and [(f["name"], f["type"]) for f in out["fields"]] == [("A", "Integer"), ("B_b", "Double"), ("C", "String")], (r["messages"], out["fields"])
+    assert [tuple(f["properties"].values()) for f in out["features"]] == [(1, 2.5, "x"), (2, None, "yz")], out["features"]
+    assert not start(back + "\nda.NumPyArrayToTable(a, 'project.gdb/back')")["ok"]
+    r = start(head + "a = np.array([(5, %d, %d)], dtype=[('N', '<i2'), ('X', '<f8'), ('Y', '<f8')])\nda.NumPyArrayToFeatureClass(a, 'pts', ('X', 'Y'), arcpy.SpatialReference(3005))" % (X, Y))
+    assert r["ok"] and r["outputs"][-1]["features"][0]["geometry"]["coordinates"] == [X, Y] and r["outputs"][-1]["features"][0]["properties"] == {"N": 5}, r
+    assert last(head + "a = np.array([('bc', 7)], dtype=[('K', '<U4'), ('W', '<i4')])\narcpy.management.CopyFeatures('Roads', 'o')\nda.ExtendTable('o', 'NAME', a, 'K')\nprint([r for r in da.SearchCursor('o', ['NAME', 'W'])])", ROADS) == "[('a', None), ('bc', 7)]"
