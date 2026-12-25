@@ -92,15 +92,16 @@ describe('move, turn, grow and construct', () => {
 describe('snapping', () => {
   const square = box(0, 0, 10)
   it('prefers a corner in reach to the edge beside it', () => {
-    expect(findSnap([9.5, 0.3], [square], screen)).toEqual({ point: [10, 0], kind: 'vertex' })
-    expect(findSnap([5, 0.3], [square], screen)).toEqual({ point: [5, 0], kind: 'edge' })
+    expect(findSnap([9.5, 0.3], [square], screen)).toEqual({ point: [10, 0], kind: 'vertex', from: 0 })
+    expect(findSnap([5, 0.3], [square], screen)).toEqual({ point: [5, 0], kind: 'edge', from: 0 })
     expect(findSnap([5, 3], [square], screen)).toBeNull()
   })
   it('finds ends, points and crossings, and only the kinds that are on', () => {
     const cross = [line([0, 0], [10, 10]), line([0, 10], [10, 0])]
     expect(findSnap([5.2, 5.1], cross, screen)?.kind).toBe('intersection')
+    expect(findSnap([10, 0], cross, screen)?.from).toBe(1)
     expect(findSnap([5.2, 5.1], cross, screen, { kinds: ['edge'] })?.kind).toBe('edge')
-    expect(findSnap([0.2, 0], cross, screen)).toEqual({ point: [0, 0], kind: 'endpoint' })
+    expect(findSnap([0.2, 0], cross, screen)).toEqual({ point: [0, 0], kind: 'endpoint', from: 0 })
     expect(findSnap([0.2, 0], [{ type: 'Point', coordinates: [0, 0] }], screen, { kinds: ['vertex'] })).toBeNull()
   })
 })

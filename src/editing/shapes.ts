@@ -245,7 +245,8 @@ export function mergeGeometries(geometries: Geometry[]): Geometry {
 
 export const snapKinds = ['point', 'endpoint', 'vertex', 'intersection', 'edge'] as const
 export type SnapKind = (typeof snapKinds)[number]
-export type Snap = { point: Coordinate; kind: SnapKind }
+/** `from` counts the geometries: the one that the place belongs to. */
+export type Snap = { point: Coordinate; kind: SnapKind; from: number }
 /**
  * The nearest place to snap to within `pixels`, or null. A point, an end, a corner or a crossing in reach goes before
  * an edge, which is nearly always closer. `project` gives the screen position of a coordinate.
@@ -261,10 +262,11 @@ export function findSnap(
   let corner: (Snap & { away: number }) | null = null
   let edge: (Snap & { away: number }) | null = null
   const near: [Position, Position][] = []
+  let from = -1
   const offer = (at: Position, kind: SnapKind) => {
     const p = project([at[0], at[1]])
     const away = Math.hypot(p.x - origin.x, p.y - origin.y)
-    if (away <= pixels && (!corner || away < corner.away)) corner = { point: [at[0], at[1]], kind, away }
+    if (away <= pixels && (!corner || away < corner.away)) corner = { point: [at[0], at[1]], kind, away, from }
   }
   const line = (points: Position[], ring: boolean) => {
     points.forEach((p, i) => {
@@ -280,7 +282,7 @@ export function findSnap(
       near.push([points[i - 1], p])
       const q = points[i - 1]
       if (on('edge') && (!edge || away < edge.away))
-        edge = { point: [q[0] + (p[0] - q[0]) * t, q[1] + (p[1] - q[1]) * t], kind: 'edge', away }
+        edge = { point: [q[0] + (p[0] - q[0]) * t, q[1] + (p[1] - q[1]) * t], kind: 'edge', away, from }
     })
   }
   const visit = (g: Geometry): void => {
@@ -290,7 +292,10 @@ export function findSnap(
     if (isPath(g)) return partsOf(g).forEach((part) => line(part, false))
     ringsOf(g).forEach((ring) => line(ring.coordinates, true))
   }
-  for (const geometry of geometries) visit(geometry)
+  for (const geometry of geometries) {
+    from++
+    visit(geometry)
+  }
   if (on('intersection'))
     for (let i = 0; i < near.length; i++)
       for (let j = i + 1; j < near.length; j++) {
@@ -300,5 +305,5 @@ export function findSnap(
           offer([a[0] + (b[0] - a[0]) * hit[0], a[1] + (b[1] - a[1]) * hit[0]], 'intersection')
       }
   const best = (corner ?? edge) as (Snap & { away: number }) | null
-  return best && { point: best.point, kind: best.kind }
+  return best && { point: best.point, kind: best.kind, from: best.from }
 }

@@ -3528,4 +3528,4 @@ neighbours and the sketch. They throw an `Error` whose message can be shown when
 - `moveGeometry`, `rotateGeometry` (counter-clockwise), `scaleGeometry`, `mapPositions` and `centreOf`.
 - `rectangleSketch(a, b, through)` and `circleSketch(centre, edge, sides?)` give the corners for `finishSketch`.
 - `findSnap(point, geometries, project, { pixels, kinds })` finds the nearest point, endpoint, vertex, intersection or
-  edge in reach on the screen, and prefers a corner to the edge beside it. It returns the exact coordinate and its kind.
+  edge in reach on the screen, and prefers a corner to the edge beside it. It returns the exact coordinate, its kind and which geometry it is on.
