@@ -245,7 +245,7 @@ for (const source of sourcesNeeded([...map.layers, ...map.tables])) {
 - **A symbol** lists its strokes, fills, hatches, pictures and markers from the top down, in points and with sRGB
   colours. `plainLook(symbol)` gives one fill, line, dash, casing, size and shape for maps that draw simple symbols, the
   marker's outlines for those that are no simple shape, and in `lost` the names of what it leaves out.
-- **A layout** is measured in points from the page's upper left corner, its elements from the lowest up.
+- **A layout** is measured in points from the page's upper left corner, its elements from the lowest up and its guides as lines at an `x` or `y`.
 - **Paths**: `source.workspace` starts at the package's root, or at the folder of a file that came alone. `filesOfSource`
   looks there first and then for the same geodatabase or file name anywhere.
 - Toolboxes that hold tools, notebooks and tasks are named in `items`, documents that cannot be read in `damaged`.

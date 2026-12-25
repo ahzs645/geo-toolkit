@@ -371,7 +371,7 @@ describe('layouts', () => {
       type: 'CIMLayout',
       name: 'Page',
       uRI: 'CIMPATH=layout/page.json',
-      page: { width: 21, height: 29.7, units: { uwkid: 1033 } },
+      page: { width: 21, height: 29.7, units: { uwkid: 1033 }, guides: [{ position: 1, orientation: 'Horizontal' }, { position: 10.5, orientation: 'Vertical' }] }, // prettier-ignore
       elements: [
         { type: 'CIMMapFrame', name: 'Map Frame', uRI: 'CIMPATH=Town/Town.json', visible: true, frame: frame(1, 1, 20, 28), view: { camera: { x: 5, y: 6, scale: 1000 } }, graphicFrame: { borderSymbol: reference({ type: 'CIMLineSymbol', symbolLayers: [stroke(rgb(0, 0, 0, 100), 1)] }) } }, // prettier-ignore
         { type: 'CIMGroupElement', elements: [{ type: 'CIMGraphicElement', name: 'Title', graphic: { type: 'CIMTextGraphic', text: 'Town', shape: { x: 10.5, y: 29 }, symbol: reference(text) } }] }, // prettier-ignore
@@ -380,8 +380,10 @@ describe('layouts', () => {
     }
     const read = await readArcgisProject('Page.pagx', new Blob([JSON.stringify({ type: 'CIMLayoutDocument', layoutDefinition: layout })])) // prettier-ignore
     expect(read.kind).toBe('layout')
-    const [{ page, elements }] = read.layouts
+    const [{ page, guides, elements }] = read.layouts
     expect([page.units, Math.round(page.width), Math.round(page.height)]).toEqual(['cm', 595, 842])
+    // Pro measures its guides from the lower left.
+    expect(guides.map(({ axis, at }) => [axis, Math.round((at / 72) * 254) / 100])).toEqual([['y', 28.7], ['x', 10.5]]) // prettier-ignore
     expect(elements).toMatchObject([
       { kind: 'map', map: 'Town/Town.json', shape: 'rectangle', view: { scale: 1000 }, frame: { line: { width: 1 } } },
       { kind: 'text', text: 'Town', align: 'center', anchor: 'bottom', font: { size: 24, family: 'Arial' } },
