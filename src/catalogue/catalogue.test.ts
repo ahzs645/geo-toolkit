@@ -1,9 +1,18 @@
+import type { Feature } from 'geojson'
 import { describe, expect, it } from 'vitest'
 import { albersToLngLat } from '../bc-albers.js'
 import { createCredentials } from '../credentials/index.js'
 import { axisOrder, moveBox } from './boxes.js'
 import { fromEsri } from './esri-geometry.js'
-import { browseServer, loadLayer, readRecord, searchCatalogue, serviceLayers, type LayerSource } from './index.js'
+import {
+  browseServer,
+  loadLayer,
+  readRecord,
+  searchCatalogue,
+  serviceLayers,
+  type LayerSource,
+  type LoadedLayer,
+} from './index.js'
 
 // Every record, layer and value here is made up; only the shapes of the answers follow the real services.
 const TABLE = 'WHSE_EXAMPLE.SAMPLE_PLOT_SP'
@@ -173,22 +182,36 @@ const box = {
   boxEpsg: 3005 as const,
 }
 
-function geoserver(total: number, over: { crs?: string; swap?: boolean; key?: boolean; epsg4326?: boolean } = {}) {
+/** Plots along a line, or `stacked` all in one place, given in another order at each request as an unsorted table may be. */
+function geoserver(
+  total: number,
+  over: {
+    crs?: string
+    swap?: boolean
+    key?: boolean
+    epsg4326?: boolean
+    uncounted?: boolean
+    stacked?: boolean
+  } = {},
+) {
+  let asked = 0
   return mock(({ searchParams: q }) => {
     if (q.get('request') === 'DescribeFeatureType') {
       return over.key === false
         ? json({ featureTypes: [{ properties: [{ name: 'PLOT_NAME', type: 'xsd:string', localType: 'string' }] }] })
         : described.clone()
     }
-    const start = Number(q.get('startIndex') ?? 0)
-    const rows = Array.from(
-      { length: Math.max(0, Math.min(Number(q.get('count')), total - start)) },
-      (_, i) => start + i + 1,
-    )
+    const [west, , east] = q.get('bbox')!.split(',').map(Number)
+    const met = Array.from({ length: total }, (_, i) => i + 1).filter((n) => {
+      const x = square(over.stacked ? 1 : n)[0][0][0]
+      return over.epsg4326 || (x <= east && x + 5 >= west)
+    })
+    const turn = asked++ % (met.length || 1)
+    const rows = [...met.slice(turn), ...met.slice(0, turn)].slice(0, Number(q.get('count')))
     const place = (p: number[]) => (over.epsg4326 ? albersToLngLat(p[0], p[1]) : p)
     return json({
       type: 'FeatureCollection',
-      numberMatched: total,
+      numberMatched: over.uncounted ? 'unknown' : met.length,
       crs: rows.length
         ? { type: 'name', properties: { name: over.crs ?? `urn:ogc:def:crs:${q.get('srsName')!.replace(':', '::')}` } }
         : null,
@@ -197,7 +220,9 @@ function geoserver(total: number, over: { crs?: string; swap?: boolean; key?: bo
         id: `x.fid-${Math.random()}`,
         geometry: {
           type: 'Polygon',
-          coordinates: square(n).map((ring) => ring.map(place).map((p) => (over.swap ? [p[1], p[0]] : p))),
+          coordinates: square(over.stacked ? 1 : n).map((ring) =>
+            ring.map(place).map((p) => (over.swap ? [p[1], p[0]] : p)),
+          ),
         },
         properties: { PLOT_NAME: 'Plot ' + n, OBJECTID: n },
       })),
@@ -206,36 +231,58 @@ function geoserver(total: number, over: { crs?: string; swap?: boolean; key?: bo
 }
 
 describe('WFS', () => {
-  it('reads every page in BC Albers, in a stable order', async () => {
-    const { asked, access } = geoserver(25)
-    const progress: Array<[number, number | null]> = []
-    const layer = await loadLayer(wfs, { ...box, access, pageSize: 10, onProgress: (...p) => progress.push(p) })
-    expect(layer).toMatchObject({ epsg: 3005, key: 'OBJECTID', matched: 25, truncated: false })
-    expect(layer.features.features.map(({ id }) => id)).toEqual(Array.from({ length: 25 }, (_, i) => i + 1))
-    expect(layer.features.features[0].geometry).toEqual({ type: 'Polygon', coordinates: square(1) })
+  const ids = (layer: LoadedLayer) => layer.features.features.map(({ id }) => Number(id)).sort((a, b) => a - b)
+  const upTo = (n: number) => Array.from({ length: n }, (_, i) => i + 1)
+
+  it('reads what fits one answer with one request, in BC Albers', async () => {
+    const { asked, access } = geoserver(9)
+    const layer = await loadLayer(wfs, { ...box, access, pageSize: 10 })
+    expect(layer).toMatchObject({ epsg: 3005, key: 'OBJECTID', matched: 9, truncated: false })
+    expect(ids(layer)).toEqual(upTo(9))
+    expect(layer.features.features.find(({ id }) => id === 1)!.geometry).toEqual({
+      type: 'Polygon',
+      coordinates: square(1),
+    })
     expect(layer.fields).toEqual([
       { name: 'PLOT_NAME', type: 'text' },
       { name: 'OBJECTID', type: 'number' },
     ])
-    expect(progress).toEqual([
-      [10, 25],
-      [20, 25],
-      [25, 25],
-    ])
-    expect(Object.fromEntries(asked[2].searchParams)).toMatchObject({
-      sortBy: 'OBJECTID',
-      startIndex: '10',
+    expect(asked).toHaveLength(2)
+    expect(Object.fromEntries(asked[1].searchParams)).toMatchObject({
       srsName: 'EPSG:3005',
       bbox: '1199000,999000,1210000,1001000,EPSG:3005',
+      count: '10',
     })
   })
 
+  it('reads more than one answer by area, never by sorting, with nothing twice and nothing missed', async () => {
+    const { asked, access } = geoserver(250)
+    const progress: Array<[number, number | null]> = []
+    const layer = await loadLayer(wfs, { ...box, access, pageSize: 10, onProgress: (...p) => progress.push(p) })
+    expect(ids(layer)).toEqual(upTo(250))
+    expect(layer).toMatchObject({ matched: 250, truncated: false })
+    expect(asked.some(({ searchParams: q }) => q.has('sortBy') || q.has('startIndex'))).toBe(false)
+    expect(progress[0]).toEqual([10, 250])
+    expect(progress.at(-1)).toEqual([250, 250])
+  })
+
+  it('does the same for a server that does not count', async () => {
+    const layer = await loadLayer(wfs, { ...box, access: geoserver(35, { uncounted: true }).access, pageSize: 10 })
+    expect(ids(layer)).toEqual(upTo(35))
+    expect(layer).toMatchObject({ matched: null, truncated: false })
+  })
+
+  it('asks for features that lie in one spot together', async () => {
+    const { asked, access } = geoserver(35, { stacked: true })
+    const layer = await loadLayer(wfs, { ...box, access, pageSize: 10 })
+    expect(ids(layer)).toEqual(upTo(35))
+    expect(asked.length).toBeLessThan(60)
+  })
+
   it('stops at the cap and says how many there were', async () => {
-    const { asked, access } = geoserver(25)
-    const layer = await loadLayer(wfs, { ...box, access, pageSize: 10, maxFeatures: 12 })
-    expect(layer.features.features).toHaveLength(12)
+    const layer = await loadLayer(wfs, { ...box, access: geoserver(25).access, pageSize: 10, maxFeatures: 12 })
+    expect(new Set(ids(layer)).size).toBe(12)
     expect(layer).toMatchObject({ matched: 25, truncated: true })
-    expect(asked.at(-1)!.searchParams.get('count')).toBe('2')
   })
 
   it('reads one page, and admits it, when nothing orders the features', async () => {
@@ -272,15 +319,18 @@ describe('WFS', () => {
     expect(layer).toMatchObject({ matched: 0, truncated: false, features: { features: [] } })
   })
 
-  it('counts a feature once when the pages overlap', async () => {
+  it('admits it when the areas together held less than was counted', async () => {
     const { access } = geoserver(20)
-    // A block added while reading moves the last feature of one page onto the next.
-    const shifting = {
-      fetch: (url: string, init?: RequestInit) => access.fetch(url.replace('startIndex=10', 'startIndex=9'), init),
+    const losing = {
+      fetch: async (url: string, init?: RequestInit) => {
+        const body = await (await access.fetch(url, init)).json()
+        // Plot 20 was deleted while reading.
+        if (body.features) body.features = body.features.filter((f: Feature) => f.properties!.OBJECTID !== 20)
+        return json(body)
+      },
     }
-    const layer = await loadLayer(wfs, { ...box, access: shifting, pageSize: 10 })
-    expect(layer.features.features).toHaveLength(19)
-    expect(new Set(layer.features.features.map(({ id }) => id)).size).toBe(19)
+    const layer = await loadLayer(wfs, { ...box, access: losing, pageSize: 10 })
+    expect(ids(layer)).toEqual(upTo(19))
     expect(layer).toMatchObject({ matched: 20, truncated: true })
   })
 

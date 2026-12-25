@@ -451,6 +451,9 @@ if (record.access === 'open') {
   who can sign in to it.
 - `loadLayer` reads 1,000 features at a time up to `maxFeatures` (5,000) and says when there were more. A longitude and
   latitude box is widened to the BC Albers box around it, because DataBC's WFS does not finish the other kind.
+- A WFS is never asked to sort: DataBC's times out on a large table such as the forest inventory (VRI), even for a small
+  box. What does not fit one answer is read by dividing the box, so a read that stops at `maxFeatures` holds the
+  features of part of the area rather than some from all over it.
 - Features are told apart by `OBJECTID`: the ids DataBC's WFS writes change with every request. A layer without one is
   read in a single page. An answer in another coordinate system, or lying elsewhere, is an error.
 - DataBC's servers let a page read them by its `Referer`. The requests here send the page's origin even when the page's
