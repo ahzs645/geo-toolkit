@@ -243,6 +243,14 @@ const blocks = await gis.readLayer(datasets, datasets[0], layers[0].name, { fiel
 Layers come back in BC Albers metres (`targetEpsg` for another system), ready for the overlays above, without
 their heights; true curves become short straight segments.
 
+A GeoJSON or KML layer can mix points, lines and polygons. `LayerInfo.kinds` then says how many of each it holds;
+polygons and multipolygons together are one kind, and `geometryType` says so. Read a truly mixed layer one kind at a
+time with `readLayer(…, { fields: [], dimension: 2 })`. `listRasters(dataset)` names the rasters of a File Geodatabase,
+which are not read.
+
+`LayerInfo.extent` is the extent the file gives for the layer in the layer's own coordinates: enough to choose
+`targetEpsg` by before reading it.
+
 File Geodatabases are read by the toolkit's own reader, so `load` is not called for them unless the layer needs
 something it leaves to GDAL: a change of datum (it knows NAD83 and WGS84 in degrees, UTM, BC Albers and web
 Mercator), a 3D surface, or a shape it cannot decode. Other formats and `writeGeodatabase` always use GDAL.
@@ -504,6 +512,9 @@ if (record.access === 'open') {
   who can sign in to it.
 - `loadLayer` reads 1,000 features at a time up to `maxFeatures` (5,000) and says when there were more. A longitude and
   latitude box is widened to the BC Albers box around it, because DataBC's WFS does not finish the other kind.
+- A WFS is never asked to sort: DataBC's times out on a large table such as the forest inventory (VRI), even for a small
+  box. What does not fit one answer is read by dividing the box, so a read that stops at `maxFeatures` holds the
+  features of part of the area rather than some from all over it.
 - Features are told apart by `OBJECTID`: the ids DataBC's WFS writes change with every request. A layer without one is
   read in a single page. An answer in another coordinate system, or lying elsewhere, is an error.
 - DataBC's servers let a page read them by its `Referer`. The requests here send the page's origin even when the page's

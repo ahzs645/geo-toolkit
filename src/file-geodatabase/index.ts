@@ -71,6 +71,7 @@ export type LayerRead = {
 type Listed = { name: string; number: number; definition: string | null }
 const SPATIAL = '{70737809-852C-4A03-9E22-2CECEA5B9BFA}'
 const PLAIN = '{CD06BC3B-789D-4C51-AAFA-A467912B8965}'
+const RASTER = '{5ED667A3-9CA9-44A2-8029-D95BF23704B9}'
 const CODED = '{8C368B12-A12E-4C7E-9638-C9C64E69E98F}'
 const fileName = (number: number) => `a${number.toString(16).padStart(8, '0')}`
 
@@ -97,6 +98,7 @@ function wkidOf(definition: string | null, wkt: string | null): number | null {
 export class FileGeodatabase {
   private tables = new Map<string, Promise<Table>>()
   private listed: Promise<Listed[]> | null = null
+  private rasters: string[] = []
   private domains = new Map<string, CodedDomain>()
 
   /** `files` are the geodatabase folder's files by name, without the folder. */
@@ -147,6 +149,7 @@ export class FileGeodatabase {
       for await (const rows of table.rows())
         for (const { row } of rows) {
           const item = table.values(row, (f) => ['Type', 'Name', 'Definition'].includes(f.name))
+          if (item?.Type === RASTER) this.rasters.push(String(item.Name))
           if (item?.Type === CODED) {
             const domain = codedDomain(String(item.Definition ?? ''))
             if (domain) this.domains.set(domain.name, domain)
@@ -157,7 +160,7 @@ export class FileGeodatabase {
         }
     }
     // Version 9 geodatabases, and any with a damaged list: every table that is not the system's own.
-    if (!listed.length)
+    if (!listed.length && !this.rasters.length)
       for (const [name, number] of numbers) if (!/^GDB_/i.test(name)) listed.push({ name, number, definition: null })
     // A deleted table can stay on the list after its files are gone.
     const tables = [...this.files.keys()].filter((name) => /\.(gdbtable|cdf|sdc)$/.test(name))
@@ -172,6 +175,12 @@ export class FileGeodatabase {
 
   async layerNames(): Promise<string[]> {
     return (await this.list()).map((l) => l.name)
+  }
+
+  /** The rasters it holds, by name. Their cells are not read. */
+  async rasterNames(): Promise<string[]> {
+    await this.list()
+    return [...this.rasters]
   }
 
   async layer(name: string): Promise<GeodatabaseLayer> {
