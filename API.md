@@ -340,7 +340,8 @@ formulas give the values Excel saved. `coordinateFields(fields)` suggests which 
 ### Coordinate systems
 
 `coordinateSystem(epsgOrWkt)` from `/coordinate-systems` turns coordinates into and out of longitude and latitude,
-for the codes in `knownSystems` or the `wkt` of a layer. It makes no datum shift that needs a grid file.
+for the codes in `knownSystems`, some national grids and continental projections besides (by EPSG code or Esri's own),
+or the `wkt` of a layer. It makes no datum shift that needs a grid file.
 `mapPositions(geometry, project)` moves a whole shape. `systemFromGeoKeys(keys)` works out the system of a GeoTIFF that
 spells it out key by key in place of a code (Albers, Lambert, Transverse Mercator and the like, in metres or feet), or
 null where it cannot.

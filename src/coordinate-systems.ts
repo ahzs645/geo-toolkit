@@ -37,9 +37,44 @@ export const knownSystems: { epsg: number; name: string; definition: string }[] 
   ...Array.from({ length: 60 }, (_, i) => ({ epsg: 32701 + i, name: `WGS_1984_UTM_Zone_${i + 1}S`, definition: utm(i + 1, 'WGS84') + ' +south' })), // prettier-ignore
 ]
 
-/** Null when the code is not in `knownSystems`, or the text describes a projection that cannot be worked out. */
+const zones = (from: number, first: number, last: number, name: string, rest: string): [number, string, string][] =>
+  Array.from({ length: last - first + 1 }, (_, i) => [from + first + i, name + (first + i), `+proj=utm +zone=${first + i} ${rest} +units=m +no_defs`]) // prettier-ignore
+const grs80 = '+ellps=GRS80 +towgs84=0,0,0'
+const metres = '+units=m +no_defs'
+/** Systems that maps often come in, by EPSG code or Esri's own (102003, 54030…). Not offered in lists. */
+const otherSystems = new Map(
+  (
+    [
+      [2193, 'NZGD_2000_New_Zealand_Transverse_Mercator', `+proj=tmerc +lat_0=0 +lon_0=173 +k=0.9996 +x_0=1600000 +y_0=10000000 ${grs80} ${metres}`],
+      [27700, 'British_National_Grid', `+proj=tmerc +lat_0=49 +lon_0=-2 +k=0.9996012717 +x_0=400000 +y_0=-100000 +ellps=airy +towgs84=446.448,-125.157,542.06,0.15,0.247,0.842,-20.489 ${metres}`],
+      [3395, 'WGS_1984_World_Mercator', `+proj=merc +lon_0=0 +k=1 +x_0=0 +y_0=0 +datum=WGS84 ${metres}`],
+      [3347, 'NAD_1983_Statistics_Canada_Lambert', `+proj=lcc +lat_1=49 +lat_2=77 +lat_0=63.390675 +lon_0=-91.8666666666667 +x_0=6200000 +y_0=3000000 +datum=NAD83 ${metres}`],
+      [102001, 'Canada_Albers_Equal_Area_Conic', `+proj=aea +lat_1=50 +lat_2=70 +lat_0=40 +lon_0=-96 +x_0=0 +y_0=0 +datum=NAD83 ${metres}`],
+      [102002, 'Canada_Lambert_Conformal_Conic', `+proj=lcc +lat_1=50 +lat_2=70 +lat_0=40 +lon_0=-96 +x_0=0 +y_0=0 +datum=NAD83 ${metres}`],
+      [102003, 'USA_Contiguous_Albers_Equal_Area_Conic', `+proj=aea +lat_1=29.5 +lat_2=45.5 +lat_0=37.5 +lon_0=-96 +x_0=0 +y_0=0 +datum=NAD83 ${metres}`],
+      [102004, 'USA_Contiguous_Lambert_Conformal_Conic', `+proj=lcc +lat_1=33 +lat_2=45 +lat_0=39 +lon_0=-96 +x_0=0 +y_0=0 +datum=NAD83 ${metres}`],
+      [102008, 'North_America_Albers_Equal_Area_Conic', `+proj=aea +lat_1=20 +lat_2=60 +lat_0=40 +lon_0=-96 +x_0=0 +y_0=0 +datum=NAD83 ${metres}`],
+      ...[5070, 102039].map((code) => [code, 'NAD_1983_Contiguous_USA_Albers', `+proj=aea +lat_1=29.5 +lat_2=45.5 +lat_0=23 +lon_0=-96 +x_0=0 +y_0=0 +datum=NAD83 ${metres}`]),
+      [54030, 'World_Robinson', `+proj=robin +lon_0=0 +x_0=0 +y_0=0 +datum=WGS84 ${metres}`],
+      ...[8857, 54035].map((code) => [code, 'WGS_1984_Equal_Earth_Greenwich', `+proj=eqearth +lon_0=0 +x_0=0 +y_0=0 +datum=WGS84 ${metres}`]),
+      ...[4167, 4258, 4283, 7844, 4617, 6318].map((code) => [code, 'GCS_' + code, `+proj=longlat ${grs80} +no_defs`]),
+      ...zones(25800, 28, 38, 'ETRS_1989_UTM_Zone_', grs80),
+      ...zones(28300, 48, 58, 'GDA_1994_MGA_Zone_', '+south ' + grs80),
+      ...zones(7800, 46, 59, 'GDA2020_MGA_Zone_', '+south ' + grs80),
+      ...zones(6329, 1, 19, 'NAD_1983_2011_UTM_Zone_', grs80),
+    ] as [number, string, string][]
+  ).map(([epsg, name, definition]) => [epsg, { name, definition }]),
+) // prettier-ignore
+/** Esri's older codes for a system that EPSG lists. */
+const sameAs: Record<number, number> = { 102100: 3857, 102113: 3857, 900913: 3857, 102190: 3005, 3153: 3005 }
+
+/**
+ * Null when the code is neither in `knownSystems` nor one of the national grids and continental projections known
+ * besides, or the text describes a projection that cannot be worked out.
+ */
 export function coordinateSystem(of: number | string): CoordinateSystem | null {
-  const known = typeof of === 'number' ? knownSystems.find((s) => s.epsg === of) : null
+  const code = typeof of === 'number' ? (sameAs[of] ?? of) : null
+  const known = code === null ? null : (knownSystems.find((s) => s.epsg === code) ?? otherSystems.get(code))
   const definition = typeof of === 'string' ? of : known?.definition
   if (!definition) return null
   try {
