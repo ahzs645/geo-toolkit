@@ -64,32 +64,33 @@ provider automatically. Host a persistent map above the views that share it.
 
 ## Entry points
 
-| Entry | Responsibility |
-| --- | --- |
-| `/calculations` | Generic scoring, geometry and timeline changes; no React or map engine |
-| `/index-lab` | Live Index Lab normalization, weighting, coverage and spatial/derived metric recipes |
-| `/index-lab/react` | Configurable metric library, weight controls, ranked results and isolated state/controller |
-| `/scales` | Palette sampling, classification, colors and exact serializable legend definitions |
-| `/visualizations` | Donut SVG generation independent of a map |
-| `/visualizations/react` | Linked timelines, range bands, scatter plots and chart panels |
-| `/grids` | Source-pixel decoding, grid classification and optional deck.gl grid rendering |
-| `/map` | MapLibre rendering, layers, markers, controls, source ownership and camera helpers |
-| `/map/persistent-map` | Optional persistent canvas/provider integration |
-| `/map/map-deck` | Optional deck.gl integration |
-| `/indoor` | [Place directories, public walking graphs, floor projection and indoor–outdoor directions](API.md#indoor-maps-and-directions) without rendering peers |
-| `/indoor/rendering` | [Plan and 3D views, camera controls, floor switching, selection and route display](API.md#indoor-maps-and-directions) with the optional Three.js peer |
-| `/local-scene` | [Orthographic 3D and plan views](API.md#local-3d-scenes) of local meshes with the optional Three.js peer |
-| `/workspace` | Responsive layout, scoped events, card stacks and media-query hooks |
-| `/ui` | Sidebars, legends, dialogs, lists, tooltips, tabs and supporting controls |
-| `/projects` | Serializable scene/layer contracts, validated JSON import/export and injectable repositories/share/export ports |
-| `/projects/react` | Scene story rendering through supplied layer, map and host adapters |
-| `/qgis` | [QGIS plugins in the page, unmodified](API.md#running-qgis-plugins), with the application's own map and data behind them |
-| `/qgis/react` | The panel, hook and places that add those plugins to a React application |
-| `/arcpy` | [ArcGIS toolboxes](API.md#reading-and-running-arcgis-toolboxes): read their forms and calls, and run their scripts and models in the page |
-| `/poster` | Print, wallpaper and social size presets, poster frames and titles painted on a canvas, and an exploded map-layer stack (stack, cascade, unfold) shared by CSS previews and canvas exports |
-| `/export` | CSV serialization with spreadsheet-formula guarding, and browser file downloads |
-| `/format` | Pinned-locale number, unit, currency, date, size and area formatters |
-| `/stories` | Complete native editorial presentation through supplied map/comparison adapters, reusable components and diagrams |
+| Entry                   | Responsibility                                                                                                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/calculations`         | Generic scoring, geometry and timeline changes; no React or map engine                                                                                                                     |
+| `/index-lab`            | Live Index Lab normalization, weighting, coverage and spatial/derived metric recipes                                                                                                       |
+| `/index-lab/react`      | Configurable metric library, weight controls, ranked results and isolated state/controller                                                                                                 |
+| `/scales`               | Palette sampling, classification, colors and exact serializable legend definitions                                                                                                         |
+| `/visualizations`       | Donut SVG generation independent of a map                                                                                                                                                  |
+| `/visualizations/react` | Linked timelines, range bands, scatter plots and chart panels                                                                                                                              |
+| `/grids`                | Source-pixel decoding, grid classification and optional deck.gl grid rendering                                                                                                             |
+| `/map`                  | MapLibre rendering, layers, markers, controls, source ownership and camera helpers                                                                                                         |
+| `/map/persistent-map`   | Optional persistent canvas/provider integration                                                                                                                                            |
+| `/map/map-deck`         | Optional deck.gl integration                                                                                                                                                               |
+| `/indoor`               | [Place directories, public walking graphs, floor projection and indoor–outdoor directions](API.md#indoor-maps-and-directions) without rendering peers                                      |
+| `/indoor/rendering`     | [Plan and 3D views, camera controls, floor switching, selection and route display](API.md#indoor-maps-and-directions) with the optional Three.js peer                                      |
+| `/local-scene`          | [Orthographic 3D and plan views](API.md#local-3d-scenes) of local meshes with the optional Three.js peer                                                                                   |
+| `/workspace`            | Responsive layout, scoped events, card stacks and media-query hooks                                                                                                                        |
+| `/ui`                   | Sidebars, legends, dialogs, lists, tooltips, tabs and supporting controls                                                                                                                  |
+| `/projects`             | Serializable scene/layer contracts, validated JSON import/export and injectable repositories/share/export ports                                                                            |
+| `/projects/react`       | Scene story rendering through supplied layer, map and host adapters                                                                                                                        |
+| `/qgis`                 | [QGIS plugins in the page, unmodified](API.md#running-qgis-plugins), with the application's own map and data behind them                                                                   |
+| `/qgis/react`           | The panel, hook and places that add those plugins to a React application                                                                                                                   |
+| `/arcpy`                | [ArcGIS toolboxes](API.md#reading-and-running-arcgis-toolboxes): read their forms and calls, and run their scripts and models in the page                                                  |
+| `/layout`               | Print layouts: page sizes, a legend, scale bar, north arrow and text, drawn alike to SVG and a PDF with real text                                                                          |
+| `/poster`               | Print, wallpaper and social size presets, poster frames and titles painted on a canvas, and an exploded map-layer stack (stack, cascade, unfold) shared by CSS previews and canvas exports |
+| `/export`               | CSV serialization with spreadsheet-formula guarding, and browser file downloads                                                                                                            |
+| `/format`               | Pinned-locale number, unit, currency, date, size and area formatters                                                                                                                       |
+| `/stories`              | Complete native editorial presentation through supplied map/comparison adapters, reusable components and diagrams                                                                          |
 
 Fine-grained subpaths also support application compatibility imports. These are
 provisional; prefer documented entry points in new consumers. Install the optional
