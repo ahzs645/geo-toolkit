@@ -131,6 +131,6 @@ export const patternTools: SystemTool[] = [
       }),
     ],
     forShapes,
-    { page: 'densitybasedclustering' },
+    { page: 'densitybasedclustering', grids: true },
   ),
 ]

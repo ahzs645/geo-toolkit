@@ -219,3 +219,20 @@ def extents_with_their_system():
     ok("a raster over it", abs(e.XMin - X) < 15 and abs(e.YMin - Y) < 15 and 100 < e.XMax - e.XMin < 200, (e.XMin - X, e.XMax - X))
     man.GenerateTessellation("t9", degrees, "SQUARE", "1000 SquareMeters", arcpy.SpatialReference(3005))
     ok("shapes over it", all(abs(x - X) < 250 and abs(y - Y) < 250 for x, y in rows("t9", "SHAPE@X", "SHAPE@Y")))
+
+
+@check
+def a_raster_keeps_its_table_from_run_to_run():
+    import base64
+    import json
+
+    import run
+    from arcpy import raster as R
+    from arcpy.data import SpatialReference
+    r = R.made(np.array([[1.0, 1, 2], [1, 2, 2]]), R.Frame(X, Y, 10, 10, 2, 3, SpatialReference(3005)), True)
+    given = {"name": "zones", "data": base64.b64encode(R.geotiff(r)).decode(), "table": {"fields": [{"name": "Value", "type": "Long"}, {"name": "Count", "type": "Double"}, {"name": "ZONE_CD", "type": "Text"}], "rows": [{"Value": 1, "Count": 3, "ZONE_CD": "R1"}, {"Value": 2, "Count": 3, "ZONE_CD": "C2"}]}}
+    ask = lambda call, *params: json.loads(run.start(json.dumps({"files": {}, "epsg": 3005, "layers": [], "rasters": [given], "live": True, "call": {"tool": call}, "params": [{"name": n, "type": t, "direction": "Output" if n.startswith("out_") else "Input", "value": v} for n, t, v in params]})))
+    out = ask("sa.ExtractByAttributes", ("in_raster", "GPRasterLayer", "zones"), ("where_clause", "GPSQLExpression", "ZONE_CD = 'C2'"), ("out_raster", "DERasterDataset", "c2"))
+    ok("by a text", out["ok"] and [f["properties"]["Value"] for f in out["outputs"][0]["features"]] == [2] and out["outputs"][0]["features"][0]["properties"]["Count"] == 3, out["messages"])
+    out = ask("conversion.RasterToPolygon", ("in_raster", "GPRasterLayer", "zones"), ("out_polygon_features", "DEFeatureClass", "p"), ("simplify", "GPBoolean", "NO_SIMPLIFY"), ("raster_field", "Field", "ZONE_CD"))
+    ok("or as the field of polygons", out["ok"] and sorted(f["properties"]["ZONE_CD"] for f in out["outputs"][0]["features"]) == ["C2", "R1"], (out["messages"], [f["properties"] for o in out["outputs"] for f in o["features"]]))

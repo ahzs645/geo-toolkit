@@ -124,4 +124,6 @@ export type SystemTool = {
   /** The settings it reads: those the stand-in keeps to, and those a form can only show. */
   settings: string[]
   effect?: ToolEffect
+  /** Works with SciPy, though none of its layers may be a raster: `grids` of a job. */
+  grids?: true
 }

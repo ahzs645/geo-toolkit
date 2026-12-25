@@ -161,6 +161,12 @@ def connections_of(params):
 def load_raster(given, path=None):
     """A raster of the project, from its GeoTIFF."""
     r = raster.load(path or "%s/%s" % (GDB, name_of(given["name"])), base64.b64decode(given["data"]))
+    # A GeoTIFF holds no attribute table, so the page gives it back.
+    own = {f["name"].lower(): f["name"] for f in (given.get("table") or {}).get("fields", [])}
+    if r.isInteger and "value" in own:
+        fields = [Field(f["name"], KINDS.get(f["type"], "TEXT"), f.get("length")) for f in given["table"]["fields"] if f["name"].upper() not in SYSTEM]
+        rows = [row for row in given["table"]["rows"] if row.get(own["value"]) is not None]
+        r.table = fields, {i: {**{f.name: row.get(f.name) for f in fields}, "SHAPE": None} for i, row in enumerate(rows, 1)}
     if path:
         return r
     state.layer(Layer(given["name"], r)).listed = True

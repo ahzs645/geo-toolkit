@@ -101,7 +101,13 @@ export function toolJob(tool: SystemTool, values: ToolValues, settings: ToolSett
     ...(p.multiple ? { multiple: true } : {}),
     value: sent(p, values),
   }))
-  return { live: true, call: { tool: tool.call, settings }, params } satisfies Partial<Job>
+  const grids = tool.grids || tool.params.some((p) => p.output && p.type === 'Raster Dataset')
+  return {
+    live: true,
+    call: { tool: tool.call, settings },
+    params,
+    ...(grids ? { grids: true } : {}),
+  } satisfies Partial<Job>
 }
 const python = (text: string) =>
   /\\/.test(text) && !/["\n]/.test(text) && !text.endsWith('\\') ? 'r"' + text + '"' : JSON.stringify(text)

@@ -40,7 +40,7 @@ export const tool = (
   about: string,
   params: ToolParameter[],
   settings: string[],
-  more: { effect?: SystemTool['effect']; page?: string } = {},
+  more: { effect?: SystemTool['effect']; grids?: true; page?: string } = {},
 ): SystemTool => {
   const box = call.split('.')[0]
   const [folder, toolbox] = boxes[box]
@@ -55,6 +55,7 @@ export const tool = (
     settings,
     page: `https://doc.esri.com/en/arcgis-pro/latest/tool-reference/${folder}/${page}.html`,
     ...(more.effect ? { effect: more.effect } : {}),
+    ...(more.grids ? { grids: more.grids } : {}),
   }
 }
 const boxes: Record<string, [folder: string, toolbox: string]> = {

@@ -156,6 +156,15 @@ describe('systemTools', () => {
     expect(layersIn(of('sa.WeightedOverlay'), text)).toEqual(['my slope', 'land'])
     expect(layersIn(of('sa.TopoToRaster'), inputs)).toEqual(['spot heights', 'rivers'])
   })
+  it('says which runs need SciPy, though they read no raster', () => {
+    const needs = (call: string) => !!toolJob(systemTool(call)!, {}).grids
+    expect(['stats.DensityBasedClustering', 'sa.KernelDensity', 'conversion.PolygonToRaster'].map(needs)).toEqual([
+      true,
+      true,
+      true,
+    ])
+    expect(needs('analysis.Buffer')).toBe(false)
+  })
   it('leaves out what does not count', () => {
     const near = systemTool('analysis.SpatialJoin')!
     const values = { ...toolDefaults(near), search_radius: '5 Meters', match_option: 'WITHIN' }

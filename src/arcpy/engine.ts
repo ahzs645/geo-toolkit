@@ -31,8 +31,14 @@ export type Job = {
   layers: JobLayer[]
   /** Tables of a database, by SCHEMA.TABLE, read before the run. A script finds them through any connection file, not among the layers. */
   tables?: JobLayer[]
-  /** GeoTIFFs in base64, each in its own coordinate system. `file` is what the file was called. */
-  rasters?: { name: string; file?: string; data: string }[]
+  /** GeoTIFFs in base64, each in its own coordinate system. `file` is what the file was called, and
+   * `table` its attribute table, where that has more than Value and Count. */
+  rasters?: {
+    name: string
+    file?: string
+    data: string
+    table?: { fields: JobLayer['fields']; rows: Record<string, unknown>[] }
+  }[]
   /** Whether it may work on rasters: then the packages for that are fetched too. */
   grids?: boolean
   params: {
