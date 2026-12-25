@@ -36,7 +36,7 @@ const osm: OpenBasemapCredit[] = [
 ]
 const sentinel: OpenBasemapCredit[] = [
   {
-    text: 'EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2017)',
+    text: 'EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016)',
     url: 'https://cloudless.eox.at',
   },
   { text: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
@@ -48,14 +48,14 @@ const elevation: OpenBasemapCredit = {
 
 /**
  * World basemaps from open services that ask for no key and allow use in any application, with
- * credit: OpenFreeMap (OpenStreetMap), the 2017 Sentinel-2 mosaic of EOX (CC BY 4.0; its later
- * years are for non-commercial use only) and the terrain tiles in AWS Open Data.
+ * credit: OpenFreeMap (OpenStreetMap), the 2016 Sentinel-2 mosaic of EOX (CC BY 4.0; that
+ * of 2017 has only Europe, and later years are for non-commercial use only) and the terrain tiles in AWS Open Data.
  */
 export const OPEN_BASEMAPS: readonly OpenBasemap[] = [
   {
     id: 'imagery',
     name: 'Satellite Imagery',
-    about: 'Satellite pictures of the world without clouds, taken in 2017 with 10 metre pixels.',
+    about: 'Satellite pictures of the world without clouds, taken in 2016 with 10 metre pixels.',
     parts: { base: 'Satellite Imagery' },
     credits: sentinel,
   },
@@ -188,7 +188,7 @@ function inSprite(id: string, value: unknown): unknown {
 
 const imagery: SourceSpecification = {
   type: 'raster',
-  tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2017_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg'],
+  tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg'],
   tileSize: 256,
   maxzoom: 14,
 }
@@ -230,7 +230,9 @@ export function openBasemapLayers(
       'hillshade-highlight-color': '#ffffff',
       'hillshade-accent-color': '#8a7f66',
     })
-    base = [...flat.slice(0, water), shade, ...flat.slice(water)]
+    base = [...flat.slice(0, water), shade, ...flat.slice(water)].map((l) =>
+      l['source-layer'] === 'water' ? blue(l) : l,
+    )
   } else if (id === 'terrain') {
     sources.elevation = dem
     const shade = hillshade({
@@ -246,8 +248,9 @@ export function openBasemapLayers(
     ]
     reference = [...ground.filter((l) => l['source-layer'] === 'boundary'), ...labels.filter(isPlace)]
   } else if (id === 'light-gray' || id === 'dark-gray') {
-    base = ground
-    reference = labels
+    const tone = id === 'dark-gray' ? charcoal : (l: Loose) => l
+    base = ground.map(tone)
+    reference = labels.map(tone)
   } else {
     base = flat
   }
@@ -310,6 +313,23 @@ const light = (l: Loose) =>
   }) as Loose
 const blue = (l: Loose) =>
   ({ ...l, paint: { ...l.paint, [l.type === 'line' ? 'line-color' : 'fill-color']: '#a9cbd9' } }) as Loose
+
+/** The dark style is close to black, with names too faint to read: these are the greys of a dark canvas. */
+const charcoal = (l: Loose) => {
+  const layer = l['source-layer'] ?? ''
+  const line = /casing|dashline/.test(l.id) ? '#26282a' : '#484b4f'
+  const color =
+    l.type === 'background'
+      ? { 'background-color': '#2d2f31' }
+      : l.type === 'symbol'
+        ? { 'text-color': '#c6c9cc', 'text-halo-color': '#1f2123', 'text-halo-width': 1.2 }
+        : l.type === 'line'
+          ? { 'line-color': layer === 'boundary' ? '#75797d' : layer === 'waterway' ? '#1f2123' : line }
+          : l.type === 'fill' && {
+              'fill-color': layer === 'water' ? '#1f2123' : layer === 'building' ? '#37393c' : '#323437',
+            }
+  return { ...l, paint: { ...l.paint, ...color } } as Loose
+}
 
 const styles = new Map<string, Promise<StyleSpecification>>()
 /** A basemap's layers, with its style fetched once for the page. A style that failed is asked for again next time. */

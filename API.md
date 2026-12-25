@@ -2298,14 +2298,15 @@ glyphs, label places with markers rather than symbol layers.
 `<MapOpenBasemap basemap="topographic" />` puts one of the world basemaps of
 `OPEN_BASEMAPS` under the layers of a map that is open: satellite imagery with
 or without names, streets by day or night, topographic, terrain, light gray and
-dark gray. They come from OpenFreeMap (OpenStreetMap), the 2017 Sentinel-2
+dark gray. They come from OpenFreeMap (OpenStreetMap), the 2016 Sentinel-2
 mosaic of EOX (CC BY 4.0) and AWS Terrain Tiles, which need no key and allow any
 use with credit: show the `credits` of the chosen one wherever the map is seen.
 `visible={{ base, reference }}` switches the ground and the place names, which
 stand at `referenceOrder` above the data. The last basemap stays until the next
 one has loaded. `onStatus` says `loading`, `ready` or `failed` (no network); it
 is asked for again once there is one. `nearestOpenBasemap('World_Imagery')`
-gives the id of the one most like a basemap of ArcGIS Pro, or null.
+gives the id of the one most like a basemap of ArcGIS Pro, or null. The list and
+this function are also at `@pgmaps/geo-toolkit/map/open-basemaps`, without MapLibre.
 
 `glyphsFrom([{ url, ranges, fonts }, { url }])` makes the `glyphs` of a style
 that reads letters from the host's own files first and from a service
@@ -2314,6 +2315,20 @@ that reads letters from the host's own files first and from a service
 `pointBounds(points, { trim, pad, minSpan })` frames finite `[lon, lat]` points;
 `trim` drops a quantile from each end so a few overseas sites do not shrink the
 rest. `fitMapToPoints(map, points, options)` applies it with `fitBounds`.
+
+### Layer effects
+
+`<MapLayerEffect orders={[2.99, 3.01]} blend="multiply" opacity={0.6} />` treats every layer with a
+`layerOrder` between the two as one picture, and mixes it with what lies under it. `layers` takes
+the ids of neighbouring layers instead. `LAYER_BLEND_MODES` has the 21 modes with their names and
+groups: those of the W3C compositing specification, and the linear, pin and vivid ones of image
+editors. `window` shows the picture in a part of the map only, and `windowRef` the same without a
+render, for a swipe: change `ref.current` and call `map.triggerRepaint()`.
+
+It works for vectors, rasters, heat maps, hillshades and labels, and in anything read from the
+map's canvas. It copies the canvas twice a frame for each effect; a map without one draws as
+before. It is not for a map with 3D terrain. `blendColors(mode, background, layer)` gives a colour
+without a map, also at `@pgmaps/geo-toolkit/map/layer-blend`.
 
 ## Form fields and numeric ranges
 

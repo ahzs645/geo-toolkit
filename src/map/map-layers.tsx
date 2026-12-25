@@ -26,6 +26,7 @@ export {
   type MapRasterQuadStyle,
 } from './layers/canvas.js'
 export { MapRasterLayer, type MapRasterLayerProps } from './layers/raster.js'
+export { MapLayerEffect, type LayerWindow, type MapLayerEffectProps } from './layers/layer-effect.js'
 export {
   MapOpenBasemap,
   BASEMAP_HANDOFF_MS,
