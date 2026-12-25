@@ -3525,7 +3525,7 @@ neighbours and the sketch. They throw an `Error` whose message can be shown when
 - `completePolygon(sketch, neighbours)` makes the polygon between a sketch and the areas it starts and ends on, with
   their exact edges.
 - `mergeGeometries(geometries)` makes one geometry of several of a kind.
-- `moveGeometry`, `rotateGeometry` (counter-clockwise), `scaleGeometry`, `mapPositions` and `centreOf`.
+- `moveGeometry`, `rotateGeometry` (counter-clockwise), `scaleGeometry`, `mapPositions`, `centreOf` and `containsPoint(area, point)`.
 - `rectangleSketch(a, b, through)` and `circleSketch(centre, edge, sides?)` give the corners for `finishSketch`.
 - `findSnap(point, geometries, project, { pixels, kinds })` finds the nearest point, endpoint, vertex, intersection or
   edge in reach on the screen, and prefers a corner to the edge beside it. It returns the exact coordinate, its kind and which geometry it is on.

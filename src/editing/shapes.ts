@@ -243,6 +243,10 @@ export function mergeGeometries(geometries: Geometry[]): Geometry {
   throw Error('Merge features of one kind.')
 }
 
+/** Whether a place is in an area, or on its edge. */
+export const containsPoint = (area: Surface, point: Coordinate): boolean =>
+  inside({ type: 'Point', coordinates: point }, area)
+
 export const snapKinds = ['point', 'endpoint', 'vertex', 'intersection', 'edge'] as const
 export type SnapKind = (typeof snapKinds)[number]
 /** `from` counts the geometries: the one that the place belongs to. */

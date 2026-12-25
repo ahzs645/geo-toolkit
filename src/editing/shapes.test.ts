@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { LineString, Polygon } from 'geojson'
 import {
   centreOf, circleSketch, completePolygon, findSnap, mergeGeometries, moveGeometry, planarArea, rectangleSketch,
-  reshapeGeometry, rotateGeometry, scaleGeometry, splitPath, type Coordinate, type Surface,
+  reshapeGeometry, rotateGeometry, scaleGeometry, splitPath, containsPoint, type Coordinate, type Surface,
 } from './index.js' // prettier-ignore
 
 const line = (...coordinates: Coordinate[]): LineString => ({ type: 'LineString', coordinates })
@@ -88,6 +88,14 @@ describe('move, turn, grow and construct', () => {
     const circle = circleSketch([0, 0], [10, 0])
     expect(area({ type: 'Polygon', coordinates: [[...circle, circle[0]]] })).toBeCloseTo(Math.PI * 100, -1)
   })
+})
+it('knows what is inside an area', () => {
+  expect(
+    [
+      [1, 1],
+      [11, 1],
+    ].map((p) => containsPoint(box(0, 0, 10), p as Coordinate)),
+  ).toEqual([true, false])
 })
 describe('snapping', () => {
   const square = box(0, 0, 10)
