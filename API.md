@@ -16,6 +16,8 @@ not a promise that every historical module is stable.
 | `/editing`                           | Planar polygon editing, validation, line buffers, vertex operations, reshape, split, merge and snap, sketch completion and undo history                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | None                                                                                                                     |
 | `/analysis`                          | Layer overlays that keep attributes (`clipLayer`, `intersectLayers`, `eraseLayer`, `identityLayers`, `unionLayers`, `updateLayer`, `dissolveLayer`); [buffers, summaries and selection by location](#buffers-summaries-and-selection-by-location) (`bufferLayer`, `summarizeWithin`, `relate`, `sizeOf`, unit tables); cruise plot layouts (`cruiseGrid`, `cruiseLine`); neighbouring polygons (`buildQueenContiguity`, `weightsForValues`); grid operations (`slopePercent`, `burnPolygon`, `burnLine`, `distanceToMarked`, `costDistance`, `inverseDistance`, `focal3`, `labelPatches`); contours (`gridContours` for printed sheets, `contourLines` as features at exactly the interval asked for, `contourPolygons` for the areas between them); surface grids and water flow (`fillDepressions`, `conditionDrainageSurface`, `flowDirections`, `flowAccumulation`, `extractStreams`, `routeSurface`)                                                                                        |
 | `/vector-files`, `/bc-albers`        | `createVectorFiles(loadGdal)`: list and read the layers of File Geodatabases, shapefiles, GeoPackages, GeoJSON, KML and zips of them, and write a File Geodatabase; `detectDatasets`, `expandZips`; `lngLatToAlbers`, `albersToLngLat`, `trueNorthAt`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | GDAL as WebAssembly, supplied by the application (gdal3.js); not downloaded to read most File Geodatabases               |
+| `/archives`                          | 7z files: `isSevenZip`, `sevenZipEntries`, `unpackSevenZip` (LZMA, LZMA2, x86 and delta filters, checked sums, limits, progress, abort); one file out of a zip: `zipEntries`, `unzipEntry`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | None                                                                                                                     |
+| `/arcgis-project`                    | `readArcgisProject` (.aprx, .ppkx, .mapx, .mpkx, .lyrx, .lpkx, .pagx as a plain description), `isArcgisFile`, `sourcesNeeded`, `filesOfSource`, `resolvePath`, `plainLook`, `rampColor`, `rampColors`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | None                                                                                                                     |
 | `/file-geodatabase`                  | `FileGeodatabase` (`layerNames`, `rasterNames`, `layer`, `read` with fields, boxes, heights, curve deviation, progress and an abort signal), `blobSource`, `DamagedGeodatabase`, `UnsupportedGeodatabase`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | None                                                                                                                     |
 | `/qgis`                              | [QGIS plugins, unmodified](#running-qgis-plugins): `startQgis`, `QgisHost`, `OfferedLayer`, `OfferedRaster`, `readPluginZip`, `readMetadata`, `openGeoTiff`, `canWait`; `/qgis/qt.css`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Pyodide 314 or later, supplied by the application; `maplibre-gl` for the map                                             |
 | `/arcpy`                             | [ArcGIS toolboxes without ArcGIS](#reading-and-running-arcgis-toolboxes): `readToolbox`, `sourceCollector`, `repairedToolboxes`, `scan`, `databaseTables`, `supportedBy`, `createToolRunner`, `pythonFiles`; `systemTools`, `toolJob`, `toolPython` for ArcGIS's own tools; `serveTools` in `/arcpy/worker`; `toolPackages` in `/arcpy/vite`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -218,6 +220,48 @@ A plot up to `edge` metres (5) outside its type counts unless another type holds
 its own spacing brought in by `step` (10 m) down to `closest` (10 m); `types[].short` marks those that still have too
 few. These lay plots out; they do not check a layout against a cruise standard.
 
+## ArcGIS Pro projects, maps and layers
+
+`/arcgis-project` reads the files ArcGIS Pro saves and shares: projects (`.aprx`), maps (`.mapx`), layers (`.lyrx`),
+layouts (`.pagx`) and packages of them (`.ppkx`, `.mpkx`, `.lpkx`), from 2.x and 3.x. It needs no DOM and no network, so
+it can run in a worker, which is best for packages: unpacking takes about a second for 5 MB.
+
+```ts
+import { filesOfSource, plainLook, readArcgisProject, sourcesNeeded } from '@pgmaps/geo-toolkit/arcgis-project'
+
+const project = await readArcgisProject(file.name, file, { signal, onProgress: (done, total) => {} })
+const map = project.maps.find(({ id }) => id === project.activeMap) ?? project.maps[0]
+for (const source of sourcesNeeded([...map.layers, ...map.tables])) {
+  // A package brings its data in `files`; for an .aprx alone, ask for the folder and pass its files instead.
+  const files = filesOfSource(source, project.files)
+}
+```
+
+- **A map** has its coordinate system, view, bookmarks, tables and layers. Layers come from the top down with groups
+  as `layers` inside a layer; each has its `source`, `joins`, `fields` (alias, hidden), `queries` and `activeQuery`,
+  scale range, `transparency` (0 to 100), `blend`, `labels` and `renderer`. Basemap layers have `basemap: true`.
+- **A renderer** is `simple`, `unique`, `breaks` (by colour or size), `unclassed` or `heat`, and for rasters `stretch`,
+  `rasterBreaks`, `rasterUnique`, `rgb` or `relief`. Others are `{ type: 'other', name }`.
+- **A symbol** lists its strokes, fills, hatches, pictures and markers from the top down, in points and with sRGB
+  colours. `plainLook(symbol)` gives one fill, line, dash, casing, size and shape for maps that draw simple symbols, the
+  marker's outlines for those that are no simple shape, and in `lost` the names of what it leaves out.
+- **A layout** is measured in points from the page's upper left corner, its elements from the lowest up.
+- **Paths**: `source.workspace` starts at the package's root, or at the folder of a file that came alone. `filesOfSource`
+  looks there first and then for the same geodatabase or file name anywhere.
+- Toolboxes that hold tools, notebooks and tasks are named in `items`, documents that cannot be read in `damaged`.
+  ArcMap's `.mxd` and `.lyr` are not read. CMYK colours are turned by formula, not by a press profile.
+
+`/archives` holds the 7z reader on its own:
+
+```ts
+import { unpackSevenZip } from '@pgmaps/geo-toolkit/archives'
+
+const files = await unpackSevenZip(blob, { wanted: (name) => name.endsWith('.csv'), limits: { bytes: 100e6 } })
+```
+
+It refuses names that lead out of the archive and more than `limits` (2 GB, 100,000 files), and says so by name when an
+archive is encrypted or packed with a method it lacks (PPMd, BZip2, BCJ2).
+
 ## Reading GIS files in the browser
 
 `/vector-files` reads what `ui/picked-files` picks up, without a server. The application supplies GDAL,
@@ -296,7 +340,8 @@ formulas give the values Excel saved. `coordinateFields(fields)` suggests which 
 ### Coordinate systems
 
 `coordinateSystem(epsgOrWkt)` from `/coordinate-systems` turns coordinates into and out of longitude and latitude,
-for the codes in `knownSystems` or the `wkt` of a layer. It makes no datum shift that needs a grid file.
+for the codes in `knownSystems`, some national grids and continental projections besides (by EPSG code or Esri's own),
+or the `wkt` of a layer. It makes no datum shift that needs a grid file.
 `mapPositions(geometry, project)` moves a whole shape. `systemFromGeoKeys(keys)` works out the system of a GeoTIFF that
 spells it out key by key in place of a code (Albers, Lambert, Transverse Mercator and the like, in metres or feet), or
 null where it cannot.

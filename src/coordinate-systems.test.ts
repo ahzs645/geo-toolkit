@@ -73,3 +73,34 @@ describe('systemFromGeoKeys', () => {
     near(coordinateSystem(system.definition)!.fromLngLat(...place), place, 6)
   })
 })
+
+describe('coordinateSystem', () => {
+  // Worked out with PROJ.
+  const known: [code: number, lng: number, lat: number, x: number, y: number][] = [
+    [2193, 174.77, -41.29, 1748208.43, 5427538.51],
+    [27700, -3.19, 55.95, 325784.75, 673635.77],
+    [3395, -60, 45, -6679169.45, 5591295.92],
+    [3347, -79, 43.7, 7254782.34, 940182.98],
+    [102001, -79, 43.7, 1379760.37, 576856.15],
+    [102002, -79, 43.7, 1386121.08, 603982.66],
+    [102003, -100, 40, -338390.59, 287313.88],
+    [102004, -100, 40, -339643.78, 117899.33],
+    [102008, -100, 40, -321422.38, 6782.16],
+    [5070, -100, 40, -338390.59, 1894100.14],
+    [54030, 30, 20, 2783854.99, 2139038.32],
+    [8857, 30, 20, 2791507.65, 2543374.08],
+    [25832, 9, 50, 500000, 5538630.7],
+    [28355, 147, -37, 500000, 5905127.63],
+    [7855, 147, -37, 500000, 5905127.63],
+  ]
+  it.each(known)('places a point in %i', (code, lng, lat, x, y) => {
+    const system = coordinateSystem(code)!
+    // The British datum is moved by seven parameters, good to some metres; Robinson's table is read a little differently.
+    near(system.fromLngLat(lng, lat).map((v) => v / 100), [x / 100, y / 100], code === 27700 || code === 54030 ? 0 : 3) // prettier-ignore
+    near(system.toLngLat(...system.fromLngLat(lng, lat)), [lng, lat], 6)
+  })
+  it('takes the older codes of Web Mercator, and none it does not know', () => {
+    near(coordinateSystem(102100)!.fromLngLat(-122, 49), coordinateSystem(3857)!.fromLngLat(-122, 49))
+    expect(coordinateSystem(999999)).toBeNull()
+  })
+})
