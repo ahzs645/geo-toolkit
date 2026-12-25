@@ -4,6 +4,8 @@ import { generalTools } from './general.js'
 import { overlayTools } from './overlay.js'
 import { rasterTools } from './raster.js'
 import { rasterDataTools } from './raster-data.js'
+import { rastersIn } from './calculator.js'
+import { readTopoInputs, readWeightedTable } from './tables-in-text.js'
 import { systemSettings } from './settings.js'
 import { shapeTools } from './shapes.js'
 import { tableTools } from './tables.js'
@@ -15,6 +17,7 @@ export { fieldMapFor, type LayerField } from './field-map.js'
 export { systemSettings }
 export { distanceUnits } from './shared.js'
 export { calculatorParts, rastersIn, type CalculatorPart } from './calculator.js'
+export * from './tables-in-text.js'
 
 const byTitle = (a: SystemTool, b: SystemTool) => a.title.localeCompare(b.title)
 /** The common tools of ArcGIS Pro that the stand-in runs, by title: what a form has to ask for each. */
@@ -62,6 +65,14 @@ function sent(p: ToolParameter, values: ToolValues): string | string[] | string[
   if (p.keywords) return p.keywords[value === 'true' ? 0 : 1]
   if (isMap(value)) return fieldMapText(value)
   return value as string | string[] | string[][]
+}
+/** The layers a parameter names inside its text: those of an expression, or of a table kept as text. */
+export function layersIn(p: ToolParameter, value: ToolValue | undefined): string[] {
+  if (typeof value !== 'string') return []
+  if (p.type === 'Raster Calculator Expression') return rastersIn(value)
+  if (p.type === 'Weighted Overlay Table') return [...new Set(readWeightedTable(value).rasters.map((r) => r.raster))]
+  if (p.type === 'Topo Features') return [...new Set(readTopoInputs(value).map((r) => r.layer))]
+  return []
 }
 export type ToolSettings = Record<string, string>
 /** The parts of a job that run a tool of `systemTools`. The layers and the coordinate system are for the host to add. */
