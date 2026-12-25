@@ -263,3 +263,19 @@ def older_cursors_project_and_layers_name_a_coordinate_system():
 def a_folder_that_is_made_takes_files():
     code = "import os\narcpy.management.CreateFolder('out', 'log')\nopen(os.path.join('out', 'log', 'a.txt'), 'w').write('b')\nprint(os.path.exists('out/log/a.txt'))"
     assert last(code) == "True"
+
+
+@check
+def points_answer_about_other_shapes_and_windows_about_memory():
+    code = "way = next(arcpy.da.SearchCursor('Way', ['SHAPE@']))[0]\np = arcpy.Point(%d, %d)\nprint(p.touches(way), p.within(way), p.disjoint(way), arcpy.Point(1, 1).disjoint(way))" % (X, Y)
+    assert last(code, layer("Way", (line((0, 0), (300, 100)), {"NAME": "a"}))) == "True False False True"
+    code = "import ctypes\nclass S(ctypes.Structure):\n    _fields_ = [('dwMemoryLoad', ctypes.c_uint)] + [('ull' + n, ctypes.c_ulonglong) for n in ('TotalPhys', 'AvailPhys')]\ns = S()\n"
+    assert last(code + "ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(s))\nprint(s.ullTotalPhys // 2 ** 30)") == "4"
+
+
+@check
+def a_tolerance_passes_where_no_lines_lie_that_near():
+    cut = "arcpy.env.XYTolerance = '0.01 Meters'\narcpy.analysis.Intersect(['Way', 'Over'], 'out', output_type='POINT')\nprint(arcpy.management.GetCount('out'))"
+    way = layer("Way", (line((0, 0), (300, 0)), {"N": 1}))
+    assert says(cut, way, layer("Over", (line((50, -50), (50, 50)), {"M": 1})))[-1] == "1"
+    assert "not small" in str(start(cut, way, layer("Over", (line((50, -50), (50, -0.005)), {"M": 1}))))

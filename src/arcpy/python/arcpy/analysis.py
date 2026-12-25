@@ -1,4 +1,5 @@
 """The Analysis toolbox and Snap. Parameters and output fields follow the published ArcGIS tool reference."""
+import numpy as np
 import pyproj
 import shapely
 from shapely.geometry import Point as SPoint
@@ -13,11 +14,24 @@ MULTI = {0: "Multipoint", 1: "Polyline", 2: "Polygon"}
 SEGMENTS = 64  # per quarter circle
 
 
+def _undecided(a, b, t):
+    """Whether some lines or points of a and b lie within t of each other without meeting there."""
+    tree, a, b = shapely.STRtree(b), np.array(a, object), np.array(b, object)
+    i, j = tree.query(a, predicate="intersects")
+    if t < 0 or len(tree.query(a, predicate="dwithin", distance=t)[0]) > len(i):
+        return True
+    # Those that cross are near each other just beside the crossing too; those that run side by side are for longer.
+    common = shapely.intersection(a[i], b[j])
+    near = shapely.length(shapely.intersection(a[i], shapely.buffer(b[j], t)))
+    return bool(np.any(near - shapely.length(common) > 20 * t * shapely.get_num_geometries(common)))
+
+
 def tolerated(tolerance, inputs, sr):
     """Lets a cluster tolerance pass that is small against the data, and says that nothing was snapped together; the tools
     here snap nothing. Within a tolerance t an edge moves by t at most, so areas change by less than perimeter x t, and a
     line by less than t at each end. It is small when that stays under SMALL, 1 %, of the areas and of the lengths of every
-    input. Between two layers of lines or points it decides which of them meet at all, however small it is: none passes.
+    input. Between two layers of lines or points it decides which of them meet at all: it passes where none that are apart
+    lie that near.
     arcpy.env.XYTolerance takes its place where a tool is given none."""
     if tolerance is None and env.XYTolerance not in (None, ""):
         tolerance = env.XYTolerance
@@ -26,7 +40,8 @@ def tolerated(tolerance, inputs, sr):
     t = length_of(tolerance, sr)
     parts = [(DIMENSION[d.shape], list(g.values())) for d, _, g in inputs if g]
     shares = [(shapely.length(g).sum() * t) / shapely.area(g).sum() if n == 2 else 2 * t * len(g) / shapely.length(g).sum() for n, g in parts if n]
-    if t < 0 or sum(n < 2 for n, _ in parts) > 1 or any(s > SMALL for s in shares):
+    flat = [g for n, g in parts if n < 2]
+    if t < 0 or any(s > SMALL for s in shares) or any(_undecided(a, b, t) for k, a in enumerate(flat) for b in flat[:k]):
         raise Unsupported("%s with cluster_tolerance = %s, which is not small against these layers" % (state.calls[-1] if state.calls else "an overlay", tolerance))
     if shares:
         state.say(1, "The cluster tolerance %s was not applied: nothing was snapped together, so slivers thinner than that can be left. It could have moved %.2g %% of the areas or lengths at most." % (tolerance, max(shares) * 100))

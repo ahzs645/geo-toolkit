@@ -1,6 +1,7 @@
 """What scripts from before ArcGIS 10.1 use: the geoprocessor object with names in any case, its cursors, and Python 2."""
 import ast
 import copy
+import ctypes
 import functools
 import math
 import re
@@ -220,3 +221,32 @@ window, dialog = types.ModuleType("tkinter"), types.ModuleType("tkinter.filedial
 dialog.askdirectory, dialog.__getattr__ = _folder, _dialog
 window.Tk, window.filedialog, window.__path__ = lambda *_, **__: _Window(), dialog, []
 sys.modules.update({"tkinter": window, "tkinter.filedialog": dialog})
+
+
+class _Windows:
+    """ctypes.windll, of which scripts ask how much memory there is before they start on something large."""
+    MOST = 4 << 30  # bytes a page can give Python
+
+    @property
+    def kernel32(self): return self
+
+    def GlobalMemoryStatusEx(self, status):
+        status = getattr(status, "_obj", status)
+        try:
+            from pyodide_js import _module
+            used = int(_module.HEAP8.length)
+        except ImportError:
+            used = 0
+        status.dwMemoryLoad = used * 100 // self.MOST
+        status.ullTotalPhys = status.ullTotalPageFile = status.ullTotalVirtual = self.MOST
+        status.ullAvailPhys = status.ullAvailPageFile = status.ullAvailVirtual = self.MOST - used
+        return 1
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        raise Unsupported("ctypes.windll with " + name)
+
+
+if not hasattr(ctypes, "windll"):
+    ctypes.windll = _Windows()

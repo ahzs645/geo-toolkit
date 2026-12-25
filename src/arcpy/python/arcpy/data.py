@@ -122,6 +122,10 @@ class Point:
         self.X, self.Y, self.Z, self.M, self.ID = float(X), float(Y), Z, M, ID
 
 
+for _n in ("contains", "crosses", "disjoint", "equals", "overlaps", "touches", "within"):
+    setattr(Point, _n, lambda self, second_geometry, _n=_n: getattr(PointGeometry(self), _n)(second_geometry))
+
+
 class Array(list):
     def __init__(self, items=()):
         super().__init__(items if isinstance(items, (list, tuple)) else [items])
