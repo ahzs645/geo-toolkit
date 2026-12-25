@@ -120,3 +120,33 @@ export function longestAxis(geometry: GeoJSON.Polygon | GeoJSON.MultiPolygon): n
   while (angle <= -90) angle += 180
   return angle
 }
+
+/**
+ * How long a line centred on a point can be, along `angle` (degrees anticlockwise) and across
+ * it, before it reaches the polygon's outline or a hole: twice the way to the nearer side. A
+ * label fits where it is no wider than the first and no taller than the second.
+ */
+export function roomAround(
+  geometry: GeoJSON.Polygon | GeoJSON.MultiPolygon,
+  [x, y]: readonly number[],
+  angle = 0,
+): { along: number; across: number } {
+  const rings = largestPolygon(geometry)
+  const reach = (degrees: number) => {
+    const turn = (degrees * Math.PI) / 180
+    const [ux, uy] = [Math.cos(turn), Math.sin(turn)]
+    let nearest = Infinity
+    for (const ring of rings)
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [ax, ay] = [ring[i][0] - x, ring[i][1] - y]
+        const [bx, by] = [ring[j][0] - x, ring[j][1] - y]
+        // How far each end lies to the side of the line; it is crossed where they differ.
+        const [a, b] = [ay * ux - ax * uy, by * ux - bx * uy]
+        if (a > 0 === b > 0) continue
+        const at = a / (a - b)
+        nearest = Math.min(nearest, Math.abs((ax + (bx - ax) * at) * ux + (ay + (by - ay) * at) * uy))
+      }
+    return nearest === Infinity ? 0 : nearest * 2
+  }
+  return { along: reach(angle), across: reach(angle + 90) }
+}

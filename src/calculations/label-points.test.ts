@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { interiorPoint, longestAxis } from './label-points.js'
+import { interiorPoint, longestAxis, roomAround } from './label-points.js'
 
 const polygon = (...coordinates: number[][][]): GeoJSON.Polygon => ({ type: 'Polygon', coordinates })
 const box = (left: number, low: number, right: number, high: number) => [
@@ -46,5 +46,13 @@ describe('label points', () => {
       return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]
     })
     expect(longestAxis(polygon(turned))).toBeCloseTo(30)
+  })
+
+  it('measures the room for a label along and across an angle', () => {
+    const shape = polygon(box(0, 0, 10, 4), box(8, 1, 9, 3))
+    expect(roomAround(shape, [4, 2])).toEqual({ along: 8, across: 4 })
+    expect(roomAround(shape, [4, 2], 90).along).toBeCloseTo(4)
+    // At 45 degrees the top is 2 up, so 2√2 away.
+    expect(roomAround(shape, [4, 2], 45).along).toBeCloseTo(4 * Math.SQRT2)
   })
 })

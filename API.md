@@ -1681,8 +1681,13 @@ click-through: pair icons with a `MapCircleLayer` to pick them.
 A polygon label needs a point: `interiorPoint(geometry)` from `/calculations` is the
 place inside farthest from the outline, holes respected, and `longestAxis(geometry)`
 the direction the polygon lies in, for text along it (`textRotate` is clockwise, so
-negate it). Both are planar: pass projected or locally scaled coordinates where the
-angle matters.
+negate it). `roomAround(geometry, point, angle)` says how long a label can be there, along
+and across. All are planar: pass projected or locally scaled coordinates where the angle
+matters.
+
+`heatPeak(points, radius)` from `/map` is the highest density a `MapHeatmapLayer` of these
+points reaches, from their places in pixels: an intensity of `1 / heatPeak(…)` gives the
+densest spot the ramp's last colour, for all points or only those in view.
 
 ```tsx
 <MapSymbolLayer

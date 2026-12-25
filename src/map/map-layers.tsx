@@ -29,6 +29,7 @@ export { MapRasterLayer, type MapRasterLayerProps } from './layers/raster.js'
 export { MapTerrain, type MapTerrainProps } from './layers/terrain.js'
 export { MapHeatmapLayer, type MapHeatmapLayerProps } from './layers/heatmap.js'
 export type { ZoomStops, ColorStops } from './layers/heatmap.js'
+export { heatPeak, type HeatPoint } from './layers/heat-peak.js'
 export {
   MapPieClusterLayer,
   type MapPieClusterLayerProps,
