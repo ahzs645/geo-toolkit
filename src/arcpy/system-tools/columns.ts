@@ -54,6 +54,7 @@ export const columnTools: SystemTool[] = [
       changed,
       param('field', 'Field to Reclassify', 'Field', 'The field with the values: numbers, or text for unique values.', {
         from: ['in_table'],
+        reads: true,
       }),
       param('method', 'Reclassification Method', 'String', 'How the classes are made.', {
         optional: true,

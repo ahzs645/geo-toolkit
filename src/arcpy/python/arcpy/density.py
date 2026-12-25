@@ -212,7 +212,8 @@ def radius_of(item):
     kind = {"VARIABLE": RadiusVariable, "FIXED": RadiusFixed}.get(words[0].upper())
     if not kind:
         raise ExecuteError("ERROR 000800: A search radius is VARIABLE or FIXED, with its numbers: %s" % item)
-    return kind(*(float(v) for v in words[1:3]))
+    given = [float(v) if v != "#" else None for v in words[1:3]]
+    return kind(*(d if v is None else v for v, d in zip(given, (12, None) if kind is RadiusVariable else (None, 0))))
 
 
 @gives(2)

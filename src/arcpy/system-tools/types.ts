@@ -79,6 +79,8 @@ export type ToolParameter = {
   geometry?: ('Point' | 'Polyline' | 'Polygon')[]
   /** The shape itself can be chosen among the fields. */
   shape?: true
+  /** A field that the tool only reads, though it changes the table. */
+  reads?: true
   /** Only fields with numbers. */
   numbers?: true
   /** A name that is not a field yet can be typed. */

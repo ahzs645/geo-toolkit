@@ -534,6 +534,13 @@ serveTools({
   text: `readWeightedTable`, `writeWeightedTable`, `readTopoInputs` and `writeTopoInputs` turn it into rows and back, and
   `layersIn(parameter, value)` names the layers in any such text. A new tool is one more declaration in
   `src/arcpy/system-tools`; the tests run every tool with every choice its form offers.
+  Two parameters keep their settings as text, too: `readTransformation` and `transformationText` for the function of
+  Rescale by Function (`transformations` lists them), and "VARIABLE 12 500" or "FIXED 500 3" for a search radius.
+- **What the raster and shape tools leave out.** Hydrology, distance, density, IDW, zonal, local, cluster and sampling tools have
+  ArcGIS Pro's names, parameters and output fields. Where they do less, the choice says why: Distance Accumulation has no
+  surface, vertical, horizontal or source characteristics; Kernel Density and IDW have no barriers; Density-based Clustering
+  has DBSCAN and HDBSCAN, not OPTICS; Generate Tessellation has no H3. Esri doesn't publish the default search radius of
+  Kernel Density for lines, so that one is the package's own.
 - **Raster functions.** `rasterFunctionList` is ArcGIS Pro's Raster Functions pane: headings with the functions to open (`call`)
   and those that aren't here with the reason (`missing`). `rasterFunction(call)` declares one like a tool without an output, so
   the same form draws it. A chain is plain JSON (`FunctionStep`): a function, its values, a pixel type, and in `inputs` what
