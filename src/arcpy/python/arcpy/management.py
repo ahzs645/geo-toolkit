@@ -770,19 +770,6 @@ def RepairGeometry(in_features, delete_null="DELETE_NULL", validation_method="ES
     return Result(d.path)
 
 
-@tool("management.DeleteIdentical", fixed={"xy_tolerance": (), "z_tolerance": ("0",), "out_mapping_table": ()})
-def DeleteIdentical(in_dataset, fields, xy_tolerance=None, z_tolerance=None, out_mapping_table=None):
-    d, ids = edit(in_dataset)
-    seen = set()
-    for i in list(ids):
-        shape = d.rows[i]["SHAPE"]
-        k = tuple((shape and shape.normalize().wkb) if n.upper() == "SHAPE" else d.get(i, n) for n in names_of(fields))
-        if k in seen:
-            del d.rows[i]
-        seen.add(k)
-    return Result(d.path)
-
-
 @tool("management.Sort", fixed={"spatial_sort_method": ("UR",)})
 def Sort(in_dataset, out_dataset, sort_field, spatial_sort_method=None):
     return copied(in_dataset, out_dataset, order=sort_field)
