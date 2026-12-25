@@ -1,5 +1,5 @@
 /**
- * Reads the features of a published layer inside a box, from a WFS or an ArcGIS REST service, page by page.
+ * Reads the features of a published layer inside a box, from a WFS or an ArcGIS REST service, some at a time.
  *
  * The box always travels in BC Albers: DataBC's WFS does not finish a longitude and latitude box. Features come
  * back in the system asked for, which is checked against what the server says and where the shapes really lie.
@@ -190,7 +190,7 @@ export async function loadLayer(source: LayerSource, options: LoadOptions): Prom
 
 type Plan = { albers: Box; expected: Box; epsg: LayerEpsg; cap: number; page: number; options: LoadOptions }
 
-/** Collects pages: checks where they lie, drops repeats, and counts what it is given. */
+/** Collects pages up to the cap: checks where they lie, drops repeats, and counts what it is given. */
 function collector(plan: Plan, key: string | null, host: string) {
   const features: Array<Feature<Geometry>> = []
   const seen = new Set<string | number>()
@@ -214,6 +214,7 @@ function collector(plan: Plan, key: string | null, host: string) {
           if (seen.has(id)) continue
           seen.add(id)
         }
+        if (features.length + withoutShape >= plan.cap) break
         if (!geometry) {
           withoutShape++
           continue
@@ -281,19 +282,16 @@ async function readWfs(source: Extract<LayerSource, { kind: 'wfs' }>, plan: Plan
   const fields = properties
     .filter(({ type }) => !type.startsWith('gml:'))
     .map(({ name, localType }) => ({ name, type: wfsTypes[localType] ?? ('other' as const) }))
-  // Pages need an order to be pages of the same list, and every warehouse layer has this one unique number.
+  // Every warehouse layer has this one unique number, which tells a feature read twice from a new one.
   const key = fields.find(({ name }) => /^objectid$/i.test(name))?.name ?? null
   const collected = collector(plan, key, host)
-  let matched: number | null = null
-  let start = 0
-  for (;;) {
-    const count = Math.min(key ? plan.page : cap, cap - start)
+  /** One request for part of the area, in whatever order the server likes. */
+  async function read(part: Box, count: number) {
     const page = (await ask({
       request: 'GetFeature',
       srsName: `EPSG:${epsg}`,
-      bbox: [...albers, 'EPSG:3005'].join(','),
+      bbox: [...part, 'EPSG:3005'].join(','),
       count: String(count),
-      ...(key ? { sortBy: key, startIndex: String(start) } : {}),
     })) as WfsPage
     const rows = page.features ?? []
     const said = /(\d+)$/.exec(page.crs?.properties?.name ?? '')?.[1]
@@ -304,13 +302,33 @@ async function readWfs(source: Extract<LayerSource, { kind: 'wfs' }>, plan: Plan
         `${host} answered in EPSG:${said} instead of EPSG:${epsg}, so it was not used.`,
         host,
       )
-    if (page.numberMatched !== undefined && Number.isFinite(Number(page.numberMatched)))
-      matched = Number(page.numberMatched)
+    const counted = Number(page.numberMatched ?? NaN)
+    const matched = Number.isFinite(counted) ? counted : null
     collected.add(rows.map(({ geometry, properties: row }) => ({ geometry, properties: row ?? {} })))
-    start += rows.length
+    return { matched, all: matched === null ? rows.length < count : rows.length >= matched }
+  }
+  const first = await read(albers, key ? Math.min(plan.page, cap) : cap)
+  const { matched } = first
+  options.onProgress?.(collected.read, matched)
+  /*
+   * What does not fit one answer is read in smaller areas. Pages of one list would need the server to sort it, and
+   * DataBC's does not finish that for a table as large as the forest inventory, even for a box that holds a hundred.
+   */
+  let whole = first.all
+  const done = () => collected.read >= cap || (matched !== null && collected.read >= matched)
+  const waiting = whole || !key ? [] : split(albers, matched, plan.page).map((part) => ({ part, depth: 1 }))
+  if (waiting.length) whole = true
+  while (waiting.length && !done()) {
+    const { part, depth } = waiting.shift()!
+    // Where features crowd together, larger answers get there sooner than ever smaller areas. Many in one spot can't
+    // be told apart by area at all, so in the end that spot is asked for whole.
+    const last = depth > DEEPEST
+    const size = last ? cap : Math.min(cap, plan.page * 2 ** (depth - 1))
+    const found = await read(part, size)
     options.onProgress?.(collected.read, matched)
-    const finished = matched === null ? rows.length < count : start >= matched
-    if (!rows.length || !key || start >= cap || finished) break
+    if (found.all) continue
+    if (last) whole = false
+    else waiting.unshift(...split(part, found.matched, size).map((each) => ({ part: each, depth: depth + 1 })))
   }
   return {
     features: { type: 'FeatureCollection', features: collected.features },
@@ -318,9 +336,22 @@ async function readWfs(source: Extract<LayerSource, { kind: 'wfs' }>, plan: Plan
     fields,
     key,
     matched,
-    truncated: matched === null ? start >= cap : collected.read < matched,
+    truncated: matched === null ? !whole || waiting.length > 0 || collected.read >= cap : collected.read < matched,
     withoutShape: collected.withoutShape,
   }
+}
+/** How often an area is divided again before it is asked for whole. */
+const DEEPEST = 4
+/** The area in equal parts, enough of them for each to fit one page with some room, two by two at least. */
+function split([west, south, east, north]: Box, matched: number | null, page: number): Box[] {
+  const n = Math.min(8, Math.max(2, Math.ceil(Math.sqrt((1.5 * (matched ?? 0)) / page))))
+  const x = (i: number) => (i === n ? east : west + ((east - west) * i) / n)
+  const y = (i: number) => (i === n ? north : south + ((north - south) * i) / n)
+  return Array.from({ length: n * n }, (_, i): Box => {
+    const column = i % n
+    const row = Math.floor(i / n)
+    return [x(column), y(row), x(column + 1), y(row + 1)]
+  })
 }
 
 const esriTypes: Record<string, ServiceField['type']> = {

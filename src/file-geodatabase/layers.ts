@@ -52,7 +52,7 @@ export function listGeodatabase(dataset: DetectedDataset): Promise<LayerInfo[] |
     const source = await geodatabase(dataset)
     const names = await source.layerNames()
     // An empty list is more likely something this reader missed than an empty geodatabase.
-    if (!names.length) return null
+    if (!names.length) return (await source.rasterNames()).length ? [] : null
     return Promise.all(
       names.map(async (name) => {
         const layer = await source.layer(name)
@@ -71,11 +71,15 @@ export function listGeodatabase(dataset: DetectedDataset): Promise<LayerInfo[] |
           crs: layer.geometry && nameOf(layer.wkid, layer.wkt),
           epsg: layer.wkid,
           wkt: layer.wkt,
+          ...(layer.extent && { extent: layer.extent }),
         }
       }),
     )
   })
 }
+
+export const listGeodatabaseRasters = (dataset: DetectedDataset): Promise<string[] | null> =>
+  orGdal(async () => (await geodatabase(dataset)).rasterNames())
 
 /** Moves every vertex in place and rounds it. */
 function place(coordinates: unknown[], project: Project | null, unit: number) {
