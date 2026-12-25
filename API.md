@@ -248,6 +248,9 @@ polygons and multipolygons together are one kind, and `geometryType` says so. Re
 time with `readLayer(…, { fields: [], dimension: 2 })`. `listRasters(dataset)` names the rasters of a File Geodatabase,
 which are not read.
 
+`LayerInfo.extent` is the extent the file gives for the layer in the layer's own coordinates: enough to choose
+`targetEpsg` by before reading it.
+
 File Geodatabases are read by the toolkit's own reader, so `load` is not called for them unless the layer needs
 something it leaves to GDAL: a change of datum (it knows NAD83 and WGS84 in degrees, UTM, BC Albers and web
 Mercator), a 3D surface, or a shape it cannot decode. Other formats and `writeGeodatabase` always use GDAL.
@@ -305,7 +308,11 @@ import { geometryAttribute, matchTables, pointsFromTable, summaryStatistics } fr
 const { records, matched } = matchTables({ rows: blocks, field: 'ZONE' }, { rows: zones, field: 'CODE' })
 const { names, rows } = summaryStatistics(blocks, { cases: ['ZONE'], fields: [{ field: 'HA', statistic: 'SUM' }] })
 const hectares = geometryAttribute(shape, 'AREA_GEODESIC', { system: coordinateSystem(3005)!, unit: 'Hectares' })
-const { features, empty, outside } = pointsFromTable(rows, { x: 'LONGITUDE', y: 'LATITUDE', system: coordinateSystem(4326)! })
+const { features, empty, outside } = pointsFromTable(rows, {
+  x: 'LONGITUDE',
+  y: 'LATITUDE',
+  system: coordinateSystem(4326)!,
+})
 ```
 
 - `matchTables` pairs rows as Add Join does: the first match whatever its capitals, or with `many` one record for

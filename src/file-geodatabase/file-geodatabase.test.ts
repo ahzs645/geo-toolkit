@@ -155,7 +155,7 @@ function geodatabase(layer: ReturnType<typeof table>) {
     { id: 1, body: bytes().u8(0).bytes(guidBytes(POLYGONS)).text('Blocks').text(LAYER_XML) },
     { id: 3, body: bytes().u8(0).bytes(guidBytes(CODED)).text('Sizes').text(DOMAIN_XML) },
     { id: 2, body: bytes().u8(0).bytes(guidBytes(POLYGONS)).text('Gone').text('') },
-    { id: 3, body: bytes().u8(0).bytes(guidBytes(RASTER)).text('Slope').text('') },
+    { id: 4, body: bytes().u8(0).bytes(guidBytes(RASTER)).text('Slope').text('') },
   ]) // prettier-ignore
   const files = new Map<string, Blob>()
   ;[catalog, items, layer].forEach(({ data, index }, i) => {
@@ -277,6 +277,23 @@ describe('polygons from rings', () => {
     const rings = [square(0, 0, 100), square(200, 0, 10), hole(square(10, 10, 5)), square(11, 11, 1)].map(at)
     expect(polygonsFromRings(rings).map((p) => p.length)).toEqual([2, 1, 1])
   })
+  it('finds the holes of a ring with very many points', () => {
+    // A comb of 1,000 teeth: a hole in every tooth, and an area in every gap between two.
+    const teeth = 1000
+    const comb: Ring = [[0, 0]]
+    for (let i = 0; i < teeth; i++) comb.push([i * 10, 10], [i * 10, 100], [i * 10 + 6, 100], [i * 10 + 6, 10])
+    comb.push([teeth * 10, 0], [0, 0])
+    const holes = Array.from({ length: teeth }, (_, i) => hole(square(i * 10 + 1, 50, 2)))
+    const islands = Array.from({ length: teeth - 1 }, (_, i) => square(i * 10 + 7, 50, 2))
+    const polygons = polygonsFromRings([...holes, comb, ...islands].map(at))
+    expect(polygons.map((p) => p.length)).toEqual([teeth + 1, ...islands.map(() => 1)])
+    // Holes of those areas go to them, not to the comb, whose bounds hold them too.
+    const small = islands.map(([[x, y]]) => hole(square(x + 0.5, y + 0.5, 1)))
+    expect(polygonsFromRings([comb, ...small, ...islands].map(at)).map((p) => p.length)).toEqual([
+      1,
+      ...islands.map(() => 2),
+    ])
+  })
   it('goes by nesting when every ring runs the same way', () => {
     for (const turn of [(r: Ring) => r, hole]) {
       const rings = [square(10, 10, 5), square(0, 0, 100), square(11, 11, 1)].map((r) => at(turn(r)))
@@ -302,7 +319,7 @@ describe('through vector-files', () => {
   it('reads a zipped geodatabase without downloading GDAL', async () => {
     const all = await zipped(plain())
     expect(await noGdal.listLayers(all, all[0])).toMatchObject([
-      { name: 'Blocks', geometryType: 'MultiPolygon', epsg: 3005, crs: 'NAD83 / BC Albers' },
+      { name: 'Blocks', geometryType: 'MultiPolygon', epsg: 3005, crs: 'NAD83 / BC Albers', extent: expect.any(Array) },
     ])
     expect(await noGdal.listRasters(all[0])).toEqual(['Slope'])
     const read = await noGdal.readLayer(all, all[0], 'Blocks', { fields: ['name'], targetEpsg: 4326 })

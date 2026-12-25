@@ -79,6 +79,8 @@ export type LayerInfo = {
   epsg: number | null
   /** The full description of the coordinate system, which `coordinateSystem` from `/coordinate-systems` takes. */
   wkt: string | null
+  /** The extent the file gives for the layer, in the layer's own coordinates. It can be larger than its features. */
+  extent?: LayerBox
 }
 
 const SHAPEFILE_PARTS = new Set(['shp', 'shx', 'dbf', 'prj', 'cpg', 'qix'])
@@ -203,6 +205,7 @@ type OgrInfo = {
     fields: Array<{ name: string; type: string }>
     geometryFields: Array<{
       type: string
+      extent?: number[]
       coordinateSystem?: { wkt?: string; projjson?: { id?: { code?: number }; name?: string } }
     }>
   }>
@@ -406,6 +409,7 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
         crs: crs?.projjson?.name ?? (crs?.wkt ? 'Custom CRS' : null),
         epsg: crs?.projjson?.id?.code ?? null,
         wkt: crs?.wkt ?? null,
+        ...(geometry?.extent?.length === 4 && layer.featureCount ? { extent: geometry.extent as LayerBox } : {}),
       }
     })
   }

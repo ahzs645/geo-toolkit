@@ -71,6 +71,7 @@ export function listGeodatabase(dataset: DetectedDataset): Promise<LayerInfo[] |
           crs: layer.geometry && nameOf(layer.wkid, layer.wkt),
           epsg: layer.wkid,
           wkt: layer.wkt,
+          ...(layer.extent && { extent: layer.extent }),
         }
       }),
     )
