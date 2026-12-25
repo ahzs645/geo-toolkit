@@ -100,7 +100,7 @@ export function lineLayout(
     })
     return { series, points, path }
   })
-  const room = Math.max(2, Math.floor(plot.width / 64))
+  const room = Math.max(2, Math.floor(plot.width / 50))
   const xTicks = data.interval
     ? timeTicks([first, last], room).map(({ value, text }) => ({ at: place(value), text }))
     : first === last ? [{ at: place(first), text: plain(first) }]

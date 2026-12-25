@@ -333,7 +333,9 @@ allowed, `default`, what a new feature gets, and `required` where the field may 
 where the geodatabase has them, `alias`, `subtypes` (the field, the default code and each subtype with the domains and
 defaults it has instead of the fields' own), `tracking` (the editor tracking fields) and `rules` (attribute rules with
 their Arcade expressions, which nothing here runs). `domains` lists every domain of the geodatabase, used or not:
-`gdb.domains()` with the reader itself, `LayerInfo.domains` with `/vector-files`.
+`gdb.domains()` with the reader itself, `LayerInfo.domains` with `/vector-files`. `metadata` is the item description
+(title, tags, summary, description, credits, use limits) as plain text; `readItemMetadata(xml)` reads it from a
+`.shp.xml` too.
 
 ### Text files and Excel tables
 
@@ -1774,6 +1776,32 @@ const layout = layoutOf(chart, data, 640, 320, (text, size) => measureText(text,
   upper edge.
 - `scaleOf` always keeps 0 unless a minimum or maximum says otherwise.
 - `sortRows` in `/calculations/table-rows` orders rows as an attribute table does.
+
+## Line, pie and split charts of a table
+
+`/visualizations/series-chart` and `/visualizations/series-chart-layout` go with the
+two above: the first counts, the second places. They draw nothing either.
+
+```ts
+import { lineData, pieData, splitBars } from '@pgmaps/geo-toolkit/visualizations/series-chart'
+import { lineLayout, pieLayout } from '@pgmaps/geo-toolkit/visualizations/series-chart-layout'
+```
+
+- `splitBars(chart, field, rows)` gives each value of `field` a series of its own.
+  Past `mostSeries` (50) series the rest are only counted.
+- `lineData` puts dates in intervals (`autoInterval` picks one), or numbers in
+  their own order. Empty intervals are zero, a break or passed over; the first or
+  last interval can be left out where the data does not fill it.
+- `pieData` gives slices by count or by the sum of a field, with small ones under
+  `threshold` percent put together. Negative sums have no slice.
+
+## Steps of time
+
+`/calculations/time-steps`: `parseTime` reads dates, date texts and years as UTC
+milliseconds, and `addTime`, `snapTime`, `floorTime` and `timeBetween` work in
+`timeUnits` from milliseconds to centuries. A month added to 31 January ends on the last
+day of February. `timeUnitFor` picks a unit for a span and `timeText` writes a time as
+exactly as that unit needs.
 
 ## Linked dashboard controls
 
