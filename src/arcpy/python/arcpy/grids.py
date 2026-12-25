@@ -646,8 +646,47 @@ def distance(source, cx, cy):
     return distance_transform_edt(~source, sampling=(cy, cx))
 
 
-def accumulate(source, cost, cx, cy):
-    """Least accumulated cost over an even surface, and the compass bearing back (0 at a source).
+def nearest(source, cx, cy):
+    """The same with the row and the column of that source cell."""
+    from scipy.ndimage import distance_transform_edt
+    far, (row, col) = distance_transform_edt(~source, sampling=(cy, cx), return_indices=True)
+    return far, row, col
+
+
+def bearing(row, col, cx, cy):
+    """The compass bearing from each cell to one at a row and a column of its own: 90 is east, 360 north, and 0 the cell itself."""
+    r, c = np.indices(row.shape)
+    east, north = (col - c) * cx, (r - row) * cy
+    way = np.degrees(np.arctan2(east, north)) % 360
+    return np.where((east == 0) & (north == 0), 0.0, np.where(way == 0, 360.0, way))
+
+
+def cost_steps(source, cost, cx, cy, most=math.inf):
+    """Least cost from cell to neighbouring cell, a step costing its length times the mean of its two cells, as the older cost tools have it.
+
+    Gives the cost, the source cell each cell belongs to and the next cell on the way there, as flat indices (-1: none).
+    """
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
+    known = ~np.isnan(cost)
+    at = np.arange(cost.size).reshape(cost.shape)
+    i, j, w = [], [], []
+    rows, cols = cost.shape
+    for dr, dc in STEPS[:4]:
+        a = np.s_[:rows - dr, max(0, -dc):cols - max(0, dc)]
+        b = np.s_[dr:, max(0, dc):cols - max(0, -dc)]
+        both = known[a] & known[b]
+        i.append(at[a][both])
+        j.append(at[b][both])
+        w.append((cost[a][both] + cost[b][both]) / 2 * math.hypot(dr * cy, dc * cx))
+    graph = coo_matrix((np.concatenate(w), (np.concatenate(i), np.concatenate(j))), shape=(cost.size,) * 2).tocsr()
+    far, before, root = dijkstra(graph, directed=False, indices=np.flatnonzero(source & known), min_only=True, return_predecessors=True, limit=most)
+    far[np.isinf(far)] = np.nan
+    return tuple(np.where(v < 0, -1, v).reshape(cost.shape) if v is not far else v.reshape(cost.shape) for v in (far, root, before))
+
+
+def accumulate(source, cost, cx, cy, roots=False):
+    """Least accumulated cost over an even surface, and the compass bearing back (0 at a source); with `roots`, the source cell each belongs to as well.
 
     Esri's published scheme: a cell takes the least of eight straight steps (neighbour + distance x its own cost) and four
     planes through two side neighbours whose steepness is its cost; repeated for cells beside a change until nothing moves.
@@ -659,6 +698,7 @@ def accumulate(source, cost, cx, cy):
     known = ~np.isnan(s)
     far = np.full(s.size, np.inf)
     back = np.zeros(s.size, np.float32)
+    next_ = np.arange(s.size) if roots else None
     src = np.zeros((rows + 2, w), bool)
     src[1:-1, 1:-1] = source
     src = src.ravel() & known
@@ -687,12 +727,15 @@ def accumulate(source, cost, cx, cy):
         waiting = beside(front)
         S = s[waiting]
         best, way = far[waiting].copy(), back[waiting].copy()
+        to = next_[waiting] if roots else None
         z = [far[waiting + o] for o in offs]
         for k in range(8):
             got = z[k] + step[k] * S
             less = got < best
             best[less] = got[less]
             way[less] = bearing[k]
+            if roots:
+                to[less] = waiting[less] + offs[k]
         for ew in (0, 4):
             for ns in (2, 6):
                 a, b = z[ew], z[ns]
@@ -709,10 +752,14 @@ def accumulate(source, cost, cx, cy):
                     east = (u - a)[less] / cx * (1 if ew == 0 else -1)
                     south = (u - b)[less] / cy * (1 if ns == 2 else -1)
                     way[less] = np.degrees(np.arctan2(east, -south)) % 360
+                    if roots:  # the way back passes between the two side neighbours, closer to one
+                        to[less] = waiting[less] + np.where(np.abs(east) >= np.abs(south), offs[ew], offs[ns])
         better = best < far[waiting] * (1 - 1e-12) - 1e-12
         better |= np.isinf(far[waiting]) & np.isfinite(best)
         moved = waiting[better]
         far[moved], back[moved] = best[better], way[better]
+        if roots:
+            next_[moved] = to[better]
         moved = moved[~queued[moved]]
         queued[moved] = True
         queue = np.concatenate([queue, moved])
@@ -720,7 +767,13 @@ def accumulate(source, cost, cx, cy):
     pick = lambda a: a.reshape(rows + 2, w)[1:-1, 1:-1]
     f = pick(far)
     gone = np.isinf(f)
-    return np.where(gone, np.nan, f), np.where(gone, np.nan, pick(back))
+    far, back = np.where(gone, np.nan, f), np.where(gone, np.nan, pick(back))
+    if not roots:
+        return far, back
+    while (next_[next_] != next_).any():
+        next_ = next_[next_]
+    r, c = np.divmod(pick(next_), w)
+    return far, back, np.where(gone, -1, (r - 1) * cols + c - 1)
 
 
 def trace_back(back, far, source, row, col, cx, cy):

@@ -289,7 +289,7 @@ def coordinate_systems():
 
 @check
 def what_is_not_there_stops_by_name():
-    fails('arcpy.sa.CostDistance("dem", "cost")', "arcpy.sa.CostDistance")
+    fails('arcpy.sa.PathDistance("dem", "cost")', "arcpy.sa.PathDistance")
     fails('arcpy.Clip_management("dem", "0 0 1 1", "out")', "ERROR 000732: Raster dem")  # the raster tool, not the overlay
     fails('arcpy.env.XYTolerance = "1 Meters"\narcpy.management.CopyFeatures("Plots", "p")', "arcpy.env.XYTolerance")
     fails('arcpy.env.nonsense = 1', "arcpy.env.nonsense")
@@ -297,7 +297,7 @@ def what_is_not_there_stops_by_name():
     fails('arcpy.analysis.Clip("Road", "Zone", "b", "5 Meters")', "cluster_tolerance")
     fails('arcpy.management.CopyFeatures("Plots", "p", made_up=1)', "made_up")
     # A script that catches every error does not end well either, and what it made is left out.
-    fails('try:\n  arcpy.sa.CostDistance("dem", "cost")\nexcept Exception:\n  pass\narcpy.management.CopyFeatures("Plots", "p")', "arcpy.sa.CostDistance")
+    fails('try:\n  arcpy.sa.PathDistance("dem", "cost")\nexcept Exception:\n  pass\narcpy.management.CopyFeatures("Plots", "p")', "arcpy.sa.PathDistance")
 
 
 @check
@@ -561,9 +561,10 @@ if importlib.util.find_spec("scipy") and importlib.util.find_spec("rasterio"):
     import grids
     import overlays
     import rasters
+    import travel
     import water
     import zones
-    CHECKS += grids.CHECKS + rasters.CHECKS + overlays.CHECKS + functions.CHECKS + zones.CHECKS + water.CHECKS
+    CHECKS += grids.CHECKS + rasters.CHECKS + overlays.CHECKS + functions.CHECKS + zones.CHECKS + travel.CHECKS + water.CHECKS
 else:
     print("ok   without the checks of rasters, which need scipy and rasterio")
 for f in CHECKS:

@@ -1,2 +1,2 @@
 """Loads the modules that only register tools, by their themes."""
-from . import water  # noqa: F401
+from . import travel, water  # noqa: F401

@@ -20,10 +20,11 @@ from .state import ExecuteError, env, state
 
 # In arcpy.sa and arcpy.ia.
 SPATIAL = """
-Abs ACos ACosH ASin ASinH Aspect ATan ATan2 ATanH Basin BooleanAnd BooleanNot BooleanOr BooleanXOr Con Cos CosH CreateConstantRaster DistanceAccumulation Divide EqualTo EucDistance EuclideanDistance
-Exp Exp10 Exp2 ExtractByAttributes ExtractByMask Fill Float FlowAccumulation FlowDirection FlowDistance FlowLength FocalStatistics GreaterThan GreaterThanEqual Hillshade HillShade Int IsNull LessThan
-LessThanEqual LineDensity Ln Log10 Log2 Minus Mod Negate NotEqual Pick Plus Power RasterCalculator Reclassify RoundDown RoundUp SetNull Sin SingleOutputMapAlgebra SinH Slice Slope SnapPourPoint Square
-SquareRoot StreamLink StreamOrder Tan TanH Times TopoToRaster Viewshed Visibility Watershed WeightedOverlay ZonalStatistics
+Abs ACos ACosH ASin ASinH Aspect ATan ATan2 ATanH Basin BooleanAnd BooleanNot BooleanOr BooleanXOr Con Cos CosH CostAllocation CostBackLink CostDistance CostPath CreateConstantRaster
+DistanceAccumulation DistanceAllocation Divide EqualTo EucAllocation EucDirection EucDistance EuclideanAllocation EuclideanDirection EuclideanDistance Exp Exp10 Exp2 ExtractByAttributes ExtractByMask
+Fill Float FlowAccumulation FlowDirection FlowDistance FlowLength FocalStatistics GreaterThan GreaterThanEqual HillShade Hillshade Int IsNull LessThan LessThanEqual LineDensity Ln Log10 Log2 Minus Mod
+Negate NotEqual OptimalPathAsRaster Pick Plus Power RasterCalculator Reclassify RoundDown RoundUp SetNull Sin SingleOutputMapAlgebra SinH Slice Slope SnapPourPoint Square SquareRoot StreamLink
+StreamOrder Tan TanH Times TopoToRaster Viewshed Visibility Watershed WeightedOverlay ZonalStatistics
 """.split()
 # Of these, in arcpy.ddd too.
 THREE_D = "Aspect Divide Float Hillshade HillShade Int Minus Plus Reclassify Slice Slope Times TopoToRaster Viewshed Visibility ZonalStatistics".split()
@@ -386,110 +387,7 @@ def CreateConstantRaster(constant_value, data_type="INTEGER", cell_size=None, ex
     return made(masked(np.full((f.rows, f.cols), float(int(float(constant_value)) if whole else float(constant_value))), f), f, whole)
 
 
-# --- distance
-
-
-def sources(item, cell, like=None):
-    """Source cells and their grid, from features or from a raster's valid cells."""
-    r = ras(item, False)
-    if r is not None:
-        f = analysis([r] + (like or []), cell, joined="MAXOF" if not like else "MINOF")
-        return ~np.isnan(sample(r, f)), f, r
-    d, g, sr = features(item)
-    if not g:
-        raise ExecuteError("ERROR 010151: The source has no features.")
-    if like:
-        f = analysis(like, cell)
-        g = placed(item, f.sr)[1]
-    else:
-        f = plan(g, cell, sr)
-    on = np.zeros((f.rows, f.cols), bool)
-    for x in g.values():
-        a, b = cells(x, f)
-        on[a, b] = True
-    return on, f, None
-
-
-@gives(1, "EuclideanDistance", out="out_distance_raster")
-def EucDistance(in_source_data, maximum_distance=None, cell_size=None, out_direction_raster=None, distance_method="PLANAR", in_barrier_data=None, out_back_direction_raster=None):
-    if chosen(distance_method, "PLANAR") != "PLANAR" or blank(in_barrier_data) or blank(out_back_direction_raster) or blank(out_direction_raster):
-        cannot("EucDistance with geodesic distance, barriers or direction rasters")
-    on, f, _ = sources(in_source_data, cell_size)
-    if not on.any():
-        raise ExecuteError("ERROR 010151: No source cells inside the extent.")
-    v = grids.distance(on, f.cx, f.cy)
-    if blank(maximum_distance) is not None:
-        v[v > float(maximum_distance)] = np.nan
-    return made(masked(v, f), f)
-
-
-@gives(1, out="out_distance_accumulation_raster")
-def DistanceAccumulation(in_source_data, in_barrier_data=None, in_surface_raster=None, in_cost_raster=None, in_vertical_raster=None, vertical_factor=None, in_horizontal_raster=None, horizontal_factor=None, out_back_direction_raster=None,
-                         out_source_direction_raster=None, out_source_location_raster=None, source_initial_accumulation=None, source_maximum_accumulation=None, source_cost_multiplier=None, source_direction=None, distance_method="PLANAR"):
-    for what, v in (("a surface raster", in_surface_raster), ("a vertical raster", in_vertical_raster), ("a horizontal raster", in_horizontal_raster), ("a source direction raster", out_source_direction_raster),
-                    ("a source location raster", out_source_location_raster), ("a source initial accumulation", source_initial_accumulation), ("a source maximum accumulation", source_maximum_accumulation), ("a source cost multiplier", source_cost_multiplier)):
-        if blank(v):
-            cannot("DistanceAccumulation with " + what)
-    if chosen(distance_method, "PLANAR") != "PLANAR":
-        cannot("DistanceAccumulation with the GEODESIC method")
-    if blank(horizontal_factor):
-        note("DistanceAccumulation: a horizontal factor does nothing without a horizontal raster.")
-    cost = ras(in_cost_raster) if blank(in_cost_raster) is not None else None
-    on, f, r = sources(in_source_data, cost if cost is not None and blank(env.cellSize) is None else None, [cost] if cost is not None else None)
-    v = masked(sample(cost, f) if cost is not None else np.ones(on.shape), f)
-    if blank(in_barrier_data):
-        v[burnt(in_barrier_data, f)] = np.nan
-    if not (on & ~np.isnan(v)).any():
-        raise ExecuteError("ERROR 010151: No source cells on valid cost cells.")
-    far, back = grids.accumulate(on, v, f.cx, f.cy)
-    if blank(out_back_direction_raster) is not None:
-        put(made(back, f), out_back_direction_raster)
-    return made(far, f)
-
-
-@tool("sa.OptimalPathAsLine")
-def OptimalPathAsLine(in_destination_data, in_distance_accumulation_raster, in_back_direction_raster, out_polyline_features, destination_field=None, path_type="EACH_ZONE", create_network_paths="DESTINATIONS_TO_SOURCES"):
-    if chosen(create_network_paths, "DESTINATIONS_TO_SOURCES") not in ("DESTINATIONS_TO_SOURCES", "FALSE"):
-        cannot("OptimalPathAsLine with network paths")
-    far, back = ras(in_distance_accumulation_raster), ras(in_back_direction_raster)
-    f, a, b = far.frame, far.nan(), sample(back, far.frame)
-    how = chosen(path_type, "EACH_ZONE")
-    if how not in ("BEST_SINGLE", "EACH_ZONE", "EACH_CELL"):
-        raise ExecuteError("Unknown path type: %s" % path_type)
-    r = ras(in_destination_data, False)
-    zone = np.full(a.shape, np.nan)
-    if r is not None:
-        zone = sample(r, f)
-        if blank(destination_field) and str(destination_field).upper() != "VALUE":
-            look = {x["Value"]: x[r.field(str(destination_field)).name] for x in r.rows.values()}
-            for k, t in look.items():
-                zone[zone == k] = t
-    else:
-        d, g = placed(in_destination_data, f.sr)
-        value = valued(d, list(g), destination_field or "OBJECTID")[0]
-        for i in sorted(value, reverse=True):
-            y, x = cells(g[i], f)
-            zone[y, x] = value[i]
-    reach = ~np.isnan(zone) & ~np.isnan(a)
-    starts = []
-    if reach.any():
-        if how == "BEST_SINGLE":
-            starts = [np.argmin(np.where(reach, a, np.inf))]
-        elif how == "EACH_ZONE":
-            starts = [np.argmin(np.where(reach & (zone == k), a, np.inf)) for k in np.unique(zone[reach])]
-        else:
-            starts = np.flatnonzero(reach)
-    out = T.new(out_polyline_features, "Polyline", f.sr, [Field("DestID", "Integer"), Field("PathCost", "Double")])
-    for s in starts:
-        y, x = divmod(int(s), f.cols)
-        path = grids.trace_back(b, a, a == 0, y, x, f.cx, f.cy)
-        if path is None:
-            raise ExecuteError("OptimalPathAsLine: the back directions do not lead from row %d, column %d to a source." % (y, x))
-        if len(path) > 1:
-            xy = np.array(path)
-            g = shapely.simplify(shapely.linestrings(f.x + (xy[:, 0] + 0.5) * f.cx, f.top - (xy[:, 1] + 0.5) * f.cy), 1e-6 * f.cx)
-            out.add({"DestID": int(zone[y, x]), "PathCost": float(a[y, x])}, g)
-    return T.Result(out.path)
+# --- density
 
 
 @gives(2)

@@ -149,9 +149,9 @@ test('raster tools and the old geoprocessor are known in each of their forms', (
     expect([call, found.rasters, names(found)]).toEqual([call, true, [call.replace(/^gp\./, '').replace(/\(.*/, '')]])
   }
   const old = read(
-    'import arcgisscripting\ngp = arcgisscripting.create(9.3)\ngp.OverWriteOutput = 1\ngp.workspace = "x"\nrows = gp.searchcursor("a")\ngp.BUFFER_analysis("a", "b", 1)\ngp.CostDistance_sa("a")\n',
+    'import arcgisscripting\ngp = arcgisscripting.create(9.3)\ngp.OverWriteOutput = 1\ngp.workspace = "x"\nrows = gp.searchcursor("a")\ngp.BUFFER_analysis("a", "b", 1)\ngp.PathDistance_sa("a")\n',
   )
-  expect(names(old)).toEqual(['SearchCursor', 'BUFFER_analysis', '!CostDistance_sa'])
+  expect(names(old)).toEqual(['SearchCursor', 'BUFFER_analysis', '!PathDistance_sa'])
   expect(old.problems).toEqual([])
 })
 

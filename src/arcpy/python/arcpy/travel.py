@@ -1,0 +1,303 @@
+"""The distance tools of Spatial Analyst: how far, at what cost, to which source and by which way. The methods are in grids.py."""
+import math
+
+import numpy as np
+import shapely
+
+from . import core as T, grids
+from .core import tool
+from .data import Field
+from .raster import *  # noqa: F403
+from .spatial import gives
+from .state import ExecuteError, env
+
+WHOLE = ("Integer", "SmallInteger", "BigInteger", "OID")
+
+
+def sources(item, cell, like=None, field=None):
+    """The values of the source cells (NaN: not a source) and their grid, from features or from a raster's valid cells."""
+    r = ras(item, False)
+    if r is not None:
+        f = analysis([r] + (like or []), cell, joined="MAXOF" if not like else "MINOF")
+        return zones_of(r, field, f), f, r
+    g = features(item)[1]
+    if not g:
+        raise ExecuteError("ERROR 010151: The source has no features.")
+    f = analysis(like, cell) if like else plan(g, cell, out_sr(T.find(item)[0].sr))
+    return marked(item, field, f), f, None
+
+
+def zones_of(r, field, f):
+    """A raster on a grid, by a field of its table if one is named."""
+    v = sample(r, f)
+    if blank(field) is None or str(field).upper() == "VALUE":
+        return v
+    out, name = np.full(v.shape, np.nan), r.field(str(field)).name
+    for row in r.rows.values():
+        out[v == row["Value"]] = row[name]
+    return out
+
+
+def marked(item, field, f):
+    """The cells that features touch, with their value. Without a field, the first of whole numbers counts, or the row's own number."""
+    d, g = placed(item, f.sr)
+    name = field if blank(field) is not None else next((x.name for x in d.fields if x.type in WHOLE), "OBJECTID")
+    value = valued(d, list(g), name)[0]
+    out = np.full((f.rows, f.cols), np.nan)
+    for i in sorted(value, reverse=True):
+        out[cells(g[i], f)] = value[i]
+    return out
+
+
+def _straight(in_source_data, maximum_distance, cell_size, distance_method, barriers, like=None, field=None):
+    if chosen(distance_method, "PLANAR") != "PLANAR" or any(blank(b) is not None for b in barriers):
+        cannot("a straight distance with the GEODESIC method or barriers. Distance Accumulation goes round barriers")
+    v, f, r = sources(in_source_data, cell_size, like, field)
+    if np.isnan(v).all():
+        raise ExecuteError("ERROR 010151: No source cells inside the extent.")
+    far, row, col = grids.nearest(~np.isnan(v), f.cx, f.cy)
+    beyond = far > float(maximum_distance) if blank(maximum_distance) is not None else np.zeros(far.shape, bool)
+    cut = lambda a: masked(np.where(beyond, np.nan, a), f)
+    return v, f, r, far, row, col, cut
+
+
+def _keep(out, v, f):
+    if blank(out) is not None:
+        put(made(v, f), out)
+
+
+@gives(1, "EuclideanDistance", out="out_distance_raster")
+def EucDistance(in_source_data, maximum_distance=None, cell_size=None, out_direction_raster=None, distance_method="PLANAR", in_barrier_data=None, out_back_direction_raster=None):
+    _, f, _, far, row, col, cut = _straight(in_source_data, maximum_distance, cell_size, distance_method, (in_barrier_data, out_back_direction_raster))
+    _keep(out_direction_raster, cut(grids.bearing(row, col, f.cx, f.cy)), f)
+    return made(cut(far), f)
+
+
+@gives(1, "EuclideanDirection", out="out_direction_raster")
+def EucDirection(in_source_data, maximum_distance=None, cell_size=None, out_distance_raster=None, distance_method="PLANAR", in_barrier_data=None, out_back_direction_raster=None):
+    _, f, _, far, row, col, cut = _straight(in_source_data, maximum_distance, cell_size, distance_method, (in_barrier_data, out_back_direction_raster))
+    _keep(out_distance_raster, cut(far), f)
+    return made(cut(grids.bearing(row, col, f.cx, f.cy)), f)
+
+
+@gives(1, "EuclideanAllocation", out="out_allocation_raster")
+def EucAllocation(in_source_data, maximum_distance=None, in_value_raster=None, cell_size=None, source_field=None, out_distance_raster=None, out_direction_raster=None, distance_method="PLANAR", in_barrier_data=None, out_back_direction_raster=None):
+    v, f, r, far, row, col, cut = _straight(in_source_data, maximum_distance, cell_size, distance_method, (in_barrier_data, out_back_direction_raster), field=source_field)
+    if blank(in_value_raster) is not None:
+        other = ras(in_value_raster)
+        v = np.where(np.isnan(v), np.nan, sample(other, f))
+    elif r is not None and not r.isInteger and blank(source_field) is None:
+        raise ExecuteError("ERROR 010151: A source raster of real numbers needs an input value raster of whole ones.")
+    _keep(out_distance_raster, cut(far), f)
+    _keep(out_direction_raster, cut(grids.bearing(row, col, f.cx, f.cy)), f)
+    return made(cut(v[row, col]), f, True)
+
+
+def _spread(tool_, in_source_data, in_barrier_data, in_cost_raster, source_field, lacking, distance_method, horizontal_factor):
+    """What Distance Accumulation and Distance Allocation work out together."""
+    for what, v in lacking:
+        if blank(v) is not None:
+            cannot("%s with %s" % (tool_, what))
+    if chosen(distance_method, "PLANAR") != "PLANAR":
+        cannot(tool_ + " with the GEODESIC method")
+    if blank(horizontal_factor):
+        note(tool_ + ": a horizontal factor does nothing without a horizontal raster.")
+    cost = ras(in_cost_raster) if blank(in_cost_raster) is not None else None
+    value, f, _ = sources(in_source_data, cost if cost is not None and blank(env.cellSize) is None else None, [cost] if cost is not None else None, source_field)
+    v = masked(sample(cost, f) if cost is not None else np.ones(value.shape), f)
+    if blank(in_barrier_data) is not None:
+        v[burnt(in_barrier_data, f)] = np.nan
+    on = ~np.isnan(value)
+    if not (on & ~np.isnan(v)).any():
+        raise ExecuteError("ERROR 010151: No source cells on valid cost cells.")
+    return value, f, grids.accumulate(on, v, f.cx, f.cy, roots=True)
+
+
+def _origin(out, root, f):
+    if blank(out) is not None:
+        row, col = np.divmod(np.maximum(root, 0), f.cols)
+        put(made(np.where(root < 0, np.nan, grids.bearing(row, col, f.cx, f.cy)), f), out)
+
+
+def _not_here(in_surface_raster, in_vertical_raster, in_horizontal_raster, out_source_location_raster, source_initial_accumulation, source_maximum_accumulation, source_cost_multiplier):
+    return (("a surface raster", in_surface_raster), ("a vertical raster", in_vertical_raster), ("a horizontal raster", in_horizontal_raster), ("a source location raster", out_source_location_raster),
+            ("a source initial accumulation", source_initial_accumulation), ("a source maximum accumulation", source_maximum_accumulation), ("a source cost multiplier", source_cost_multiplier))
+
+
+@gives(1, out="out_distance_accumulation_raster")
+def DistanceAccumulation(in_source_data, in_barrier_data=None, in_surface_raster=None, in_cost_raster=None, in_vertical_raster=None, vertical_factor=None, in_horizontal_raster=None, horizontal_factor=None, out_back_direction_raster=None,
+                         out_source_direction_raster=None, out_source_location_raster=None, source_initial_accumulation=None, source_maximum_accumulation=None, source_cost_multiplier=None, source_direction=None, distance_method="PLANAR"):
+    lacking = _not_here(in_surface_raster, in_vertical_raster, in_horizontal_raster, out_source_location_raster, source_initial_accumulation, source_maximum_accumulation, source_cost_multiplier)
+    _, f, (far, back, root) = _spread("DistanceAccumulation", in_source_data, in_barrier_data, in_cost_raster, None, lacking, distance_method, horizontal_factor)
+    _keep(out_back_direction_raster, back, f)
+    _origin(out_source_direction_raster, root, f)
+    return made(far, f)
+
+
+@gives(1, out="out_distance_allocation_raster")
+def DistanceAllocation(in_source_data, in_barrier_data=None, in_surface_raster=None, in_cost_raster=None, in_vertical_raster=None, vertical_factor=None, in_horizontal_raster=None, horizontal_factor=None, out_distance_accumulation_raster=None,
+                       out_back_direction_raster=None, out_source_direction_raster=None, out_source_location_raster=None, source_field=None, source_initial_accumulation=None, source_maximum_accumulation=None, source_cost_multiplier=None, source_direction=None, distance_method="PLANAR"):
+    lacking = _not_here(in_surface_raster, in_vertical_raster, in_horizontal_raster, out_source_location_raster, source_initial_accumulation, source_maximum_accumulation, source_cost_multiplier)
+    value, f, (far, back, root) = _spread("DistanceAllocation", in_source_data, in_barrier_data, in_cost_raster, source_field, lacking, distance_method, horizontal_factor)
+    _keep(out_distance_accumulation_raster, far, f)
+    _keep(out_back_direction_raster, back, f)
+    _origin(out_source_direction_raster, root, f)
+    return made(np.where(root < 0, np.nan, value.ravel()[root]), f, True)
+
+
+# --- by which way
+
+
+def _starts(in_destination_data, field, a, f, how):
+    """The value of each destination cell, and the cells where the paths start."""
+    r = ras(in_destination_data, False)
+    zone = zones_of(r, field, f) if r is not None else marked(in_destination_data, field, f)
+    reach = ~np.isnan(zone) & ~np.isnan(a)
+    if not reach.any():
+        note("No destination lies where a source can be reached, so there is no path.")
+        return zone, []
+    if how == "BEST_SINGLE":
+        return zone, [np.argmin(np.where(reach, a, np.inf))]
+    if how == "EACH_ZONE":
+        return zone, [np.argmin(np.where(reach & (zone == k), a, np.inf)) for k in np.unique(zone[reach])]
+    return zone, np.flatnonzero(reach)
+
+
+def _way(path_type, default):
+    how = chosen(path_type, default)
+    if how not in ("BEST_SINGLE", "EACH_ZONE", "EACH_CELL"):
+        raise ExecuteError("Unknown path type: %s" % path_type)
+    return how
+
+
+def _walks(tool_, starts, far, back, r, f, links=False, force=False):
+    """Each path as the places it passes, in cells: x to the right and y down. By flow directions or links to neighbours, or by bearings."""
+    known = r.v[r.known]
+    linked = links and not force and r.isInteger and known.size and known.max() <= 8
+    flows = r.isInteger and not linked and (force or known.size and known.max() <= 255)
+    if linked or flows:
+        code = np.nan_to_num(back).astype(np.int32)
+        code = np.where((code >= 1) & (code <= 8), 1 << np.clip(code - 1, 0, 7), 0) if linked else code
+        # A cell with nothing to go to still ends a path, so it has to count as part of the grid.
+        to = grids.downstream(np.where((code == 0) & ~np.isnan(back), 255, code))
+        for s in starts:
+            path, seen = [int(s)], {int(s)}
+            while to[path[-1]] >= 0 and int(to[path[-1]]) not in seen:
+                path.append(int(to[path[-1]]))
+                seen.add(path[-1])
+            yield s, [(float(i % f.cols), float(i // f.cols)) for i in path]
+        return
+    for s in starts:
+        y, x = divmod(int(s), f.cols)
+        path = grids.trace_back(back, far, far == 0, y, x, f.cx, f.cy)
+        if path is None:
+            raise ExecuteError("%s: the back directions do not lead from row %d, column %d to a source." % (tool_, y, x))
+        yield s, path
+
+
+@tool("sa.OptimalPathAsLine")
+def OptimalPathAsLine(in_destination_data, in_distance_accumulation_raster, in_back_direction_raster, out_polyline_features, destination_field=None, path_type="EACH_ZONE", create_network_paths="DESTINATIONS_TO_SOURCES"):
+    if chosen(create_network_paths, "DESTINATIONS_TO_SOURCES") not in ("DESTINATIONS_TO_SOURCES", "FALSE"):
+        cannot("OptimalPathAsLine with network paths")
+    far, back = ras(in_distance_accumulation_raster), ras(in_back_direction_raster)
+    f, a = back.frame, sample(far, back.frame)
+    zone, starts = _starts(in_destination_data, destination_field, a, f, _way(path_type, "EACH_ZONE"))
+    out = T.new(out_polyline_features, "Polyline", f.sr, [Field("DestID", "Integer"), Field("PathCost", "Double")])
+    for s, path in _walks("OptimalPathAsLine", starts, a, back.nan(), back, f):
+        if len(path) > 1:
+            xy = np.array(path)
+            g = shapely.simplify(shapely.linestrings(f.x + (xy[:, 0] + 0.5) * f.cx, f.top - (xy[:, 1] + 0.5) * f.cy), 1e-6 * f.cx)
+            out.add({"DestID": int(zone.flat[s]), "PathCost": float(a.flat[s])}, g)
+    return T.Result(out.path)
+
+
+def _passed(path, f):
+    """The cells of a path, each once."""
+    xy = np.rint(np.array(path)).astype(int)
+    return np.unique(xy[:, 1] * f.cols + xy[:, 0])
+
+
+@gives(3, out="out_path_accumulation_raster")
+def OptimalPathAsRaster(in_destination_data, in_distance_accumulation_raster, in_back_direction_raster, destination_field=None, path_type="EACH_ZONE"):
+    far, back = ras(in_distance_accumulation_raster), ras(in_back_direction_raster)
+    f, a = back.frame, sample(far, back.frame)
+    _, starts = _starts(in_destination_data, destination_field, a, f, _way(path_type, "EACH_ZONE"))
+    count = np.zeros(f.rows * f.cols)
+    for _, path in _walks("OptimalPathAsRaster", starts, a, back.nan(), back, f):
+        count[_passed(path, f)] += 1
+    return made(np.where(count > 0, count, np.nan).reshape(f.rows, f.cols), f, True)
+
+
+# --- from cell to cell, as the older cost tools go
+
+
+def _cost(name, in_source_data, in_cost_raster, maximum_distance, field, given):
+    for v, plain in zip(given, (("1",), ("0",), ("0",), (), ("FROM_SOURCE",))):
+        if blank(v) is not None and str(v).upper() not in plain and (not plain or not _is(v, plain[0])):
+            cannot(name + " with a source multiplier, start cost, resistance rate, capacity or travel direction")
+    cost = ras(in_cost_raster)
+    value, f, _ = sources(in_source_data, None, [cost], field)
+    v = masked(sample(cost, f), f)
+    if (v <= 0).any():
+        raise ExecuteError("%s: the cost raster has cells of 0 or less, where a path would cost nothing. Give them a small cost with Con first." % name)
+    if not (~np.isnan(value) & ~np.isnan(v)).any():
+        raise ExecuteError("ERROR 010151: No source cells on valid cost cells.")
+    far, root, before = grids.cost_steps(~np.isnan(value), v, f.cx, f.cy, float(maximum_distance) if blank(maximum_distance) is not None else math.inf)
+    # The neighbour that comes next, 1 for the right one and on clockwise to 8; 0 at a source.
+    step = before - np.arange(before.size).reshape(before.shape)
+    link = np.where(np.isnan(far), np.nan, 0.0)
+    for k, (dr, dc) in enumerate(grids.STEPS):
+        link[(before >= 0) & (step == dr * f.cols + dc)] = k + 1
+    return value, f, far, root, link
+
+
+def _is(v, plain):
+    try:
+        return float(v) == float(plain)
+    except ValueError:
+        return False
+
+
+def _link(out, link, f):
+    if blank(out) is not None:
+        put(made(link, f, True, "U8"), out)
+
+
+@gives(2, out="out_distance_raster")
+def CostDistance(in_source_data, in_cost_raster, maximum_distance=None, out_backlink_raster=None, source_cost_multiplier=None, source_start_cost=None, source_resistance_rate=None, source_capacity=None, source_direction=None):
+    _, f, far, _, link = _cost("CostDistance", in_source_data, in_cost_raster, maximum_distance, None, (source_cost_multiplier, source_start_cost, source_resistance_rate, source_capacity, source_direction))
+    _link(out_backlink_raster, link, f)
+    return made(far, f)
+
+
+@gives(2, out="out_backlink_raster")
+def CostBackLink(in_source_data, in_cost_raster, maximum_distance=None, out_distance_raster=None, source_cost_multiplier=None, source_start_cost=None, source_resistance_rate=None, source_capacity=None, source_direction=None):
+    _, f, far, _, link = _cost("CostBackLink", in_source_data, in_cost_raster, maximum_distance, None, (source_cost_multiplier, source_start_cost, source_resistance_rate, source_capacity, source_direction))
+    _keep(out_distance_raster, far, f)
+    return made(link, f, True, "U8")
+
+
+@gives(2, out="out_allocation_raster")
+def CostAllocation(in_source_data, in_cost_raster, maximum_distance=None, in_value_raster=None, source_field=None, out_distance_raster=None, out_backlink_raster=None, source_cost_multiplier=None, source_start_cost=None,
+                   source_resistance_rate=None, source_capacity=None, source_direction=None):
+    value, f, far, root, link = _cost("CostAllocation", in_source_data, in_cost_raster, maximum_distance, source_field, (source_cost_multiplier, source_start_cost, source_resistance_rate, source_capacity, source_direction))
+    if blank(in_value_raster) is not None:
+        value = sample(ras(in_value_raster), f)
+    _keep(out_distance_raster, far, f)
+    _link(out_backlink_raster, link, f)
+    return made(np.where(np.isnan(far), np.nan, value.ravel()[root]), f, True)
+
+
+@gives(3)
+def CostPath(in_destination_data, in_cost_distance_raster, in_cost_backlink_raster, path_type="EACH_CELL", destination_field=None, force_flow_direction_convention=None):
+    far, back = ras(in_cost_distance_raster), ras(in_cost_backlink_raster)
+    f, a = back.frame, sample(far, back.frame)
+    _, starts = _starts(in_destination_data, destination_field, a, f, _way(path_type, "EACH_CELL"))
+    out = np.zeros(f.rows * f.cols)
+    # The end at the source is 1, the paths count from 3, and 2 is where some of them go together.
+    for k, (_, path) in enumerate(_walks("CostPath", starts, a, back.nan(), back, f, True, agreed(force_flow_direction_convention, "FLOW_DIRECTION"))):
+        at = _passed(path, f)
+        out[at] = np.where(out[at] > 0, 2, k + 3)
+        x, y = path[-1]
+        out[int(y) * f.cols + int(x)] = 1
+    return made(np.where(out > 0, out, np.nan).reshape(f.rows, f.cols), f, True)
