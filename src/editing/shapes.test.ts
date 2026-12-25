@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { LineString, Polygon } from 'geojson'
 import {
   centreOf, circleSketch, completePolygon, findSnap, mergeGeometries, moveGeometry, planarArea, rectangleSketch,
-  reshapeGeometry, rotateGeometry, scaleGeometry, splitPath, containsPoint, type Coordinate, type Surface,
+  reshapeGeometry, rotateGeometry, scaleGeometry, splitPath, splitSurface, pastEnds, containsPoint, type Coordinate, type Surface,
 } from './index.js' // prettier-ignore
 
 const line = (...coordinates: Coordinate[]): LineString => ({ type: 'LineString', coordinates })
@@ -58,6 +58,19 @@ describe('split and complete', () => {
     const ring = [box(0, 0, 9, 3), box(0, 6, 9, 3), box(0, 3, 3), box(6, 3, 3)]
     expect(area(completePolygon(line([9, 1], [12, 1], [12, 5], [9, 5]), ring))).toBeCloseTo(12)
     expect(area(completePolygon(line([3, 4], [6, 4]), ring))).toBeCloseTo(9)
+  })
+})
+describe('sketches that end on an edge', () => {
+  // An edge at an angle, so that no point along it can be written exactly.
+  const slope: Polygon = { type: 'Polygon', coordinates: [[[1e6, 1e6], [1e6 + 97.3, 1e6 + 31.7], [1e6 + 60, 1e6 + 120], [1e6, 1e6]]] } // prettier-ignore
+  const on = (t: number) => findSnap([1e6 + 97.3 * t, 1e6 + 31.7 * t], [slope], screen, { kinds: ['edge'] })!.point
+  it('meet it', () => {
+    const [a, b] = [on(0.317), on(0.713)]
+    const sketch = line(a, [a[0] + 10, a[1] - 30], [b[0] + 10, b[1] - 30], b)
+    const made = area(completePolygon(sketch, [slope]))
+    expect(made).toBeGreaterThan(900)
+    expect(area(reshapeGeometry(slope, sketch)) - area(slope)).toBeCloseTo(made, 3)
+    expect(splitSurface(slope, [pastEnds(line(a, [1e6 + 60, 1e6 + 120]))])).toHaveLength(2)
   })
 })
 describe('merge', () => {
