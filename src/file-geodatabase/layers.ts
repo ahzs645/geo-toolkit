@@ -60,9 +60,17 @@ export function listGeodatabase(dataset: DetectedDataset): Promise<LayerInfo[] |
           name,
           featureCount: layer.featureCount,
           geometryType: layer.geometry && SHAPES[layer.geometry],
-          fields: layer.fields.map((f) => ({ name: f.name, type: TYPES[f.type] ?? 'String' })),
+          fields: layer.fields.map(({ name, alias, type, length, domain }) => ({
+            name,
+            type: TYPES[type] ?? 'String',
+            stored: type,
+            ...(alias !== name && { alias }),
+            ...(length && { length }),
+            ...(domain && { domain }),
+          })),
           crs: layer.geometry && nameOf(layer.wkid, layer.wkt),
           epsg: layer.wkid,
+          wkt: layer.wkt,
         }
       }),
     )

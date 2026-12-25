@@ -53,7 +53,7 @@ const field = (name: string, type: number, width: number, nullable = true) =>
     .short(name)
     .short('')
     .u8(type, width, nullable ? 1 : 0, 0)
-const text = (name: string) => bytes().short(name).short('').u8(4).i32(255).u8(1, 0)
+const text = (name: string, alias = '') => bytes().short(name).short(alias).u8(4).i32(255).u8(1, 0)
 const objectId = () => bytes().short('OBJECTID').short('').u8(6, 4, 2)
 const shape = () =>
   bytes().short('SHAPE').short('').u8(7, 0, 1).i16(WKT.length * 2).wide(WKT).u8(1)
@@ -140,12 +140,19 @@ const guidBytes = (guid: string) => {
   return bytes().u8(h[3], h[2], h[1], h[0], h[5], h[4], h[7], h[6], ...h.slice(8))
 }
 /** A geodatabase holding one layer, named Blocks. */
+const CODED = '{8C368B12-A12E-4C7E-9638-C9C64E69E98F}'
+const LAYER_XML = `<DEFeatureClassInfo><GPFieldInfoExs xsi:type='x'><GPFieldInfoEx xsi:type='x'><Name>Name</Name><FieldType>esriFieldTypeString</FieldType></GPFieldInfoEx>
+  <GPFieldInfoEx xsi:type='x'><Name>Ha</Name><DomainName>Sizes</DomainName></GPFieldInfoEx></GPFieldInfoExs><SpatialReference><WKID>102190</WKID></SpatialReference></DEFeatureClassInfo>`
+const DOMAIN_XML = `<GPCodedValueDomain2 xsi:type='x'><DomainName>Sizes</DomainName><FieldType>esriFieldTypeDouble</FieldType><CodedValues>
+  <CodedValue xsi:type='x'><Name>Under &lt; 1</Name><Code xsi:type='xs:double'>0.96</Code></CodedValue>
+  <CodedValue xsi:type='x'><Name>Big</Name><Code xsi:type="xs:string">B</Code></CodedValue></CodedValues></GPCodedValueDomain2>`
 function geodatabase(layer: ReturnType<typeof table>) {
   const names = ['GDB_SystemCatalog', 'GDB_Items', 'Blocks']
   const catalog = table(0, [objectId(), text('Name')], names.map((n, i) => ({ id: i + 1, body: bytes().u8(0).text(n) }))) // prettier-ignore
   const type = bytes().short('Type').short('').u8(10, 38, 0)
   const items = table(0, [objectId(), type, text('Name'), text('Definition')], [
-    { id: 1, body: bytes().u8(0).bytes(guidBytes(POLYGONS)).text('Blocks').text('<SpatialReference><WKID>102190</WKID></SpatialReference>') },
+    { id: 1, body: bytes().u8(0).bytes(guidBytes(POLYGONS)).text('Blocks').text(LAYER_XML) },
+    { id: 3, body: bytes().u8(0).bytes(guidBytes(CODED)).text('Sizes').text(DOMAIN_XML) },
     { id: 2, body: bytes().u8(0).bytes(guidBytes(POLYGONS)).text('Gone').text('') },
   ]) // prettier-ignore
   const files = new Map<string, Blob>()
@@ -158,7 +165,7 @@ function geodatabase(layer: ReturnType<typeof table>) {
 const open = (files: Map<string, Blob>) => new FileGeodatabase(new Map([...files].map(([n, b]) => [n, blobSource(b)])))
 
 const FIELDS = [
-  objectId(), shape(), text('Name'), field('Ha', 3, 8), field('Rate', 2, 4), field('Big', 13, 8), field('Cut', 5, 8),
+  objectId(), shape(), text('Name', 'Name of block'), field('Ha', 3, 8), field('Rate', 2, 4), field('Big', 13, 8), field('Cut', 5, 8),
 ] // prettier-ignore
 const row = (geometry: Bytes, name: string, ha: number) =>
   bytes()
@@ -193,6 +200,13 @@ describe('reading a File Geodatabase', () => {
     expect(layer.fields.map((f) => [f.name, f.type])).toEqual([
       ['Name', 'string'], ['Ha', 'float64'], ['Rate', 'float32'], ['Big', 'int64'], ['Cut', 'datetime'],
     ]) // prettier-ignore
+  })
+
+  it('gives aliases, lengths and the descriptions of coded values', async () => {
+    const [name, ha, rate] = (await open(plain()).layer('Blocks')).fields
+    expect(name).toEqual({ name: 'Name', alias: 'Name of block', type: 'string', length: 255 })
+    expect(ha.domain).toEqual({ name: 'Sizes', codes: [[0.96, 'Under < 1'], ['B', 'Big']] }) // prettier-ignore
+    expect(rate.domain).toBeUndefined()
   })
 
   it('reads shapes, holes and values, keeps ids across gaps and leaves deleted rows out', async () => {
