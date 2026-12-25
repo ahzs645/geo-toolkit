@@ -42,6 +42,8 @@ export type ToolType =
   | 'Topo Features'
   /** "MSLARGE 1 1 # # # #": the function and its settings, `transformations` lists them. */
   | 'Transformation Function'
+  /** "VARIABLE 12 500", so many points within a distance, or "FIXED 500 3", those within a distance and at least so many. */
+  | 'Search Radius'
   /** "Rectangle 3 3 CELL", "Circle 3 CELL", "Annulus 1 3 MAP". */
   | 'Neighborhood'
   /** The colours from one end to the other: "#000000,#ffffff". */

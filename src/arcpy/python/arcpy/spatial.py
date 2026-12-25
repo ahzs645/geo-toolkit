@@ -22,12 +22,13 @@ from .state import ExecuteError, env, state
 SPATIAL = """
 Abs ACos ACosH Aggregate ASin ASinH Aspect ATan ATan2 ATanH Basin BooleanAnd BooleanNot BooleanOr BooleanXOr BoundaryClean CellStatistics Combine Con Cos CosH CostAllocation CostBackLink CostDistance
 CostPath CreateConstantRaster Curvature DistanceAccumulation DistanceAllocation Divide EqualTo EucAllocation EucDirection EucDistance EuclideanAllocation EuclideanDirection EuclideanDistance Exp Exp10
-Exp2 ExtractByAttributes ExtractByMask Fill Float FlowAccumulation FlowDirection FlowDistance FlowLength FocalStatistics GreaterThan GreaterThanEqual HillShade Hillshade Int IsNull LessThan
-LessThanEqual LineDensity Ln Log10 Log2 Minus Mod Negate NotEqual OptimalPathAsRaster Pick Plus Power RasterCalculator Reclassify RegionGroup RescaleByFunction RoundDown RoundUp SetNull Sin
-SingleOutputMapAlgebra SinH Slice Slope SnapPourPoint Square SquareRoot StreamLink StreamOrder Tan TanH Times TopoToRaster Viewshed Visibility Watershed WeightedOverlay WeightedSum ZonalStatistics
+Exp2 ExtractByAttributes ExtractByMask Fill Float FlowAccumulation FlowDirection FlowDistance FlowLength FocalStatistics GreaterThan GreaterThanEqual Hillshade HillShade Idw Int IsNull KernelDensity
+LessThan LessThanEqual LineDensity Ln Log10 Log2 Minus Mod Negate NotEqual OptimalPathAsRaster Pick Plus PointDensity Power RasterCalculator Reclassify RegionGroup RescaleByFunction RoundDown RoundUp
+SetNull Sin SingleOutputMapAlgebra SinH Slice Slope SnapPourPoint Square SquareRoot StreamLink StreamOrder Tan TanH Times TopoToRaster Viewshed Visibility Watershed WeightedOverlay WeightedSum
+ZonalStatistics
 """.split()
 # Of these, in arcpy.ddd too.
-THREE_D = "Aspect Divide Float Hillshade HillShade Int Minus Plus Reclassify Slice Slope Times TopoToRaster Viewshed Visibility ZonalStatistics".split()
+THREE_D = "Aspect Divide Float Hillshade HillShade Idw Int Minus Plus Reclassify Slice Slope Times TopoToRaster Viewshed Visibility ZonalStatistics".split()
 
 
 def gives(at, *names, out="out_raster"):
@@ -393,27 +394,6 @@ def CreateConstantRaster(constant_value, data_type="INTEGER", cell_size=None, ex
         raise ExecuteError("CreateConstantRaster needs an extent.")
     f = framed(e, cell or ((e[2] - e[0]) / 250,) * 2, sr)
     return made(masked(np.full((f.rows, f.cols), float(int(float(constant_value)) if whole else float(constant_value))), f), f, whole)
-
-
-# --- density
-
-
-@gives(2)
-def LineDensity(in_polyline_features, population_field=None, cell_size=None, search_radius=None, area_unit_scale_factor="SQUARE_KILOMETERS"):
-    d, g, sr = features(in_polyline_features)
-    f = plan(g, cell_size, sr)
-    p = None if blank(population_field) is None or str(population_field).upper() == "NONE" else str(population_field)
-    weight = [float(d.get(i, p) or 0) if p else 1.0 for i in g]
-    radius = float(search_radius) if blank(search_radius) is not None else min(f.cols * f.cx, f.rows * f.cy) / 30
-    v = grids.line_density(np.array(list(g.values()), object), weight, f.x, f.top, f.cx, f.cy, f.rows, f.cols, radius)
-    u = chosen(area_unit_scale_factor, "SQUARE_KILOMETERS")
-    if u != "SQUARE_MAP_UNITS":
-        k = sr.metersPerUnit if sr else 1
-        length = {"SQUARE_KILOMETERS": 1000.0, "SQUARE_METERS": 1.0, "SQUARE_MILES": 1609.344, "SQUARE_FEET": 0.3048, "SQUARE_YARDS": 0.9144}.get(u)
-        if not length:
-            cannot("LineDensity in %s" % u)
-        v = v / k * length  # length per area, both in this unit
-    return made(masked(v, f), f)
 
 
 # --- water

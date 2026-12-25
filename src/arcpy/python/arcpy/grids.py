@@ -969,8 +969,9 @@ def sight(z, cx, cy, ox, oy, oz, target=0.0, radius=(0.0, math.inf), flat_radius
 # --- density
 
 
-def line_density(lines, weights, x0, top, cx, cy, rows, cols, radius):
-    """Length of the lines within a circle round each cell centre, times their weight, over the circle's area (map units)."""
+def line_density(lines, weights, x0, top, cx, cy, rows, cols, radius, kernel=False):
+    """Length of the lines within a circle round each cell centre, times their weight, over the circle's area (map units). With
+    `kernel` each bit of a line counts by its distance, as a point does in Silverman's quartic kernel."""
     import shapely
     parts, own = shapely.get_parts(lines, return_index=True)
     xy, who = shapely.get_coordinates(parts, return_index=True)
@@ -999,7 +1000,10 @@ def line_density(lines, weights, x0, top, cx, cy, rows, cols, radius):
             t = (px * dx + py * dy) / L
             off = np.abs(px * dy - py * dx) / L
         half = np.sqrt(np.maximum(radius ** 2 - off ** 2, 0))
-        got = np.where(off < radius, np.clip(t + half, 0, L) - np.clip(t - half, 0, L), 0)
+        ends_at = np.clip(t - half, 0, L) - t, np.clip(t + half, 0, L) - t
+        if kernel:  # the integral of 3 (h² - s²)² / r⁴ along the line, s from the foot of the cell centre
+            ends_at = [3 * (half ** 4 * s - 2 * half ** 2 * s ** 3 / 3 + s ** 5 / 5) / radius ** 4 for s in ends_at]
+        got = np.where(off < radius, ends_at[1] - ends_at[0], 0)
         cell = r * cols + c
         good = got > 0
         np.add.at(total, cell[good], got[good] * k[i[good]])
