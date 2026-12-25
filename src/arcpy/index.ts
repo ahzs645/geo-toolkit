@@ -16,8 +16,10 @@ export type { Change, Job, JobLayer, Made, Message, Outcome, RunnerOptions, Watc
 export {
   applies,
   distanceUnits,
+  fieldMapFor,
   fieldMapText,
   isEmpty,
+  systemSettings,
   systemTool,
   systemTools,
   toolDefaults,
@@ -25,6 +27,7 @@ export {
   toolPython,
 } from './system-tools/index.js'
 export type {
+  LayerField,
   MappedField,
   SystemTool,
   ToolChoice,

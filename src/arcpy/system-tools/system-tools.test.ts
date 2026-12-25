@@ -5,7 +5,17 @@ import python from '../python-files.mjs'
 import { supportedBy } from '../supported.js'
 import { installTools, type ToolPyodide } from '../worker.js'
 import type { Job, JobLayer, Outcome } from '../engine.js'
-import { applies, fieldMapText, systemTool, systemTools, toolDefaults, toolJob, toolPython } from './index.js'
+import {
+  applies,
+  fieldMapFor,
+  fieldMapText,
+  systemSettings,
+  systemTool,
+  systemTools,
+  toolDefaults,
+  toolJob,
+  toolPython,
+} from './index.js'
 import type { SystemTool, ToolParameter, ToolValues } from './index.js'
 
 const sources = Object.values(python).join('\n')
@@ -75,6 +85,43 @@ describe('systemTools', () => {
     expect(value('search_radius', values)).toBeNull()
     expect(value('search_radius', { ...values, match_option: 'CLOSEST' })).toBe('5 Meters')
     expect(value('join_type', { ...values, join_type: 'false' })).toBe('KEEP_COMMON')
+  })
+  it('has a form for each setting it lists', () => {
+    const known = systemSettings.map((s) => s.name)
+    const listed = new Set(systemTools.flatMap((tool) => tool.settings))
+    expect([...listed].filter((name) => !known.includes(name))).toEqual([])
+    for (const s of systemSettings.filter((s) => !s.missing)) expect(supported.settings).toContain(s.name.toLowerCase())
+  })
+  it('starts a field map from the inputs', () => {
+    const fields: Record<string, { name: string; type: string }[]> = {
+      A: [
+        { name: 'ID', type: 'Long' },
+        { name: 'KIND', type: 'Text' },
+      ],
+      B: [
+        { name: 'id', type: 'Long' },
+        { name: 'AREA', type: 'Double' },
+      ],
+    }
+    const names = (call: string, name: string, values: ToolValues) => {
+      const tool = systemTool(call)!
+      const p = tool.params.find((one) => one.name === name)!
+      return fieldMapFor(tool, p, values, (layer) => fields[layer]).map((f) =>
+        [f.name, ...f.sources.map((s) => s.layer + '.' + s.field)].join(' '),
+      )
+    }
+    expect(names('analysis.SpatialJoin', 'field_mapping', { target_features: 'A', join_features: 'B' })).toEqual([
+      'ID A.ID',
+      'KIND A.KIND',
+      'id_1 B.id',
+      'AREA B.AREA',
+    ])
+    expect(names('management.Merge', 'field_mappings', { inputs: ['A', 'B'] })).toEqual([
+      'ID A.ID B.id',
+      'KIND A.KIND',
+      'AREA B.AREA',
+    ])
+    expect(names('management.Append', 'field_mapping', { target: 'A', inputs: ['B'] })).toEqual(['ID B.id', 'KIND'])
   })
   it('writes a field map as ArcGIS keeps it', () => {
     const risk = {

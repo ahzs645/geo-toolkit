@@ -131,8 +131,11 @@ def windowed(groups, sr, sources):
         # The extent of a whole layer counts, not that of its selection.
         every = [list(shapes(d, list(d.rows), sr).values()) for d in sources]
         window = shapely.intersection_all([shapely.box(*shapely.total_bounds(g)) for g in every]) if all(every) else shapely.Point()
-    elif isinstance(e, str) and re.fullmatch(r"\s*(-?[\d.eE+-]+\s+){3}-?[\d.eE+-]+(\s+NaN)*\s*", e):
-        window = shapely.box(*map(float, e.split()[:4]))
+    elif isinstance(e, str) and (m := re.fullmatch(r"\s*((?:-?[\d.eE+-]+\s+){3}-?[\d.eE+-]+)(?:\s+NaN)*(?:\s+(\w+\[.*))?\s*", e, re.S)):
+        window = shapely.box(*map(float, m[1].split()))
+        # ArcGIS Pro writes the coordinate system of the numbers after them.
+        if m[2] and sr and sr.crs:
+            window = _to(shapely.segmentize(window, max(window.bounds[2] - window.bounds[0], window.bounds[3] - window.bounds[1]) / 16 or 1), SpatialReference(m[2]), sr.crs)
     elif isinstance(e, Extent):
         window = shapely.box(e.XMin, e.YMin, e.XMax, e.YMax)
         if e.spatialReference and e.spatialReference.crs and sr and sr.crs:

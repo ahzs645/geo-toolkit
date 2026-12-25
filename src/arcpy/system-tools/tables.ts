@@ -206,7 +206,7 @@ export const tableTools: SystemTool[] = [
         false,
         'Writes the fields into the layer. Off, they show until the join is removed.',
       ),
-      fieldMap(['target_features', 'join_features']),
+      fieldMap(['join_features']),
       matchFields(['join_features', 'target_features'], 'Matching Attributes'),
     ],
     forShapes,

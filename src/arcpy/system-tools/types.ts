@@ -32,6 +32,7 @@ export type ToolType =
   | 'Python Code'
   | 'Linear Unit'
   | 'Coordinate System'
+  | 'Extent'
   | 'Boolean'
   | 'String'
   | 'Double'

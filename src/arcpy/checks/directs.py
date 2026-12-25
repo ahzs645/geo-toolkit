@@ -69,6 +69,11 @@ def settings_count_for_one_run():
     assert "UTM zone 10N" in out["crs"]
     out = good("management.CopyFeatures", [BLOCKS], {"extent": "%d %d %d %d" % (X + 120, Y, X + 300, Y + 50)}, in_features="Blocks", out_feature_class="c")["outputs"][0]
     assert rows(out, "KIND") == [("B",)]
+    # In degrees, with their system after them: near the origin of BC Albers, 1 000 000 is 126 degrees west.
+    degrees = 'GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]'
+    for left, kinds in ((-126.001, [("A",)]), (-126.0000001, [("A",)]), (-125.9985, [("B",)])):
+        out = good("management.CopyFeatures", [BLOCKS], {"extent": "%s 49 %s 49.6 %s" % (left, left + 0.0005 + (0.0008 if left < -126.0005 else 0), degrees)}, in_features="Blocks", out_feature_class="c")["outputs"][0]
+        assert rows(out, "KIND") == kinds, (left, rows(out, "KIND"))
 
 
 @check

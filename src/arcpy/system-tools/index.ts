@@ -9,6 +9,8 @@ import type { Job } from '../engine.js'
 import type { MappedField, SystemTool, ToolParameter, ToolValue } from './types.js'
 
 export type * from './types.js'
+export { fieldMapFor, type LayerField } from './field-map.js'
+export { systemSettings } from './settings.js'
 export { distanceUnits } from './shared.js'
 
 const byTitle = (a: SystemTool, b: SystemTool) => a.title.localeCompare(b.title)
