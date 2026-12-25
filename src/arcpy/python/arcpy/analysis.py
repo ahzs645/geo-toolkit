@@ -143,13 +143,18 @@ def PairwiseIntersect(in_features, out_feature_class, join_attributes="ALL", clu
     return _intersect(in_features, out_feature_class, join_attributes, output_type, cluster_tolerance)
 
 
+def together(shapes):
+    """One shape of several. One alone is as it was: to go over a shape with millions of corners takes minutes."""
+    return shapes[0] if len(shapes) == 1 else shapely.union_all(shapes)
+
+
 def cut(a, b):
     """Shapes of a without those of b."""
     hit = {}
     for i, j in pairs(a, b):
         hit.setdefault(i, []).append(b[j])
     for i, g in a.items():
-        yield i, only(g.difference(shapely.union_all(hit[i])) if i in hit else g, shapely.get_dimensions(g))
+        yield i, only(g.difference(together(hit[i])) if i in hit else g, shapely.get_dimensions(g))
 
 
 @tool("analysis.Erase", "analysis.PairwiseErase")
@@ -171,7 +176,7 @@ def _clip(in_features, clip_features, out_feature_class, tolerance):
     for i, j in pairs(a, b):
         hit.setdefault(i, []).append(b[j])
     for i in a:
-        g = only(a[i].intersection(shapely.union_all(hit[i])), shapely.get_dimensions(a[i])) if i in hit else None
+        g = only(a[i].intersection(together(hit[i])), shapely.get_dimensions(a[i])) if i in hit else None
         if g is not None:
             out.add(values(d, i, d.copied()), g)
     return Result(out.path)
