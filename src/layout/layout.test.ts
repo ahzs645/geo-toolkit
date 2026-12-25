@@ -95,6 +95,15 @@ describe('scale bar', () => {
       expect(Math.max(...ends)).toBeLessThanOrEqual(200)
     }
   })
+  it('is as long as the division asked for', () => {
+    // Four times half a kilometre at 1:36,000 is 2000 / 36000 metres of paper.
+    const { marks, division, width } = scaleBarMarks({ width: 20, height: 30 }, { scale: 36_000, units: 'Kilometers', divisions: 4, subdivisions: 1, division: 0.5, style: 'alternating' }) // prettier-ignore
+    const bars = marks.flatMap((m) => (m.type === 'rect' ? [m] : []))
+    expect([division, bars.length]).toEqual([0.5, 4])
+    expect(bars.reduce((sum, m) => sum + m.width, 0)).toBeCloseTo((2000 / 36_000 / 0.0254) * 72, 6)
+    expect(marks.flatMap((m) => (m.type === 'text' ? [m.text] : []))).toEqual(['0', '0.5', '1', '1.5', '2', ' km'])
+    expect(width).toBeGreaterThan((2000 / 36_000 / 0.0254) * 72)
+  })
   it('is empty where nothing fits', () => {
     expect(scaleBarMarks({ width: 10, height: 10 }, { scale: 1000 }).marks).toEqual([])
   })

@@ -28,6 +28,8 @@ export interface ScaleBarOptions {
   scale: number
   units?: ScaleUnit
   divisions?: number
+  /** What a division stands for. Left out, it is the largest round one that fits; given, the bar is as long as it comes out. */
+  division?: number
   subdivisions?: number
   style?: ScaleBarStyle
   size?: number
@@ -40,6 +42,7 @@ export function scaleBarMarks(
     scale,
     units = 'Kilometers',
     divisions = 2,
+    division: asked,
     subdivisions = 4,
     style = 'line',
     size = 10,
@@ -56,9 +59,9 @@ export function scaleBarMarks(
     textWidth('0', size) / 2 -
     textWidth(label(value * divisions), size) / 2 -
     textWidth(' ' + unit.short, size)
-  if (!(scale > 0) || room(1) <= 0) return { marks: [] as Mark[], division: 0 }
-  let division = roundDown(room(1) / perUnit / divisions)
-  while (division * divisions * perUnit > room(division)) division = roundDown(division * 0.999)
+  if (!(scale > 0) || (!asked && room(1) <= 0)) return { marks: [] as Mark[], division: 0, width: 0 }
+  let division = asked || roundDown(room(1) / perUnit / divisions)
+  while (!asked && division * divisions * perUnit > room(division)) division = roundDown(division * 0.999)
   const left = textWidth('0', size) / 2
   const width = division * perUnit
   const bar = Math.max(4, size * 0.6)
@@ -123,7 +126,8 @@ export function scaleBarMarks(
     size,
     color,
   })
-  return { marks, division }
+  // Its width goes from the box's left side to the end of the unit.
+  return { marks, division, width: box.width - room(division) + divisions * width }
 }
 
 /* ---- North arrow ---- */

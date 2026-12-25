@@ -127,12 +127,10 @@ export function layoutOf(id: string, cim: Cim): ProjectLayout {
     id,
     name: text(cim.name) ?? 'Layout',
     page: { width, height, units: name },
-    guides: many(page.guides).flatMap(({ position, orientation }) => {
+    guides: many(page.guides).flatMap(({ position, orientation }): ProjectLayout['guides'] => {
       const at = number(position)
       if (at === undefined) return []
-      return orientation === 'Vertical'
-        ? [{ axis: 'x' as const, at: at * points }]
-        : [{ axis: 'y' as const, at: height - at * points }]
+      return orientation === 'Vertical' ? [{ axis: 'x', at: at * points }] : [{ axis: 'y', at: height - at * points }]
     }),
     elements: elementsOf(cim.elements),
   }
