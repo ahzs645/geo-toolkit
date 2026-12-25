@@ -54,6 +54,8 @@ export type ToolType =
   | 'Areal Unit'
   | 'Coordinate System'
   | 'Extent'
+  /** A file of text by its name, with the ending that `ending` says: `filesOf` lists them for a job. */
+  | 'File'
   | 'Boolean'
   | 'String'
   | 'Double'
@@ -86,6 +88,8 @@ export type ToolParameter = {
   /** A name that is not a field yet can be typed. */
   open?: true
   columns?: ToolColumn[]
+  /** What the name of a file ends in, without the dot. */
+  ending?: string
   /** The heading it is folded away under. */
   group?: string
   /** Shown only while another parameter has one of these values. */

@@ -541,6 +541,13 @@ serveTools({
   surface, vertical, horizontal or source characteristics; Kernel Density and IDW have no barriers; Density-based Clustering
   has DBSCAN and HDBSCAN, not OPTICS; Generate Tessellation has no H3. Esri doesn't publish the default search radius of
   Kernel Density for lines, so that one is the package's own.
+- **Image classification.** Segment Mean Shift, the five Train tools, Classify Raster, Iso Cluster, Create Signatures, Maximum
+  Likelihood Classification and the accuracy tools. Training samples have Esri's fields Classvalue and Classname, with Red,
+  Green and Blue where they have colours. A classifier definition (`.ecd`) is a file of this package: it holds the
+  samples and settings, from which the same classifier is made again, and can't be read by ArcGIS Pro, nor the other way
+  round. Signature files (`.gsg`) have Esri's form. The random trees, support vectors (radial kernel, C = 10) and segments
+  are own code, and Esri doesn't publish its settings, so results differ from ArcGIS Pro's. A parameter of the type `File`
+  has the name of a file; `filesOf(tool, values)` says which ones to give the job in `files`. Deep learning isn't here.
 - **Raster functions.** `rasterFunctionList` is ArcGIS Pro's Raster Functions pane: headings with the functions to open (`call`)
   and those that aren't here with the reason (`missing`). `rasterFunction(call)` declares one like a tool without an output, so
   the same form draws it. A chain is plain JSON (`FunctionStep`): a function, its values, a pixel type, and in `inputs` what

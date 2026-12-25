@@ -22,6 +22,7 @@ export {
   fieldMapFor,
   fieldMapText,
   isEmpty,
+  filesOf,
   layersIn,
   rastersIn,
   readTopoInputs,

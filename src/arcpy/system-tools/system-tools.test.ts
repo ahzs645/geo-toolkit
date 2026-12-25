@@ -11,6 +11,7 @@ import {
   calculatorParts,
   fieldMapFor,
   fieldMapText,
+  filesOf,
   layersIn,
   rastersIn,
   readTopoInputs,
@@ -106,6 +107,12 @@ describe('systemTools', () => {
     expect(toolPython(systemTool('sa.ZonalStatisticsAsTable')!, { out_table: 'sums' })).toMatch(
       /^arcpy\.sa\.ZonalStatisticsAsTable\(/,
     )
+  })
+  it('names the files a tool reads', () => {
+    const classify = systemTool('sa.ClassifyRaster')!
+    expect(filesOf(classify, { in_raster: 'photo', in_classifier_definition: 'land.ecd' })).toEqual(['land.ecd'])
+    expect(filesOf(classify, {})).toEqual([])
+    expect(filesOf(systemTool('sa.IsoCluster')!, { out_signature_file: 'new.gsg' })).toEqual([])
   })
   it('finds the rasters of an expression', () => {
     expect(rastersIn(`Con("slope" <= 10, "my dem", "slope") + Con("dem", 1, 0, 'VALUE > 5')`)).toEqual([
@@ -296,6 +303,14 @@ const points = layer('Points', 'Point', [
   { type: 'Point', coordinates: [x + 160, y + 60] },
 ])
 const rows = layer('Rows', undefined, [null, null])
+const withFields = (of: ReturnType<typeof layer>, name: string, values: (i: number) => Record<string, unknown>) => ({
+  ...of,
+  name,
+  fields: Object.entries(values(0)).map(([name, v]) => ({ name, type: typeof v === 'number' ? 'Long' : 'Text' })),
+  features: of.features.map((f, i) => ({ ...f, properties: values(i) })),
+})
+const known = withFields(areas, 'Known', (i) => ({ Classname: 'AB'[i], Classvalue: 10 * (i + 1) }))
+const checked = withFields(points, 'Checked', (i) => ({ Classified: i + 1, GrndTruth: 1 }))
 /** The properties of a shape that the tool takes from points or lines only. */
 const layersFor = (tool: SystemTool, choice = '') =>
   /Near/.test(tool.call) && choice === 'GEODESIC'
@@ -312,7 +327,21 @@ const ofShape = (tool: SystemTool, choice: string) =>
       ? 'Points'
       : 'Areas'
 /** What a tool needs beside what it asks for. */
+const train = { in_training_features: 'Known', out_classifier_definition: 'made.ecd' }
 const wanted: Record<string, ToolValues> = {
+  'sa.TrainMaximumLikelihoodClassifier': train,
+  'sa.TrainRandomTreesClassifier': train,
+  'sa.TrainSupportVectorMachineClassifier': train,
+  'sa.TrainKNearestNeighborClassifier': train,
+  'sa.TrainIsoClusterClassifier': { ...train, skip_factor: '1' },
+  'sa.ClassifyRaster': { in_classifier_definition: 'made.ecd' },
+  'sa.CreateAccuracyAssessmentPoints': { in_class_data: 'Known' },
+  'sa.UpdateAccuracyAssessmentPoints': { in_class_data: 'Known', in_points: 'Checked' },
+  'sa.ComputeConfusionMatrix': { in_accuracy_assessment_points: 'Checked' },
+  'sa.IsoCluster': { out_signature_file: 'made.gsg', sample_interval: '1' },
+  'sa.IsoClusterUnsupervisedClassification': { Sample_interval: '1' },
+  'sa.CreateSignatures': { in_samples: 'Classes', out_signature_file: 'made.gsg' },
+  'sa.MLClassify': { in_signature_file: 'made.gsg' },
   'management.CreateRandomPoints': { constraining_feature_class: 'Zones' },
   'management.TransposeFields': { in_value_field_name: 'VALUE' },
   'management.CreateFishnet': { template: 'Zones', cell_width: '10', cell_height: '10' },
@@ -419,7 +448,9 @@ it.skipIf(!online)(
 import base64
 from arcpy import raster
 base64.b64encode(raster.geotiff(raster.load("Classes", ([[1] * 20 + [2] * 20] * 30, ${x}, ${y}, 5), 3005))).decode()`) as string
-    for (const tool of systemTools) {
+    const trained: Record<string, string> = {}
+    const first = ['sa.TrainRandomTreesClassifier', 'sa.CreateSignatures']
+    for (const tool of [...first.map((call) => systemTool(call)!), ...systemTools]) {
       const onCells = tool.params.some((p) => /Raster/.test(p.type + p.columns?.map((c) => c.type)))
       for (const [name, pick] of [['as it opens', {}] as [string, ToolValues], ...picks(tool)]) {
         if (other(tool, name)) continue
@@ -430,9 +461,9 @@ base64.b64encode(raster.geotiff(raster.load("Classes", ([[1] * 20 + [2] * 20] * 
         }
         for (const key of Object.keys(values)) if (!tool.params.some((p) => p.name === key)) delete values[key]
         const job: Job = {
-          files: {},
+          files: Object.fromEntries(filesOf(tool, values).map((name) => [name, trained[name]])),
           epsg: 3005,
-          layers: [areas, zones, lines, paths, points, rows],
+          layers: [areas, zones, lines, paths, points, rows, known, checked],
           ...(onCells ? { rasters: [{ name: 'Classes', data }], grids: true } : {}),
           ...toolJob(tool, values),
         }
@@ -442,6 +473,7 @@ base64.b64encode(raster.geotiff(raster.load("Classes", ([[1] * 20 + [2] * 20] * 
           run.start(text, () => {}, [shapes.ends, shapes.bytes]),
           shapesOf(run),
         )
+        for (const file of outcome.files) trained[file.name] ??= atob(file.data)
         count++
         if (!outcome.ok) failed.push(`${tool.call} ${name}: ${outcome.messages.at(-1)?.[1].split('\n')[0]}`)
       }

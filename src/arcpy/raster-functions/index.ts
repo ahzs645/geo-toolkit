@@ -67,6 +67,7 @@ const plain: [category: string, call: string, title: string, about: string, inpu
 /** Spatial Analyst tools that are functions too: the same form, but for the output. */
 const tools: [call: string, category: string, title?: string][] = [
   ['sa.WeightedOverlay', 'Analysis'],
+  ['sa.SegmentMeanShift', 'Classification'],
   ['sa.EucDistance', 'Distance (Legacy)'],
   ['sa.Fill', 'Hydrology'],
   ['sa.FlowAccumulation', 'Hydrology'],
@@ -100,7 +101,6 @@ export const rasterFunction = (call: string) => byCall.get(call.toLowerCase())
 
 const none = 'This function is not worked out here.'
 const times = 'Rasters here have no dimensions such as time.'
-const classes = 'Image classification is not here.'
 const lidar = 'LAS data and terrain datasets are not here.'
 const radar = 'Radar images are not here.'
 const withTool = (tool: string) => `Use the ${tool} tool.`
@@ -114,7 +114,12 @@ const pane: [category: string, items: (string | [title: string, missing: string]
     ],
   ],
   ['Appearance', [['Contrast and Brightness', none], 'Convolution', ['Pansharpen', none], ['Statistics and Histogram', none], 'Stretch']],
-  ['Classification', ['Classify', 'Linear Spectral Unmixing', 'ML Classify', 'Predict Using Regression', 'Region Grow', 'Region Pixel Count', 'Segment Mean Shift'].map((t) => [t, classes])],
+  [
+    'Classification',
+    [
+      ['Classify', withTool('Classify Raster')], ['Linear Spectral Unmixing', none], ['ML Classify', withTool('Maximum Likelihood Classification')], ['Predict Using Regression', none], ['Region Grow', none], ['Region Pixel Count', withTool('Region Group')], 'Segment Mean Shift',
+    ],
+  ],
   [
     'Conversion',
     [

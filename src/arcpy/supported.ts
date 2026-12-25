@@ -20,7 +20,7 @@ export function supportedBy(python: Record<string, string>): Supported {
   const add = (name: string, file: string) => {
     tools.add(name.toLowerCase())
     if (
-      /\/(raster|rasterdata|spatial|heights|topo|weighted|functions|travel|density|patterns|cellwise|rescale|sampling|water)\.py$/.test(
+      /\/(raster|rasterdata|spatial|heights|topo|weighted|functions|travel|density|patterns|cellwise|rescale|sampling|water|imagery)\.py$/.test(
         file,
       )
     )

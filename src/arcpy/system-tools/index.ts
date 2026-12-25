@@ -14,6 +14,7 @@ import { cellTools } from './cells.js'
 import { columnTools } from './columns.js'
 import { constructTools } from './construct.js'
 import { densityTools } from './density.js'
+import { imageTools } from './images.js'
 import { patternTools } from './patterns.js'
 import { waterTools } from './water.js'
 import type { Job } from '../engine.js'
@@ -45,6 +46,7 @@ export const systemTools: readonly SystemTool[] = [
   ...constructTools,
   ...columnTools,
   ...waterTools,
+  ...imageTools,
 ].sort(byTitle)
 const calls = new Map(systemTools.map((tool) => [tool.call.toLowerCase(), tool]))
 /** By the name Python has for it: "analysis.SpatialJoin". */
@@ -91,6 +93,12 @@ export function layersIn(p: ToolParameter, value: ToolValue | undefined): string
   if (p.type === 'Topo Features') return [...new Set(readTopoInputs(value).map((r) => r.layer))]
   return []
 }
+/** The files that a tool reads, by the names in its form: `files` of its job needs their text. */
+export const filesOf = (tool: SystemTool, values: ToolValues): string[] =>
+  tool.params.flatMap((p) => {
+    const value = values[p.name]
+    return p.type === 'File' && !p.output && !p.missing && typeof value === 'string' && value ? [value] : []
+  })
 export type ToolSettings = Record<string, string>
 /** The parts of a job that run a tool of `systemTools`. The layers and the coordinate system are for the host to add. */
 export function toolJob(tool: SystemTool, values: ToolValues, settings: ToolSettings = {}) {
