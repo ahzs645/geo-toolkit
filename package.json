@@ -51,6 +51,14 @@
       "types": "./dist/grids/index.d.ts",
       "default": "./dist/grids/index.js"
     },
+    "./archives": {
+      "types": "./dist/archives/index.d.ts",
+      "default": "./dist/archives/index.js"
+    },
+    "./arcgis-project": {
+      "types": "./dist/arcgis-project/index.d.ts",
+      "default": "./dist/arcgis-project/index.js"
+    },
     "./file-geodatabase": {
       "types": "./dist/file-geodatabase/index.d.ts",
       "default": "./dist/file-geodatabase/index.js"
