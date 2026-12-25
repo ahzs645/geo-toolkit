@@ -439,6 +439,23 @@ def a_raster_opened_by_a_path_elsewhere():
 
 
 @check
+def a_raster_tool_runs_by_its_name_and_form():
+    import run
+    # The ground rises 1 for each 10 across: a slope of 10 percent, facing west.
+    given = [{"name": "dem", "data": base64.b64encode(R.geotiff(grid("d", [[float(c) for c in range(6)]] * 5))).decode()}]
+    ask = lambda call, *params: json.loads(run.start(json.dumps({"files": {}, "epsg": 3005, "layers": [], "rasters": given, "live": True, "call": {"tool": call}, "params": [{"name": n, "type": t, "direction": "Output" if n.startswith("out_") else "Input", "value": v} for n, t, v in params]})))
+    out = ask("sa.Slope", ("in_raster", "Raster Layer", "dem"), ("out_raster", "Raster Dataset", "steep"), ("output_measurement", "String", None))
+    assert out["ok"], out["messages"]
+    out = ask("sa.Slope", ("in_raster", "Raster Layer", "dem"), ("out_raster", "Raster Dataset", "steep"), ("output_measurement", "String", "PERCENT_RISE"))
+    (made,) = out["outputs"]
+    assert made["name"] == "steep" and abs(made["raster"]["low"] - 10) < 1e-4 and abs(made["raster"]["high"] - 10) < 1e-4
+    out = ask("sa.Contour", ("in_raster", "Raster Layer", "dem"), ("out_polyline_features", "Feature Class", "lines"), ("contour_interval", "Double", "2"))
+    assert out["ok"] and sorted(f["properties"]["Contour"] for f in out["outputs"][0]["features"]) == [2, 4], out["messages"]
+    out = json.loads(run.start(json.dumps({"files": {}, "epsg": 3005, "layers": [], "rasters": given, "params": [], "lines": 'd = arcpy.da.Describe("dem")\nd["meanCellWidth"], d["width"], d["bandCount"]'})))
+    assert out["messages"] == [[0, "(10.0, 6, 1)"]], out["messages"]
+
+
+@check
 def a_run_on_rasters():
     import run
     r = grid("dem", B)

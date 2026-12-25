@@ -159,6 +159,7 @@ class Result:
     def getOutput(self, i): return str(self.outputs[i])
     def __getitem__(self, i): return self.outputs[i]
     def __str__(self): return str(self.outputs[0])
+    def __repr__(self): return "<Result %r>" % str(self.outputs[0])
     outputCount = property(lambda s: len(s.outputs))
     def getMessages(self, *_): return ""
 

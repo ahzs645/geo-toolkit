@@ -4,7 +4,7 @@ import shapely
 from shapely.geometry import Point as SPoint
 
 from .core import Result, choice, edit, find, flag, inside, kept, layers_of, listed, mapped, mappings, merged, names_of, new, pairs, shapes, summarise, table_of, tool, values, windowed, working
-from .data import DIMENSION, Field, SpatialReference, _to, length_of, only, outline
+from .data import AREAS, DIMENSION, UNITS, Field, SpatialReference, _to, length_of, only, outline, unit
 from .state import ExecuteError, Unsupported, state
 
 SMALL = 0.01  # the share of its areas or lengths that a cluster tolerance may move to count as small (tolerated)
@@ -359,6 +359,56 @@ def MultipleRingBuffer(Input_Features, Output_Feature_class, Distances, Buffer_U
 # --- tables and joins
 
 
+SHARES = {2: ("AREA", shapely.area), 1: ("LENGTH", shapely.length), 0: ("PNT_COUNT", lambda g: len(shapely.get_parts(g)))}
+
+
+@tool("analysis.TabulateIntersection", fixed={"xy_tolerance": ()})
+def TabulateIntersection(in_zone_features, zone_fields, in_class_features, out_table, class_fields=None, sum_fields=None, xy_tolerance=None, out_units=None):
+    ((d, _, a), (e, _, b)), sr = overlay_inputs([in_zone_features, in_class_features])
+    zone_by, class_by, sums = names_of(zone_fields), names_of(class_fields), names_of(sum_fields)
+    dim, of = DIMENSION[d.shape], DIMENSION[e.shape]
+    if of > dim:
+        raise ExecuteError("The classes are %s and the zones %s: classes cannot have more dimensions than zones." % (e.shape.lower() + "s", d.shape.lower() + "s"))
+    name, measure = SHARES[of]
+    if str(out_units or "UNKNOWN").upper() == "UNKNOWN" or not of:
+        k = 1
+    elif sr and sr.type == "Geographic":
+        raise Unsupported("TabulateIntersection in %s of data in degrees" % out_units)
+    else:
+        try:
+            k = sr.metersPerUnit ** of / unit(out_units, AREAS if of == 2 else UNITS)
+        except ExecuteError:
+            raise ExecuteError("%s is not a unit of %s, which this layer needs." % (out_units, "area" if of == 2 else "length")) from None
+    zone = lambda i: tuple(d.get(i, n) for n in zone_by)
+    kind = lambda j: tuple(e.get(j, n) for n in class_by)
+    # The share is that of the zone where both are areas or both lines or points, else that of the class.
+    whole = {}
+    for keys, layer in ((zone, a),) if dim == of else ((kind, b),):
+        for i, g in layer.items():
+            whole[keys(i)] = whole.get(keys(i), 0) + float(measure(g))
+    found = {}
+    for i, j in pairs(a, b):
+        part = only(shapely.intersection(a[i], b[j]), of)
+        size = float(measure(part)) if part is not None else 0.0
+        if not size:
+            continue
+        row = found.setdefault((zone(i), kind(j)), [0.0] + [0.0] * len(sums))
+        row[0] += size
+        for n, field in enumerate(sums, 1):
+            row[n] += (e.get(j, field) or 0) * size / float(measure(b[j]))
+    names, (m, n) = merged([d, e])
+    zone_out = [d.field(f).copy(m[d.field(f).name]) if d.has(f) else Field(f, "Integer") for f in zone_by]
+    class_out = [e.field(f).copy(e.field(f).name if not any(z.name.upper() == e.field(f).name.upper() for z in zone_out) else n[e.field(f).name]) if e.has(f) else Field(f + "_1" if f in zone_by else f, "Integer") for f in class_by]
+    sum_out = [Field(e.field(f).name, "Double") for f in sums]
+    out = new(out_table, None, None, zone_out + class_out + sum_out + [Field(name, "Double" if of else "Integer"), Field("PERCENTAGE", "Double")])
+    order = lambda key: [(v is not None, v if v is not None else 0) for part in key for v in part]
+    for key in sorted(found, key=order):
+        size, *added = found[key]
+        share = whole[key[0] if dim == of else key[1]]
+        out.add({**dict(zip([f.name for f in zone_out], key[0])), **dict(zip([f.name for f in class_out], key[1])), **dict(zip([f.name for f in sum_out], added)), name: size * k, "PERCENTAGE": 100 * size / share if share else None})
+    return Result(out.path)
+
+
 @tool("analysis.Statistics")
 def Statistics(in_table, out_table, statistics_fields, case_field=None, concatenation_separator=""):
     d, ids = find(in_table)
@@ -396,6 +446,31 @@ def related(a, b, relation):
     return [(i, j) for i, j in pairs(around, b) if test(a[i], b[j])]
 
 
+def matched(a, b, sr, match_option, search_radius):
+    """The rows of `b` that match each row of `a` by a published match option, and how far the closest one is."""
+    radius = length_of(search_radius, sr) if search_radius else None
+    how, hit, away = str(match_option).upper(), {}, {}
+    if how == "CLOSEST":
+        # At equal distances ArcGIS picks one at random; here it is the first.
+        order = list(b)
+        tree = shapely.STRtree([b[k] for k in order])
+        for i, g in a.items() if order else ():
+            at, distance = tree.query_nearest(g, max_distance=radius, return_distance=True)
+            if len(at):
+                hit[i], away[i] = [order[min(at)]], float(distance[0])
+    elif how == "LARGEST_OVERLAP":
+        best = {}
+        for i, j in pairs(a, b):
+            common = shapely.intersection(a[i], b[j])
+            share = (shapely.area(common), shapely.length(common))
+            if i not in best or share > best[i]:
+                best[i], hit[i] = share, [j]
+    else:
+        for i, j in related(a, b, _relation(match_option, radius)):
+            hit.setdefault(i, []).append(j)
+    return hit, away
+
+
 @tool("analysis.SpatialJoin", fixed={"match_fields": ()})
 def SpatialJoin(target_features, join_features, out_feature_class, join_operation="JOIN_ONE_TO_ONE", join_type="KEEP_ALL", field_mapping=None, match_option="INTERSECT", search_radius=None, distance_field_name=None, match_fields=None):
     ((d, _, a), (e, _, b)), sr = overlay_inputs([target_features, join_features])
@@ -404,22 +479,9 @@ def SpatialJoin(target_features, join_features, out_feature_class, join_operatio
     fields = [x.outputField.copy() for x in maps.maps] if maps else names
     many = choice(join_operation, "JOIN_ONE_TO_ONE", "JOIN_ONE_TO_MANY") == "JOIN_ONE_TO_MANY"
     every = flag(join_type, "KEEP_ALL", "KEEP_COMMON")
-    radius = length_of(search_radius, sr) if search_radius else None
-    closest = str(match_option).upper() == "CLOSEST"
-    hit, away = {}, {}
-    if closest and b:
-        # At equal distances ArcGIS picks one at random; here it is the first.
-        order = list(b)
-        tree = shapely.STRtree([b[k] for k in order])
-        for i, g in a.items():
-            at, distance = tree.query_nearest(g, max_distance=radius, return_distance=True)
-            if len(at):
-                hit[i], away[i] = [order[min(at)]], float(distance[0])
-    elif not closest:
-        for i, j in related(a, b, _relation(match_option, radius)):
-            hit.setdefault(i, []).append(j)
+    hit, away = matched(a, b, sr, match_option, search_radius)
     front = [Field("Join_Count", "Integer"), Field("TARGET_FID", "Integer")] + ([Field("JOIN_FID", "Integer")] if many else [])
-    distance_field = [Field(distance_field_name, "Double")] if distance_field_name and closest else []
+    distance_field = [Field(distance_field_name, "Double")] if distance_field_name and str(match_option).upper() == "CLOSEST" else []
     out = new(out_feature_class, d.shape, sr, front + fields + distance_field)
     for i, g in a.items():
         found = hit.get(i, [])
