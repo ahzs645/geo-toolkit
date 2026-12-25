@@ -75,9 +75,13 @@ const surface: SystemTool[] = [
         optional: true,
         default: '45',
       }),
-      check('model_shadows', 'Model shadows', ['SHADOWS', 'NO_SHADOWS'], false, 'Lets hills throw shadows on others.', {
-        missing: 'Only the shade of a slope itself is worked out here.',
-      }),
+      check(
+        'model_shadows',
+        'Model shadows',
+        ['SHADOWS', 'NO_SHADOWS'],
+        false,
+        'Lets hills throw shadows on others: 0 in the output.',
+      ),
       factor,
     ],
     forRasters,

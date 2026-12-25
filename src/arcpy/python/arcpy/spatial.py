@@ -158,11 +158,13 @@ def Aspect(in_raster, method="PLANAR", z_unit="METER", project_geodesic_azimuths
 
 @gives(1, "HillShade")
 def Hillshade(in_raster, azimuth=315, altitude=45, model_shadows="NO_SHADOWS", z_factor=1):
-    if agreed(model_shadows, "SHADOWS"):
-        cannot("Hillshade with cast shadows")
     z, f = surface(in_raster)
     num = lambda v, d: d if blank(v) is None else float(v)
-    return made(grids.hillshade(z, f.cx, f.cy, num(azimuth, 315), num(altitude, 45), num(z_factor, 1)), f, True, "U8")
+    sun = f.cx, f.cy, num(azimuth, 315), num(altitude, 45), num(z_factor, 1)
+    shade = grids.hillshade(z, *sun)
+    if agreed(model_shadows, "SHADOWS"):
+        shade[grids.shadows(z, *sun) & ~np.isnan(shade)] = 0
+    return made(shade, f, True, "U8")
 
 
 # --- classes and classes of values

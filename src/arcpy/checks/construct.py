@@ -182,6 +182,31 @@ def times_from_text():
 
 
 @check
+def shadows_of_hills():
+    from travel import put
+    from arcpy import grids
+    # A wall 10 high, with the sun 45 degrees up in the west: 10 of ground behind it is dark.
+    z = np.zeros((9, 40))
+    z[:, 20] = 10
+    put("wall", z, cell=1)
+    dark = arcpy.RasterToNumPyArray(arcpy.sa.Hillshade("wall", 270, 45, "SHADOWS"), nodata_to_value=-1)[4]
+    ok("behind the wall", dark[22:30].max() == 0 and dark[31] > 0 and dark[10] > 0, dark.tolist())
+    # Against a line to the sun followed by hand from every cell.
+    some = np.random.default_rng(4)
+    from scipy.ndimage import gaussian_filter, map_coordinates
+    hills = gaussian_filter(some.normal(size=(40, 50)), 2) * 60
+    for bearing, up in ((315, 20), (100, 12), (200, 30), (0, 15), (47, 8)):
+        got = grids.shadows(hills, 5, 5, bearing, up)
+        dx, dy = math.sin(math.radians(bearing)), -math.cos(math.radians(bearing))
+        k = np.arange(1, 60) / max(abs(dx), abs(dy))
+        want = np.zeros(hills.shape, bool)
+        for r, c in np.ndindex(hills.shape):
+            line = map_coordinates(hills, [r + k * dy, c + k * dx], order=1, cval=-1e9)
+            want[r, c] = (line > hills[r, c] + k * 5 * math.tan(math.radians(up))).any()
+        ok("sun from %d" % bearing, (got != want).mean() < 0.003 and want.any(), (got != want).mean())
+
+
+@check
 def extents_with_their_system():
     # What the map shows, in degrees, as the forms give it.
     ll = arcpy.SpatialReference(4326)

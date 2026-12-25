@@ -93,6 +93,41 @@ def hillshade(z, cx, cy, azimuth=315.0, altitude=45.0, zf=1.0, edges=False):
     return out
 
 
+def shadows(z, cx, cy, azimuth=315.0, altitude=45.0, zf=1.0):
+    """Which cells other ground keeps the sun from. The line to the sun is checked where it crosses each row or column of
+    centres, with the height between the two cells there; NoData does not block."""
+    hidden = np.zeros(z.shape, bool)
+    known = ~np.isnan(z)
+    if altitude >= 90 or not known.any():
+        return hidden
+    east, south = math.sin(math.radians(azimuth)) / cx, -math.cos(math.radians(azimuth)) / cy
+    most = max(abs(east), abs(south))
+    climb, tall = math.tan(math.radians(altitude)) / most, (z[known].max() - z[known].min()) * zf
+    h = np.where(known, z, -np.inf) * zf
+    byrow = abs(south) >= abs(east)
+    if not byrow:
+        h, hidden = h.T, hidden.T
+    step, side = (int(np.sign(south)), east / most) if byrow else (int(np.sign(east)), south / most)
+    rows, cols = h.shape
+    for k in range(1, rows):
+        if climb > 0 and k * climb > tall:
+            break
+        there = h[k:] if step > 0 else h[:-k]
+        at = k * side
+        c, part = math.floor(at), at - math.floor(at)
+        part, c = (0.0, c + 1) if part > 1 - 1e-9 else (0.0 if part < 1e-9 else part, c)
+        a, b = max(0, -c), min(cols, cols - c - (part > 0))
+        if a >= b:
+            break
+        up = there[:, a + c:b + c]
+        if part:
+            with np.errstate(invalid="ignore"):
+                up = up * (1 - part) + there[:, a + c + 1:b + c + 1] * part
+        here = slice(0, rows - k) if step > 0 else slice(k, rows)
+        hidden[here, a:b] |= up > h[here, a:b] + k * climb + 1e-9 * abs(tall)
+    return (hidden if byrow else hidden.T) & known
+
+
 def curvature(z, cx, cy, kind="STANDARD", zf=1.0):
     """How the ground bends, times 100, by the surface of Zevenbergen and Thorne through a cell and its neighbours.
 
