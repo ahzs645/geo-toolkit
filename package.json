@@ -55,6 +55,10 @@
       "types": "./dist/archives/index.d.ts",
       "default": "./dist/archives/index.js"
     },
+    "./geocoding": {
+      "types": "./dist/geocoding.d.ts",
+      "default": "./dist/geocoding.js"
+    },
     "./arcgis-project": {
       "types": "./dist/arcgis-project/index.d.ts",
       "default": "./dist/arcgis-project/index.js"
