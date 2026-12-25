@@ -10,7 +10,8 @@
  * (or after an export used the mount for its own files).
  */
 import type { CodedDomain, FieldType } from './file-geodatabase/index.js'
-import { listGeodatabase, listGeodatabaseRasters, readGeodatabase } from './file-geodatabase/layers.js'
+import { lineFiles, moveToLines } from './file-geodatabase/lines.js'
+import { listGeodatabase, listGeodatabaseRasters, readGeodatabase, type Shift } from './file-geodatabase/layers.js'
 import type { PickedFile } from './ui/picked-files.js'
 import { zipEntryNames } from './zip-entries.js'
 
@@ -446,9 +447,32 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
     const target = options.targetEpsg ?? BC_ALBERS
     // Millimetres, or about a tenth of one in degrees.
     const precision = options.precision ?? (target === 4326 ? 9 : 3)
-    const own = dataset.kind === 'gdb' ? await readGeodatabase(dataset, layer, target, precision, options) : null
+    const own =
+      dataset.kind === 'gdb' ? await readGeodatabase(dataset, layer, target, precision, options, shiftTo(target)) : null
     return own ?? exclusive(() => readLayerNow(all, dataset, layer, target, precision, options))
   }
+
+  /** Has GDAL move vertices to another system, as lines of many: they come back as many and in order, or not at all. */
+  const shiftTo =
+    (target: number): Shift =>
+    ({ wkid, wkt }, vertices) =>
+      withGdal(async (gdal) => {
+        // GDAL's own reader goes by the number too; those from 32768 on are Esri's.
+        const from = wkid ? `${wkid < 32768 ? 'EPSG' : 'ESRI'}:${wkid}` : wkt!
+        const { datasets } = await gdal.open(lineFiles(vertices) as unknown as FileList)
+        try {
+          if (!datasets.length) return false
+          outputCounter += 1
+          const options = ['-f', 'ESRI Shapefile', '-s_srs', from, '-t_srs', `EPSG:${target}`]
+          await gdal.ogr2ogr(datasets[0], options, `shift${outputCounter}`)
+          const out = (await gdal.getOutputFiles()).find(({ path }) =>
+            new RegExp(`/shift${outputCounter}(\\.|/).*shp$`).test(path),
+          )
+          return !!out && moveToLines(vertices, await gdal.getFileBytes(out.path))
+        } finally {
+          for (const dataset of datasets) await gdal.close(dataset).catch(() => undefined)
+        }
+      })
 
   async function readLayerNow(
     all: DetectedDataset[],

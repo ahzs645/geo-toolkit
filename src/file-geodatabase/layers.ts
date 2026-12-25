@@ -93,12 +93,25 @@ function place(coordinates: unknown[], project: Project | null, unit: number) {
   at[1] = Math.round(y * unit) / unit
 }
 
+/** Every vertex, in order. */
+function vertices(coordinates: unknown[], into: Position[]) {
+  if (typeof coordinates[0] === 'number') into.push(coordinates as Position)
+  else for (const inner of coordinates) vertices(inner as unknown[], into)
+}
+/** Moves vertices in place between systems this package does not turn into each other. False when it could not. */
+export type Shift = (from: { wkid: number | null; wkt: string | null }, vertices: Position[]) => Promise<boolean>
+
+/**
+ * `shift` is used where the two systems need a datum shift, for whole layers: a layer sorted here and shifted by
+ * GDAL is read in seconds where GDAL alone takes minutes over a polygon of many parts.
+ */
 export function readGeodatabase(
   dataset: DetectedDataset,
   name: string,
   target: number,
   precision: number,
   options: ReadOptions,
+  shift?: Shift,
 ): Promise<FeatureCollection | null> {
   return orGdal(async () => {
     const source = await geodatabase(dataset)
@@ -108,7 +121,9 @@ export function readGeodatabase(
     const [there, back] = layer.geometry
       ? [from && projection(from, target), from && projection(target, from)]
       : [null, null]
-    if (layer.geometry && (!there || !back)) return null
+    if (layer.geometry && (!there || !back)) {
+      if (!shift || options.boxes || !(from || layer.wkt)) return null
+    }
     const wanted = new Set(options.fields.map((f) => f.toLowerCase()))
     const read = await source.read(name, {
       ...(wanted.size && { fields: layer.fields.map((f) => f.name).filter((f) => wanted.has(f.toLowerCase())) }),
@@ -116,6 +131,12 @@ export function readGeodatabase(
     })
     if (read.unreadable.length) return null
     const project = from === target ? null : there || null
+    if (layer.geometry && !there) {
+      const all: Position[] = []
+      for (const { geometry } of read.features)
+        if (geometry) vertices((geometry as GeoJSON.MultiPolygon).coordinates, all)
+      if (!(await shift!({ wkid: from ?? null, wkt: options.assumeEpsg ? null : layer.wkt }, all))) return null
+    }
     const features: Feature[] = []
     for (const feature of read.features) {
       if (feature.geometry) {
