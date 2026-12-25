@@ -59,7 +59,7 @@ export type Made = {
   shape: string | null
   epsg: 3005 | 4326
   crs: string
-  /** The system the shapes were made in, unless that is BC Albers: `features` are then in longitude and latitude. */
+  /** The system the shapes were made in, unless that is BC Albers: `features` are then in longitude and latitude. That of any raster. */
   wkt?: string
   edited: boolean
   /** The geodatabase or folder it lies in. */

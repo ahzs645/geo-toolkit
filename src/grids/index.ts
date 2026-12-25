@@ -4,3 +4,4 @@ export * from './pngPixels.js'
 // Keep this entry point usable without installing any map or React peers.
 export * from './hillshade.js'
 export * from './rasterValues.js'
+export * from './writeGeoTiff.js'

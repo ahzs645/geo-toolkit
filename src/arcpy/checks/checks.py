@@ -557,9 +557,11 @@ arcpy.management.DeleteRows("TREES.NOTES")
 bad = 0
 CHECKS += calls.CHECKS + directs.CHECKS + habits.CHECKS + large.CHECKS
 if importlib.util.find_spec("scipy") and importlib.util.find_spec("rasterio"):
+    import functions
     import grids
+    import overlays
     import rasters
-    CHECKS += grids.CHECKS + rasters.CHECKS
+    CHECKS += grids.CHECKS + rasters.CHECKS + overlays.CHECKS + functions.CHECKS
 else:
     print("ok   without the checks of rasters, which need scipy and rasterio")
 for f in CHECKS:

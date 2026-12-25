@@ -8,8 +8,8 @@ export type ToolChoice = {
 /** A column of a value table. */
 export type ToolColumn = {
   label: string
-  /** A field of the layer given to the parameter `from`, or one of `choices`. */
-  type: 'Field' | 'Choice' | 'Text'
+  /** A field of the layer given to the parameter `from`, one of `choices`, a colour as #rrggbb, or a raster. */
+  type: 'Field' | 'Choice' | 'Text' | 'Color' | 'Raster'
   choices?: ToolChoice[]
   /** A name that is not a field yet can be typed. */
   open?: true
@@ -36,8 +36,14 @@ export type ToolType =
   | 'Raster Calculator Expression'
   /** "0 10 1;10 90 2;NODATA NODATA": from, to and the new value, or a value and its new one. */
   | 'Remap'
+  /** Rasters with their influence and places on a scale: `readWeightedTable` has it as rows. */
+  | 'Weighted Overlay Table'
+  /** Layers with the field of their heights and what they are: `readTopoInputs` has it as rows. */
+  | 'Topo Features'
   /** "Rectangle 3 3 CELL", "Circle 3 CELL", "Annulus 1 3 MAP". */
   | 'Neighborhood'
+  /** The colours from one end to the other: "#000000,#ffffff". */
+  | 'Color Ramp'
   | 'Python Code'
   | 'Linear Unit'
   | 'Coordinate System'

@@ -1,4 +1,6 @@
 """Rasters from shapes and shapes from rasters, and the raster tools of Data Management."""
+import functools
+import inspect
 import math
 import re
 
@@ -270,6 +272,26 @@ def RasterDomain(in_raster, out_feature_class, out_geometry_type):
 # --- managing rasters
 
 
+def on_bands(f):
+    """A tool on one band that does the same to each band of a raster."""
+    names = inspect.signature(f)
+
+    @functools.wraps(f)
+    def run(*a, **k):
+        given = names.bind(*a, **k)
+        r = ras(given.arguments["in_raster"])
+        if not r.more:
+            return f(*a, **k)
+        out = next(n for n in names.parameters if n.startswith("out_raster"))
+        path, done = given.arguments.get(out), []
+        for b in r.bands():
+            given.arguments.update({"in_raster": b, out: scratch()})
+            done.append(ras(f(*given.args, **given.kwargs)))
+            del state.data[done[-1].path.lower()]
+        return put(stacked(done, r.named), path)
+    return run
+
+
 def typed(v, r_whole, pixel, source_kind=None):
     """An array for a pixel type. Real numbers put into a whole type are rounded."""
     pixel = chosen(pixel, "")
@@ -302,6 +324,7 @@ def method(how):
 
 
 @tool("management.Resample")
+@on_bands
 def Resample(in_raster, out_raster, cell_size=None, resampling_type="NEAREST"):
     r = ras(in_raster)
     v, f = replaced(r, cell_of(cell_size) or (r.frame.cx, r.frame.cy), method(resampling_type))
@@ -313,6 +336,7 @@ def Resample(in_raster, out_raster, cell_size=None, resampling_type="NEAREST"):
 
 
 @tool("management.ProjectRaster")
+@on_bands
 def ProjectRaster(in_raster, out_raster, out_coor_system, resampling_type="NEAREST", cell_size=None, geographic_transform=None, Registration_Point=None, in_coor_system=None, vertical=None):
     r = ras(in_raster)
     if blank(in_coor_system) and not (r.sr and r.sr.crs):
@@ -337,6 +361,7 @@ def ProjectRaster(in_raster, out_raster, out_coor_system, resampling_type="NEARE
 
 
 @tool("management.CopyRaster")
+@on_bands
 def CopyRaster(in_raster, out_rasterdataset, config_keyword=None, background_value=None, nodata_value=None, onebit_to_eightbit=None, colormap_to_RGB=None, pixel_type=None, scale_pixel_value=None, RGB_to_Colormap=None, format=None, transform=None, *_, **__):
     r = ras(in_raster)
     if scale_pixel_value is True or chosen(scale_pixel_value, "NONE") not in ("NONE", "FALSE"):
@@ -356,6 +381,7 @@ def CopyRaster(in_raster, out_rasterdataset, config_keyword=None, background_val
 
 
 @tool("management.Clip")
+@on_bands
 def Clip(in_raster, rectangle=None, out_raster=None, in_template_dataset=None, nodata_value=None, clipping_geometry="NONE", maintain_clipping_extent="NO_MAINTAIN_EXTENT"):
     r = ras(in_raster)
     d = None
@@ -434,9 +460,11 @@ def MosaicToNewRaster(input_rasters, output_location, raster_dataset_name_with_e
 @tool("management.GetRasterProperties")
 def GetRasterProperties(in_raster, property_type="MINIMUM", band_index=None):
     r, what = ras(in_raster), chosen(property_type, "MINIMUM")
+    if blank(band_index) is not None:
+        r = r.getRasterBands(band_index)
     f = r.frame
     got = {"MINIMUM": lambda: r.minimum, "MAXIMUM": lambda: r.maximum, "MEAN": lambda: r.mean, "STD": lambda: r.standardDeviation, "UNIQUEVALUECOUNT": lambda: len(np.unique(r.v[r.known])), "TOP": lambda: f.top, "LEFT": lambda: f.x, "RIGHT": lambda: f.right,
-           "BOTTOM": lambda: f.y, "CELLSIZEX": lambda: f.cx, "CELLSIZEY": lambda: f.cy, "VALUETYPE": lambda: VALUETYPE[r.pixelType], "COLUMNCOUNT": lambda: f.cols, "ROWCOUNT": lambda: f.rows, "BANDCOUNT": lambda: 1,
+           "BOTTOM": lambda: f.y, "CELLSIZEX": lambda: f.cx, "CELLSIZEY": lambda: f.cy, "VALUETYPE": lambda: VALUETYPE[r.pixelType], "COLUMNCOUNT": lambda: f.cols, "ROWCOUNT": lambda: f.rows, "BANDCOUNT": lambda: r.bandCount,
            "ANYNODATA": lambda: int(not r.known.all()), "ALLNODATA": lambda: int(not r.known.any())}.get(what)
     if not got:
         cannot("GetRasterProperties %s" % what)

@@ -11,24 +11,33 @@ import {
   calculatorParts,
   fieldMapFor,
   fieldMapText,
+  layersIn,
   rastersIn,
+  readTopoInputs,
+  readWeightedTable,
   systemSettings,
   systemTool,
   systemTools,
   toolDefaults,
   toolJob,
   toolPython,
+  writeTopoInputs,
+  writeWeightedTable,
 } from './index.js'
 import type { SystemTool, ToolParameter, ToolValues } from './index.js'
 
-const sources = Object.values(python).join('\n')
+// The raster functions have functions of the same names, with other parameters.
+const sources = Object.entries(python)
+  .filter(([file]) => file !== 'arcpy/functions.py')
+  .map(([, text]) => text)
+  .join('\n')
 /** The names the stand-in's own function takes. */
 function taken(call: string) {
   const [box, name] = call.split('.')
   const known = `"${call}"`
   const at = box === 'sa' && !sources.includes(known) ? sources.indexOf(`def ${name}(`) : sources.indexOf(known)
   const args = new RegExp(`def \\w+\\(([^)]*)\\)`).exec(sources.slice(at))![1]
-  return args.split(', ').map((arg) => arg.split('=')[0])
+  return args.split(/,\s+/).map((arg) => arg.split('=')[0])
 }
 
 describe('systemTools', () => {
@@ -108,6 +117,44 @@ describe('systemTools', () => {
     for (const { items } of calculatorParts)
       for (const { label } of items.filter((i) => i.tool))
         expect(supported.tools).toContain('sa.' + label.toLowerCase())
+  })
+  it('keeps the tables of layers as text', () => {
+    const text = "('my slope' 60 'Value' (1 9; 2 5; NODATA NODATA); 'land' 40 'Kind' ('open field' Restricted));1 9 1"
+    const table = readWeightedTable(text)
+    expect(table).toEqual({
+      rasters: [
+        {
+          raster: 'my slope',
+          influence: '60',
+          field: 'Value',
+          remap: [
+            ['1', '9'],
+            ['2', '5'],
+            ['NODATA', 'NODATA'],
+          ],
+        },
+        { raster: 'land', influence: '40', field: 'Kind', remap: [['open field', 'Restricted']] },
+      ],
+      scale: ['1', '9', '1'],
+    })
+    expect(writeWeightedTable(table)).toBe(text)
+    expect(readWeightedTable("('new' 0 'Value' ());1 5 1")).toEqual({
+      rasters: [{ raster: 'new', influence: '0', field: 'Value', remap: [] }],
+      scale: ['1', '5', '1'],
+    })
+    expect([readWeightedTable(''), writeWeightedTable(readWeightedTable(''))]).toEqual([
+      { rasters: [], scale: ['1', '9', '1'] },
+      '',
+    ])
+    const inputs = "'spot heights' elev PointElevation;'rivers' # Stream"
+    expect(readTopoInputs(inputs)).toEqual([
+      { layer: 'spot heights', field: 'elev', type: 'PointElevation' },
+      { layer: 'rivers', field: '', type: 'Stream' },
+    ])
+    expect(writeTopoInputs(readTopoInputs(inputs))).toBe(inputs)
+    const of = (call: string) => systemTool(call)!.params[0]
+    expect(layersIn(of('sa.WeightedOverlay'), text)).toEqual(['my slope', 'land'])
+    expect(layersIn(of('sa.TopoToRaster'), inputs)).toEqual(['spot heights', 'rivers'])
   })
   it('leaves out what does not count', () => {
     const near = systemTool('analysis.SpatialJoin')!
@@ -281,6 +328,9 @@ function filled(tool: SystemTool, first: string): ToolValues {
     else if (p.type === 'Workspace') values[p.name] = 'project.gdb'
     else if (p.type === 'Long') values[p.name] = '2'
     else if (p.type === 'Remap') values[p.name] = '1 5;2 7'
+    else if (p.type === 'Weighted Overlay Table')
+      values[p.name] = "('Classes' 100 'Value' (1 5; 2 Restricted; NODATA NODATA));1 9 1"
+    else if (p.type === 'Topo Features') values[p.name] = "'Points' VOL PointElevation;'Zones' # Boundary"
     else if (p.type === 'Raster Calculator Expression') values[p.name] = 'Con("Classes" > 1, "Classes" * 2)'
     else if (p.type === 'SQL Expression') values[p.name] = 'VALUE > 1'
     else if (p.type === 'Double') values[p.name] = p.multiple ? ['10', '20'] : '10'

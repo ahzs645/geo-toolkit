@@ -29,7 +29,7 @@ export function tiffColorMap(map: ArrayLike<number>): string[] {
 }
 
 /** Rows of a table whose columns are told apart by what they are called, or by what `uses` says they are for. */
-function valueTable(
+export function rasterValueTable(
   columns: string[],
   rows: (string | number | null)[][],
   uses: (string | undefined)[] = [],
@@ -43,9 +43,9 @@ function valueTable(
   const count = find('count', /^(count|histogram)$/i)
   const colors = [find('red', /^red$/i), find('green', /^green$/i), find('blue', /^blue$/i)]
   const colored = colors.every((at) => at >= 0)
-  const channels = rows.map((row) => colors.map((at) => Number(row[at])))
+  const channels = rows.map((row) => colors.map((at) => (row[at] === null || row[at] === '' ? NaN : Number(row[at]))))
   // Channels are 0 to 255, or shares of 1 with decimals.
-  const shares = colored && channels.flat().every((c) => c <= 1) && channels.flat().some((c) => c % 1 !== 0)
+  const shares = colored && channels.flat().every((c) => !(c > 1)) && channels.flat().some((c) => c % 1 !== 0)
   const taken = new Set([value, count, ...(colored ? colors : [])])
   const text = columns
     .map((_, at) => at)
@@ -99,7 +99,7 @@ export function auxiliaryValues(xml: string): RasterValueTable | null {
         columns[i]?.text ? unescaped(cell) : cell.trim() === '' ? null : Number(cell),
       ),
     )
-    const found = valueTable(columns.map((c) => c.name), rows, columns.map((c) => c.use)) // prettier-ignore
+    const found = rasterValueTable(columns.map((c) => c.name), rows, columns.map((c) => c.use)) // prettier-ignore
     if (found) {
       for (const row of found.rows) if (!row.color && colors[row.value]) row.color = colors[row.value]
       return found
@@ -152,5 +152,5 @@ export function dbfValues(bytes: Uint8Array): RasterValueTable | null {
       }),
     )
   }
-  return valueTable(columns.map((c) => c.name), rows) // prettier-ignore
+  return rasterValueTable(columns.map((c) => c.name), rows) // prettier-ignore
 }

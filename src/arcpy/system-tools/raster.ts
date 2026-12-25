@@ -346,6 +346,24 @@ const extraction: SystemTool[] = [
   ),
 ]
 
+const zonalStatistics = choices(
+  'MEAN: Mean',
+  'MAJORITY: Majority',
+  'MAXIMUM: Maximum',
+  'MEDIAN: Median',
+  'MINIMUM: Minimum',
+  'MINORITY: Minority',
+  'PERCENTILE: Percentile !Not worked out here.',
+  'RANGE: Range',
+  'STD: Standard deviation',
+  'SUM: Sum',
+  'VARIETY: Variety',
+)
+const moreZonal = choices(
+  'MIN_MAX: Minimum and Maximum',
+  'MEAN_STD: Mean and Standard deviation',
+  'MIN_MAX_MEAN: Minimum, Maximum, and Mean',
+)
 const zonal = tool(
   'sa.ZonalStatisticsAsTable',
   'Zonal Statistics as Table',
@@ -373,23 +391,7 @@ const zonal = tool(
     param('statistics_type', 'Statistics Type', 'String', 'What is worked out.', {
       optional: true,
       default: 'ALL',
-      choices: choices(
-        'ALL: All',
-        'MEAN: Mean',
-        'MAJORITY: Majority',
-        'MAXIMUM: Maximum',
-        'MEDIAN: Median',
-        'MINIMUM: Minimum',
-        'MINORITY: Minority',
-        'PERCENTILE: Percentile !Not worked out here.',
-        'RANGE: Range',
-        'STD: Standard deviation',
-        'SUM: Sum',
-        'VARIETY: Variety',
-        'MIN_MAX: Minimum and Maximum',
-        'MEAN_STD: Mean and Standard deviation',
-        'MIN_MAX_MEAN: Minimum, Maximum, and Mean',
-      ),
+      choices: [...choices('ALL: All'), ...zonalStatistics, ...moreZonal],
     }),
     check(
       'process_as_multidimensional',
@@ -410,6 +412,140 @@ const zonal = tool(
   ],
   forZones,
 )
+
+const zonalRaster = tool(
+  'sa.ZonalStatistics',
+  'Zonal Statistics',
+  'Zonal',
+  'Summarizes the values of a raster in each zone, and gives every cell of the zone the result.',
+  [
+    param(
+      'in_zone_data',
+      'Input Raster or Feature Zone Data',
+      'Raster Layer; Feature Layer',
+      'The areas to summarize in: features, or a raster of whole numbers.',
+    ),
+    param('zone_field', 'Zone Field', 'Field', 'The field that names the zones. Equal values are one zone.', {
+      from: ['in_zone_data'],
+    }),
+    raster('in_value_raster', 'Input Value Raster', 'The values to summarize.'),
+    outRaster('out_raster', 'Output Raster'),
+    param('statistics_type', 'Statistics Type', 'String', 'What is worked out.', {
+      optional: true,
+      default: 'MEAN',
+      choices: zonalStatistics,
+    }),
+    check(
+      'ignore_nodata',
+      'Ignore NoData in Calculations',
+      ['DATA', 'NODATA'],
+      true,
+      'Leaves out cells without a value. Otherwise a zone with one is NoData.',
+    ),
+  ],
+  forRasters,
+)
+
+const weighted = tool(
+  'sa.WeightedOverlay',
+  'Weighted Overlay',
+  'Overlay',
+  'Puts rasters of classes on one scale and adds them up, each by its influence.',
+  [
+    param(
+      'in_weighted_overlay_table',
+      'Weighted overlay table',
+      'Weighted Overlay Table',
+      'The rasters, how much each counts in percent, and the place of its values on the scale. Restricted keeps a cell out, whatever the other rasters say.',
+    ),
+    output,
+  ],
+  forRasters,
+)
+
+const least = { optional: true, group: 'Advanced' } as const
+const topo = (call: string, toolset: string) =>
+  tool(
+    call,
+    'Topo to Raster',
+    toolset,
+    'Makes a raster of heights from points, contours and water, on which water runs off.',
+    [
+      param(
+        'in_topo_features',
+        'Input feature data',
+        'Topo Features',
+        'The layers to use, what each is, and the field with its heights. A stream runs the way it is drawn.',
+      ),
+      outRaster('out_surface_raster', 'Output surface raster'),
+      param('cell_size', 'Output cell size', 'Double', 'The side of a cell. Left empty, a 250th of the shorter side.', {
+        optional: true,
+      }),
+      param('extent', 'Output extent', 'Extent', 'The area of the raster. Left empty, that of all inputs.', {
+        optional: true,
+      }),
+      param('Margin', 'Margin in cells', 'Long', 'How far past the output heights still count.', {
+        optional: true,
+        default: '20',
+      }),
+      param(
+        'minimum_z_value',
+        'Smallest z value to be used in interpolation',
+        'Double',
+        'The surface goes no lower. Left empty, 20 percent under the lowest height.',
+        { optional: true },
+      ),
+      param(
+        'maximum_z_value',
+        'Largest z value to be used in interpolation',
+        'Double',
+        'The surface goes no higher. Left empty, 20 percent over the highest height.',
+        { optional: true },
+      ),
+      param('enforce', 'Drainage enforcement', 'String', 'Whether sinks are opened, so that water runs off.', {
+        optional: true,
+        default: 'ENFORCE',
+        choices: choices('ENFORCE: Enforce', 'NO_ENFORCE: Do not enforce', 'ENFORCE_WITH_SINK: Enforce with sink'),
+      }),
+      param('data_type', 'Primary type of input data', 'String', 'What most heights come from.', {
+        optional: true,
+        default: 'CONTOUR',
+        choices: choices('CONTOUR: Contour', 'SPOT: Spot'),
+      }),
+      param('maximum_iterations', 'Maximum number of iterations', 'Long', 'How often sinks are looked for.', {
+        ...least,
+        default: '20',
+      }),
+      param('roughness_penalty', 'Roughness penalty', 'Double', 'How much steep ground is avoided.', {
+        ...least,
+        missing: 'The surface here bends as little as it can.',
+      }),
+      param(
+        'discrete_error_factor',
+        'Discretisation error factor',
+        'Double',
+        'More makes the surface smoother and lets it miss the heights by more.',
+        { ...least, default: '1' },
+      ),
+      param('vertical_standard_error', 'Vertical standard error', 'Double', 'How far the heights may be off.', {
+        ...least,
+        default: '0',
+      }),
+      param('tolerance_1', 'Tolerance 1', 'Double', 'How far a height may be moved to let water out.', least),
+      param('tolerance_2', 'Tolerance 2', 'Double', 'How high a ridge may be cut to let water out.', least),
+      param('out_stream_features', 'Output stream polyline features', 'Feature Class', 'The ways of the water.', {
+        optional: true,
+        output: true,
+        group: 'Optional outputs',
+      }),
+      param('out_sink_features', 'Output remaining sink point features', 'Feature Class', 'The sinks that are left.', {
+        optional: true,
+        output: true,
+        group: 'Optional outputs',
+      }),
+    ],
+    forRasters,
+  )
 
 const distance = tool(
   'sa.EucDistance',
@@ -534,6 +670,9 @@ export const rasterTools: SystemTool[] = [
   ...cells,
   ...extraction,
   zonal,
+  zonalRaster,
+  weighted,
+  topo('sa.TopoToRaster', 'Interpolation'),
   distance,
   ...hydrology,
 ]

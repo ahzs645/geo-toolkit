@@ -21,13 +21,19 @@ export {
   fieldMapFor,
   fieldMapText,
   isEmpty,
+  layersIn,
   rastersIn,
+  readTopoInputs,
+  readWeightedTable,
   systemSettings,
   systemTool,
   systemTools,
   toolDefaults,
   toolJob,
   toolPython,
+  topoTypes,
+  writeTopoInputs,
+  writeWeightedTable,
 } from './system-tools/index.js'
 export type {
   CalculatorPart,
@@ -42,4 +48,25 @@ export type {
   ToolType,
   ToolValue,
   ToolValues,
+  TopoInput,
+  WeightedRaster,
+  WeightedTable,
 } from './system-tools/index.js'
+export {
+  bandOrder,
+  functionJob,
+  functionLayers,
+  functionNames,
+  pixelTypes,
+  rasterFunction,
+  rasterFunctionList,
+  rasterFunctions,
+  readFunctionTemplate,
+} from './raster-functions/index.js'
+export type {
+  FunctionEntry,
+  FunctionInput,
+  FunctionStep,
+  FunctionTemplate,
+  RasterFunction,
+} from './raster-functions/index.js'

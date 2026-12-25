@@ -11,7 +11,14 @@
  */
 import type { CodedDomain, FieldType } from './file-geodatabase/index.js'
 import { lineFiles, moveToLines } from './file-geodatabase/lines.js'
-import { listGeodatabase, listGeodatabaseRasters, readGeodatabase, type Shift } from './file-geodatabase/layers.js'
+import {
+  describeRaster,
+  listGeodatabase,
+  listGeodatabaseRasters,
+  rasterGeoTiff,
+  readGeodatabase,
+  type Shift,
+} from './file-geodatabase/layers.js'
 import type { PickedFile } from './ui/picked-files.js'
 import { zipEntryNames } from './zip-entries.js'
 
@@ -373,7 +380,7 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
     return own ?? exclusive(() => listLayersNow(all, dataset))
   }
 
-  /** The rasters in a File Geodatabase, which are not among its layers and can't be read here, so a person can be told. */
+  /** The rasters in a File Geodatabase, which are not among its layers. `describeRaster` says whether one can be read. */
   async function listRasters(dataset: DetectedDataset): Promise<string[]> {
     return (dataset.kind === 'gdb' && (await listGeodatabaseRasters(dataset))) || []
   }
@@ -579,5 +586,14 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
     return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } })
   }
 
-  return { loadGdal: load, withGdal, listLayers, listRasters, readLayer, writeGeodatabase }
+  return {
+    loadGdal: load,
+    withGdal,
+    listLayers,
+    listRasters,
+    describeRaster,
+    rasterGeoTiff,
+    readLayer,
+    writeGeodatabase,
+  }
 }

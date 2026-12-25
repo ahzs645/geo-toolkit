@@ -3,10 +3,11 @@
  * this one is for GDAL: a datum shift, a 3D surface, or something in the file the reader does not know.
  */
 import type { Feature, FeatureCollection, Position } from 'geojson'
+import { writeGeoTiff } from '../grids/writeGeoTiff.js'
 import type { DetectedDataset, LayerInfo, ReadOptions } from '../vector-files.js'
 import { unzipEntry, zipEntries } from '../zip-entries.js'
 import { nameOf, type Project, projectBox, projection, touches } from './project.js'
-import { blobSource, type ByteSource, type FieldType, FileGeodatabase, UnsupportedGeodatabase } from './index.js'
+import { blobSource, type ByteSource, type FieldType, FileGeodatabase, type GeodatabaseRaster, type RasterRead, type ReadRasterOptions, UnsupportedGeodatabase } from './index.js' // prettier-ignore
 
 const opened = new WeakMap<DetectedDataset, Promise<FileGeodatabase>>()
 
@@ -80,6 +81,31 @@ export function listGeodatabase(dataset: DetectedDataset): Promise<LayerInfo[] |
 
 export const listGeodatabaseRasters = (dataset: DetectedDataset): Promise<string[] | null> =>
   orGdal(async () => (await geodatabase(dataset)).rasterNames())
+
+// GDAL is not asked for these: what can't be read is said.
+export const describeRaster = async (dataset: DetectedDataset, name: string): Promise<GeodatabaseRaster> =>
+  (await geodatabase(dataset)).raster(name)
+export const readRaster = async (
+  dataset: DetectedDataset,
+  name: string,
+  options?: ReadRasterOptions,
+): Promise<RasterRead> =>
+  // prettier-ignore
+  (await geodatabase(dataset)).readRaster(name, options)
+
+/** A whole raster as a GeoTIFF, which every other raster tool reads. Its attribute table's colours go with it. */
+export async function rasterGeoTiff(dataset: DetectedDataset, name: string, options?: ReadRasterOptions) {
+  const raster = await describeRaster(dataset, name)
+  const { width, height, bands } = await readRaster(dataset, name, options)
+  const scale = 2 ** (options?.level ?? 0)
+  const { left, top, cellX, cellY, wkid, wkt, values } = raster
+  const colored = values?.rows.filter((row) => row.color) ?? []
+  const tiff = await writeGeoTiff({
+    width, height, bands, left, top, cellX: cellX * scale, cellY: cellY * scale, epsg: wkid, wkt,
+    ...(colored.length && { colors: Object.fromEntries(colored.map(({ value, color }) => [value, color!])) }),
+  }) // prettier-ignore
+  return { raster, tiff }
+}
 
 /** Moves every vertex in place and rounds it. */
 function place(coordinates: unknown[], project: Project | null, unit: number) {
