@@ -99,7 +99,7 @@ export function decodeText(bytes: Uint8Array): string {
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i
 /** 4,835,259: a comma before every three digits. */
 const GROUPED = /^[+-]?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/
-const ungrouped = (text: string) => (GROUPED.test(text) ? text.replaceAll(',', '') : text)
+const ungrouped = (text: string) => (GROUPED.test(text) ? text.replace(/,/g, '') : text)
 const LEADING_ZERO = /^[+-]?0\d/
 const DATE = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?Z?)?$/
 const SLASHES = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?: (\d{1,2}):(\d{2})(?::(\d{2}))?( ?[AP]M)?)?$/i
