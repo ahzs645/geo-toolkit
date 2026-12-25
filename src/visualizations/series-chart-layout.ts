@@ -28,13 +28,20 @@ export type LineLayout = {
   yTicks: Tick[]
 }
 
-/** Whole units with room for their names: every 1st, 2nd, 5th... year, month or day. */
-function timeTicks([from, to]: readonly [number, number], room: number): { value: number; text: string }[] {
+/** Whole units with room for their names: every 1st, 2nd, 5th... year, month or day, none finer than the data's own. */
+function timeTicks(
+  [from, to]: readonly [number, number],
+  width: number,
+  finest: number,
+): { value: number; text: string }[] {
   const tries = (['Seconds', 'Minutes', 'Hours', 'Days', 'Months', 'Years'] as TimeUnit[]).flatMap((unit) =>
     (unit === 'Years' ? [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000] : unit === 'Months' ? [1, 3, 6] : unit === 'Days' ? [1, 2, 7, 14] : unit === 'Hours' ? [1, 3, 6, 12] : [1, 5, 15, 30]).map((value) => ({ value, unit })),
   ) // prettier-ignore
   for (const by of tries) {
-    if ((to - from) / (addTime(from, by) - from) > room) continue
+    const wide = addTime(from, by) - from
+    // Years are short; months and days need more room.
+    if (wide < finest * 0.99 || (to - from) / wide > Math.max(2, Math.floor(width / (by.unit === 'Years' ? 50 : 64))))
+      continue
     let at = floorTime(from, by.unit)
     if (by.unit === 'Years') at = addTime(at, { value: -(new Date(at).getUTCFullYear() % by.value), unit: 'Years' })
     const found: { value: number; text: string }[] = []
@@ -100,11 +107,10 @@ export function lineLayout(
     })
     return { series, points, path }
   })
-  const room = Math.max(2, Math.floor(plot.width / 50))
   const xTicks = data.interval
-    ? timeTicks([first, last], room).map(({ value, text }) => ({ at: place(value), text }))
+    ? timeTicks([first, last], plot.width, addTime(first, data.interval) - first).map(({ value, text }) => ({ at: place(value), text }))
     : first === last ? [{ at: place(first), text: plain(first) }]
-    : niceTicks(first, last, room).map((value) => ({ at: place(value), text: plain(value) })) // prettier-ignore
+    : niceTicks(first, last, Math.max(2, Math.floor(plot.width / 64))).map((value) => ({ at: place(value), text: plain(value) })) // prettier-ignore
   return { plot, lines, xTicks, yTicks: values.map((value) => ({ at: lift(value), text: look.text(value) })) }
 }
 
