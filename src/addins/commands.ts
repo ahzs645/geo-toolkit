@@ -986,9 +986,14 @@ export function addInCode(sources: Iterable<string>, { panes = new Map() }: AddI
     return {
       /** Goes through the first of these methods that the control's class has. */
       enter(names: string[], args: (name: string) => Value[] = () => []) {
-        const of = classes.get(last(control.className))
+        // Module:Method is a command without a class of its own.
+        const [module, method] = control.className.split(':')
+        const ends = method && [...classes.values()].filter((c) => own(c, method))
+        const of = ends
+          ? (ends.find((c) => c.name === last(module)) ?? (ends.length === 1 ? ends[0] : undefined))
+          : classes.get(last(control.className))
         if (!of) return false
-        const name = names.find((n) => own(of, n))
+        const name = ends ? method : names.find((n) => own(of, n))
         if (!name) return false
         try {
           enter(of, name, args(name))

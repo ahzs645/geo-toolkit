@@ -105,6 +105,12 @@ describe('commands', () => {
     expect(code.has('Creek.Tools.Settings')).toBe(true)
     expect(code.button({ className: 'Missing' })).toBeUndefined()
   })
+  it('reads a command that is a method of the module', () => {
+    const code = addInCode([
+      inside('class Module1 : Module { internal static void Tidy() { MessageBox.Show("Tidy"); } }'),
+    ])
+    expect(code.button({ className: 'Creek_Module:Tidy' })!.steps).toEqual([{ do: 'message', text: 'Tidy' }])
+  })
   it('switches a state on and off', () => {
     const { steps } = reads(`
       if (FrameworkApplication.State.Contains("creek_on")) FrameworkApplication.State.Deactivate("creek_on");
