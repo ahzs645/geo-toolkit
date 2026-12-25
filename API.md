@@ -455,7 +455,8 @@ serveTools({
 
 - **A job** (`Job`) is the tool's `code` and `sources`, a value per parameter in the script's order, and the layers it may
   use (GeoJSON features with their EPSG number) or files. Layers a script would change or delete are kept; what it made
-  or changed comes back as new layers (`outputs`). Stopping a run ends its worker.
+  or changed comes back as new layers (`outputs`). Stopping a run ends its worker. The run works in the system `epsg`, or
+  in `wkt` for one without a number; an output in longitude and latitude says in its own `wkt` what it was made in.
 - **A tool by its name.** `systemTools` declares the common tools of ArcGIS Pro (`SystemTool`): toolbox and toolset, and for
   each parameter its name in Python, its label, type, default, choices, the parameters its fields come from, when it counts,
   and why a choice is not here (`missing`). One form can draw them all. `toolDefaults(tool)` is what it holds at first;

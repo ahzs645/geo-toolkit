@@ -25,6 +25,8 @@ export type Job = {
   tool?: string
   /** The coordinate system the layers are worked with in. */
   epsg: number
+  /** The same as well known text, for a system without an EPSG number. It goes before `epsg`. */
+  wkt?: string
   layers: JobLayer[]
   /** Tables of a database, by SCHEMA.TABLE, read before the run. A script finds them through any connection file, not among the layers. */
   tables?: JobLayer[]
@@ -56,6 +58,8 @@ export type Made = {
   shape: string | null
   epsg: 3005 | 4326
   crs: string
+  /** The system the shapes were made in, unless that is BC Albers: `features` are then in longitude and latitude. */
+  wkt?: string
   edited: boolean
   /** The geodatabase or folder it lies in. */
   place?: string
@@ -90,6 +94,7 @@ export type Change = {
   /** Set when the layer's coordinate system was changed. */
   crs?: string
   epsg?: 3005 | 4326
+  wkt?: string
   /** The places of the selected rows, or null where nothing is selected any more. */
   selected?: number[] | null
   /** The joins it now has. `made` is a table the run made for one, which is in no layer of the job. */

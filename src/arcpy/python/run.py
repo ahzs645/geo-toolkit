@@ -44,6 +44,11 @@ def name_of(title):
     return "T" + name if name[0].isdigit() else name
 
 
+def system(job):
+    """What the layers of a run are worked with in: by its number, or as well known text for one that has none."""
+    return job.get("wkt") or job["epsg"]
+
+
 def load(layer, epsg, path=None):
     """A project layer as a feature class of the project's geodatabase, with a layer of the same name on it; or only the feature class, at a path of its own."""
     source, to = SpatialReference(layer["epsg"]), SpatialReference(epsg)
@@ -148,7 +153,7 @@ def stand_ins(job):
     """For a script that opens a layer of the project by a fixed path in a geodatabase of its author: the geodatabases it
     names so exist in this run, with that layer in its place."""
     out = []
-    here = {database.plain(name_of(l["name"])): (l, open_) for some, open_ in ((job["layers"], lambda l, at: load(l, job["epsg"], at)), (job.get("rasters") or [], load_raster)) for l in some}
+    here = {database.plain(name_of(l["name"])): (l, open_) for some, open_ in ((job["layers"], lambda l, at: load(l, system(job), at)), (job.get("rasters") or [], load_raster)) for l in some}
     fixed = geodatabases((job.get("files") or {}).get(job.get("main")) or "")
     wanted = [(gdb, inside, *here[database.plain(re.split(r"[\\/]", inside)[-1])]) for gdb, names in fixed.items() for inside in names if database.plain(re.split(r"[\\/]", inside)[-1]) in here]
     if not wanted:
@@ -237,6 +242,16 @@ def dump_raster(d, edited):
             "raster": {"width": f.cols, "height": f.rows, "cellX": f.cx, "cellY": f.cy, "low": d.minimum, "high": d.maximum, "whole": d.isInteger, "data": base64.b64encode(raster.geotiff(d)).decode("ascii")}}
 
 
+def wkt_of(d, own):
+    """The system a dataset is in, which its lengths and areas are measured in, unless `epsg` says it all."""
+    if own or not d.shape or not d.sr or not d.sr.crs:
+        return {}
+    try:
+        return {"wkt": d.sr.crs.to_wkt("WKT1_ESRI")}
+    except Exception:  # not every system can be written that way
+        return {}
+
+
 def dump(d, edited=False, shapes=True):
     """A dataset for the page: BC Albers stays as it is, everything else goes to longitude and latitude."""
     if getattr(d, "raster", False):
@@ -251,7 +266,7 @@ def dump(d, edited=False, shapes=True):
             g = _to(g, d.sr, SpatialReference(4326).crs)
         values = {k: v if isinstance(v, (int, float, str, type(None))) else v.isoformat() if hasattr(v, "isoformat") else str(v) for k, v in row.items() if k != "SHAPE"}
         rows.append({"type": "Feature", "id": i, "properties": values, "geometry": mapping(g) if g is not None else None})
-    return {"name": re.sub(r"(?i)\.(shp|dbf)$", "", d.name), "shape": d.shape, "epsg": 3005 if own else 4326, "crs": d.sr.crs.name if d.sr and d.sr.crs else "", "edited": edited,
+    return {"name": re.sub(r"(?i)\.(shp|dbf)$", "", d.name), "shape": d.shape, "epsg": 3005 if own else 4326, "crs": d.sr.crs.name if d.sr and d.sr.crs else "", **wkt_of(d, own), "edited": edited,
             "fields": [{"name": f.name, "type": f.type, "length": f.length} for f in d.fields], "features": rows}
 
 
@@ -527,12 +542,12 @@ def start(job, listen=None):
         if wrong:
             raise wrong
         for layer in job["layers"]:
-            d = load(layer, job["epsg"])
+            d = load(layer, system(job))
             d.edits = 0
             inputs.append((layer["name"], d, {f.name for f in d.fields}, len(d.rows), d.path))
         # Kept apart from the project's layers, so that a script that copies BLOCKS under the same name finds its copy.
         for layer in job.get("tables") or []:
-            d = load(layer, job["epsg"], "database.sde/" + layer["name"])
+            d = load(layer, system(job), "database.sde/" + layer["name"])
             d.edits = 0
             state.tables[database.plain(layer["name"])] = d
         for given in job.get("rasters") or []:

@@ -140,7 +140,7 @@ class Before:
                 # With another system defined the same numbers are other places, for every row.
                 moved = d.sr is not self.sr[title]
                 if moved:
-                    said.update(crs=whole["crs"], epsg=whole["epsg"])
+                    said.update({k: whole[k] for k in ("crs", "epsg", "wkt") if k in whole})
                 to = SpatialReference(whole["epsg"] if moved else self.epsg[title])
                 place = lambda g: mapping(g if d.sr.factoryCode == to.factoryCode else _to(g, d.sr, to.crs)) if g is not None else None
                 said.update(fields=whole["fields"], rows=[
