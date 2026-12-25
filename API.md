@@ -2248,6 +2248,17 @@ settled viewport observation. A null map uses singleton fallback. The host owns
 marker rendering, priority meaning, and cluster-click behavior. This API does not
 replace the map-source clustering used by `MapClusterLayer`.
 
+### Point clusters by zoom
+
+`pointClusters(points, { radius, maxZoom })` from `/calculations` clusters `[longitude, latitude]` places for
+every zoom without a map: `at(zoom)` returns `{ clusters, singles }`, where a cluster has its middle
+(`longitude`, `latitude`) and `members`, and both lists name points by their place in the input. Use it where the
+features of a cluster matter (their values, a selection, labels for the single ones), or to list clusters outside the
+map; a map that only draws them can leave it to its GeoJSON source. `radius` is in screen pixels. The clusters of a
+zoom are made of those one zoom closer, so zooming in only splits them, and panning changes nothing. Points at one
+place stay a cluster at `maxZoom` (default 22) and closer. A zoom is worked out when first asked for: 100,000 points
+take about a third of a second.
+
 ## Offline maps and site framing
 
 `@pgmaps/geo-toolkit/map/raster-snapshot` exports `layoutRasterTileSnapshot` (pure)
