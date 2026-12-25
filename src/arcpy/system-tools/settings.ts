@@ -46,10 +46,16 @@ export const systemSettings: readonly ToolParameter[] = [
       group: 'Raster Analysis',
     },
   ),
-  param('mask', 'Mask', 'Feature Layer', 'Cells outside this layer get no value.', {
-    optional: true,
-    group: 'Raster Analysis',
-  }),
+  param(
+    'mask',
+    'Mask',
+    'Raster Layer; Feature Layer',
+    'Cells outside this layer, or without a value in this raster, get no value.',
+    {
+      optional: true,
+      group: 'Raster Analysis',
+    },
+  ),
   param('snapRaster', 'Snap Raster', 'Raster Layer', 'The raster whose cells the new ones line up with.', {
     optional: true,
     group: 'Raster Analysis',

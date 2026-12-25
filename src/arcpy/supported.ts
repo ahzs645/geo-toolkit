@@ -19,7 +19,8 @@ export function supportedBy(python: Record<string, string>): Supported {
   const rasters = new Set(['raster', 'numpyarraytoraster', 'rastertonumpyarray'])
   const add = (name: string, file: string) => {
     tools.add(name.toLowerCase())
-    if (/\/(raster|rasterdata|spatial|heights|topo|weighted|functions)\.py$/.test(file)) rasters.add(name.toLowerCase())
+    if (/\/(raster|rasterdata|spatial|heights|topo|weighted|functions|water)\.py$/.test(file))
+      rasters.add(name.toLowerCase())
   }
   for (const [file, source] of Object.entries(python))
     for (const [, names] of source.matchAll(/^(?:@tool|offer)\(\s*((?:"[\w.]+"\s*,?\s*)+)/gm))

@@ -9,6 +9,7 @@ import { readTopoInputs, readWeightedTable } from './tables-in-text.js'
 import { systemSettings } from './settings.js'
 import { shapeTools } from './shapes.js'
 import { tableTools } from './tables.js'
+import { waterTools } from './water.js'
 import type { Job } from '../engine.js'
 import type { MappedField, SystemTool, ToolParameter, ToolValue } from './types.js'
 
@@ -30,6 +31,7 @@ export const systemTools: readonly SystemTool[] = [
   ...rasterDataTools,
   ...shapeTools,
   ...tableTools,
+  ...waterTools,
 ].sort(byTitle)
 const calls = new Map(systemTools.map((tool) => [tool.call.toLowerCase(), tool]))
 /** By the name Python has for it: "analysis.SpatialJoin". */
