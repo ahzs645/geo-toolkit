@@ -25,7 +25,11 @@ import {
 } from './index.js'
 import type { SystemTool, ToolParameter, ToolValues } from './index.js'
 
-const sources = Object.values(python).join('\n')
+// The raster functions have functions of the same names, with other parameters.
+const sources = Object.entries(python)
+  .filter(([file]) => file !== 'arcpy/functions.py')
+  .map(([, text]) => text)
+  .join('\n')
 /** The names the stand-in's own function takes. */
 function taken(call: string) {
   const [box, name] = call.split('.')

@@ -68,6 +68,8 @@ function sent(p: ToolParameter, values: ToolValues): string | string[] | string[
 }
 /** The layers a parameter names inside its text: those of an expression, or of a table kept as text. */
 export function layersIn(p: ToolParameter, value: ToolValue | undefined): string[] {
+  const column = p.columns?.findIndex((c) => c.type === 'Raster') ?? -1
+  if (column >= 0 && value && isRows(value)) return [...new Set(value.map((row) => row[column]).filter(Boolean))]
   if (typeof value !== 'string') return []
   if (p.type === 'Raster Calculator Expression') return rastersIn(value)
   if (p.type === 'Weighted Overlay Table') return [...new Set(readWeightedTable(value).rasters.map((r) => r.raster))]

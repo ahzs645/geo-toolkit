@@ -20,9 +20,9 @@ from .state import ExecuteError, env, state
 
 # In arcpy.sa and arcpy.ia.
 SPATIAL = """
-Abs ACos ASin Aspect ATan ATan2 BooleanAnd BooleanNot BooleanOr BooleanXOr Con Cos CreateConstantRaster DistanceAccumulation Divide EqualTo EucDistance EuclideanDistance Exp Exp10 Exp2
+Abs ACos ACosH ASin ASinH Aspect ATan ATan2 ATanH BooleanAnd BooleanNot BooleanOr BooleanXOr Con Cos CosH CreateConstantRaster DistanceAccumulation Divide EqualTo EucDistance EuclideanDistance Exp Exp10 Exp2
 ExtractByAttributes ExtractByMask Fill Float FlowAccumulation FlowDirection FlowDistance FocalStatistics GreaterThan GreaterThanEqual Hillshade HillShade Int IsNull LessThan LessThanEqual LineDensity
-Ln Log10 Log2 Minus Mod Negate NotEqual Pick Plus Power RasterCalculator Reclassify RoundDown RoundUp SetNull Sin SingleOutputMapAlgebra Slice Slope Square SquareRoot Tan Times TopoToRaster Viewshed Visibility WeightedOverlay ZonalStatistics
+Ln Log10 Log2 Minus Mod Negate NotEqual Pick Plus Power RasterCalculator Reclassify RoundDown RoundUp SetNull Sin SinH SingleOutputMapAlgebra Slice Slope Square SquareRoot Tan TanH Times TopoToRaster Viewshed Visibility WeightedOverlay ZonalStatistics
 """.split()
 # Of these, in arcpy.ddd too.
 THREE_D = "Aspect Divide Float Hillshade HillShade Int Minus Plus Reclassify Slice Slope Times TopoToRaster Viewshed Visibility ZonalStatistics".split()
@@ -66,7 +66,7 @@ def paired(name, f, whole=None):
 
 for _n, _f, _w in (("Float", lambda x: x, False), ("Int", np.trunc, True), ("Abs", np.abs, None), ("Negate", np.negative, None), ("Square", np.square, None), ("SquareRoot", np.sqrt, False), ("RoundDown", np.floor, False),
                    ("RoundUp", np.ceil, False), ("Exp", np.exp, False), ("Exp2", np.exp2, False), ("Exp10", lambda x: 10.0 ** x, False), ("Ln", np.log, False), ("Log2", np.log2, False), ("Log10", np.log10, False),
-                   ("Sin", np.sin, False), ("Cos", np.cos, False), ("Tan", np.tan, False), ("ASin", np.arcsin, False), ("ACos", np.arccos, False), ("ATan", np.arctan, False), ("BooleanNot", lambda x: _known(x == 0, x), True)):
+                   ("Sin", np.sin, False), ("Cos", np.cos, False), ("Tan", np.tan, False), ("ASin", np.arcsin, False), ("ACos", np.arccos, False), ("ATan", np.arctan, False), ("SinH", np.sinh, False), ("CosH", np.cosh, False), ("TanH", np.tanh, False), ("ASinH", np.arcsinh, False), ("ACosH", np.arccosh, False), ("ATanH", np.arctanh, False), ("BooleanNot", lambda x: _known(x == 0, x), True)):
     alone(_n, _f, _w)
 for _n, _f, _w in (("Plus", np.add, None), ("Minus", np.subtract, None), ("Times", np.multiply, None), ("Power", np.power, None), ("Mod", np.fmod, None), ("ATan2", np.arctan2, False)):
     paired(_n, _f, _w)
@@ -339,6 +339,8 @@ def ExtractByMask(in_raster, in_mask_data, extraction_area="INSIDE", analysis_ex
             return ExtractByMask(r, in_mask_data, extraction_area)
         finally:
             env.extent = old
+    if r.more:
+        return each_band(r, lambda b: ExtractByMask(b, in_mask_data, extraction_area))
     m = ras(in_mask_data, False)
     inside = chosen(extraction_area, "INSIDE") == "INSIDE"
     sr = out_sr(r.sr)

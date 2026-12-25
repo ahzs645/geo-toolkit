@@ -80,7 +80,43 @@ def hillshade(z, cx, cy, azimuth=315.0, altitude=45.0, zf=1.0):
     return out
 
 
+def curvature(z, cx, cy, kind="STANDARD", zf=1.0):
+    """How the ground bends, times 100, by the surface of Zevenbergen and Thorne through a cell and its neighbours.
+
+    Standard: above 0 where the ground is a hump. Profile: along the slope, under 0 where it is a hump. Planform: across
+    the slope, above 0 where it is a hump. A neighbour without a value has the height of the cell itself.
+    """
+    p = _padded(z) * zf
+    e = p[1:-1, 1:-1]
+
+    def at(dr, dc):
+        there = p[1 + dr:p.shape[0] - 1 + dr, 1 + dc:p.shape[1] - 1 + dc]
+        return np.where(np.isnan(there), e, there)
+    n, s, w, o = at(-1, 0), at(1, 0), at(0, -1), at(0, 1)
+    d, k = ((w + o) / 2 - e) / cx ** 2, ((n + s) / 2 - e) / cy ** 2
+    if kind == "STANDARD":
+        return -200 * (d + k)
+    f = (-at(-1, -1) + at(-1, 1) + at(1, -1) - at(1, 1)) / (4 * cx * cy)
+    g, h = (o - w) / (2 * cx), (n - s) / (2 * cy)
+    steep = g ** 2 + h ** 2
+    top = d * g ** 2 + k * h ** 2 + f * g * h if kind == "PROFILE" else -(d * h ** 2 + k * g ** 2 - f * g * h)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(np.isnan(e), np.nan, np.where(steep == 0, 0.0, 200 * top / steep))
+
+
 # --- neighbourhoods
+
+
+def convolve(z, kernel):
+    """Each cell's neighbours times the weights at their places, added up. Past the edge the last cells go on; a cell
+    beside NoData is NoData."""
+    fr, fc = kernel.shape
+    p = np.pad(z, ((fr // 2,) * 2, (fc // 2,) * 2), mode="edge")
+    out = np.zeros(z.shape)
+    for (r, c), k in np.ndenumerate(kernel):
+        if k:
+            out += k * p[r:r + z.shape[0], c:c + z.shape[1]]
+    return np.where(np.isnan(z), np.nan, out)
 
 
 def focal(z, foot, at, stat, keep_nodata=False, percentile=90):
