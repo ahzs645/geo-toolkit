@@ -3,6 +3,7 @@ import {
   legendMarks,
   northArrowMarks,
   pagePdf,
+  pagesPdf,
   pagePoints,
   pageSvg,
   PAGE_SIZES,
@@ -146,11 +147,45 @@ describe('files', () => {
     expect(file.slice(start, start + 4)).toBe('xref')
     const offsets = [...file.slice(start).matchAll(/(\d{10}) 00000 n/g)].map((m) => Number(m[1]))
     offsets.forEach((offset, i) => expect(file.slice(offset, offset + 9)).toContain(`${i + 1} 0 obj`))
-    const [, length, stream] = /\/Length (\d+) >>\nstream\n([\s\S]*?)\nendstream/.exec(file.slice(offsets[3]))!
+    const [, length, stream] = /\/Length (\d+) >>\nstream\n([\s\S]*?)\nendstream/.exec(
+      file.slice(file.indexOf('<< /Length')),
+    )!
     expect(stream).toHaveLength(Number(length))
     // The rectangle's lower left corner, from the bottom of the page.
     expect(stream).toContain('72 670 100 50 re')
     expect(file).toContain('/ca 0.5')
+  })
+  it('writes several pages, with a picture they share only once', () => {
+    const small = { width: 100, height: 50 }
+    const file = read(
+      pagesPdf([
+        { page, marks },
+        { page: small, marks },
+        { page, marks: marks.slice(0, 2) },
+      ]),
+    )
+    expect(file).toContain('/Count 3')
+    expect(file.match(/\/Type \/Page /g)).toHaveLength(3)
+    expect(file).toContain('/MediaBox [0 0 100 50]')
+    expect(file.match(/\/Subtype \/Image/g)).toHaveLength(1)
+    const kids = /\/Kids \[([^\]]*)\]/.exec(file)![1].match(/\d+(?= 0 R)/g)!
+    for (const id of kids) expect(file).toContain(`\n${id} 0 obj\n<< /Type /Page /Parent 2 0 R`)
+    expect(() => pagesPdf([])).toThrow(RangeError)
+  })
+  it('cuts a picture to a shape and turns a text, in both files', () => {
+    const clip = [[0, 0], [10, 0], [0, 10]] as const // prettier-ignore
+    const picture = marks.find((m) => m.type === 'image')!
+    const cut: Mark[] = [
+      { ...picture, clip },
+      { type: 'text', x: 20, y: 30, text: 'Up', size: 10, turn: -90 },
+    ]
+    const svg = pageSvg(page, placeMarks(cut, 5, 5))
+    expect(svg).toContain('<path d="M5 5L15 5L5 15Z"/></clipPath>')
+    expect(svg).toContain('rotate(-90 25 35)')
+    const file = read(pagePdf(page, cut))
+    expect(file).toContain('0 792 m 10 792 l 0 782 l h W n')
+    // Reading upwards: along y, from the same place.
+    expect(file).toContain('0 1 -1 0 20 762 Tm')
   })
   it('cuts holes out of a path, in both files', () => {
     const ring = (from: number, to: number) =>

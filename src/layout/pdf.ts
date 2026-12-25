@@ -1,4 +1,4 @@
-import type { Mark, Page, Point } from './marks.js'
+import type { Mark, Page, Point, Ring } from './marks.js'
 import { textWidth, winAnsi } from './text.js'
 
 const n = (value: number) => String(Math.round(value * 1000) / 1000)
@@ -18,23 +18,25 @@ export interface PdfOptions {
   title?: string
   background?: string | null
 }
+export interface PdfPage {
+  page: Page
+  marks: readonly Mark[]
+}
 /** A one-page PDF with real lines and letters. Images go in as the JPEG files they are. */
-export function pagePdf(
-  { width, height }: Page,
-  marks: readonly Mark[],
-  { title, background = '#ffffff' }: PdfOptions = {},
-): Uint8Array {
-  if (!pdfCanWrite(marks)) throw new RangeError('A letter on this page is not in the fonts of a PDF')
+export const pagePdf = (page: Page, marks: readonly Mark[], options: PdfOptions = {}): Uint8Array =>
+  pagesPdf([{ page, marks }], options)
+
+/** A PDF of several pages, each with its own size. What they show alike, such as one picture, is in it once. */
+export function pagesPdf(pages: readonly PdfPage[], { title, background = '#ffffff' }: PdfOptions = {}): Uint8Array {
+  if (!pages.length) throw new RangeError('A PDF has at least one page')
+  if (!pages.every(({ marks }) => pdfCanWrite(marks)))
+    throw new RangeError('A letter on this page is not in the fonts of a PDF')
   const objects: (string | Uint8Array)[][] = []
   const add = (...body: (string | Uint8Array)[]) => objects.push(body)
-  const images: string[] = []
   const alphas = new Map<string, number>()
-  const content: string[] = []
-  const y = (value: number) => height - value
+  const pictures = new Map<Uint8Array, number>()
   add('<< /Type /Catalog /Pages 2 0 R >>')
-  add('<< /Type /Pages /Kids [3 0 R] /Count 1 >>')
-  add('') // The page, once its resources are known.
-  add('') // Its content.
+  add('') // The list of pages, once their numbers are known.
   add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>')
   add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>')
   add(
@@ -47,17 +49,44 @@ export function pagePdf(
             .join('')}>`
     } >>`,
   )
+  const kids = pages.map(({ page, marks }) => {
+    const { content, images } = pageContent(page, marks, background, add, alphas, pictures)
+    const stream = add(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`)
+    return add(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(page.width)} ${n(page.height)}] /Contents ${stream} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >>` +
+        (images.size ? ` /XObject << ${[...images].map((id) => `/I${id} ${id} 0 R`).join(' ')} >>` : '') +
+        (alphas.size ? ` /ExtGState << ${[...alphas.values()].map((id) => `/A${id} ${id} 0 R`).join(' ')} >>` : '') +
+        ' >> >>',
+    )
+  })
+  objects[1] = [`<< /Type /Pages /Kids [${kids.map((id) => `${id} 0 R`).join(' ')}] /Count ${kids.length} >>`]
+  return written(objects)
+}
+/** What draws a page, and the pictures it uses. */
+function pageContent(
+  { width, height }: Page,
+  marks: readonly Mark[],
+  background: string | null,
+  add: (...body: (string | Uint8Array)[]) => number,
+  alphas: Map<string, number>,
+  pictures: Map<Uint8Array, number>,
+) {
+  const images = new Set<number>()
+  const content: string[] = []
+  const y = (value: number) => height - value
 
   const alpha = (value: number) => {
     const key = n(value)
     if (!alphas.has(key)) alphas.set(key, add(`<< /Type /ExtGState /ca ${key} >>`))
     return `/A${alphas.get(key)} gs`
   }
+  const clip = (ring?: Ring) => (ring ? [line(ring, true) + ' W n'] : [])
   const shape = (path: string, mark: Extract<Mark, { type: 'rect' | 'path' | 'circle' }>) => {
     const stroke = mark.stroke && (mark.strokeWidth ?? 1) > 0
     if (!mark.fill && !stroke) return
     content.push(
       'q',
+      ...clip('clip' in mark ? mark.clip : undefined),
       ...(mark.fill
         ? [rgb(mark.fill) + ' rg', ...(mark.opacity !== undefined && mark.opacity < 1 ? [alpha(mark.opacity)] : [])]
         : []),
@@ -100,7 +129,11 @@ export function pagePdf(
       )
     } else if (mark.type === 'text') {
       const wide = mark.align && mark.align !== 'left' ? textWidth(mark.text, mark.size, mark.bold) : 0
-      const x = mark.x - (mark.align === 'center' ? wide / 2 : wide)
+      const back = mark.align === 'center' ? wide / 2 : wide
+      // The turn is clockwise on the page, whose y goes down, and a PDF's goes up.
+      const angle = (-(mark.turn ?? 0) * Math.PI) / 180
+      const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+      const start = `${n(mark.x - back * cos)} ${n(y(mark.y) - back * sin)}`
       const letters = winAnsi(mark.text)!
         .map((c) => c.toString(16).padStart(2, '0'))
         .join('')
@@ -108,33 +141,34 @@ export function pagePdf(
         'BT',
         rgb(mark.color ?? '#000000') + ' rg',
         `/${mark.bold ? 'F2' : 'F1'} ${n(mark.size)} Tf`,
-        `${n(x)} ${n(y(mark.y))} Td`,
+        mark.turn ? `${n(cos)} ${n(sin)} ${n(-sin)} ${n(cos)} ${start} Tm` : start + ' Td',
         `<${letters}> Tj`,
         'ET',
       )
     } else {
-      const id = add(
-        `<< /Type /XObject /Subtype /Image /Width ${mark.pixelWidth} /Height ${mark.pixelHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${mark.jpeg.length} >>\nstream\n`,
-        mark.jpeg,
-        '\nendstream',
-      )
-      images.push(`/I${id} ${id} 0 R`)
+      let id = pictures.get(mark.jpeg)
+      if (!id) {
+        id = add(
+          `<< /Type /XObject /Subtype /Image /Width ${mark.pixelWidth} /Height ${mark.pixelHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${mark.jpeg.length} >>\nstream\n`,
+          mark.jpeg,
+          '\nendstream',
+        )
+        pictures.set(mark.jpeg, id)
+      }
+      images.add(id)
       content.push(
         'q',
+        ...clip(mark.clip),
         `${n(mark.width)} 0 0 ${n(mark.height)} ${n(mark.x)} ${n(y(mark.y + mark.height))} cm`,
         `/I${id} Do`,
         'Q',
       )
     }
   }
-  const stream = content.join('\n')
-  objects[3] = [`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`]
-  objects[2] = [
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(width)} ${n(height)}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >>` +
-      (images.length ? ` /XObject << ${images.join(' ')} >>` : '') +
-      (alphas.size ? ` /ExtGState << ${[...alphas.values()].map((id) => `/A${id} ${id} 0 R`).join(' ')} >>` : '') +
-      ' >> >>',
-  ]
+  return { content: content.join('\n'), images }
+}
+/** The file of numbered objects, with the list of where each starts. */
+function written(objects: readonly (string | Uint8Array)[][]) {
   const text = new TextEncoder()
   const parts: Uint8Array[] = []
   let length = 0
@@ -156,7 +190,7 @@ export function pagePdf(
   write(
     `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n` +
       offsets.map((offset) => String(offset).padStart(10, '0') + ' 00000 n \n').join('') +
-      `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info 7 0 R >>\nstartxref\n${start}\n%%EOF\n`,
+      `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info 5 0 R >>\nstartxref\n${start}\n%%EOF\n`,
   )
   const file = new Uint8Array(length)
   let at = 0
