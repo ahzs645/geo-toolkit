@@ -332,14 +332,17 @@ def AttributeTable(raster, table):
 
 @tool("functions.Remap")
 def Remap(raster, remap, replacement_value=None, change_missing_to_nodata="false"):
-    """Rows "from to new": from is in the range and to is not, but where both are one value it is that value."""
-    rows = []
+    """Rows "from to new": from is in the range and to is not, but where both are one value it is that value. "NODATA new" is for cells without a value."""
+    rows, empty = [], None
+    new = lambda text: np.nan if text.strip("'\"").upper() == "NODATA" else float(text)
     for line in str(remap).split(";"):
         parts = line.split()
-        if parts:
+        if parts and parts[0].strip("'\"").upper() == "NODATA":
+            empty = new(parts[-1])
+        elif parts:
             if len(parts) not in (2, 3):
                 raise ExecuteError("The remap table cannot be read at %s." % line)
-            rows.append((float(parts[0]), float(parts[-2]), np.nan if parts[-1].strip("'\"").upper() == "NODATA" else float(parts[-1])))
+            rows.append((float(parts[0]), float(parts[-2]), new(parts[-1])))
 
     def band(b):
         v = b.nan()
@@ -353,6 +356,8 @@ def Remap(raster, remap, replacement_value=None, change_missing_to_nodata="false
             out[~done] = np.nan
         elif blank(replacement_value) is not None:
             out[~done] = float(replacement_value)
+        if empty is not None and empty == empty:
+            out[np.isnan(v)] = empty
         known = out[~np.isnan(out)]
         whole = bool((known == np.trunc(known)).all()) and (b.isInteger or done.all() or yes(change_missing_to_nodata) or blank(replacement_value) is not None)
         return made(out, b.frame, whole)

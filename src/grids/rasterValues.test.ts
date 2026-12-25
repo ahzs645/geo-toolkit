@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { auxiliaryValues, dbfValues, hillshadeGrid, tiffColorMap } from './index'
+import { auxiliaryValues, dbfValues, hillshadeGrid, rasterValueTable, tiffColorMap } from './index'
 
 describe('tiffColorMap', () => {
   it('takes 16-bit channels, and 8-bit ones written in their place', () => {
@@ -11,6 +11,19 @@ describe('tiffColorMap', () => {
 const field = (name: string, type: number, usage: number) =>
   `<FieldDefn index="0"><Name>${name}</Name><Type>${type}</Type><Usage>${usage}</Usage></FieldDefn>`
 const row = (...cells: (string | number)[]) => `<Row index="0">${cells.map((c) => `<F>${c}</F>`).join('')}</Row>`
+describe('rasterValueTable', () => {
+  it('gives a value without colours none, not black', () => {
+    const columns = ['Value', 'ClassName', 'Red', 'Green', 'Blue']
+    const rows = [
+      [1, 'Low', 0, 128, 255],
+      [2, null, null, null, null],
+    ]
+    expect(rasterValueTable(columns, rows)?.rows).toEqual([
+      { value: 1, color: '#0080ff', names: { ClassName: 'Low' } },
+      { value: 2, names: { ClassName: '' } },
+    ])
+  })
+})
 describe('auxiliaryValues', () => {
   it('reads an attribute table with names and colours', () => {
     const xml = `<PAMDataset><PAMRasterBand band="1"><GDALRasterAttributeTable tableType="thematic">${field('Value', 0, 5)}${field('Count', 1, 1)}${field('Land', 2, 2)}${field('R', 0, 6)}${field('G', 0, 7)}${field('B', 0, 8)}

@@ -238,16 +238,20 @@ def dump_raster(d, edited):
     if d.isInteger and (d.table or len(raster.np.unique(d.v[d.known])) <= 1000):
         table = [{"type": "Feature", "id": i, "properties": {k: v for k, v in row.items() if k != "SHAPE"}, "geometry": None} for i, row in d.rows.items()]
     return {"name": re.sub(r"(?i)\.(tiff?|img|asc|png|jpe?g|bil)$", "", d.name), "shape": "Raster", "epsg": 4326, "crs": d.sr.crs.name if d.sr and d.sr.crs else "", "edited": edited,
-            "fields": [{"name": x.name, "type": x.type, "length": x.length} for x in d.fields] if table else [], "features": table,
+            "fields": [{"name": x.name, "type": x.type, "length": x.length} for x in d.fields] if table else [], "features": table, **spelled(d.sr),
             "raster": {"width": f.cols, "height": f.rows, "cellX": f.cx, "cellY": f.cy, "low": d.minimum, "high": d.maximum, "whole": d.isInteger, "data": base64.b64encode(raster.geotiff(d)).decode("ascii")}}
 
 
 def wkt_of(d, own):
     """The system a dataset is in, which its lengths and areas are measured in, unless `epsg` says it all."""
-    if own or not d.shape or not d.sr or not d.sr.crs:
+    return {} if own or not d.shape else spelled(d.sr)
+
+
+def spelled(sr):
+    if not sr or not sr.crs:
         return {}
     try:
-        return {"wkt": d.sr.crs.to_wkt("WKT1_ESRI")}
+        return {"wkt": sr.crs.to_wkt("WKT1_ESRI")}
     except Exception:  # not every system can be written that way
         return {}
 

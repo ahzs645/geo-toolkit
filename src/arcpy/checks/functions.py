@@ -104,6 +104,7 @@ def pictures():
 def values():
     grid("a", A)
     ok("a range ends before its end", same(fn.Remap("a", "1 4 10;4 4 20;5 9 NODATA").nan(), [[10, 10, 10], [20, N, N], [N, N, 9]]))
+    ok("the row for cells without a value", same(fn.Remap(fn.Remap("a", "1 4 10;4 10 NODATA"), "10 10 1;NODATA 0").nan(), [[1] * 3, [0] * 3, [0] * 3]) and same(fn.Remap("a", "1 4 10;4 10 5;NODATA NODATA").nan(), [[10] * 3, [5] * 3, [5] * 3]))
     ok("others go", same(fn.Remap("a", "1 4 10", change_missing_to_nodata="true").nan(), [[10] * 3, [N] * 3, [N] * 3]))
     ok("others get a value", same(fn.Remap("a", "1 4 10", 0).nan(), [[10] * 3, [0] * 3, [0] * 3]))
     grid("r", [[-.2, .1, .5]])

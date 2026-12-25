@@ -43,9 +43,9 @@ export function rasterValueTable(
   const count = find('count', /^(count|histogram)$/i)
   const colors = [find('red', /^red$/i), find('green', /^green$/i), find('blue', /^blue$/i)]
   const colored = colors.every((at) => at >= 0)
-  const channels = rows.map((row) => colors.map((at) => Number(row[at])))
+  const channels = rows.map((row) => colors.map((at) => (row[at] === null || row[at] === '' ? NaN : Number(row[at]))))
   // Channels are 0 to 255, or shares of 1 with decimals.
-  const shares = colored && channels.flat().every((c) => c <= 1) && channels.flat().some((c) => c % 1 !== 0)
+  const shares = colored && channels.flat().every((c) => !(c > 1)) && channels.flat().some((c) => c % 1 !== 0)
   const taken = new Set([value, count, ...(colored ? colors : [])])
   const text = columns
     .map((_, at) => at)
