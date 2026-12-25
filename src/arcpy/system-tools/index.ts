@@ -12,6 +12,7 @@ import { tableTools } from './tables.js'
 import { travelTools } from './travel.js'
 import { cellTools } from './cells.js'
 import { densityTools } from './density.js'
+import { patternTools } from './patterns.js'
 import { waterTools } from './water.js'
 import type { Job } from '../engine.js'
 import type { MappedField, SystemTool, ToolParameter, ToolValue } from './types.js'
@@ -37,6 +38,7 @@ export const systemTools: readonly SystemTool[] = [
   ...travelTools,
   ...cellTools,
   ...densityTools,
+  ...patternTools,
   ...waterTools,
 ].sort(byTitle)
 const calls = new Map(systemTools.map((tool) => [tool.call.toLowerCase(), tool]))

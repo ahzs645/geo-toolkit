@@ -7,7 +7,7 @@ import shapely
 from . import grids
 from .raster import *  # noqa: F403
 from .spatial import NbrCircle, NbrRectangle, gives, neighbourhood, offer
-from .state import ExecuteError
+from .state import ExecuteError, state
 
 # Square metres in each unit of area.
 AREAS = {"SQUARE_MILES": 1609.344 ** 2, "SQUARE_KILOMETERS": 1e6, "ACRES": 4046.8564224, "HECTARES": 1e4, "SQUARE_YARDS": 0.9144 ** 2, "SQUARE_FEET": 0.3048 ** 2,
@@ -129,12 +129,14 @@ def KernelDensity(in_features, population_field=None, cell_size=None, search_rad
         # Esri gives the rule for points. A line counts here as its middle, with its length.
         long = np.array([shape.length for shape in g.values()])
         radius = reach_of(np.array([shape.interpolate(0.5, normalized=True).coords[0] for shape in map(longest, g.values())]), w * long / max(long.mean(), 1e-300))
-        note("Esri does not say how it picks the search radius for lines. Here it goes by the middle and the length of each: %.6g. Set the radius to compare with ArcGIS." % radius)
+        note("Esri does not say how it picks the search radius for lines. Here it goes by the middle and the length of each. Set the radius to compare with ArcGIS.")
     else:
         xy, own = dots(g)
         radius = reach_of(xy, w[own])
     if not radius > 0:
         raise ExecuteError("The points are all in one place, so a search radius is needed.")
+    if blank(search_radius) is None:
+        state.say(0, "Search radius: %.10g" % radius)
     side = side_of(area_unit_scale_factor, sr)
     if lines:
         v = np.nan_to_num(grids.line_density(np.array(list(g.values()), object), w, f.x, f.top, f.cx, f.cy, f.rows, f.cols, radius, True)) * side

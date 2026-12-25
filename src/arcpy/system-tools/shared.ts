@@ -63,6 +63,8 @@ const boxes: Record<string, [folder: string, toolbox: string]> = {
   conversion: ['conversion', 'Conversion Tools'],
   sa: ['spatial-analyst', 'Spatial Analyst Tools'],
   ddd: ['3d-analyst', '3D Analyst Tools'],
+  stats: ['spatial-statistics', 'Spatial Statistics Tools'],
+  edit: ['editing', 'Editing Tools'],
 }
 
 /** The settings of tools that write shapes, in the order of ArcGIS Pro's Environments tab. */

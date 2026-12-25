@@ -194,11 +194,17 @@ export const shapeTools: SystemTool[] = [
           'ENVELOPE: Envelope',
         ),
       }),
-      param('group_option', 'Group Option', 'String', 'One shape for each feature, for all, or for equal values.', {
-        optional: true,
-        default: 'NONE',
-        choices: choices('NONE: None', 'ALL: All', 'LIST: List'),
-      }),
+      param(
+        'group_option',
+        'Group Option',
+        'String',
+        'One shape for each feature, for all, or for equal values. Points always get one for all or for equal values.',
+        {
+          optional: true,
+          default: 'NONE',
+          choices: choices('NONE: None', 'ALL: All', 'LIST: List'),
+        },
+      ),
       param('group_field', 'Group Fields', 'Field', 'Features with equal values here share a shape.', {
         optional: true,
         multiple: true,
@@ -211,7 +217,6 @@ export const shapeTools: SystemTool[] = [
         ['MBG_FIELDS', 'NO_MBG_FIELDS'],
         false,
         'Writes the width, length and direction of each shape.',
-        { missing: 'Use Calculate Geometry Attributes on the output.' },
       ),
     ],
     forShapes,

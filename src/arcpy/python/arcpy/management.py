@@ -696,6 +696,25 @@ def circle(g):
     return shapely.minimum_bounding_circle(g).centroid.buffer(r, 64) if r else None
 
 
+def about(g, kind):
+    """The width, length and direction of a bounding polygon, in the order of the MBG_ fields."""
+    at = shapely.get_coordinates(g.exterior)[:-1]
+    if kind == "CIRCLE":
+        return [2 * float(shapely.minimum_bounding_radius(g))]
+    clockwise = lambda a, b: math.degrees(math.atan2(b[0] - a[0], b[1] - a[1])) % 180
+    if kind == "CONVEX_HULL":  # the closest and the farthest two corners
+        shortest, longest, ends = math.inf, -1.0, None
+        for i in range(len(at) - 1):
+            away = [math.hypot(x - at[i][0], y - at[i][1]) for x, y in at[i + 1:]]
+            shortest = min(shortest, *away)
+            if max(away) > longest:
+                longest = max(away)
+                ends = at[i], at[i + 1 + away.index(longest)]
+        return [shortest, longest, *(float(v) for p in ends for v in p), clockwise(*ends)]
+    sides = sorted(((math.dist(a, b), clockwise(a, b)) for a, b in zip(at[:2], at[1:3])))
+    return [sides[0][0], sides[1][0]] + ([sides[1][1]] if kind != "ENVELOPE" else [])
+
+
 def narrow(g):
     """The rectangle of the least width: one of its sides lies along an edge of the hull."""
     hull = g.convex_hull
@@ -712,15 +731,20 @@ def narrow(g):
     return best[1]
 
 
-@tool("management.MinimumBoundingGeometry", fixed={"mbg_fields_option": ("FALSE",)})
+@tool("management.MinimumBoundingGeometry")
 def MinimumBoundingGeometry(in_features, out_feature_class, geometry_type="RECTANGLE_BY_AREA", group_option="NONE", group_field=None, mbg_fields_option="NO_MBG_FIELDS"):
     d, ids = find(in_features)
     shape = {"ENVELOPE": lambda g: g.envelope, "CONVEX_HULL": lambda g: g.convex_hull, "RECTANGLE_BY_AREA": shapely.oriented_envelope, "RECTANGLE_BY_WIDTH": narrow, "CIRCLE": circle}.get(str(geometry_type).upper())
     if not shape:
         raise Unsupported("MinimumBoundingGeometry with " + str(geometry_type))
     group = choice(group_option, "NONE", "ALL", "LIST")
+    if group == "NONE" and d.shape == "Point":  # a point has no shape round it: ArcGIS does not offer None for points
+        group = "ALL"
     by, groups = names_of(group_field) if group == "LIST" else [], {}
-    out = new(out_feature_class, "Polygon", d.sr, with_source(d) if group == "NONE" else [d.field(n).copy() for n in by])
+    measured = flag(mbg_fields_option, "MBG_FIELDS", "NO_MBG_FIELDS")
+    kind = str(geometry_type).upper()
+    more = ([] if not measured else ["MBG_Diameter"] if kind == "CIRCLE" else ["MBG_Width", "MBG_Length"] + (["MBG_APodX1", "MBG_APodY1", "MBG_APodX2", "MBG_APodY2"] if kind == "CONVEX_HULL" else []) + (["MBG_Orientation"] if kind != "ENVELOPE" else []))
+    out = new(out_feature_class, "Polygon", d.sr, (with_source(d) if group == "NONE" else [d.field(n).copy() for n in by]) + [Field(n, "Double") for n in more])
     for i, g in inside(d, ids).items():
         groups.setdefault(i if group == "NONE" else tuple(d.get(i, n) for n in by), []).append(g)
     for k, members in groups.items():
@@ -728,7 +752,7 @@ def MinimumBoundingGeometry(in_features, out_feature_class, geometry_type="RECTA
         if g is None:
             state.say(1, "A shape without area has no bounding polygon here and is left out.")
             continue
-        out.add({**values(d, k, d.copied()), "ORIG_FID": k} if group == "NONE" else dict(zip(by, k)), g)
+        out.add({**({**values(d, k, d.copied()), "ORIG_FID": k} if group == "NONE" else dict(zip(by, k))), **(dict(zip(more, about(g, kind))) if measured else {})}, g)
     return Result(out.path)
 
 
