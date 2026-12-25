@@ -229,6 +229,9 @@ def a_required_box_may_be_left_to_the_validation_code():
 def a_raster_gives_its_statistics_as_a_list():
     code = 'from arcpy.sa import *\nr = Raster(arcpy.NumPyArrayToRaster(numpy.array([[1, 2], [3, 6]]), arcpy.Point(%d, %d), 10, 10))\ns = r.getStatistics()\nprint(len(s), s[0]["min"], s[0]["max"], s[0]["mean"], s[0]["count"])' % (X, Y)
     assert last("import numpy\n" + code) == "1 1.0 6.0 3.0 4.0"
+    # What a tool gave can be a bound of a remap.
+    code = code.split("s = r.get")[0] + "top = arcpy.management.GetRasterProperties(r, 'MAXIMUM')\nprint(int(arcpy.sa.Reclassify(r, 'VALUE', RemapRange([[0, top, 7]])).minimum))"
+    assert last("import numpy\n" + code) == "7"
 
 
 @check
@@ -255,8 +258,8 @@ def unsplit_lines_have_the_statistics_of_their_parts():
 @check
 def older_cursors_project_and_layers_name_a_coordinate_system():
     code = "r = arcpy.SearchCursor('Blocks', '', arcpy.SpatialReference(4326)).next()\nx = r.getValue('Shape').centroid.X\n"
-    code += "arcpy.management.CreateFeatureclass(arcpy.env.workspace, 'made', 'POLYLINE', spatial_reference='Blocks')\nprint(-180 < x < 0, arcpy.Describe('made').spatialReference.factoryCode)"
-    assert says(code, BLOCKS)[-1] == "True 3005"
+    code += "arcpy.management.CreateFeatureclass(arcpy.env.workspace, 'made', 'POLYLINE', spatial_reference='Blocks')\narcpy.management.CreateFeatureclass(arcpy.env.workspace, 'more', 'POINT', spatial_reference=arcpy.management.CopyFeatures('Blocks', 'copy'))\nprint(arcpy.GetInstallInfo()['BuildNumber'], arcpy.Describe('more').spatialReference.factoryCode, -180 < x < 0, arcpy.Describe('made').spatialReference.factoryCode)"
+    assert says(code, BLOCKS)[-1] == "N/A 3005 True 3005"
 
 
 @check

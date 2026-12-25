@@ -56,7 +56,7 @@ def system_of(name):
 class SpatialReference:
     def __init__(self, item=None):
         if not isinstance(item, (SpatialReference, pyproj.CRS, str, int, type(None))):
-            item = item.spatialReference  # what Describe gives, or a geometry
+            item = getattr(item, "spatialReference", None) or str(item)  # what Describe gives, a geometry, or what a tool gave
         if isinstance(item, SpatialReference):
             item = item.crs
         if isinstance(item, str) and re.fullmatch(r"\s*\d+\s*", item):

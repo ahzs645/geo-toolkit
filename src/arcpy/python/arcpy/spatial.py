@@ -166,7 +166,7 @@ def Hillshade(in_raster, azimuth=315, altitude=45, model_shadows="NO_SHADOWS", z
 
 
 class RemapRange:
-    def __init__(self, remapTable): self.table = [list(r) for r in remapTable]
+    def __init__(self, remapTable): self.table = [[str(v) if isinstance(v, T.Result) else v for v in r] for r in remapTable]
 
 
 class RemapValue(RemapRange):

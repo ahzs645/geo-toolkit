@@ -6,6 +6,7 @@ script with a message that names the call, instead of a result that looks right.
 import contextlib as _contextlib
 import glob  # noqa: F401  (scripts use arcpy.glob and arcpy.sys, which ArcGIS's arcpy imports for itself)
 import math as _math
+import os as _os
 import sys
 import sys as _sys  # noqa: F811
 import types as _types
@@ -486,7 +487,7 @@ def CheckOutExtension(extension_code):
 def CheckInExtension(extension_code): return "CheckedIn"
 def CheckProduct(product_code): return "AlreadyInitialized" if str(product_code).lower() == "arcinfo" else "Available"
 def ProductInfo(): return "ArcInfo"
-def GetInstallInfo(install_name=None): return {"Version": "3.4", "ProductName": "ArcGISPro", "LicenseLevel": "Advanced", "Installer": _APP}
+def GetInstallInfo(install_name=None): return {**dict.fromkeys(("BuildNumber", "InstallDate", "InstallTime", "InstallType", "SPBuild", "SPNumber", "SourceDir"), "N/A"), "InstallDir": _os.getcwd(), "Version": "3.4", "ProductName": "ArcGISPro", "LicenseLevel": "Advanced", "LicenseType": "Single Use", "Installer": _APP}
 def ClearEnvironment(environment_name): setattr(env, environment_name, None)
 def ResetEnvironments(): env.reset()
 def RefreshActiveView(*_): return None
