@@ -27,6 +27,14 @@ describe('delimited text', () => {
     expect(readTextTable('v\n0\n0.25\n-3\n').fields[0].type).toBe('Double')
     expect(readTextTable('v\n0\n-3\n').fields[0].type).toBe('Long')
   })
+  it('reads numbers with a comma at every thousand, but not other lists of digits', () => {
+    const { fields, rows } = readTextTable('People,Area,Pair\n"4,835,259","1,204.5","12,34"\n950,-3,"1,234"\n')
+    expect(fields.map((f) => f.type)).toEqual(['Long', 'Double', 'Text'])
+    expect(rows).toEqual([
+      { People: 4835259, Area: 1204.5, Pair: '12,34' },
+      { People: 950, Area: -3, Pair: '1,234' },
+    ])
+  })
   it('keeps identifiers too long for a number as text', () => {
     expect(readTextTable('id\n12345678901234567890\n').rows).toEqual([{ id: '12345678901234567890' }])
   })

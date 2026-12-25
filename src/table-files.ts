@@ -97,6 +97,9 @@ export function decodeText(bytes: Uint8Array): string {
 }
 
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i
+/** 4,835,259: a comma before every three digits. */
+const GROUPED = /^[+-]?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/
+const ungrouped = (text: string) => (GROUPED.test(text) ? text.replaceAll(',', '') : text)
 const LEADING_ZERO = /^[+-]?0\d/
 const DATE = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?Z?)?$/
 const SLASHES = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?: (\d{1,2}):(\d{2})(?::(\d{2}))?( ?[AP]M)?)?$/i
@@ -146,13 +149,14 @@ type Column = { type: TableFieldType; length?: number; read: (cell: Cell) => Tab
 function columnOf(cells: Cell[]): Column {
   const filled = cells.filter((cell) => cell.text.trim() !== '')
   const values = filled.map((cell) => cell.text.trim())
-  if (values.length && values.every((v) => NUMBER.test(v) && !LEADING_ZERO.test(v))) {
-    const numbers = values.map(Number)
-    const read = ({ text }: Cell) => (text.trim() ? Number(text) : null)
-    if (numbers.every((n) => Number.isSafeInteger(n)) && values.every((v) => /^[+-]?\d+$/.test(v)))
+  const digits = values.map(ungrouped)
+  if (digits.length && digits.every((v) => NUMBER.test(v) && !LEADING_ZERO.test(v))) {
+    const numbers = digits.map(Number)
+    const read = ({ text }: Cell) => (text.trim() ? Number(ungrouped(text.trim())) : null)
+    if (numbers.every((n) => Number.isSafeInteger(n)) && digits.every((v) => /^[+-]?\d+$/.test(v)))
       return { type: numbers.some((n) => Math.abs(n) > 2_147_483_647) ? 'Big Integer' : 'Long', read }
     // More digits than a number holds: an identifier, not a quantity.
-    if (!values.some((v) => /^[+-]?\d{17,}$/.test(v))) return { type: 'Double', read }
+    if (!digits.some((v) => /^[+-]?\d{17,}$/.test(v))) return { type: 'Double', read }
   }
   const date = values.length ? dates(values) : null
   if (date) return { type: 'Date', read: ({ text }) => (text.trim() ? date(text.trim()) : null) }
