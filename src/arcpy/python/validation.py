@@ -66,3 +66,12 @@ def checked(tool, params, *given):
             state.say(2 if p.hasError() else 1, "%s: %s" % (p.displayName or p.name, p.message))
     if any(p.hasError() for p in params):
         raise arcpy.ExecuteError("Failed to execute. Parameters are not valid.")
+
+
+def filled(params):
+    """Stops where a required parameter is still empty once the validation code had its say, unless that switched it off."""
+    empty = [p for p in params if p.parameterType == "Required" and p.enabled and text_of(p) in (None, "")]
+    for p in empty:
+        state.say(2, "ERROR 000735: %s: Value is required" % (p.displayName or p.name))
+    if empty:
+        raise arcpy.ExecuteError("Failed to execute. Parameters are not valid.")

@@ -1,5 +1,8 @@
 """Checks of what published toolboxes use besides tools: names a star import brings, a try around what ArcMap had, tables as
 NumPy arrays, properties in any case. checks.py runs them together with its own."""
+import json
+
+import run
 from habits import BLOCKS, X, Y, ZONE, layer, line, says, start
 
 CHECKS = []
@@ -201,3 +204,22 @@ def lines_split_at_points_whatever_the_xy_tolerance():
     code = 'arcpy.env.XYTolerance = "1 Meters"\narcpy.management.SplitLineAtPoint("Path", "At", "out", "1 Meters")\nprint([round(l) for l, in arcpy.da.SearchCursor("out", ["SHAPE@LENGTH"])])'
     at = layer("At", ({"type": "Point", "coordinates": [X + 30, Y + 0.5]}, {}), ({"type": "Point", "coordinates": [X + 60, Y + 5]}, {}))
     assert "[30, 70]" in says(code, layer("Path", (line((0, 0), (100, 0)), {})), at)
+
+
+@check
+def numbers_alone_in_map_algebra_stay_numbers():
+    assert "10.0 6 1.0" in says("from arcpy.sa import *\nprint(Float(10), Times(2, 3), Cos(0))")
+    assert "ERROR" not in str(says("arcpy.env.XYTolerance = '1 Meters'\narcpy.analysis.SpatialJoin('Path', 'Way', 'out', search_radius='1 Meters')", layer("Path", (line((0, 0), (100, 0)), {})), layer("Way", (line((0, 0.5), (100, 0.5)), {}))))
+
+
+@check
+def a_required_box_may_be_left_to_the_validation_code():
+    code = "class ToolValidator:\n    def __init__(self): self.params = arcpy.GetParameterInfo()\n    def updateParameters(self):\n        self.params[1].enabled = False\n        %s\n"
+    box = lambda name: {"name": name, "label": name.title(), "type": "GPString", "direction": "Input", "required": True, "value": None}
+    said = []
+    for line_ in ("self.params[0].value = 'x'", "pass"):
+        job = {"files": {"t.py": "import arcpy\nprint(arcpy.GetParameterAsText(0))", "v.py": code % line_}, "main": "t.py", "validation": "v.py", "epsg": 3005, "layers": [], "params": [box("first"), box("second")]}
+        r = json.loads(run.start(json.dumps(job)))
+        said.append((r["ok"], [t for _, t in r["messages"]]))
+    assert said[0][0] and "x" in said[0][1], said
+    assert not said[1][0] and "ERROR 000735: First: Value is required" in said[1][1] and "Second" not in str(said[1][1]), said

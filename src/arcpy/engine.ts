@@ -41,6 +41,8 @@ export type Job = {
     name: string
     /** What the form calls it, for messages about it. */
     label?: string
+    /** A run with validation code stops if this is empty after that, unless the code switched it off. */
+    required?: boolean
     type: string
     direction: 'Input' | 'Output'
     multiple?: boolean

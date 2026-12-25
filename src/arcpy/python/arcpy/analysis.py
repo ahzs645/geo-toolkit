@@ -509,7 +509,8 @@ def matched(a, b, sr, match_option, search_radius):
 
 @tool("analysis.SpatialJoin", fixed={"match_fields": ()})
 def SpatialJoin(target_features, join_features, out_feature_class, join_operation="JOIN_ONE_TO_ONE", join_type="KEEP_ALL", field_mapping=None, match_option="INTERSECT", search_radius=None, distance_field_name=None, match_fields=None):
-    ((d, _, a), (e, _, b)), sr = overlay_inputs([target_features, join_features])
+    # A search radius says what meets, so arcpy.env.XYTolerance has no say in that.
+    ((d, _, a), (e, _, b)), sr = overlay_inputs([target_features, join_features], 0 if search_radius else None)
     maps = mappings(field_mapping, [d, e])
     names, (m, n) = merged([d, e])
     fields = [x.outputField.copy() for x in maps.maps] if maps else names
