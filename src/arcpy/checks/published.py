@@ -289,3 +289,8 @@ def older_cursors_end_with_nothing():
     code = "rows = arcpy.SearchCursor('Blocks')\nrow, n = next(rows), 0\nwhile row:\n    row, n = next(rows), n + 1\nprint(n, sum(1 for r in arcpy.SearchCursor('Blocks')))"
     n = len(BLOCKS["features"])
     assert last(code, BLOCKS) == "%d %d" % (n, n)
+
+
+@check
+def the_cell_size_setting_reads_as_text():
+    assert last("arcpy.env.cellSize = 10.0\nprint('Cells of ' + arcpy.env.cellSize)") == "Cells of 10"

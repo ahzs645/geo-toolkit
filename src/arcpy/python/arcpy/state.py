@@ -59,6 +59,8 @@ class Env:
         known = {k.lower(): k for k in self.__dict__}.get(name.lower())
         if not known:
             raise Unsupported("the setting arcpy.env." + name)
+        if known == "cellSize" and isinstance(value, (int, float)):
+            value = "%.15g" % value  # reads back as text, which scripts for ArcGIS Pro put into their messages
         self.__dict__[known] = value
 
     def __getattr__(self, name):
