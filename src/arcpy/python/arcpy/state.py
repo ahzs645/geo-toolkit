@@ -79,6 +79,11 @@ class Env:
                     if (1, text) not in state.messages:
                         state.say(1, text)
                 continue
+            if name in ("outputZFlag", "outputMFlag") and str(value).upper() == "ENABLED":
+                text = "arcpy.env.%s = %s was not applied: an output has %s here only where its input has." % (name, value, "heights" if name == "outputZFlag" else "measures")
+                if (1, text) not in state.messages:
+                    state.say(1, text)
+                continue
             if value is not None and str(value).upper() not in fine:
                 raise Unsupported("the setting arcpy.env.%s = %s" % (name, value))
 

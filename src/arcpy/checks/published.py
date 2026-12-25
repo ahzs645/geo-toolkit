@@ -173,3 +173,9 @@ class Small:
     assert ran("3")["ok"]
     r = ran("8")
     assert not r["ok"] and r["messages"][0] == [2, "Number: ERROR 000854 5"], r["messages"]
+
+
+@check
+def heights_can_be_asked_for():
+    r = start('arcpy.env.outputZFlag = "Enabled"\narcpy.management.CopyFeatures("Blocks", "out")', BLOCKS)
+    assert r["ok"] and any(level == 1 and "outputZFlag" in text for level, text in r["messages"]), r["messages"]

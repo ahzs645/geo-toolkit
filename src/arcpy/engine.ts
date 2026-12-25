@@ -39,6 +39,8 @@ export type Job = {
   grids?: boolean
   params: {
     name: string
+    /** What the form calls it, for messages about it. */
+    label?: string
     type: string
     direction: 'Input' | 'Output'
     multiple?: boolean

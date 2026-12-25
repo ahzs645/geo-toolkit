@@ -435,7 +435,7 @@ def script(job, folder):
         t.execute(params, arcpy.Messages())
         return
     for given, v in zip(job["params"], values):
-        p = arcpy.Parameter(name=given["name"], datatype=given["type"], direction=given["direction"], multiValue=bool(given.get("multiple")))
+        p = arcpy.Parameter(name=given["name"], displayName=given.get("label"), datatype=given["type"], direction=given["direction"], multiValue=bool(given.get("multiple")))
         p.value = v
         p.altered = v is not None
         state.params.append(p)
