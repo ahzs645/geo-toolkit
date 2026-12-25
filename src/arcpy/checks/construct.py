@@ -207,6 +207,22 @@ def shadows_of_hills():
 
 
 @check
+def a_mask_is_for_the_output():
+    from travel import put
+    ground = np.random.default_rng(1).normal(size=(12, 15)).cumsum(0) * 3
+    put("ground", ground)
+    spot = np.full(ground.shape, np.nan)
+    spot[4:8, 5:11] = 1
+    put("spot", spot)
+    whole = {f: arcpy.RasterToNumPyArray(getattr(arcpy.sa, f)("ground"), nodata_to_value=-99) for f in ("Slope", "Aspect", "Hillshade", "Curvature")}
+    with arcpy.EnvManager(mask="spot"):
+        for f, w in whole.items():
+            r = getattr(arcpy.sa, f)("ground")
+            got = arcpy.RasterToNumPyArray(r, nodata_to_value=-99)
+            ok(f + " has every cell of the mask, by the heights around it", (got != -99).sum() == 24 and np.allclose(got[got != -99], w[4:8, 5:11].ravel()), got)
+
+
+@check
 def extents_with_their_system():
     # What the map shows, in degrees, as the forms give it.
     ll = arcpy.SpatialReference(4326)

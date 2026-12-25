@@ -130,11 +130,12 @@ def Pick(in_position_raster, in_rasters_or_constants):
 
 
 def surface(item, cell=None, kind="BILINEAR"):
+    """The heights and their grid. The mask is for the output: ArcGIS uses the heights around it, too."""
     r = ras(item)
     f = analysis([r], cell)
     if f.sr and f.sr.type == "Geographic":
         note("The elevation data is in degrees, so slopes and shading mix degrees with metres. Project it first.")
-    return masked(sample(r, f, kind), f), f
+    return sample(r, f, kind), f
 
 
 @gives(1)
@@ -142,7 +143,7 @@ def Slope(in_raster, output_measurement="DEGREE", z_factor=1, method="PLANAR", z
     if chosen(method, "PLANAR") != "PLANAR":
         cannot("Slope with the GEODESIC method")
     z, f = surface(in_raster)
-    return made(grids.slope(z, f.cx, f.cy, chosen(output_measurement, "DEGREE").startswith("PERCENT"), float(blank(z_factor) or 1)), f)
+    return made(masked(grids.slope(z, f.cx, f.cy, chosen(output_measurement, "DEGREE").startswith("PERCENT"), float(blank(z_factor) or 1)), f), f)
 
 
 @gives(1)
@@ -153,7 +154,7 @@ def Aspect(in_raster, method="PLANAR", z_unit="METER", project_geodesic_azimuths
     # Square cells are assumed by the method; unequal ones would need their own lengths.
     if abs(f.cx - f.cy) > 1e-6 * f.cx:
         cannot("Aspect on cells that are not square")
-    return made(grids.aspect(z), f)
+    return made(masked(grids.aspect(z), f), f)
 
 
 @gives(1, "HillShade")
@@ -164,7 +165,7 @@ def Hillshade(in_raster, azimuth=315, altitude=45, model_shadows="NO_SHADOWS", z
     shade = grids.hillshade(z, *sun)
     if agreed(model_shadows, "SHADOWS"):
         shade[grids.shadows(z, *sun) & ~np.isnan(shade)] = 0
-    return made(shade, f, True, "U8")
+    return made(masked(shade, f), f, True, "U8")
 
 
 # --- classes and classes of values
