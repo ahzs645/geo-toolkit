@@ -163,6 +163,10 @@ describe('systemTools', () => {
     expect(layersIn(of('sa.WeightedOverlay'), text)).toEqual(['my slope', 'land'])
     expect(layersIn(of('sa.TopoToRaster'), inputs)).toEqual(['spot heights', 'rivers'])
   })
+  it('declares each tool once', () => {
+    expect(new Set(systemTools.map((tool) => tool.call.toLowerCase())).size).toBe(systemTools.length)
+    expect(new Set(systemTools.map((tool) => tool.title)).size).toBe(systemTools.length)
+  })
   it('says which runs need SciPy, though they read no raster', () => {
     const needs = (call: string) => !!toolJob(systemTool(call)!, {}).grids
     expect(['stats.DensityBasedClustering', 'sa.KernelDensity', 'conversion.PolygonToRaster'].map(needs)).toEqual([
