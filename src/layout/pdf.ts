@@ -69,7 +69,7 @@ export function pagePdf(
           ]
         : []),
       path,
-      mark.fill ? (stroke ? 'B' : 'f') : 'S',
+      (mark.fill ? (stroke ? 'B' : 'f') : 'S') + (mark.fill && 'holes' in mark && mark.holes ? '*' : ''),
       'Q',
     )
   }
@@ -80,7 +80,8 @@ export function pagePdf(
   for (const mark of marks) {
     if (mark.type === 'rect')
       shape(`${n(mark.x)} ${n(y(mark.y + mark.height))} ${n(mark.width)} ${n(mark.height)} re`, mark)
-    else if (mark.type === 'path') shape(line(mark.points, mark.closed), mark)
+    else if (mark.type === 'path')
+      shape([mark.points, ...(mark.holes ?? [])].map((each) => line(each, mark.closed)).join(' '), mark)
     else if (mark.type === 'circle') {
       const { x: cx, r } = mark
       const cy = y(mark.y)

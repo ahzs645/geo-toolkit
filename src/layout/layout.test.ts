@@ -7,12 +7,14 @@ import {
   pageSvg,
   PAGE_SIZES,
   pdfCanWrite,
+  svgMark,
   placeMarks,
   scaleBarMarks,
   textMarks,
   textWidth,
   winAnsi,
   wrapText,
+  type Box,
   type Mark,
 } from './index'
 
@@ -121,6 +123,25 @@ describe('files', () => {
     // The rectangle's lower left corner, from the bottom of the page.
     expect(stream).toContain('72 670 100 50 re')
     expect(file).toContain('/ca 0.5')
+  })
+  it('cuts holes out of a path, in both files', () => {
+    const ring = (from: number, to: number) =>
+      [
+        [from, from],
+        [to, from],
+        [to, to],
+        [from, to],
+      ] as const
+    const path: Mark = { type: 'path', points: ring(0, 10), holes: [ring(4, 6)], closed: true, fill: '#ff0000' }
+    expect(svgMark(path)).toBe('<path d="M0 0L10 0L10 10L0 10ZM4 4L6 4L6 6L4 6Z" fill-rule="evenodd" fill="#ff0000"/>')
+    expect(read(pagePdf(page, placeMarks([path], 10, 0)))).toContain('h f*'.replace(' ', '\n'))
+  })
+  it('lets the host draw a legend symbol', () => {
+    const draw = ({ height }: Box): Mark[] => [{ type: 'circle', x: 1, y: height, r: 1 }]
+    const { marks } = legendMarks({ width: 200, height: 100 }, [
+      { classes: [{ label: 'Camp', symbol: { shape: 'point', draw } }] },
+    ])
+    expect(marks[0]).toMatchObject({ type: 'circle', x: 1, r: 1 })
   })
   it('says when a page needs letters it cannot write', () => {
     const text = textMarks({ width: 100, height: 20 }, 'ʔ')
