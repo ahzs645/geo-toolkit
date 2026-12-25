@@ -292,7 +292,8 @@ their heights; true curves become short straight segments.
 A GeoJSON or KML layer can mix points, lines and polygons. `LayerInfo.kinds` then says how many of each it holds;
 polygons and multipolygons together are one kind, and `geometryType` says so. Read a truly mixed layer one kind at a
 time with `readLayer(…, { fields: [], dimension: 2 })`. `listRasters(dataset)` names the rasters of a File Geodatabase;
-`describeRaster` says what one is, and `rasterGeoTiff` gives it whole as a GeoTIFF.
+`describeRaster` says what one is, and `rasterGeoTiff` gives it whole as a GeoTIFF. `listUnread(dataset)` names the
+layers that `listLayers` leaves out, such as compressed ones, and says why.
 
 `LayerInfo.extent` is the extent the file gives for the layer in the layer's own coordinates: enough to choose
 `targetEpsg` by before reading it.

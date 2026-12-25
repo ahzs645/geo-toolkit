@@ -55,34 +55,54 @@ export function listGeodatabase(dataset: DetectedDataset): Promise<LayerInfo[] |
     // An empty list is more likely something this reader missed than an empty geodatabase.
     if (!names.length) return (await source.rasterNames()).length ? [] : null
     const domains = await source.domains()
+    const unread = await unreadIn(source, names)
+    if (unread.length === names.length) throw new UnsupportedGeodatabase(unread[0].why)
     return Promise.all(
-      names.map(async (name) => {
-        const layer = await source.layer(name)
-        const { alias, subtypes, tracking, rules } = layer
-        return {
-          name,
-          ...(alias && { alias }),
-          featureCount: layer.featureCount,
-          geometryType: layer.geometry && SHAPES[layer.geometry],
-          fields: layer.fields.map(({ alias, type, ...field }) => ({
-            ...field,
-            type: TYPES[type] ?? 'String',
-            stored: type,
-            ...(alias !== field.name && { alias }),
-          })),
-          crs: layer.geometry && nameOf(layer.wkid, layer.wkt),
-          epsg: layer.wkid,
-          wkt: layer.wkt,
-          ...(layer.extent && { extent: layer.extent }),
-          ...(subtypes && { subtypes }),
-          ...(tracking && { tracking }),
-          ...(rules && { rules }),
-          ...(domains.length && { domains }),
-        }
-      }),
+      names
+        .filter((name) => !unread.some((layer) => layer.name === name))
+        .map(async (name) => {
+          const layer = await source.layer(name)
+          const { alias, subtypes, tracking, rules } = layer
+          return {
+            name,
+            ...(alias && { alias }),
+            featureCount: layer.featureCount,
+            geometryType: layer.geometry && SHAPES[layer.geometry],
+            fields: layer.fields.map(({ alias, type, ...field }) => ({
+              ...field,
+              type: TYPES[type] ?? 'String',
+              stored: type,
+              ...(alias !== field.name && { alias }),
+            })),
+            crs: layer.geometry && nameOf(layer.wkid, layer.wkt),
+            epsg: layer.wkid,
+            wkt: layer.wkt,
+            ...(layer.extent && { extent: layer.extent }),
+            ...(subtypes && { subtypes }),
+            ...(tracking && { tracking }),
+            ...(rules && { rules }),
+            ...(domains.length && { domains }),
+          }
+        }),
     )
   })
 }
+
+/** Layers that neither this reader nor GDAL can open, such as compressed ones, beside others that can be. */
+export type UnreadLayer = { name: string; why: string }
+async function unreadIn(source: FileGeodatabase, names: string[]): Promise<UnreadLayer[]> {
+  const found: UnreadLayer[] = []
+  for (const name of names)
+    await source.layer(name).catch((error: unknown) => {
+      if (error instanceof UnsupportedGeodatabase) found.push({ name, why: error.message })
+    })
+  return found
+}
+export const unreadLayers = async (dataset: DetectedDataset): Promise<UnreadLayer[]> =>
+  (await orGdal(async () => {
+    const source = await geodatabase(dataset)
+    return unreadIn(source, await source.layerNames())
+  })) ?? []
 
 export const listGeodatabaseRasters = (dataset: DetectedDataset): Promise<string[] | null> =>
   orGdal(async () => (await geodatabase(dataset)).rasterNames())

@@ -24,9 +24,11 @@ import {
   describeRaster,
   listGeodatabase,
   listGeodatabaseRasters,
+  unreadLayers,
   rasterGeoTiff,
   readGeodatabase,
   type Shift,
+  type UnreadLayer,
 } from './file-geodatabase/layers.js'
 import type { PickedFile } from './ui/picked-files.js'
 import { zipEntryNames } from './zip-entries.js'
@@ -407,6 +409,11 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
     return (dataset.kind === 'gdb' && (await listGeodatabaseRasters(dataset))) || []
   }
 
+  /** What `listLayers` leaves out of a dataset because nothing here can open it, and why. */
+  async function listUnread(dataset: DetectedDataset): Promise<UnreadLayer[]> {
+    return dataset.kind === 'gdb' ? unreadLayers(dataset) : []
+  }
+
   async function listLayersNow(all: DetectedDataset[], dataset: DetectedDataset): Promise<LayerInfo[]> {
     const gdal = await load()
     const handle = await datasetHandle(gdal, all, dataset)
@@ -617,6 +624,7 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
     withGdal,
     listLayers,
     listRasters,
+    listUnread,
     describeRaster,
     rasterGeoTiff,
     readLayer,

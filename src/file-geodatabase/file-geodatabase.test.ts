@@ -58,7 +58,7 @@ const DOMAIN_XML = `<typens:GPCodedValueDomain2 xsi:type='x'><DomainName>Sizes</
   <CodedValue xsi:type='x'><Name>Under &lt; 1</Name><Code xsi:type='xs:double'>0.96</Code></CodedValue>
   <CodedValue xsi:type='x'><Name>Big</Name><Code xsi:type="xs:string">B</Code></CodedValue></CodedValues></typens:GPCodedValueDomain2>`
 function geodatabase(layer: ReturnType<typeof table>, blocks = POLYGONS) {
-  const names = ['GDB_SystemCatalog', 'GDB_Items', 'Blocks']
+  const names = ['GDB_SystemCatalog', 'GDB_Items', 'Blocks', 'Gone']
   const catalog = table(0, [objectId(), text('Name')], names.map((n, i) => ({ id: i + 1, body: bytes().u8(0).text(n) }))) // prettier-ignore
   const type = bytes().short('Type').short('').u8(10, 38, 0)
   const items = table(0, [objectId(), type, text('Name'), text('Definition')], [
@@ -278,6 +278,19 @@ describe('through vector-files', () => {
     expect(lng).toBeCloseTo(expected[0], 8)
     expect(lat).toBeCloseTo(expected[1], 8)
     expect(read.features[0].properties).toEqual({ Name: 'Été' })
+  })
+
+  it('opens the layers beside a compressed one, and says why that one is left out', async () => {
+    const files = plain()
+    files.set('a00000004.gdbtable.cdf', new Blob([]))
+    const all = await zipped(files)
+    expect((await noGdal.listLayers(all, all[0])).map(({ name }) => name)).toEqual(['Blocks'])
+    expect(await noGdal.listUnread(all[0])).toEqual([{ name: 'Gone', why: expect.stringContaining('compressed') }])
+    // With nothing else to open, the reason is the answer.
+    for (const end of ['gdbtable', 'gdbtablx']) files.delete('a00000003.' + end)
+    files.set('a00000003.gdbtable.cdf', new Blob([]))
+    const none = await zipped(files)
+    await expect(noGdal.listLayers(none, none[0])).rejects.toThrow('compressed')
   })
 
   it('goes by the shape, not its bounds, inside a box', async () => {
