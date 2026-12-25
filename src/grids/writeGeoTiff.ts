@@ -107,8 +107,8 @@ const DATUMS: Record<string, number> = { D_North_American_1927: 6267, D_North_Am
 type Keys = [key: number, value: number | string | [number]][]
 
 /**
- * A system without a code: Esri's description whole, as ArcGIS writes it, and the parts of it key by key for programs that
- * don't read that. A key of 32767 stands for one spelled out here.
+ * A system without a code: key by key, or by Esri's description whole where its projection has no keys here. Not both:
+ * GDAL then takes the whole description for its name. A key of 32767 stands for one spelled out here.
  */
 function spelledOut(wkt: string, geographic: boolean): Keys {
   const number = (pattern: RegExp) => Number(pattern.exec(wkt)?.[1] ?? NaN)
@@ -123,7 +123,7 @@ function spelledOut(wkt: string, geographic: boolean): Keys {
     keys![name.toLowerCase()] ? [[keys![name.toLowerCase()], [Number(value)]]] : [],
   )
   return [
-    [1024, 1], ...earth, [2049, `GCS Name = ${/GEOGCS\["([^"]+)"/i.exec(wkt)?.[1] ?? 'Unknown'}`], [3072, 32767], [3073, described],
+    [1024, 1], ...earth, [2049, `GCS Name = ${/GEOGCS\["([^"]+)"/i.exec(wkt)?.[1] ?? 'Unknown'}`], [3072, 32767], [3073, `PCS Name = ${/PROJCS\["([^"]+)"/i.exec(wkt)?.[1] ?? 'Unknown'}`],
     [3074, 32767], [3075, code], [3076, unit === 1 ? 9001 : 32767], ...(unit === 1 ? [] : [[3077, [unit]] as Keys[number]]), ...parameters,
   ] // prettier-ignore
 }

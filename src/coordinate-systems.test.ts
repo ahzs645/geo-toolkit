@@ -9,6 +9,19 @@ const albers = {
 const place: [number, number] = [-122.75, 53.92]
 const near = (a: number[], b: number[], digits = 3) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], digits))
 
+describe('coordinateSystem', () => {
+  // As PROJ 9 places them.
+  it.each([
+    [32145, [-72.7, 44.5], [484094.655, 222216.503], 'NAD_1983_StatePlane_Vermont_FIPS_4400', 1],
+    [2246, [-85.7, 38.2], [1223745.185, 258192.601], 'NAD_1983_StatePlane_Kentucky_North_FIPS_1601_Feet', 1200 / 3937],
+    [2222, [-110, 33], [751095.759, 727571.782], 'NAD_1983_StatePlane_Arizona_East_FIPS_0201_Feet_Intl', 0.3048],
+  ] as const)('knows the state plane system %i', (epsg, [lng, lat], at, name, metres) => {
+    const system = coordinateSystem(epsg)!
+    expect(system.name).toBe(name)
+    expect(system.metres).toBeCloseTo(metres, 9)
+    near(system.fromLngLat(lng, lat), [...at], 2)
+  })
+})
 describe('systemFromGeoKeys', () => {
   it('places an Albers that is spelled out as the one with a code', () => {
     const { definition, name, metres } = systemFromGeoKeys(albers)!
