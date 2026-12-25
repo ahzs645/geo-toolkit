@@ -1,6 +1,8 @@
 import { FONT_FAMILY } from './text.js'
 
 export type Point = readonly [x: number, y: number]
+/** The corners of an area. What is drawn with one as its `clip` shows inside it only. */
+export type Ring = readonly Point[]
 interface Paint {
   fill?: string
   /** Of the fill, 0 to 1. */
@@ -13,9 +15,15 @@ interface Paint {
 export type Mark =
   | ({ type: 'rect'; x: number; y: number; width: number; height: number } & Paint)
   /** `holes` are cut out of a closed path. */
-  | ({ type: 'path'; points: readonly Point[]; closed?: boolean; holes?: readonly (readonly Point[])[] } & Paint)
+  | ({
+      type: 'path'
+      points: readonly Point[]
+      closed?: boolean
+      holes?: readonly (readonly Point[])[]
+      clip?: Ring
+    } & Paint)
   | ({ type: 'circle'; x: number; y: number; r: number } & Paint)
-  /** `y` is the baseline. */
+  /** `y` is the baseline. `turn` is in degrees, clockwise, about `x` and `y`. */
   | {
       type: 'text'
       x: number
@@ -25,6 +33,7 @@ export type Mark =
       bold?: boolean
       color?: string
       align?: 'left' | 'center' | 'right'
+      turn?: number
     }
   | {
       type: 'image'
@@ -35,6 +44,7 @@ export type Mark =
       jpeg: Uint8Array
       pixelWidth: number
       pixelHeight: number
+      clip?: Ring
     }
 
 export interface Page {
@@ -58,6 +68,13 @@ export function base64(bytes: Uint8Array) {
   for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   return btoa(text)
 }
+function clipped(svg: string, ring?: Ring) {
+  if (!ring) return svg
+  const points = ring.map((p) => p.map(n).join(' ')).join('L')
+  // Two rings with one name are the same ring, so a page can say it twice.
+  const id = 'clip' + [...points].reduce((sum, c) => (Math.imul(sum, 31) + c.charCodeAt(0)) >>> 0, 7).toString(36)
+  return `<clipPath id="${id}"><path d="M${points}Z"/></clipPath><g clip-path="url(#${id})">${svg}</g>`
+}
 export function svgMark(mark: Mark): string {
   switch (mark.type) {
     case 'rect':
@@ -65,16 +82,20 @@ export function svgMark(mark: Mark): string {
     case 'circle':
       return `<circle cx="${n(mark.x)}" cy="${n(mark.y)}" r="${n(mark.r)}"${paint(mark)}/>`
     case 'path':
-      return `<path d="${[mark.points, ...(mark.holes ?? [])].map((line) => `M${line.map((p) => p.map(n).join(' ')).join('L')}${mark.closed ? 'Z' : ''}`).join('')}"${mark.holes ? ' fill-rule="evenodd"' : ''}${paint(mark)}/>`
+      return clipped(`<path d="${[mark.points, ...(mark.holes ?? [])].map((line) => `M${line.map((p) => p.map(n).join(' ')).join('L')}${mark.closed ? 'Z' : ''}`).join('')}"${mark.holes ? ' fill-rule="evenodd"' : ''}${paint(mark)}/>`, mark.clip) // prettier-ignore
     case 'text':
       return (
         `<text x="${n(mark.x)}" y="${n(mark.y)}" font-family="${escape(FONT_FAMILY)}" font-size="${n(mark.size)}"` +
         (mark.bold ? ' font-weight="700"' : '') +
         (mark.align && mark.align !== 'left' ? ` text-anchor="${mark.align === 'center' ? 'middle' : 'end'}"` : '') +
+        (mark.turn ? ` transform="rotate(${n(mark.turn)} ${n(mark.x)} ${n(mark.y)})"` : '') +
         ` fill="${escape(mark.color ?? '#000000')}" xml:space="preserve">${escape(mark.text)}</text>`
       )
     case 'image':
-      return `<image x="${n(mark.x)}" y="${n(mark.y)}" width="${n(mark.width)}" height="${n(mark.height)}" preserveAspectRatio="none" href="data:image/jpeg;base64,${base64(mark.jpeg)}"/>`
+      return clipped(
+        `<image x="${n(mark.x)}" y="${n(mark.y)}" width="${n(mark.width)}" height="${n(mark.height)}" preserveAspectRatio="none" href="data:image/jpeg;base64,${base64(mark.jpeg)}"/>`,
+        mark.clip,
+      )
   }
 }
 /** The marks as one SVG file, the size of the page. */
@@ -94,6 +115,7 @@ export function placeMarks(marks: readonly Mark[], dx: number, dy: number, scale
         ...mark,
         points: mark.points.map(at),
         ...(mark.holes ? { holes: mark.holes.map((hole) => hole.map(at)) } : {}),
+        ...(mark.clip ? { clip: mark.clip.map(at) } : {}),
         ...sizes(strokeWidth, dash, scale),
       }
     }
@@ -102,7 +124,8 @@ export function placeMarks(marks: readonly Mark[], dx: number, dy: number, scale
     if (mark.type === 'circle')
       return { ...mark, x, y, r: mark.r * scale, ...sizes(mark.strokeWidth, mark.dash, scale) }
     const box = { ...mark, x, y, width: mark.width * scale, height: mark.height * scale }
-    return box.type === 'rect' ? { ...box, ...sizes(box.strokeWidth, box.dash, scale) } : box
+    if (box.type === 'rect') return { ...box, ...sizes(box.strokeWidth, box.dash, scale) }
+    return box.clip ? { ...box, clip: box.clip.map(at) } : box
   })
 }
 const sizes = (strokeWidth: number | undefined, dash: readonly number[] | undefined, scale: number) => ({
