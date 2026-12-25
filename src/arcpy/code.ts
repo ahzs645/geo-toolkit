@@ -54,4 +54,6 @@ export type Parameter = {
   default?: string | number | boolean
   choices?: string[]
   geometry?: string[]
+  /** The id of the field it goes by: a box for a field lists those of the layer chosen there. */
+  depends?: string
 }

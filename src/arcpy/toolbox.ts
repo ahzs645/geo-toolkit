@@ -67,6 +67,8 @@ type Definition = {
   value: unknown
   choices: unknown[]
   geometry: unknown[]
+  /** Names of the parameters it goes by. */
+  depends?: string[]
   /** Set by the tool itself: it has no field, but the script counts it. */
   derived?: boolean
 }
@@ -89,11 +91,18 @@ function formOf(definitions: Definition[]): { params: Parameter[]; signature: Co
 }
 function fields(definitions: Definition[]): Parameter[] {
   const used = new Set<string>()
-  return definitions.map((d) => {
+  const ids = definitions.map((d) => {
     const key = stable(d.name)
     let id = key
     for (let n = 2; used.has(id); n++) id = key + '-' + n
     used.add(id)
+    return id
+  })
+  return definitions.map((d, at) => {
+    const id = ids[at]
+    // Names go in any case here, as arcpy takes them.
+    const by = d.depends?.map((name) => definitions.findIndex((o) => o.name.toLowerCase() === name.toLowerCase())) ?? []
+    const depends = by.find((n) => n >= 0 && n !== at)
     const types = [...new Set(d.types.map(typeName))]
     const type = d.multiple ? 'Multiple Value' : types.join(' | ') || 'String'
     const value = Array.isArray(d.value) ? d.value.filter(isScalar).join(';') : d.value
@@ -110,6 +119,7 @@ function fields(definitions: Definition[]): Parameter[] {
       ...(isScalar(value) && value !== '' && !types.includes('String Hidden') ? { default: value } : {}),
       ...(choices.length ? { choices } : {}),
       ...(geometry.length ? { geometry } : {}),
+      ...(depends === undefined ? {} : { depends: ids[depends] }),
     }
   })
 }
@@ -234,6 +244,7 @@ async function readAtbx(bytes: Uint8Array, path: string): Promise<Toolbox> {
             value: p.value,
             choices: domain.type === 'GPCodedValueDomain' ? array(domain.items).map((item) => object(item).value) : [],
             geometry: array(domain.geometrytype),
+            depends: array(p.depends).map(text),
             derived: p.type === 'derived',
           }
         })
@@ -302,6 +313,7 @@ async function readPyt(source: string, path: string): Promise<Toolbox> {
             value: p.value,
             choices: values && !p.range ? p.choices : [],
             geometry: values ? [] : p.choices,
+            depends: p.depends,
             derived: p.parameterType === 'Derived',
           }
         }),

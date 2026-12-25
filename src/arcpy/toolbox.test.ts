@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import JSZip from 'jszip'
 import { expect, it } from 'vitest'
-import { compound, parameter, step, text, u32 } from './ole.test.helper.js'
+import { compound, hex, parameter, step, text, u32 } from './ole.test.helper.js'
 import { isToolbox, readToolbox, sourceCollector } from './index.js'
 
 const script =
@@ -21,6 +21,7 @@ async function orchard(link?: string) {
       description: '<p>Lay out <b>tree rows</b>.</p>',
       params: {
         Blocks: { displayname: 'Field blocks', datatype: { type: 'GPFeatureLayer' } },
+        Kind: { displayname: 'Kind', datatype: { type: 'Field' }, depends: ['blocks'], type: 'optional' },
         Token: { displayname: 'Token', datatype: { type: 'GPStringHidden' }, value: 'do-not-keep' },
         Count: { displayname: 'Count', datatype: { type: 'GPLong' }, type: 'derived', direction: 'out' },
       },
@@ -37,9 +38,10 @@ it('reads the forms of an .atbx, without hidden values', async () => {
   const [tool] = box.sections[0].tools
   expect(tool).toMatchObject({ name: 'PlantRows', title: 'Plant Rows', tip: 'Lay out tree rows.' })
   expect(tool.params?.[0]).toMatchObject({ id: 'Blocks', label: 'Field blocks', type: 'Feature Layer', required: true })
+  expect(tool.params?.[1]).toMatchObject({ id: 'Kind', required: false, depends: 'Blocks' })
   // A derived output has no field, but a place in the order.
   expect(tool.params?.map((p) => p.id)).not.toContain('Count')
-  expect(tool.code?.params.map((p) => p.name)).toEqual(['Blocks', 'Token', 'Count'])
+  expect(tool.code?.params.map((p) => p.name)).toEqual(['Blocks', 'Kind', 'Token', 'Count'])
   expect(JSON.stringify(box)).not.toContain('do-not-keep')
 })
 
@@ -60,6 +62,40 @@ it('finds a script the toolbox points to on its author’s drive, and what it im
   expect(Object.keys(python.sources)).toEqual(['kit/scripts/plant.py', 'kit/scripts/spacing.py'])
   // Its author's path goes nowhere.
   expect(JSON.stringify([code, python.sources])).not.toContain('office')
+})
+
+it('takes in a package that lies away from the script, and knows which layer a field box goes by', async () => {
+  const bytes = (value: string) => async () => new TextEncoder().encode(value)
+  const files = new Map([
+    ['kit/Box.pyt', bytes('')],
+    ['kit/tool.py', bytes('import numpy\nfrom orchard.rows import plant\n')],
+    ['kit/src/orchard/__init__.py', bytes('')],
+    ['kit/src/orchard/rows.py', bytes('def plant(): pass\n')],
+    ['kit/src/numpy/core.py', bytes('x = 1\n')],
+  ])
+  const python = sourceCollector(files)
+  await python.resolve('kit/Box.pyt', { params: [], script: { link: 'tool.py' } })
+  expect(Object.keys(python.sources)).toEqual(['kit/tool.py', 'kit/src/orchard/__init__.py', 'kit/src/orchard/rows.py'])
+
+  const source = `
+import arcpy
+class Toolbox:
+    def __init__(self):
+        self.tools = [Prune]
+class Prune:
+    def getParameterInfo(self):
+        rows = arcpy.Parameter(name="Rows", datatype="GPFeatureLayer", parameterType="Required", direction="Input")
+        plots = arcpy.Parameter(name="plots", datatype="GPFeatureLayer", parameterType="Optional", direction="Input")
+        kind = arcpy.Parameter(name="kind", datatype="Field", parameterType="Required", direction="Input")
+        kind.parameterDependencies = [rows.name]
+        cuts = arcpy.Parameter(name="cuts", datatype="GPString", multiValue=True)
+        cuts.values = ["low", "high"]
+        return [rows, plots, kind, cuts]
+`
+  const box = await readToolbox(new TextEncoder().encode(source), 'Prune.pyt')
+  const params = box.sections[0].tools[0].params!
+  expect(params.map((p) => p.depends)).toEqual([undefined, undefined, 'Rows', undefined])
+  expect(params[3].default).toBe('low;high')
 })
 
 it('reads a Python toolbox through its helpers without running it', async () => {
@@ -111,17 +147,30 @@ it('reads the forms and model steps of an ArcGIS Desktop .tbx, and names what it
       step('Clip', 'Clip'),
       step('Clip', 'Clip'),
     ]),
+    // A script with the style sheet of its own form before it.
+    Tool3: Buffer.concat([
+      ...[u32(3, 0), text('Weigh'), text('Weigh'), text(''), text(''), u32(7), text('scripts\\Form.xsl')],
+      ...[hex('0000ffff000000000000'), text('scripts\\weigh.py')],
+    ]),
+    Tool4: Buffer.concat([
+      ...[u32(3, 0), text('Count'), text('Count'), text(''), text('')],
+      ...[u32(7, 0), hex('0000ffff000000000000'), text('scripts\\count.py')],
+    ]),
     Tool2: Buffer.concat([u32(1, 0), text('Slope'), text('Slope'), text(''), text('')]),
   })
   const box = await readToolbox(new Uint8Array(bytes), 'Orchard.tbx')
   expect(box.sections.map((s) => [s.title, s.tools.map((t) => t.title)])).toEqual([
-    ['Old Orchard', ['Prune Rows', 'Slope']],
+    ['Old Orchard', ['Prune Rows', 'Slope', 'Weigh', 'Count']],
     ['Edges', ['Row Edges']],
   ])
   expect(box.sections[0].tools[0].params).toMatchObject([
     { id: 'Rows', type: 'Feature Layer | Feature Class', direction: 'Input', required: true },
     { id: 'Season', required: false, choices: ['Winter', 'Summer'] },
     { id: 'Pruned', direction: 'Output' },
+  ])
+  expect(box.sections[0].tools.slice(2).map((t) => t.code?.script)).toEqual([
+    { link: 'scripts\\weigh.py' },
+    { link: 'scripts\\count.py' },
   ])
   expect(box.sections[1].tools[0].tip).toBe('Model steps: Buffer, Clip (2 times).')
 })

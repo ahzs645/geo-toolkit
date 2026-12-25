@@ -1,6 +1,6 @@
 import JSZip from 'jszip'
 import type { Sources, ToolCode } from './code.js'
-import { standard } from './modules.js'
+import { packages, standard } from './modules.js'
 import { sourceText, type FoundCode } from './toolbox.js'
 
 export type ToolFiles = Map<string, () => Promise<Uint8Array>>
@@ -108,6 +108,18 @@ export function sourceCollector(files: ToolFiles) {
     size += text.length
     sources[path] = text
   }
+  /** The files of a package that lies somewhere else, as a toolbox's validation code can add its folder to sys.path. */
+  function packageOf(name: string) {
+    if (packages.has(name)) return []
+    const folders = new Set(
+      scripts.flatMap((p) => {
+        const parts = folderOf(p)
+        return parts[parts.length - 1] === name ? [parts.join('/') + '/'] : []
+      }),
+    )
+    const [folder, other] = folders
+    return folder && !other ? scripts.filter((p) => p.startsWith(folder)) : []
+  }
   async function helpers(of: string) {
     const folder = of.includes('/') ? of.slice(0, of.lastIndexOf('/') + 1) : ''
     for (const name of imports(sources[of])) {
@@ -115,7 +127,7 @@ export function sourceCollector(files: ToolFiles) {
       if (!top || standard.has(top)) continue
       const beside = scripts.filter((p) => p === folder + top + '.py' || p.startsWith(folder + top + '/'))
       const single = scripts.filter((p) => nameIn(p) === top + '.py')
-      for (const path of beside.length ? beside : single.length === 1 ? single : [])
+      for (const path of beside.length ? beside : single.length === 1 ? single : packageOf(top))
         if (!Object.prototype.hasOwnProperty.call(sources, path)) {
           keep(path, sourceText(await files.get(path)!()))
           await helpers(path)

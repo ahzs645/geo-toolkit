@@ -44,10 +44,15 @@ test('the page reads what the stand-in has from its source', () => {
   expect([...has.data]).toEqual([
     'Describe',
     'Editor',
+    'ExtendTable',
+    'FeatureClassToNumPyArray',
     'InsertCursor',
     'ListDatabaseSequences',
     'ListDomains',
+    'NumPyArrayToFeatureClass',
+    'NumPyArrayToTable',
     'SearchCursor',
+    'TableToNumPyArray',
     'UpdateCursor',
     'Walk',
   ])
@@ -118,6 +123,35 @@ class Two(object):
   expect(one.uses[1].lines).toEqual(['helper.py 3'])
   expect(names(read(source, helper, { tool: 'Two' }))).toEqual(['sa.Hillshade'])
   expect(read(source, {}, { tool: 'One' }).problems).toEqual([outside('helper')])
+})
+
+test('a method of another tool in the toolbox is not this tool’s, though it has the same name', () => {
+  const tool = (name: string, call: string) => `
+class ${name}:
+    def getParameterInfo(self): return []
+    def execute(self, parameters, messages): self.work()
+    def work(self): arcpy.${call}("a")
+`
+  const source = 'import arcpy' + tool('One', 'sa.Slope') + tool('Two', 'sa.NoSuch')
+  expect(names(read(source, {}, { tool: 'One' }))).toEqual(['sa.Slope'])
+  // Unless it is built on that one.
+  const built =
+    'import arcpy' +
+    tool('One', 'sa.Slope') +
+    '\nclass Three(One):\n    def getParameterInfo(self): return []\n    def execute(self, p, m): self.work()\n'
+  expect(names(read(built, {}, { tool: 'Three' }))).toEqual(['sa.Slope'])
+})
+
+test('a star import of arcpy.sa brings arcpy too, and arcpy.mapping in a try holds nothing back', () => {
+  expect(names(read('from arcpy.sa import *\narcpy.management.NoSuch("a")\nx = Slope("dem")\n'))).toEqual([
+    '!management.NoSuch',
+    'sa.Slope',
+  ])
+  const both = read(
+    'import arcpy, ctypes, certifi\ntry:\n    arcpy.mapping.MapDocument("CURRENT")\nexcept Exception:\n    arcpy.glob.glob("*")\n',
+  )
+  expect(both.problems).toEqual([])
+  expect(both.uses[0]).toMatchObject({ name: 'arcpy.mapping.MapDocument', spare: 'branch' })
 })
 
 test('modules and Python 2 are named', () => {
