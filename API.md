@@ -564,6 +564,9 @@ serveTools({
   label, description, parameters, script and validation code), with the parts that ArcGIS Pro 3 writes, and `readToolbox` reads
   it back. `parameterTypes` lists the data types, `newScript` and `newValidation` are code to start from, `parameterName(label)`
   makes a name from a label, and `madeToolProblem(tool)` says what is wrong with one. A range as a filter isn't written.
+- **Code completion.** `complete(textBeforeTheCaret, pythonCalls(await pythonFiles(), systemTools), { layers, settings })` gives
+  what can follow in a script (modules, tools, functions, names used before; layer names in quotes), where the word starts,
+  and the function whose brackets the caret is in with its parameters.
 - **Validation.** A script tool's `ToolValidator` (`code.validation`) and a Python toolbox's `updateParameters` and
   `updateMessages` run once, before the script. A parameter with an error stops the run, a warning is a message, and a value
   they set is said. Validation code that fails is left out with a warning.

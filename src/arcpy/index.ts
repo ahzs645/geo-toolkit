@@ -15,6 +15,8 @@ export {
 } from './make-toolbox.js'
 export type { MadeFilter, MadeParameter, MadeTool, MadeToolbox } from './make-toolbox.js'
 export { parameterTypes } from './parameter-types.js'
+export { complete, pythonCalls } from './complete.js'
+export type { Completion, Completions, PythonCall } from './complete.js'
 export { linkedScript, linkText, repairedToolboxes, sourceCollector } from './sources.js'
 export type { Linked, ToolFiles } from './sources.js'
 export { databaseTables, scan } from './scan.js'
