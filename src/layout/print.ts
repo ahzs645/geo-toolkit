@@ -76,6 +76,10 @@ export async function printDocument(html: string): Promise<void> {
   await Promise.all([...sheet.images].map((image) => image.decode().catch(() => undefined)))
   const view = frame.contentWindow!
   view.addEventListener('afterprint', () => setTimeout(() => frame.remove(), 1000))
+  // What a browser calls the job, and a PDF of it, is the title of the page around the frame.
+  const { title } = document
+  if (sheet.title) document.title = sheet.title
   view.focus()
   view.print()
+  document.title = title
 }
