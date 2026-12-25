@@ -9,7 +9,7 @@
  * Each mount replaces the last, so every input is mounted together and re-mounted when the set changes
  * (or after an export used the mount for its own files).
  */
-import { listGeodatabase, readGeodatabase } from './file-geodatabase/layers.js'
+import { listGeodatabase, listGeodatabaseRasters, readGeodatabase } from './file-geodatabase/layers.js'
 import type { PickedFile } from './ui/picked-files.js'
 import { zipEntryNames } from './zip-entries.js'
 
@@ -49,10 +49,18 @@ export type DetectedDataset = {
 
 export type LayerField = { name: string; type: string }
 
+/** Points 0, lines 1, polygons 2, single and multi alike. */
+export type LayerKind = { dimension: 0 | 1 | 2; featureCount: number }
+
 export type LayerInfo = {
   name: string
   featureCount: number
   geometryType: string | null
+  /**
+   * What a layer without one declared type really holds, most features first: GeoJSON and KML may mix points, lines
+   * and polygons. With one entry it is an ordinary layer; with more, read each kind on its own (`ReadOptions.dimension`).
+   */
+  kinds?: LayerKind[]
   fields: LayerField[]
   crs: string | null
   epsg: number | null
@@ -60,6 +68,17 @@ export type LayerInfo = {
 
 const SHAPEFILE_PARTS = new Set(['shp', 'shx', 'dbf', 'prj', 'cpg', 'qix'])
 const SINGLE_FILE = new Set(['geojson', 'json', 'gpkg', 'kml', 'fgb', 'gml', 'sqlite'])
+
+/** GDAL's names for the shapes of each dimension, and the type all of one kind fit. */
+const shapes = [
+  { names: ['POINT', 'MULTIPOINT'], multi: 'MultiPoint' },
+  { names: ['LINESTRING', 'MULTILINESTRING'], multi: 'MultiLineString' },
+  { names: ['POLYGON', 'MULTIPOLYGON'], multi: 'MultiPolygon' },
+] as const
+const only = (dimension: 0 | 1 | 2) => [
+  '-where',
+  `OGR_GEOMETRY IN (${shapes[dimension].names.map((name) => `'${name}'`).join(', ')})`,
+]
 
 const extension = (path: string) => path.split('.').pop()?.toLowerCase() ?? ''
 const basename = (path: string) => path.split('/').pop() ?? path
@@ -179,6 +198,8 @@ export type ReadOptions = {
   fields: string[]
   /** Only features touching one of these boxes, in the target's coordinates. */
   boxes?: LayerBox[]
+  /** Only the points (0), lines (1) or polygons (2) of a layer that mixes them. See `LayerInfo.kinds`. */
+  dimension?: 0 | 1 | 2
   /** The coordinate system to take the layer to be in when its file does not say. */
   assumeEpsg?: number
   /** The coordinate system to return; BC Albers (3005) by default. */
@@ -333,17 +354,39 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
     return own ?? exclusive(() => listLayersNow(all, dataset))
   }
 
+  /** The rasters in a File Geodatabase, which are not among its layers and can't be read here, so a person can be told. */
+  async function listRasters(dataset: DetectedDataset): Promise<string[]> {
+    return (dataset.kind === 'gdb' && (await listGeodatabaseRasters(dataset))) || []
+  }
+
   async function listLayersNow(all: DetectedDataset[], dataset: DetectedDataset): Promise<LayerInfo[]> {
     const gdal = await load()
     const handle = await datasetHandle(gdal, all, dataset)
     const info = (await gdal.ogrinfo(handle, ['-so', '-al'])) as OgrInfo
+    const kinds = new Map<string, LayerKind[]>()
+    for (const layer of info.layers) {
+      // GDAL gives no type to a layer that mixes them, a polygon beside a multipolygon included.
+      if (!/^(3D )?(unknown|geometry\b)/i.test(layer.geometryFields[0]?.type ?? '')) continue
+      const found: LayerKind[] = []
+      for (const dimension of [0, 1, 2] as const) {
+        const part = (await gdal.ogrinfo(handle, ['-so', ...only(dimension), layer.name])) as OgrInfo
+        const featureCount = part.layers[0]?.featureCount ?? 0
+        if (featureCount) found.push({ dimension, featureCount })
+      }
+      kinds.set(
+        layer.name,
+        found.sort((a, b) => b.featureCount - a.featureCount),
+      )
+    }
     return info.layers.map((layer) => {
       const geometry = layer.geometryFields[0]
       const crs = geometry?.coordinateSystem
+      const held = kinds.get(layer.name)
       return {
         name: layer.name,
         featureCount: layer.featureCount,
-        geometryType: geometry?.type ?? null,
+        geometryType: held?.length === 1 ? shapes[held[0].dimension].multi : (geometry?.type ?? null),
+        ...(held?.length ? { kinds: held } : {}),
         fields: layer.fields.map((field) => ({ name: field.name, type: field.type })),
         crs: crs?.projjson?.name ?? (crs?.wkt ? 'Custom CRS' : null),
         epsg: crs?.projjson?.id?.code ?? null,
@@ -404,7 +447,8 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
       '-t_srs',
       `EPSG:${target}`,
       '-nlt',
-      'PROMOTE_TO_MULTI',
+      options.dimension === undefined ? 'PROMOTE_TO_MULTI' : shapes[options.dimension].multi.toUpperCase(),
+      ...(options.dimension === undefined ? [] : only(options.dimension)),
       ...(options.assumeEpsg ? ['-s_srs', `EPSG:${options.assumeEpsg}`] : []),
       ...(options.fields.length ? ['-select', options.fields.join(',')] : []),
     ]
@@ -491,5 +535,5 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
     return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } })
   }
 
-  return { loadGdal: load, withGdal, listLayers, readLayer, writeGeodatabase }
+  return { loadGdal: load, withGdal, listLayers, listRasters, readLayer, writeGeodatabase }
 }

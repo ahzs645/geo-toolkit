@@ -135,6 +135,7 @@ const square = (x: number, y: number, size: number): Ring => [
 const hole = (ring: Ring): Ring => [...ring].reverse()
 
 const POLYGONS = '{70737809-852C-4A03-9E22-2CECEA5B9BFA}'
+const RASTER = '{5ED667A3-9CA9-44A2-8029-D95BF23704B9}'
 const guidBytes = (guid: string) => {
   const h = guid.replace(/[{}-]/g, '').match(/../g)!.map((v) => parseInt(v, 16)) // prettier-ignore
   return bytes().u8(h[3], h[2], h[1], h[0], h[5], h[4], h[7], h[6], ...h.slice(8))
@@ -147,6 +148,7 @@ function geodatabase(layer: ReturnType<typeof table>) {
   const items = table(0, [objectId(), type, text('Name'), text('Definition')], [
     { id: 1, body: bytes().u8(0).bytes(guidBytes(POLYGONS)).text('Blocks').text('<SpatialReference><WKID>102190</WKID></SpatialReference>') },
     { id: 2, body: bytes().u8(0).bytes(guidBytes(POLYGONS)).text('Gone').text('') },
+    { id: 3, body: bytes().u8(0).bytes(guidBytes(RASTER)).text('Slope').text('') },
   ]) // prettier-ignore
   const files = new Map<string, Blob>()
   ;[catalog, items, layer].forEach(({ data, index }, i) => {
@@ -188,6 +190,7 @@ describe('reading a File Geodatabase', () => {
   it('lists the layers it holds, without those whose files are gone', async () => {
     const gdb = open(plain())
     expect(await gdb.layerNames()).toEqual(['Blocks'])
+    expect(await gdb.rasterNames()).toEqual(['Slope'])
     const layer = await gdb.layer('Blocks')
     expect([layer.geometry, layer.wkid, layer.hasZ]).toEqual(['polygon', 3005, false])
     expect(layer.fields.map((f) => [f.name, f.type])).toEqual([
@@ -287,6 +290,7 @@ describe('through vector-files', () => {
     expect(await noGdal.listLayers(all, all[0])).toMatchObject([
       { name: 'Blocks', geometryType: 'MultiPolygon', epsg: 3005, crs: 'NAD83 / BC Albers' },
     ])
+    expect(await noGdal.listRasters(all[0])).toEqual(['Slope'])
     const read = await noGdal.readLayer(all, all[0], 'Blocks', { fields: ['name'], targetEpsg: 4326 })
     const [lng, lat] = (read.features[0].geometry as MultiPolygon).coordinates[0][0][0]
     const expected = albersToLngLat(X, Y)
