@@ -17,6 +17,7 @@ export type { Change, Job, JobLayer, Made, Message, Outcome, RunnerOptions, Watc
 export {
   applies,
   calculatorParts,
+  areaUnits,
   distanceUnits,
   fieldMapFor,
   fieldMapText,
@@ -24,6 +25,7 @@ export {
   layersIn,
   rastersIn,
   readTopoInputs,
+  readTransformation,
   readWeightedTable,
   systemSettings,
   systemTool,
@@ -32,6 +34,8 @@ export {
   toolJob,
   toolPython,
   topoTypes,
+  transformations,
+  transformationText,
   writeTopoInputs,
   writeWeightedTable,
 } from './system-tools/index.js'

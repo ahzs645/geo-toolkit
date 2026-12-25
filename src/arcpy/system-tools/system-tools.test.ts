@@ -295,11 +295,21 @@ const layersFor = (tool: SystemTool, choice = '') =>
       ? 'Lines'
       : ofShape(tool, choice)
 const ofShape = (tool: SystemTool, choice: string) =>
-  /^LINE|^LENGTH/.test(choice) && tool.call.endsWith('Attributes')
+  (/^LINE|^LENGTH/.test(choice) && tool.call.endsWith('Attributes')) ||
+  /^(PER_ENCLOSED_LINE|DANGLE)$/.test(choice) ||
+  tool.params.find((p) => p.type === 'Feature Layer')?.geometry?.[0] === 'Polyline'
     ? 'Lines'
     : /^POINT_[XY]$/.test(choice)
       ? 'Points'
       : 'Areas'
+/** What a tool needs beside what it asks for. */
+const wanted: Record<string, ToolValues> = {
+  'management.CreateRandomPoints': { constraining_feature_class: 'Zones' },
+  'management.TransposeFields': { in_value_field_name: 'VALUE' },
+  'management.CreateFishnet': { template: 'Zones', cell_width: '10', cell_height: '10' },
+  'management.ConvertTimeField': { input_time_format: 'yyyy', output_time_format: 'yyyy' },
+  'management.ReclassifyField': { field: 'VOL', interval: '2', reclass_table: [['100', '1']] },
+}
 function filled(tool: SystemTool, first: string): ToolValues {
   const values = toolDefaults(tool)
   for (const p of tool.params)
@@ -315,6 +325,7 @@ function filled(tool: SystemTool, first: string): ToolValues {
         : [name]
       : name
   })
+  for (const [name, value] of Object.entries(wanted[tool.call] ?? {})) values[name] = value
   for (const p of tool.params) {
     if (p.name === 'in_template_dataset') values[p.name] = 'Zones'
     if (p.name in values || (p.optional && p.type !== 'Value Table')) continue
@@ -336,6 +347,7 @@ function filled(tool: SystemTool, first: string): ToolValues {
       ]
     else if (p.type === 'Field') values[p.name] = p.multiple ? [field] : field
     else if (p.type === 'Linear Unit') values[p.name] = '20 Meters'
+    else if (p.type === 'Extent') values[p.name] = 'Zones'
     else if (p.type === 'Coordinate System') values[p.name] = '3005'
     else if (p.type === 'Workspace') values[p.name] = 'project.gdb'
     else if (p.type === 'Long') values[p.name] = '2'

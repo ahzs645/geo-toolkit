@@ -164,6 +164,19 @@ export const planar = (more: More = {}, geodesic = '') =>
     ...more,
   })
 /** The units of a distance, by the keyword a tool's text has: "20 Meters". */
+export const areaUnits = choices(
+  'SquareKilometers: Square Kilometers',
+  'Hectares: Hectares',
+  'Ares: Ares',
+  'SquareMeters: Square Meters',
+  'SquareCentimeters: Square Centimeters',
+  'SquareMillimeters: Square Millimeters',
+  'SquareMilesInt: Square Statute Miles',
+  'Acres: International Acres',
+  'SquareYardsInt: Square International Yards',
+  'SquareFeetInt: Square International Feet',
+  'SquareInches: Square Inches',
+)
 export const distanceUnits = choices(
   'Kilometers: Kilometers',
   'Meters: Meters',

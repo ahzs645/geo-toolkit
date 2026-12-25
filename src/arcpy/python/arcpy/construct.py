@@ -1,5 +1,6 @@
 """New shapes: grids, random points, and polygons, lines and points made from the lines of others."""
 import math
+import re
 
 import numpy as np
 import shapely
@@ -17,7 +18,8 @@ def window(item, sr):
     if isinstance(item, Extent):
         own = item.spatialReference
     elif isinstance(item, str) and blank(item) is not None and item.strip()[:1] in "-.0123456789" and len(item.replace(",", " ").split()) >= 4:
-        own = None
+        said = re.search(r"\w+\[.*", item, re.S)
+        own = SpatialReference(said[0]) if said else None
     else:
         r = ras(item, False)
         own = r.sr if r is not None else find(item)[0].sr

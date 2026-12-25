@@ -329,8 +329,11 @@ def set_extent(sr):
     if isinstance(e, Extent):
         return moved_box((e.XMin, e.YMin, e.XMax, e.YMax), e.spatialReference, sr) if e.spatialReference else (e.XMin, e.YMin, e.XMax, e.YMax)
     if isinstance(e, str) and re.match(r"\s*-?[\d.]+(e[+-]?\d+)?[\s,]+-?[\d.]", e, re.I):
-        n = [float(x) for x in re.split(r"[\s,]+", e.strip())[:4]]
-        return tuple(n)
+        words = re.split(r"[\s,]+", e.strip(), maxsplit=4)
+        n = tuple(float(x) for x in words[:4])
+        # ArcGIS Pro writes the coordinate system of the numbers after them.
+        own = re.search(r"\w+\[.*", words[4], re.S) if len(words) > 4 else None
+        return moved_box(n, SpatialReference(own[0]), sr) if own and sr else n
     r = ras(e, False)
     if r is not None:
         return moved_box(r.frame.box, r.sr, sr)

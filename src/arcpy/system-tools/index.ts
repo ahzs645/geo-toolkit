@@ -11,6 +11,8 @@ import { shapeTools } from './shapes.js'
 import { tableTools } from './tables.js'
 import { travelTools } from './travel.js'
 import { cellTools } from './cells.js'
+import { columnTools } from './columns.js'
+import { constructTools } from './construct.js'
 import { densityTools } from './density.js'
 import { patternTools } from './patterns.js'
 import { waterTools } from './water.js'
@@ -20,9 +22,10 @@ import type { MappedField, SystemTool, ToolParameter, ToolValue } from './types.
 export type * from './types.js'
 export { fieldMapFor, type LayerField } from './field-map.js'
 export { systemSettings }
-export { distanceUnits } from './shared.js'
+export { areaUnits, distanceUnits } from './shared.js'
 export { calculatorParts, rastersIn, type CalculatorPart } from './calculator.js'
 export * from './tables-in-text.js'
+export * from './transformations.js'
 
 const byTitle = (a: SystemTool, b: SystemTool) => a.title.localeCompare(b.title)
 /** The common tools of ArcGIS Pro that the stand-in runs, by title: what a form has to ask for each. */
@@ -39,6 +42,8 @@ export const systemTools: readonly SystemTool[] = [
   ...cellTools,
   ...densityTools,
   ...patternTools,
+  ...constructTools,
+  ...columnTools,
   ...waterTools,
 ].sort(byTitle)
 const calls = new Map(systemTools.map((tool) => [tool.call.toLowerCase(), tool]))

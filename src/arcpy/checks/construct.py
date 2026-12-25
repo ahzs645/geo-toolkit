@@ -179,3 +179,18 @@ def times_from_text():
     man.ConvertTimeField("log", "t_a", None, "month", "LONG", "MM")
     man.ConvertTimeField("log", "t_a", None, "said", "TEXT", "ddd d MMMM yyyy, h:mm tt")
     ok("written", rows("log", "month", "said")[0] == (3, "Thu 9 March 2017, 2:05 PM"), rows("log", "month", "said"))
+
+
+@check
+def extents_with_their_system():
+    # What the map shows, in degrees, as the forms give it.
+    ll = arcpy.SpatialReference(4326)
+    p = arcpy.PointGeometry(arcpy.Point(X, Y), arcpy.SpatialReference(3005)).projectAs(ll).firstPoint
+    degrees = "%r %r %r %r %s" % (p.X, p.Y, p.X + 0.002, p.Y + 0.001, ll.exportToString())
+    load("project.gdb/spot", [(box(X, Y, X + 5000, Y + 5000), {"v": 1})])
+    with arcpy.EnvManager(extent=degrees):
+        arcpy.conversion.PolygonToRaster("spot", "v", "cells", cellsize=10)
+    e = arcpy.Raster("cells").extent
+    ok("a raster over it", abs(e.XMin - X) < 15 and abs(e.YMin - Y) < 15 and 100 < e.XMax - e.XMin < 200, (e.XMin - X, e.XMax - X))
+    man.GenerateTessellation("t9", degrees, "SQUARE", "1000 SquareMeters", arcpy.SpatialReference(3005))
+    ok("shapes over it", all(abs(x - X) < 250 and abs(y - Y) < 250 for x, y in rows("t9", "SHAPE@X", "SHAPE@Y")))

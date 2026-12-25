@@ -50,6 +50,8 @@ export type ToolType =
   | 'Color Ramp'
   | 'Python Code'
   | 'Linear Unit'
+  /** "5 Hectares", with a unit of `areaUnits`. */
+  | 'Areal Unit'
   | 'Coordinate System'
   | 'Extent'
   | 'Boolean'
@@ -75,6 +77,8 @@ export type ToolParameter = {
   from?: string[]
   /** The kinds of layer it takes. All, when left out. */
   geometry?: ('Point' | 'Polyline' | 'Polygon')[]
+  /** The shape itself can be chosen among the fields. */
+  shape?: true
   /** Only fields with numbers. */
   numbers?: true
   /** A name that is not a field yet can be typed. */
