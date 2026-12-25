@@ -2323,7 +2323,8 @@ rest. `fitMapToPoints(map, points, options)` applies it with `fitBounds`.
 the ids of neighbouring layers instead. `LAYER_BLEND_MODES` has the 21 modes with their names and
 groups: those of the W3C compositing specification, and the linear, pin and vivid ones of image
 editors. `window` shows the picture in a part of the map only, and `windowRef` the same without a
-render, for a swipe: change `ref.current` and call `map.triggerRepaint()`.
+render, for a swipe: change `ref.current` and call `map.triggerRepaint()`. `featureBlend` mixes the
+features within the group with each other, by the modes in `FEATURE_BLEND_MODES`.
 
 It works for vectors, rasters, heat maps, hillshades and labels, and in anything read from the
 map's canvas. It copies the canvas twice a frame for each effect; a map without one draws as

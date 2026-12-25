@@ -31,6 +31,12 @@ export type LayerBlendMode = (typeof LAYER_BLEND_MODES)[number]['id']
 export const isLayerBlendMode = (value: unknown): value is LayerBlendMode =>
   LAYER_BLEND_MODES.some((mode) => mode.id === value)
 
+/** The modes that the features of one layer can mix by among themselves (`MapLayerEffect`'s `featureBlend`). */
+export const FEATURE_BLEND_MODES = ['normal', 'screen', 'linear-dodge', 'multiply', 'exclusion'] as const
+export type FeatureBlendMode = (typeof FEATURE_BLEND_MODES)[number]
+export const isFeatureBlendMode = (value: unknown): value is FeatureBlendMode =>
+  (FEATURE_BLEND_MODES as readonly unknown[]).includes(value)
+
 type Rgb = readonly [number, number, number]
 
 const dodge = (a: number, b: number) => (a <= 0 ? 0 : b >= 1 ? 1 : Math.min(1, a / (1 - b)))

@@ -1,6 +1,6 @@
 import type * as MapLibreGL from 'maplibre-gl'
 import { useEffect, useId, useRef, type RefObject } from 'react'
-import { LAYER_BLEND_GLSL, LAYER_BLEND_MODES, type LayerBlendMode } from '../layer-blend.js'
+import { LAYER_BLEND_GLSL, LAYER_BLEND_MODES, type FeatureBlendMode, type LayerBlendMode } from '../layer-blend.js'
 import { useMap } from '../map-context.js'
 import { registerMapLayerOrder } from '../map-layer-order.js'
 
@@ -14,6 +14,11 @@ export interface MapLayerEffectProps {
   layers?: readonly string[]
   /** How they mix with what is under them, as one picture. Default `normal`. */
   blend?: LayerBlendMode
+  /**
+   * How the features of these layers mix with each other, before the whole mixes with the rest. Only
+   * the modes in `FEATURE_BLEND_MODES`. An outline drawn by a layer of its own mixes with its fill too.
+   */
+  featureBlend?: FeatureBlendMode
   /** Of the group as a whole: what overlaps within it is not seen through. Default 1. */
   opacity?: number
   /** Where they show; the rest of the map is as if they were off. Default everywhere. */
@@ -31,6 +36,7 @@ const FRAGMENT = `#version 300 es
 precision highp float;
 uniform sampler2D u_under, u_group;
 uniform int u_mode;
+uniform bool u_white;
 uniform float u_opacity;
 uniform vec4 u_window;
 out vec4 color;
@@ -38,7 +44,10 @@ ${LAYER_BLEND_GLSL}
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   vec4 under = texelFetch(u_under, at, 0);
-  vec4 group = texelFetch(u_group, at, 0) * u_opacity;
+  vec4 group = texelFetch(u_group, at, 0);
+  // Features that multiply were drawn over white, which goes again where they do not cover it.
+  if (u_white) group.rgb = max(vec3(0.0), group.rgb - 1.0 + group.a);
+  group *= u_opacity;
   vec2 share = gl_FragCoord.xy / vec2(textureSize(u_under, 0));
   share.y = 1.0 - share.y;
   if (group.a <= 0.0 || any(lessThan(share, u_window.xy)) || any(greaterThanEqual(share, u_window.zw))) {
@@ -79,21 +88,24 @@ class Compositor {
   }
 
   /** Puts what is drawn so far aside, and leaves an empty picture for the group. */
-  begin() {
+  begin(features: FeatureBlendMode) {
     const { gl } = this
     this.copy(this.depth * 2)
     this.depth++
     gl.disable(gl.SCISSOR_TEST)
     gl.colorMask(true, true, true, true)
-    gl.clearColor(0, 0, 0, 0)
+    const paper = features === 'multiply' ? 1 : 0
+    gl.clearColor(paper, paper, paper, 0)
     gl.clear(gl.COLOR_BUFFER_BIT)
+    mixFeatures(gl, features)
   }
 
-  end(blend: LayerBlendMode, opacity: number, window: LayerWindow | null) {
+  end(features: FeatureBlendMode, blend: LayerBlendMode, opacity: number, window: LayerWindow | null) {
     // The start of this group was not drawn, as when it was added in the middle of a frame.
     if (!this.depth) return
     this.depth--
     const { gl } = this
+    mixFeatures(gl, 'normal')
     const group = this.copy(this.depth * 2 + 1)
     if (!this.program) this.compile()
     gl.useProgram(this.program)
@@ -108,6 +120,7 @@ class Compositor {
       this.at.u_mode,
       LAYER_BLEND_MODES.findIndex((mode) => mode.id === blend),
     )
+    gl.uniform1i(this.at.u_white, features === 'multiply' ? 1 : 0)
     gl.uniform1f(this.at.u_opacity, opacity)
     const { left, top, right, bottom } = window ?? { left: 0, top: 0, right: 1, bottom: 1 }
     gl.uniform4f(this.at.u_window, left, top, right, bottom)
@@ -126,6 +139,7 @@ class Compositor {
 
   /** A frame starts with no group open, whatever became of the last one. */
   rest() {
+    if (this.depth) mixFeatures(this.gl, 'normal')
     this.depth = 0
   }
 
@@ -147,7 +161,7 @@ class Compositor {
       throw new Error(gl.getProgramInfoLog(program) ?? 'The layer effect could not be compiled.')
     this.program = program
     this.array = gl.createVertexArray()
-    for (const name of ['u_under', 'u_group', 'u_mode', 'u_opacity', 'u_window'])
+    for (const name of ['u_under', 'u_group', 'u_mode', 'u_white', 'u_opacity', 'u_window'])
       this.at[name] = gl.getUniformLocation(program, name)
   }
 
@@ -157,6 +171,27 @@ class Compositor {
     this.gl.deleteVertexArray(this.array)
     this.pictures = []
     this.program = this.array = null
+  }
+}
+
+/**
+ * Has what the map draws from here on mix with what is there by a mode that the graphics card can do
+ * itself, feature after feature. On premultiplied colours over an empty picture (a white one for
+ * multiply) these give what the compositing formula does. MapLibre asks for its own mix before it
+ * draws, so that is where this one goes in.
+ */
+function mixFeatures(gl: WebGL2RenderingContext, mode: FeatureBlendMode) {
+  delete (gl as Partial<WebGL2RenderingContext>).blendFunc
+  if (mode === 'normal') return
+  const [source, there] = {
+    multiply: [gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA],
+    screen: [gl.ONE_MINUS_DST_COLOR, gl.ONE],
+    'linear-dodge': [gl.ONE, gl.ONE],
+    exclusion: [gl.ONE_MINUS_DST_COLOR, gl.ONE_MINUS_SRC_COLOR],
+  }[mode]
+  gl.blendFunc = (sfactor, dfactor) => {
+    if (sfactor === gl.ONE && dfactor === gl.ONE_MINUS_SRC_ALPHA) gl.blendFuncSeparate(source, there, sfactor, dfactor)
+    else gl.blendFuncSeparate(sfactor, dfactor, sfactor, dfactor)
   }
 }
 const compositors = new WeakMap<WebGL2RenderingContext, Compositor>()
@@ -173,16 +208,17 @@ export function MapLayerEffect({
   orders,
   layers,
   blend = 'normal',
+  featureBlend = 'normal',
   opacity = 1,
   window = null,
   windowRef,
 }: MapLayerEffectProps) {
   const { map, isLoaded } = useMap()
   const id = useId()
-  const latest = useRef({ blend, opacity, window, windowRef })
+  const latest = useRef({ blend, featureBlend, opacity, window, windowRef })
   // Before the effect that adds the layers.
   useEffect(() => {
-    latest.current = { blend, opacity, window, windowRef }
+    latest.current = { blend, featureBlend, opacity, window, windowRef }
     map?.triggerRepaint()
   })
   const [from, to] = orders ?? []
@@ -206,7 +242,7 @@ export function MapLayerEffect({
         compositor.users++
       },
       prerender: () => compositor.rest(),
-      render: () => compositor.begin(),
+      render: () => compositor.begin(latest.current.featureBlend),
       onRemove: (_map, gl) => {
         if (--compositor.users > 0) return
         compositor.dispose()
@@ -218,8 +254,8 @@ export function MapLayerEffect({
       type: 'custom',
       renderingMode: '3d',
       render: (gl) => {
-        const { blend, opacity, window, windowRef } = latest.current
-        of(gl as WebGL2RenderingContext).end(blend, opacity, windowRef?.current ?? window)
+        const { blend, featureBlend, opacity, window, windowRef } = latest.current
+        of(gl as WebGL2RenderingContext).end(featureBlend, blend, opacity, windowRef?.current ?? window)
       },
     }
     const release: (() => void)[] = []
