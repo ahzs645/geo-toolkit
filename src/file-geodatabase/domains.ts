@@ -15,7 +15,7 @@ const inside = (xml: string, tag: string) => {
 
 export function codedDomain(xml: string): CodedDomain | null {
   const name = inside(xml, 'DomainName')
-  if (!name || !/^\s*(?:<\?[^>]*>\s*)?<GPCodedValueDomain/.test(xml)) return null
+  if (!name || !/^\s*(?:<\?[^>]*>\s*)?<(?:\w+:)?GPCodedValueDomain/.test(xml)) return null
   const codes = [...xml.matchAll(/<CodedValue(?:\s[^>]*)?>([\s\S]*?)<\/CodedValue>/g)].map(([, value]) => {
     const [, attributes = '', code = ''] = /<Code([^>]*)>([\s\S]*?)<\/Code>/.exec(value) ?? []
     const number = /:(?:short|int|long|double|float)["']/.test(attributes)
