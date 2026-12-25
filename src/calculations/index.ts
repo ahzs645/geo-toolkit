@@ -1,6 +1,7 @@
 export * from './scoring.js'
 export * from './timelineChange.js'
 export * from './geo.js'
+export * from './label-points.js'
 export * from './joins.js'
 export * from './timeline.js'
 export * from './astronomy.js'

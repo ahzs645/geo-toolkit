@@ -661,6 +661,25 @@ Categorical data can use explicit color registries and `colorForKey` for stable
 fallback colors. Generic numeric classification should not be used to invent
 new category thresholds.
 
+### Classes by upper value
+
+Desktop GIS lists a class by its upper value, inclusive, which is the opposite of
+the palette scale's boundaries. For such a class list, `/scales` has:
+
+- `upperClassBreaks(values, { method, classes, interval, deviations })`: ascending
+  upper values, the last one the maximum. `method` is `natural-breaks` (the same
+  Jenks partition as `naturalBreaks`), `quantile`, `equal-interval`,
+  `defined-interval` (classes end on multiples of `interval`), `geometric-interval`
+  (widths in a geometric series that may turn once, evening out the counts; zero
+  and negative values are fine) or `standard-deviation` (`deviations` wide, the
+  middle class straddling the mean, to three deviations either side). Missing
+  values are ignored; tied values can leave fewer classes than asked for.
+- `upperClassOf(value, upper)`: the class a value falls in, or `-1` for a missing
+  value and one past the last upper value.
+- `normalizeColumn(values, normalization)`: `{ by: 'values', divisors }`,
+  `{ by: 'percent-of-total' }` or `{ by: 'log' }` (base 10). What has no answer is
+  `null`, never zero.
+
 ### Proportional symbols and joins
 
 `areaRadiusScale(values, { maxRadius, minRadius })` returns `{ maximum, radius }`
@@ -1648,6 +1667,34 @@ one label, such as a value badge whose text follows its class colour.
 
 See the independent consumer's `/dashboard` route for a working example.
 
+### Labels and markers drawn by the map
+
+`MapSymbolLayer` from `/map` draws text and marker images from GeoJSON in WebGL, for a
+map whose style has glyphs: hundreds of labels, labels along lines, and collisions
+against each other. `text` is a literal or an expression (`['get', 'label']`; line
+breaks are kept), `font` a glyph stack of the style, and `placement` `point`, `line`
+(repeated every `spacing` pixels) or `line-center`. A point's label takes one
+`textAnchor` with a `textOffset`, or tries the sides in `textVariableAnchor` in turn
+at `textRadialOffset`. `icon` names one of `images` (`MapStyleImage`s). It is
+click-through: pair icons with a `MapCircleLayer` to pick them.
+
+A polygon label needs a point: `interiorPoint(geometry)` from `/calculations` is the
+place inside farthest from the outline, holes respected, and `longestAxis(geometry)`
+the direction the polygon lies in, for text along it (`textRotate` is clockwise, so
+negate it). Both are planar: pass projected or locally scaled coordinates where the
+angle matters.
+
+```tsx
+<MapSymbolLayer
+  data={anchors}
+  text={['get', 'label']}
+  font={['Noto Sans Regular']}
+  haloColor="#fff"
+  haloWidth={1.3}
+  minZoom={9}
+/>
+```
+
 ## Clicks, draw order and host-painted rasters
 
 `onFeatureClick` on `MapFillLayer`, `MapCircleLayer` and `MapLineLayer`
@@ -2340,14 +2387,14 @@ Lab), `customRampColorAt`, `customRampCss`, `parseCustomRamp`,
 `/scales` exports `COLOR_RAMPS` (20 ramps read from d3's schemes, each `{ id,
 label, kind, colors }` with nine anchors low to high), `colorRamp(id)`,
 `colorRampCss(colors, reverse)` and `COLOR_RAMP_KIND_LABELS`. Ramp ids are
-saved in styles: rename a label, never an id.
+saved in styles: rename a label, never an id. `COLOR_SETS` and `colorSet(id)` are
+ColorBrewer's eight sets for categories.
 
 `resolvePaletteScale` classes by `equal-interval`, `quantile`, `natural-breaks`,
 `standard-deviation`, `geometric-interval` or `manual`. `naturalBreaks`,
 `standardDeviationBreaks` and `geometricBreaks` (`/scales`) take observations
 sorted ascending and return interior boundaries. Natural breaks is Fisher–Jenks
-on every observation (a sample past `NATURAL_BREAKS_MAX_VALUES` is thinned
-evenly) and may end on the maximum; a geometric scale needs a positive minimum
+on every observation, however many, and may end on the maximum; a geometric scale needs a positive minimum
 and falls back to equal intervals without one.
 
 `/scales` exports the colour spaces the picker is drawn in: `hexToOkhsv`,

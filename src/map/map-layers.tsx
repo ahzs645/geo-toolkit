@@ -13,6 +13,7 @@ export { MapFillLayer, type MapFillLayerProps } from './layers/fill.js'
 export { syncFeatureState, type MapFeatureStateById } from './map-feature-state.js'
 export { MapCircleLayer, type MapCircleLayerProps } from './layers/circle.js'
 export { MapLineLayer, type MapLineLayerProps } from './layers/line.js'
+export { MapSymbolLayer, type MapSymbolLayerProps, type MapSymbolAnchor } from './layers/symbol.js'
 export { MapGeoJsonLayer, type MapGeoJsonLayerProps } from './layers/geojson.js'
 export {
   MapCanvasLayer,

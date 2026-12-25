@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COLOR_RAMPS, colorRamp, colorRampCss } from './colorRamps.js'
+import { COLOR_RAMPS, COLOR_SETS, colorRamp, colorSet, colorRampCss } from './colorRamps.js'
 import { samplePalette } from './paletteScale.js'
 
 describe('colour ramps', () => {
@@ -10,6 +10,14 @@ describe('colour ramps', () => {
       expect(colors.every((value) => /^#[0-9a-f]{6}$/.test(value))).toBe(true)
       expect(samplePalette({ colors, interpolation: 'lab' }, 5)).toHaveLength(5)
     }
+  })
+
+  it('offers sets of distinct colours for categories', () => {
+    for (const { colors } of COLOR_SETS) {
+      expect(new Set(colors).size).toBe(colors.length)
+      expect(colors.every((value) => /^#[0-9a-f]{6}$/.test(value))).toBe(true)
+    }
+    expect(colorSet('dark2')!.colors.slice(0, 2)).toEqual(['#1b9e77', '#d95f02'])
   })
 
   it('reads the ramps low to high', () => {
