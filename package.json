@@ -132,6 +132,10 @@
       "types": "./dist/patterns/index.d.ts",
       "default": "./dist/patterns/index.js"
     },
+    "./layout": {
+      "types": "./dist/layout/index.d.ts",
+      "default": "./dist/layout/index.js"
+    },
     "./poster": {
       "types": "./dist/poster/index.d.ts",
       "default": "./dist/poster/index.js"

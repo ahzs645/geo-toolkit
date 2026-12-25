@@ -46,6 +46,7 @@ not a promise that every historical module is stable.
 | `/projects`                          | Scene/layer types, codecs, repositories and JSON import/export/share ports                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | None                                                                                                                     |
 | `/export`                            | `toCsv`, `csvRows`, `csvCell`, `downloadBlob`, `downloadText`, `createZip`, `zipBlob`, `crc32`; `CsvColumn`, `CsvOptions`, `ZipEntry`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | None; downloads need a browser DOM                                                                                       |
 | `/format`                            | `formatMeasure`, `formatNumber`, `formatPercent`, currency/date/byte/length/area formatters                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | None                                                                                                                     |
+| `/layout`                            | Print layouts: `PAGE_SIZES` (ANSI, Architectural, ISO) and `pagePoints`; a legend, scale bar, north arrow and wrapped text (`legendMarks`, `scaleBarMarks`, `northArrowMarks`, `textMarks`) as marks that `pageSvg` and `pagePdf` draw alike                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | None                                                                                                                     |
 | `/poster`                            | Posters, wallpapers and social images: size presets (`POSTER_SIZE_PRESETS`, `posterPresetsIn`, `nearestPosterPreset`, `printPixels`), frames (`posterFrame`, `POSTER_LAYOUTS`, including the holiday card) and nine title anchors (`titleAnchor`), typography (`POSTER_FONTS`, `fillTrackedText`, `fitTrackedText`, `formatPosterCoordinates`), `paintPoster`; the exploded layer stack (`layerStackPlacements` for stack, cascade and unfold, `layerStackCss`, `fitLayerStack`, `paintLayerStack`); marks over the map (`paintMarker`, `paintRoute`, `paintOrnament`, `paintMoonPhase`); time-of-day light and weather (`atmosphereLight`, `paintAtmosphere`, `paintWeather`, `seasonalWeather`)                                                                                                                                                                                                                                                                                                | None; painting needs a 2D canvas                                                                                         |
 | `/patterns`                          | Organic hatch fields (`organicHatchStrokes`, `organicHatchTileStrokes`, `organicHatchSvgGroup`; the hatch that grows with a zoom, `growingHatchTile`; patch style `patchHatchStrokes`, `patchHatchTileStrokes`, `patchHatchSvgGroup`), saved recipes (`OrganicHatchRecipe`, `parseOrganicHatchRecipe`, `recipeStrokes`, `ORGANIC_HATCH_PRESETS`), clipped SVG layers (`organicHatchSvgLayer`) and RGBA tiles or chunks (`organicHatchTile`, `organicHatchChunk`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | None                                                                                                                     |
 | `/radar`                             | Weather radar, DOM-free: `.pal` colour tables (`parseColourTable`, `colourAt`, `sampleColourTable`), `bunzip2`, NEXRAD Level 3 (`readLevel3`, `level3Value`, `LEVEL3_PRODUCTS`, bucket keys), sweeps on Web Mercator (`rasterizeSweep`, `sweepBox`, `boxCorners`, `colourCodes`), code colours (`codeColours`, `tableCodeColours`, `defaultRadarTable`, `hydrometeorColours`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                     |
@@ -266,6 +267,54 @@ const { features, unreadable } = await gdb.read('Blocks', { fields: ['NAME'], bo
 Check `unreadable`: those features are returned without a shape. Tables the geodatabase does not list itself (a
 network dataset's or a raster's internal ones) are not shown. Layers compressed in ArcGIS Pro (`.cdf`) must be
 uncompressed there first; `UnsupportedGeodatabase` says so. Dates have no time zone, as stored.
+
+Fields of a File Geodatabase also carry what the file says about them: `alias`, `length`, the type as `stored`
+(a short integer from a long one) and `domain`, the descriptions of its coded values.
+
+### Text files and Excel tables
+
+`/table-files` reads tables without shapes: text split by commas, tabs, semicolons or bars, and `.xlsx` or `.xlsm`
+workbooks. The first row names the fields, as a geodatabase would (`2010 pop` becomes `F2010_pop`, with the
+heading kept as `alias`).
+
+```ts
+import { decodeText, openWorkbook, readTextTable } from '@pgmaps/geo-toolkit/table-files'
+
+const { fields, rows } = readTextTable(decodeText(new Uint8Array(await file.arrayBuffer())))
+const workbook = await openWorkbook(file)
+const sheet = await workbook.read(workbook.sheets[0])
+```
+
+Every value counts towards a field's type. Numbers with leading zeros or over 16 digits stay text, and so do dates
+written with slashes when the day and the month cannot be told apart. In a workbook, mixed columns are text and
+formulas give the values Excel saved. `coordinateFields(fields)` suggests which fields hold x, y and z.
+
+### Coordinate systems
+
+`coordinateSystem(epsgOrWkt)` from `/coordinate-systems` turns coordinates into and out of longitude and latitude,
+for the codes in `knownSystems` or the `wkt` of a layer. It makes no datum shift that needs a grid file.
+`mapPositions(geometry, project)` moves a whole shape.
+
+## Joins, statistics and sizes in tables
+
+All from `/analysis`, on plain rows:
+
+```ts
+import { geometryAttribute, matchTables, pointsFromTable, summaryStatistics } from '@pgmaps/geo-toolkit/analysis'
+
+const { records, matched } = matchTables({ rows: blocks, field: 'ZONE' }, { rows: zones, field: 'CODE' })
+const { names, rows } = summaryStatistics(blocks, { cases: ['ZONE'], fields: [{ field: 'HA', statistic: 'SUM' }] })
+const hectares = geometryAttribute(shape, 'AREA_GEODESIC', { system: coordinateSystem(3005)!, unit: 'Hectares' })
+const { features, empty, outside } = pointsFromTable(rows, { x: 'LONGITUDE', y: 'LATITUDE', system: coordinateSystem(4326)! })
+```
+
+- `matchTables` pairs rows as Add Join does: the first match whatever its capitals, or with `many` one record for
+  each match, capitals counting. `transferFields` is Join Field, and `validateJoin` says what a join would do.
+- `summaryStatistics` is Summary Statistics. Standard deviation and variance are those of a sample.
+- `geometryAttribute` gives any of `geometryProperties` (ArcGIS's Calculate Geometry Attributes) in `lengthUnits`
+  or `surfaceUnits`. `planarRefusal` says why a planar size is refused in degrees and on Web Mercator.
+- `pointsFromTable` is XY Table To Point. Rows without coordinates stay, without a shape; longitudes or latitudes
+  beyond 400 degrees are left out.
 
 ## Running QGIS plugins
 
@@ -668,6 +717,25 @@ Palette ranges never crop the numeric domain.
 Categorical data can use explicit color registries and `colorForKey` for stable
 fallback colors. Generic numeric classification should not be used to invent
 new category thresholds.
+
+### Classes by upper value
+
+Desktop GIS lists a class by its upper value, inclusive, which is the opposite of
+the palette scale's boundaries. For such a class list, `/scales` has:
+
+- `upperClassBreaks(values, { method, classes, interval, deviations })`: ascending
+  upper values, the last one the maximum. `method` is `natural-breaks` (the same
+  Jenks partition as `naturalBreaks`), `quantile`, `equal-interval`,
+  `defined-interval` (classes end on multiples of `interval`), `geometric-interval`
+  (widths in a geometric series that may turn once, evening out the counts; zero
+  and negative values are fine) or `standard-deviation` (`deviations` wide, the
+  middle class straddling the mean, to three deviations either side). Missing
+  values are ignored; tied values can leave fewer classes than asked for.
+- `upperClassOf(value, upper)`: the class a value falls in, or `-1` for a missing
+  value and one past the last upper value.
+- `normalizeColumn(values, normalization)`: `{ by: 'values', divisors }`,
+  `{ by: 'percent-of-total' }` or `{ by: 'log' }` (base 10). What has no answer is
+  `null`, never zero.
 
 ### Proportional symbols and joins
 
@@ -1337,6 +1405,30 @@ it uses: it adds the image, re-adds it after `styleimagemissing` and removes it
 when the last layer releases it. Change the image's id whenever its pixels
 change.
 
+## Print layouts
+
+`/layout` draws a page of map frames and map surrounds. Everything is in points from the top left corner of the page.
+Each builder returns `Mark`s for a box of its own, and `placeMarks` puts them on the page:
+
+```ts
+import { legendMarks, pagePdf, pagePoints, PAGE_SIZES, placeMarks, scaleBarMarks } from '@pgmaps/geo-toolkit/layout'
+
+const page = pagePoints(PAGE_SIZES[0], true) // Letter, landscape
+const marks = [
+  { type: 'image' as const, x: 36, y: 36, width: 540, height: 540, jpeg, pixelWidth: 2250, pixelHeight: 2250 },
+  ...placeMarks(legendMarks({ width: 180, height: 300 }, items, { title: 'Legend' }).marks, 594, 36),
+  ...placeMarks(scaleBarMarks({ width: 180, height: 30 }, { scale: 50_000 }).marks, 594, 546),
+]
+const file = pagePdf(page, marks, { title: 'Study area' })
+```
+
+- `pageSvg` and `pagePdf` take the same marks, so what is on the screen is what is printed. Text is measured with
+  Helvetica's own widths (`textWidth`), without a browser.
+- A PDF has real lines and letters, and a map frame as the JPEG it is given. Its built-in fonts cover Western European
+  languages; `pdfCanWrite` says when a page has other letters, and then the host draws the SVG into one picture.
+- `scaleBarMarks` takes the widest round division that fits. `legendMarks` goes on in the next column when one is full
+  and makes the letters smaller until everything fits; `size` in its answer is what it came to.
+
 ## Exports and display formatting
 
 `/export` serializes tables and saves files. `toCsv(columns, rows, options)`
@@ -1655,6 +1747,39 @@ one label, such as a value badge whose text follows its class colour.
 ```
 
 See the independent consumer's `/dashboard` route for a working example.
+
+### Labels and markers drawn by the map
+
+`MapSymbolLayer` from `/map` draws text and marker images from GeoJSON in WebGL, for a
+map whose style has glyphs: hundreds of labels, labels along lines, and collisions
+against each other. `text` is a literal or an expression (`['get', 'label']`; line
+breaks are kept), `font` a glyph stack of the style, and `placement` `point`, `line`
+(repeated every `spacing` pixels) or `line-center`. A point's label takes one
+`textAnchor` with a `textOffset`, or tries the sides in `textVariableAnchor` in turn
+at `textRadialOffset`. `icon` names one of `images` (`MapStyleImage`s). It is
+click-through: pair icons with a `MapCircleLayer` to pick them.
+
+A polygon label needs a point: `interiorPoint(geometry)` from `/calculations` is the
+place inside farthest from the outline, holes respected, and `longestAxis(geometry)`
+the direction the polygon lies in, for text along it (`textRotate` is clockwise, so
+negate it). `roomAround(geometry, point, angle)` says how long a label can be there, along
+and across. All are planar: pass projected or locally scaled coordinates where the angle
+matters.
+
+`heatPeak(points, radius)` from `/map` is the highest density a `MapHeatmapLayer` of these
+points reaches, from their places in pixels: an intensity of `1 / heatPeak(…)` gives the
+densest spot the ramp's last colour, for all points or only those in view.
+
+```tsx
+<MapSymbolLayer
+  data={anchors}
+  text={['get', 'label']}
+  font={['Noto Sans Regular']}
+  haloColor="#fff"
+  haloWidth={1.3}
+  minZoom={9}
+/>
+```
 
 ## Clicks, draw order and host-painted rasters
 
@@ -2348,14 +2473,14 @@ Lab), `customRampColorAt`, `customRampCss`, `parseCustomRamp`,
 `/scales` exports `COLOR_RAMPS` (20 ramps read from d3's schemes, each `{ id,
 label, kind, colors }` with nine anchors low to high), `colorRamp(id)`,
 `colorRampCss(colors, reverse)` and `COLOR_RAMP_KIND_LABELS`. Ramp ids are
-saved in styles: rename a label, never an id.
+saved in styles: rename a label, never an id. `COLOR_SETS` and `colorSet(id)` are
+ColorBrewer's eight sets for categories.
 
 `resolvePaletteScale` classes by `equal-interval`, `quantile`, `natural-breaks`,
 `standard-deviation`, `geometric-interval` or `manual`. `naturalBreaks`,
 `standardDeviationBreaks` and `geometricBreaks` (`/scales`) take observations
 sorted ascending and return interior boundaries. Natural breaks is Fisher–Jenks
-on every observation (a sample past `NATURAL_BREAKS_MAX_VALUES` is thinned
-evenly) and may end on the maximum; a geometric scale needs a positive minimum
+on every observation, however many, and may end on the maximum; a geometric scale needs a positive minimum
 and falls back to equal intervals without one.
 
 `/scales` exports the colour spaces the picker is drawn in: `hexToOkhsv`,

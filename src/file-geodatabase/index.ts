@@ -7,19 +7,29 @@
  * Bézier curves, ellipses) become short straight segments no farther from the curve than `deviation`.
  */
 import type { Feature } from 'geojson'
+import { codedDomain, domainsOf, type CodedDomain } from './domains.js'
 import { type ByteSource, DamagedGeodatabase } from './bytes.js'
 import { type Box, readShape } from './geometry.js'
 import { type Field, type FieldType, Table, type TableGeometry } from './table.js'
 
 export { blobSource, type ByteSource, DamagedGeodatabase } from './bytes.js'
 export { UnsupportedShape } from './geometry.js'
+export type { CodedDomain } from './domains.js'
 export type { FieldType } from './table.js'
 
 export class UnsupportedGeodatabase extends Error {
   override name = 'UnsupportedGeodatabase'
 }
 
-export type GeodatabaseField = { name: string; alias: string; type: FieldType }
+export type GeodatabaseField = {
+  name: string
+  alias: string
+  type: FieldType
+  /** The most characters a text field takes. */
+  length?: number
+  /** The values its domain allows, with the description of each; only a domain of coded values has them. */
+  domain?: CodedDomain
+}
 export type GeodatabaseLayer = {
   name: string
   /** Null for a table without shapes. */
@@ -62,6 +72,7 @@ type Listed = { name: string; number: number; definition: string | null }
 const SPATIAL = '{70737809-852C-4A03-9E22-2CECEA5B9BFA}'
 const PLAIN = '{CD06BC3B-789D-4C51-AAFA-A467912B8965}'
 const RASTER = '{5ED667A3-9CA9-44A2-8029-D95BF23704B9}'
+const CODED = '{8C368B12-A12E-4C7E-9638-C9C64E69E98F}'
 const fileName = (number: number) => `a${number.toString(16).padStart(8, '0')}`
 
 // Esri's own codes for systems that EPSG numbers too.
@@ -88,6 +99,7 @@ export class FileGeodatabase {
   private tables = new Map<string, Promise<Table>>()
   private listed: Promise<Listed[]> | null = null
   private rasters: string[] = []
+  private domains = new Map<string, CodedDomain>()
 
   /** `files` are the geodatabase folder's files by name, without the folder. */
   constructor(private files: Map<string, ByteSource | (() => Promise<ByteSource>)>) {
@@ -138,6 +150,10 @@ export class FileGeodatabase {
         for (const { row } of rows) {
           const item = table.values(row, (f) => ['Type', 'Name', 'Definition'].includes(f.name))
           if (item?.Type === RASTER) this.rasters.push(String(item.Name))
+          if (item?.Type === CODED) {
+            const domain = codedDomain(String(item.Definition ?? ''))
+            if (domain) this.domains.set(domain.name, domain)
+          }
           if (item?.Type !== SPATIAL && item?.Type !== PLAIN) continue
           const number = numbers.get(String(item.Name))
           if (number) listed.push({ name: String(item.Name), number, definition: item.Definition as string | null })
@@ -170,11 +186,17 @@ export class FileGeodatabase {
   async layer(name: string): Promise<GeodatabaseLayer> {
     const { number, definition } = await this.find(name)
     const { fields, geometry, rowCount } = await this.table(number)
+    const domains = domainsOf(definition ?? '')
     return {
       name,
       geometry: geometry?.kind ?? null,
       featureCount: rowCount,
-      fields: fields.filter((f) => f.type !== 'objectid' && f.type !== 'geometry').map(({ name, alias, type }) => ({ name, alias, type })), // prettier-ignore
+      fields: fields
+        .filter((f) => f.type !== 'objectid' && f.type !== 'geometry')
+        .map(({ name, alias, type, length }) => {
+          const domain = this.domains.get(domains.get(name) ?? '')
+          return { name, alias, type, ...(length && { length }), ...(domain && { domain }) }
+        }),
       wkid: geometry && wkidOf(definition, geometry.wkt),
       wkt: geometry?.wkt ?? null,
       hasZ: geometry?.hasZ ?? false,

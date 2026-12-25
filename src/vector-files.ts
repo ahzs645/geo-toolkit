@@ -9,6 +9,7 @@
  * Each mount replaces the last, so every input is mounted together and re-mounted when the set changes
  * (or after an export used the mount for its own files).
  */
+import type { CodedDomain, FieldType } from './file-geodatabase/index.js'
 import { listGeodatabase, listGeodatabaseRasters, readGeodatabase } from './file-geodatabase/layers.js'
 import type { PickedFile } from './ui/picked-files.js'
 import { zipEntryNames } from './zip-entries.js'
@@ -47,7 +48,19 @@ export type DetectedDataset = {
   files: SourceFile[]
 }
 
-export type LayerField = { name: string; type: string }
+/** `type` is GDAL's name for it. A File Geodatabase also gives what follows. */
+export type LayerField = {
+  name: string
+  type: string
+  /** What the field is shown as, where that is not its name. */
+  alias?: string
+  /** The most characters a text field takes. */
+  length?: number
+  /** The geodatabase's own type, which tells a short integer from a long one and a date from a date and time. */
+  stored?: FieldType
+  /** The values its domain allows, with their descriptions. */
+  domain?: CodedDomain
+}
 
 /** Points 0, lines 1, polygons 2, single and multi alike. */
 export type LayerKind = { dimension: 0 | 1 | 2; featureCount: number }
@@ -64,6 +77,8 @@ export type LayerInfo = {
   fields: LayerField[]
   crs: string | null
   epsg: number | null
+  /** The full description of the coordinate system, which `coordinateSystem` from `/coordinate-systems` takes. */
+  wkt: string | null
 }
 
 const SHAPEFILE_PARTS = new Set(['shp', 'shx', 'dbf', 'prj', 'cpg', 'qix'])
@@ -390,6 +405,7 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
         fields: layer.fields.map((field) => ({ name: field.name, type: field.type })),
         crs: crs?.projjson?.name ?? (crs?.wkt ? 'Custom CRS' : null),
         epsg: crs?.projjson?.id?.code ?? null,
+        wkt: crs?.wkt ?? null,
       }
     })
   }
