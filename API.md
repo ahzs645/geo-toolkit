@@ -13,7 +13,7 @@ not a promise that every historical module is stable.
 
 | Entry point                          | Supported capability                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Additional runtime peers                                                                                                 |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `/editing`                           | Planar polygon editing, validation, line buffers, vertex operations, sketch completion and undo history                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | None                                                                                                                     |
+| `/editing`                           | Planar polygon editing, validation, line buffers, vertex operations, reshape, split, merge and snap, sketch completion and undo history                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | None                                                                                                                     |
 | `/analysis`                          | Layer overlays that keep attributes (`clipLayer`, `intersectLayers`, `eraseLayer`, `identityLayers`, `unionLayers`, `updateLayer`, `dissolveLayer`); [buffers, summaries and selection by location](#buffers-summaries-and-selection-by-location) (`bufferLayer`, `summarizeWithin`, `relate`, `sizeOf`, unit tables); cruise plot layouts (`cruiseGrid`, `cruiseLine`); neighbouring polygons (`buildQueenContiguity`, `weightsForValues`); grid operations (`slopePercent`, `burnPolygon`, `burnLine`, `distanceToMarked`, `costDistance`, `inverseDistance`, `focal3`, `labelPatches`); contours (`gridContours` for printed sheets, `contourLines` as features at exactly the interval asked for, `contourPolygons` for the areas between them); surface grids and water flow (`fillDepressions`, `conditionDrainageSurface`, `flowDirections`, `flowAccumulation`, `extractStreams`, `routeSurface`)                                                                                        |
 | `/vector-files`, `/bc-albers`        | `createVectorFiles(loadGdal)`: list and read the layers of File Geodatabases, shapefiles, GeoPackages, GeoJSON, KML and zips of them, and write a File Geodatabase; `detectDatasets`, `expandZips`; `lngLatToAlbers`, `albersToLngLat`, `trueNorthAt`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | GDAL as WebAssembly, supplied by the application (gdal3.js); not downloaded to read most File Geodatabases               |
 | `/file-geodatabase`                  | `FileGeodatabase` (`layerNames`, `rasterNames`, `layer`, `read` with fields, boxes, heights, curve deviation, progress and an abort signal), `blobSource`, `DamagedGeodatabase`, `UnsupportedGeodatabase`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | None                                                                                                                     |
@@ -243,6 +243,14 @@ const blocks = await gis.readLayer(datasets, datasets[0], layers[0].name, { fiel
 Layers come back in BC Albers metres (`targetEpsg` for another system), ready for the overlays above, without
 their heights; true curves become short straight segments.
 
+A GeoJSON or KML layer can mix points, lines and polygons. `LayerInfo.kinds` then says how many of each it holds;
+polygons and multipolygons together are one kind, and `geometryType` says so. Read a truly mixed layer one kind at a
+time with `readLayer(…, { fields: [], dimension: 2 })`. `listRasters(dataset)` names the rasters of a File Geodatabase,
+which are not read.
+
+`LayerInfo.extent` is the extent the file gives for the layer in the layer's own coordinates: enough to choose
+`targetEpsg` by before reading it.
+
 File Geodatabases are read by the toolkit's own reader, so `load` is not called for them unless the layer needs
 something it leaves to GDAL: a change of datum (it knows NAD83 and WGS84 in degrees, UTM, BC Albers and web
 Mercator), a 3D surface, or a shape it cannot decode. Other formats and `writeGeodatabase` always use GDAL.
@@ -259,7 +267,7 @@ const { wkid, featureCount } = await gdb.layer('Blocks')
 const { features, unreadable } = await gdb.read('Blocks', { fields: ['NAME'], boxes: [box], heights: true })
 ```
 
-`gdb.rasterNames()`, and `gis.listRasters(dataset)` for a dataset, name the rasters that are left out of the layers.
+`gdb.rasterNames()` names the rasters, mosaics and raster catalogues that are left out of the layers.
 Check `unreadable`: those features are returned without a shape. Tables the geodatabase does not list itself (a
 network dataset's or a raster's internal ones) are not shown. Layers compressed in ArcGIS Pro (`.cdf`) must be
 uncompressed there first; `UnsupportedGeodatabase` says so. Dates have no time zone, as stored.
@@ -507,6 +515,9 @@ if (record.access === 'open') {
   who can sign in to it.
 - `loadLayer` reads 1,000 features at a time up to `maxFeatures` (5,000) and says when there were more. A longitude and
   latitude box is widened to the BC Albers box around it, because DataBC's WFS does not finish the other kind.
+- A WFS is never asked to sort: DataBC's times out on a large table such as the forest inventory (VRI), even for a small
+  box. What does not fit one answer is read by dividing the box, so a read that stops at `maxFeatures` holds the
+  features of part of the area rather than some from all over it.
 - Features are told apart by `OBJECTID`: the ids DataBC's WFS writes change with every request. A layer without one is
   read in a single page. An answer in another coordinate system, or lying elsewhere, is an error.
 - DataBC's servers let a page read them by its `Referer`. The requests here send the page's origin even when the page's
@@ -3516,3 +3527,20 @@ polygons. `splitSurface(mask, lines)` requires a real split. `checkCoverage(peer
 reports invalid input and positive-area peer overlaps, plus gaps and spill when given a parent.
 The optional tolerance applies to each reported area in squared input units and defaults to zero.
 It does not modify geometry. Exceptions during overlay mean coverage is unknown and must be surfaced.
+
+### Shapes for editing tools
+
+These work in the units of the coordinates they are given: use one planar coordinate system for a feature, its
+neighbours and the sketch. They throw an `Error` whose message can be shown when a sketch does not fit.
+
+- `reshapeGeometry(geometry, sketch)` gives a line or an area the course of the sketch between the first and the last
+  place where they meet. An area gains what the sketch closes outside it; cut in two, it keeps the larger piece.
+- `splitPath(path, cutter)` cuts a line where a cutter meets it. `splitSurface` does the same for areas; give
+  it `pastEnds(cutter)` when the cutter's ends were snapped to an edge, which they miss by the last digit.
+- `completePolygon(sketch, neighbours)` makes the polygon between a sketch and the areas it starts and ends on, with
+  their exact edges.
+- `mergeGeometries(geometries)` makes one geometry of several of a kind.
+- `moveGeometry`, `rotateGeometry` (counter-clockwise), `scaleGeometry`, `mapPositions`, `centreOf` and `containsPoint(area, point)`.
+- `rectangleSketch(a, b, through)` and `circleSketch(centre, edge, sides?)` give the corners for `finishSketch`.
+- `findSnap(point, geometries, project, { pixels, kinds })` finds the nearest point, endpoint, vertex, intersection or
+  edge in reach on the screen, and prefers a corner to the edge beside it. It returns the exact coordinate, its kind and which geometry it is on.

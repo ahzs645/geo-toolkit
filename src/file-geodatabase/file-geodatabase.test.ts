@@ -135,6 +135,7 @@ const square = (x: number, y: number, size: number): Ring => [
 const hole = (ring: Ring): Ring => [...ring].reverse()
 
 const POLYGONS = '{70737809-852C-4A03-9E22-2CECEA5B9BFA}'
+const RASTER = '{5ED667A3-9CA9-44A2-8029-D95BF23704B9}'
 const guidBytes = (guid: string) => {
   const h = guid.replace(/[{}-]/g, '').match(/../g)!.map((v) => parseInt(v, 16)) // prettier-ignore
   return bytes().u8(h[3], h[2], h[1], h[0], h[5], h[4], h[7], h[6], ...h.slice(8))
@@ -143,10 +144,9 @@ const guidBytes = (guid: string) => {
 const CODED = '{8C368B12-A12E-4C7E-9638-C9C64E69E98F}'
 const LAYER_XML = `<DEFeatureClassInfo><GPFieldInfoExs xsi:type='x'><GPFieldInfoEx xsi:type='x'><Name>Name</Name><FieldType>esriFieldTypeString</FieldType></GPFieldInfoEx>
   <GPFieldInfoEx xsi:type='x'><Name>Ha</Name><DomainName>Sizes</DomainName></GPFieldInfoEx></GPFieldInfoExs><SpatialReference><WKID>102190</WKID></SpatialReference></DEFeatureClassInfo>`
-const DOMAIN_XML = `<GPCodedValueDomain2 xsi:type='x'><DomainName>Sizes</DomainName><FieldType>esriFieldTypeDouble</FieldType><CodedValues>
+const DOMAIN_XML = `<typens:GPCodedValueDomain2 xsi:type='x'><DomainName>Sizes</DomainName><FieldType>esriFieldTypeDouble</FieldType><CodedValues>
   <CodedValue xsi:type='x'><Name>Under &lt; 1</Name><Code xsi:type='xs:double'>0.96</Code></CodedValue>
-  <CodedValue xsi:type='x'><Name>Big</Name><Code xsi:type="xs:string">B</Code></CodedValue></CodedValues></GPCodedValueDomain2>`
-const RASTER = '{5ED667A3-9CA9-44A2-8029-D95BF23704B9}'
+  <CodedValue xsi:type='x'><Name>Big</Name><Code xsi:type="xs:string">B</Code></CodedValue></CodedValues></typens:GPCodedValueDomain2>`
 function geodatabase(layer: ReturnType<typeof table>, blocks = POLYGONS) {
   const names = ['GDB_SystemCatalog', 'GDB_Items', 'Blocks']
   const catalog = table(0, [objectId(), text('Name')], names.map((n, i) => ({ id: i + 1, body: bytes().u8(0).text(n) }))) // prettier-ignore
@@ -155,6 +155,7 @@ function geodatabase(layer: ReturnType<typeof table>, blocks = POLYGONS) {
     { id: 1, body: bytes().u8(0).bytes(guidBytes(blocks)).text('Blocks').text(LAYER_XML) },
     { id: 3, body: bytes().u8(0).bytes(guidBytes(CODED)).text('Sizes').text(DOMAIN_XML) },
     { id: 2, body: bytes().u8(0).bytes(guidBytes(POLYGONS)).text('Gone').text('') },
+    { id: 4, body: bytes().u8(0).bytes(guidBytes(RASTER)).text('Slope').text('') },
   ]) // prettier-ignore
   const files = new Map<string, Blob>()
   ;[catalog, items, layer].forEach(({ data, index }, i) => {
@@ -196,6 +197,7 @@ describe('reading a File Geodatabase', () => {
   it('lists the layers it holds, without those whose files are gone', async () => {
     const gdb = open(plain())
     expect(await gdb.layerNames()).toEqual(['Blocks'])
+    expect(await gdb.rasterNames()).toEqual(['Slope'])
     const layer = await gdb.layer('Blocks')
     expect([layer.geometry, layer.wkid, layer.hasZ]).toEqual(['polygon', 3005, false])
     expect(layer.fields.map((f) => [f.name, f.type])).toEqual([
@@ -206,13 +208,15 @@ describe('reading a File Geodatabase', () => {
   it('names the rasters it holds and does not list them as layers', async () => {
     const files = geodatabase(table(4, FIELDS, [{ id: 1, body: row(polygon([square(0, 0, 1)]), 'cell', 1) }]), RASTER)
     const gdb = open(files)
-    expect([await gdb.layerNames(), await gdb.rasterNames()]).toEqual([[], ['Blocks']])
-    expect(await open(plain()).rasterNames()).toEqual([])
+    expect([await gdb.layerNames(), await gdb.rasterNames()]).toEqual([[], ['Blocks', 'Slope']])
     const picked = [...files].map(([name, blob]) => ({ path: 'dem.gdb/' + name, file: new File([blob], name) }))
     const [dataset] = detectDatasets(picked, 'r')
     // GDAL is not asked: the answer is that there are rasters only.
     const gis = createVectorFiles(() => Promise.reject(new Error('GDAL was loaded')))
-    expect([await gis.listLayers([dataset], dataset), await gis.listRasters(dataset)]).toEqual([[], ['Blocks']])
+    expect([await gis.listLayers([dataset], dataset), await gis.listRasters(dataset)]).toEqual([
+      [],
+      ['Blocks', 'Slope'],
+    ])
   })
 
   it('gives aliases, lengths and the descriptions of coded values', async () => {
@@ -287,6 +291,23 @@ describe('polygons from rings', () => {
     const rings = [square(0, 0, 100), square(200, 0, 10), hole(square(10, 10, 5)), square(11, 11, 1)].map(at)
     expect(polygonsFromRings(rings).map((p) => p.length)).toEqual([2, 1, 1])
   })
+  it('finds the holes of a ring with very many points', () => {
+    // A comb of 1,000 teeth: a hole in every tooth, and an area in every gap between two.
+    const teeth = 1000
+    const comb: Ring = [[0, 0]]
+    for (let i = 0; i < teeth; i++) comb.push([i * 10, 10], [i * 10, 100], [i * 10 + 6, 100], [i * 10 + 6, 10])
+    comb.push([teeth * 10, 0], [0, 0])
+    const holes = Array.from({ length: teeth }, (_, i) => hole(square(i * 10 + 1, 50, 2)))
+    const islands = Array.from({ length: teeth - 1 }, (_, i) => square(i * 10 + 7, 50, 2))
+    const polygons = polygonsFromRings([...holes, comb, ...islands].map(at))
+    expect(polygons.map((p) => p.length)).toEqual([teeth + 1, ...islands.map(() => 1)])
+    // Holes of those areas go to them, not to the comb, whose bounds hold them too.
+    const small = islands.map(([[x, y]]) => hole(square(x + 0.5, y + 0.5, 1)))
+    expect(polygonsFromRings([comb, ...small, ...islands].map(at)).map((p) => p.length)).toEqual([
+      1,
+      ...islands.map(() => 2),
+    ])
+  })
   it('goes by nesting when every ring runs the same way', () => {
     for (const turn of [(r: Ring) => r, hole]) {
       const rings = [square(10, 10, 5), square(0, 0, 100), square(11, 11, 1)].map((r) => at(turn(r)))
@@ -312,8 +333,9 @@ describe('through vector-files', () => {
   it('reads a zipped geodatabase without downloading GDAL', async () => {
     const all = await zipped(plain())
     expect(await noGdal.listLayers(all, all[0])).toMatchObject([
-      { name: 'Blocks', geometryType: 'MultiPolygon', epsg: 3005, crs: 'NAD83 / BC Albers' },
+      { name: 'Blocks', geometryType: 'MultiPolygon', epsg: 3005, crs: 'NAD83 / BC Albers', extent: expect.any(Array) },
     ])
+    expect(await noGdal.listRasters(all[0])).toEqual(['Slope'])
     const read = await noGdal.readLayer(all, all[0], 'Blocks', { fields: ['name'], targetEpsg: 4326 })
     const [lng, lat] = (read.features[0].geometry as MultiPolygon).coordinates[0][0][0]
     const expected = albersToLngLat(X, Y)

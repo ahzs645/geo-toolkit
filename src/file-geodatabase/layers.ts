@@ -71,15 +71,15 @@ export function listGeodatabase(dataset: DetectedDataset): Promise<LayerInfo[] |
           crs: layer.geometry && nameOf(layer.wkid, layer.wkt),
           epsg: layer.wkid,
           wkt: layer.wkt,
+          ...(layer.extent && { extent: layer.extent }),
         }
       }),
     )
   })
 }
 
-/** The rasters of a geodatabase, which are not among its layers. */
-export const listGeodatabaseRasters = async (dataset: DetectedDataset): Promise<string[]> =>
-  (await orGdal(async () => (await geodatabase(dataset)).rasterNames())) ?? []
+export const listGeodatabaseRasters = (dataset: DetectedDataset): Promise<string[] | null> =>
+  orGdal(async () => (await geodatabase(dataset)).rasterNames())
 
 /** Moves every vertex in place and rounds it. */
 function place(coordinates: unknown[], project: Project | null, unit: number) {
