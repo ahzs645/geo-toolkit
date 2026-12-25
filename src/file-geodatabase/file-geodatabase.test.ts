@@ -143,9 +143,9 @@ const guidBytes = (guid: string) => {
 const CODED = '{8C368B12-A12E-4C7E-9638-C9C64E69E98F}'
 const LAYER_XML = `<DEFeatureClassInfo><GPFieldInfoExs xsi:type='x'><GPFieldInfoEx xsi:type='x'><Name>Name</Name><FieldType>esriFieldTypeString</FieldType></GPFieldInfoEx>
   <GPFieldInfoEx xsi:type='x'><Name>Ha</Name><DomainName>Sizes</DomainName></GPFieldInfoEx></GPFieldInfoExs><SpatialReference><WKID>102190</WKID></SpatialReference></DEFeatureClassInfo>`
-const DOMAIN_XML = `<GPCodedValueDomain2 xsi:type='x'><DomainName>Sizes</DomainName><FieldType>esriFieldTypeDouble</FieldType><CodedValues>
+const DOMAIN_XML = `<typens:GPCodedValueDomain2 xsi:type='x'><DomainName>Sizes</DomainName><FieldType>esriFieldTypeDouble</FieldType><CodedValues>
   <CodedValue xsi:type='x'><Name>Under &lt; 1</Name><Code xsi:type='xs:double'>0.96</Code></CodedValue>
-  <CodedValue xsi:type='x'><Name>Big</Name><Code xsi:type="xs:string">B</Code></CodedValue></CodedValues></GPCodedValueDomain2>`
+  <CodedValue xsi:type='x'><Name>Big</Name><Code xsi:type="xs:string">B</Code></CodedValue></CodedValues></typens:GPCodedValueDomain2>`
 function geodatabase(layer: ReturnType<typeof table>) {
   const names = ['GDB_SystemCatalog', 'GDB_Items', 'Blocks']
   const catalog = table(0, [objectId(), text('Name')], names.map((n, i) => ({ id: i + 1, body: bytes().u8(0).text(n) }))) // prettier-ignore

@@ -152,11 +152,26 @@ function pointIn(face: Polygon): Point {
 }
 const ringsOf = (g: Surface): LineString[] =>
   explode(g).flatMap((p) => p.coordinates.map((coordinates) => ({ type: 'LineString' as const, coordinates })))
+/**
+ * A line that goes a hair past both of its ends. A point that was snapped to an edge lies beside it by the last digit,
+ * so a cutter that ends there would not meet the edge. The points of the line stay where they are.
+ */
+export function pastEnds(path: LineString): LineString {
+  const points = path.coordinates
+  const beyond = (from: Position, end: Position): Position => [
+    end[0] + (end[0] - from[0]) * 1e-7,
+    end[1] + (end[1] - from[1]) * 1e-7,
+  ]
+  return {
+    type: 'LineString',
+    coordinates: [beyond(points[1], points[0]), ...points, beyond(points.at(-2)!, points.at(-1)!)],
+  }
+}
 /** The faces a sketch closes beside some areas: not in them, and not there without the sketch. */
 function closedBy(sketch: LineString, areas: Surface[]) {
   const rings = areas.flatMap(ringsOf)
   const before = buildFaces(rings).filter((face) => outside(face, areas))
-  return buildFaces([sketch, ...rings]).filter((face) => {
+  return buildFaces([pastEnds(sketch), ...rings]).filter((face) => {
     if (!outside(face, areas)) return false
     const at = pointIn(face)
     const whole = before.find((old) => inside(at, old))
@@ -194,7 +209,7 @@ export function reshapeGeometry<T extends Path | Surface>(geometry: T, sketch: L
   }
   let done = false
   const parts = explode(geometry as Surface).map((part): Surface => {
-    const [largest, ...rest] = buildFaces([sketch], part).sort((a, b) => planarArea(b) - planarArea(a))
+    const [largest, ...rest] = buildFaces([pastEnds(sketch)], part).sort((a, b) => planarArea(b) - planarArea(a))
     const gained = closedBy(sketch, [part]).filter((face) => touches(face, largest))
     if (!rest.length && !gained.length) return part
     done = true
@@ -242,6 +257,10 @@ export function mergeGeometries(geometries: Geometry[]): Geometry {
     }
   throw Error('Merge features of one kind.')
 }
+
+/** Whether a place is in an area, or on its edge. */
+export const containsPoint = (area: Surface, point: Coordinate): boolean =>
+  inside({ type: 'Point', coordinates: point }, area)
 
 export const snapKinds = ['point', 'endpoint', 'vertex', 'intersection', 'edge'] as const
 export type SnapKind = (typeof snapKinds)[number]

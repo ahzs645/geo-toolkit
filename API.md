@@ -3536,11 +3536,12 @@ neighbours and the sketch. They throw an `Error` whose message can be shown when
 
 - `reshapeGeometry(geometry, sketch)` gives a line or an area the course of the sketch between the first and the last
   place where they meet. An area gains what the sketch closes outside it; cut in two, it keeps the larger piece.
-- `splitPath(path, cutter)` cuts a line where a cutter meets it. `splitSurface` does the same for areas.
+- `splitPath(path, cutter)` cuts a line where a cutter meets it. `splitSurface` does the same for areas; give
+  it `pastEnds(cutter)` when the cutter's ends were snapped to an edge, which they miss by the last digit.
 - `completePolygon(sketch, neighbours)` makes the polygon between a sketch and the areas it starts and ends on, with
   their exact edges.
 - `mergeGeometries(geometries)` makes one geometry of several of a kind.
-- `moveGeometry`, `rotateGeometry` (counter-clockwise), `scaleGeometry`, `mapPositions` and `centreOf`.
+- `moveGeometry`, `rotateGeometry` (counter-clockwise), `scaleGeometry`, `mapPositions`, `centreOf` and `containsPoint(area, point)`.
 - `rectangleSketch(a, b, through)` and `circleSketch(centre, edge, sides?)` give the corners for `finishSketch`.
 - `findSnap(point, geometries, project, { pixels, kinds })` finds the nearest point, endpoint, vertex, intersection or
   edge in reach on the screen, and prefers a corner to the edge beside it. It returns the exact coordinate, its kind and which geometry it is on.
