@@ -106,7 +106,10 @@ export function filesOfSource<T extends { path: string }>(source: ProjectSource,
   if (isDatabase) {
     const at = (wanted: string) => files.filter(({ path }) => ('/' + lower(path) + '/').includes('/' + wanted + '/'))
     const exact = files.filter(({ path }) => lower(path) === place || lower(path).startsWith(place + '/'))
-    return exact.length ? exact : at(nameOf(place))
+    const named = exact.length ? exact : at(nameOf(place))
+    // A geodatabase is a folder, which is often passed on zipped.
+    const zipped = new Set([nameOf(place), stem(nameOf(place))].map((name) => name + '.zip'))
+    return named.length ? named : files.filter(({ path }) => zipped.has(lower(nameOf(path))))
   }
   // A shapefile or a raster comes in several files with one name; a grid is a folder.
   const wanted = lower(dataset)

@@ -355,6 +355,8 @@ describe('sources', () => {
     const of = (more: object) =>
       filesOfSource(sourcesOf(gdb('Lakes.shp', more), 'p30').source!, files).map((f) => f.path)
     expect(of({})).toEqual(['Any/Town.gdb/a1'])
+    const zipped = ['Any/Town.gdb.zip', 'Any/Other.zip'].map((path) => ({ path }))
+    expect(filesOfSource(sourcesOf(gdb('Lakes'), 'p30').source!, zipped)).toEqual([zipped[0]])
     expect(of({ workspaceFactory: 'Shapefile', workspaceConnectionString: 'DATABASE=.' })).toEqual(['Any/lakes.shp', 'Any/lakes.shp.xml', 'Any/lakes.dbf']) // prettier-ignore
     expect(of({ workspaceFactory: 'FeatureService', workspaceConnectionString: 'URL=https://x/FeatureServer' })).toEqual([]) // prettier-ignore
   })
