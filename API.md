@@ -328,7 +328,12 @@ network dataset's or a raster's internal ones) are not shown. Layers compressed 
 uncompressed there first; `UnsupportedGeodatabase` says so. Dates have no time zone, as stored.
 
 Fields of a File Geodatabase also carry what the file says about them: `alias`, `length`, the type as `stored`
-(a short integer from a long one) and `domain`, the descriptions of its coded values.
+(a short integer from a long one), `domain`, the descriptions of its coded values, or `range`, the least and the most
+allowed, `default`, what a new feature gets, and `required` where the field may not be empty. The layer itself carries,
+where the geodatabase has them, `alias`, `subtypes` (the field, the default code and each subtype with the domains and
+defaults it has instead of the fields' own), `tracking` (the editor tracking fields) and `rules` (attribute rules with
+their Arcade expressions, which nothing here runs). `domains` lists every domain of the geodatabase, used or not:
+`gdb.domains()` with the reader itself, `LayerInfo.domains` with `/vector-files`.
 
 ### Text files and Excel tables
 

@@ -54,25 +54,30 @@ export function listGeodatabase(dataset: DetectedDataset): Promise<LayerInfo[] |
     const names = await source.layerNames()
     // An empty list is more likely something this reader missed than an empty geodatabase.
     if (!names.length) return (await source.rasterNames()).length ? [] : null
+    const domains = await source.domains()
     return Promise.all(
       names.map(async (name) => {
         const layer = await source.layer(name)
+        const { alias, subtypes, tracking, rules } = layer
         return {
           name,
+          ...(alias && { alias }),
           featureCount: layer.featureCount,
           geometryType: layer.geometry && SHAPES[layer.geometry],
-          fields: layer.fields.map(({ name, alias, type, length, domain }) => ({
-            name,
+          fields: layer.fields.map(({ alias, type, ...field }) => ({
+            ...field,
             type: TYPES[type] ?? 'String',
             stored: type,
-            ...(alias !== name && { alias }),
-            ...(length && { length }),
-            ...(domain && { domain }),
+            ...(alias !== field.name && { alias }),
           })),
           crs: layer.geometry && nameOf(layer.wkid, layer.wkt),
           epsg: layer.wkid,
           wkt: layer.wkt,
           ...(layer.extent && { extent: layer.extent }),
+          ...(subtypes && { subtypes }),
+          ...(tracking && { tracking }),
+          ...(rules && { rules }),
+          ...(domains.length && { domains }),
         }
       }),
     )

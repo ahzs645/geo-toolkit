@@ -9,7 +9,15 @@
  * Each mount replaces the last, so every input is mounted together and re-mounted when the set changes
  * (or after an export used the mount for its own files).
  */
-import type { CodedDomain, FieldType } from './file-geodatabase/index.js'
+import type {
+  AttributeRule,
+  CodedDomain,
+  EditorTracking,
+  FieldType,
+  GeodatabaseDomain,
+  RangeDomain,
+  Subtypes,
+} from './file-geodatabase/index.js'
 import { lineFiles, moveToLines } from './file-geodatabase/lines.js'
 import {
   describeRaster,
@@ -68,6 +76,12 @@ export type LayerField = {
   stored?: FieldType
   /** The values its domain allows, with their descriptions. */
   domain?: CodedDomain
+  /** The least and the most its domain allows, where the domain is a range. */
+  range?: RangeDomain
+  /** What a new feature gets. A subtype can have its own. */
+  default?: string | number
+  /** It may not be left empty. */
+  required?: boolean
 }
 
 /** Points 0, lines 1, polygons 2, single and multi alike. */
@@ -89,6 +103,12 @@ export type LayerInfo = {
   wkt: string | null
   /** The extent the file gives for the layer, in the layer's own coordinates. It can be larger than its features. */
   extent?: LayerBox
+  /** A File Geodatabase also gives these: what the layer is shown as, its design, and all of the geodatabase's domains. */
+  alias?: string
+  subtypes?: Subtypes
+  tracking?: EditorTracking
+  rules?: AttributeRule[]
+  domains?: GeodatabaseDomain[]
 }
 
 const SHAPEFILE_PARTS = new Set(['shp', 'shx', 'dbf', 'prj', 'cpg', 'qix'])
