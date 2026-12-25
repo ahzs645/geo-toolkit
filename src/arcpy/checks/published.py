@@ -179,3 +179,25 @@ class Small:
 def heights_can_be_asked_for():
     r = start('arcpy.env.outputZFlag = "Enabled"\narcpy.management.CopyFeatures("Blocks", "out")', BLOCKS)
     assert r["ok"] and any(level == 1 and "outputZFlag" in text for level, text in r["messages"]), r["messages"]
+
+
+@check
+def a_parameter_the_tool_does_not_have_is_an_error():
+    r = start("print(arcpy.GetParameterAsText(0))\narcpy.GetParameterAsText(1)", params=[{"name": "a", "type": "GPString", "value": "x"}])
+    assert not r["ok"] and "parameter 1, and the tool has 1" in str(r["messages"]), r["messages"]
+
+
+@check
+def the_open_project_has_a_folder_and_a_geodatabase():
+    code = """
+project = arcpy.mp.ArcGISProject("CURRENT")
+arcpy.env.workspace = project.defaultGeodatabase
+print(arcpy.ListFeatureClasses(), os.path.isdir(project.homeFolder))"""
+    assert "['Blocks'] True" in says("import os" + code, BLOCKS)
+
+
+@check
+def lines_split_at_points_whatever_the_xy_tolerance():
+    code = 'arcpy.env.XYTolerance = "1 Meters"\narcpy.management.SplitLineAtPoint("Path", "At", "out", "1 Meters")\nprint([round(l) for l, in arcpy.da.SearchCursor("out", ["SHAPE@LENGTH"])])'
+    at = layer("At", ({"type": "Point", "coordinates": [X + 30, Y + 0.5]}, {}), ({"type": "Point", "coordinates": [X + 60, Y + 5]}, {}))
+    assert "[30, 70]" in says(code, layer("Path", (line((0, 0), (100, 0)), {})), at)

@@ -277,7 +277,7 @@ aprx.save()"""
     assert r["ok"] and [o["name"] for o in r["outputs"]] == ["C"], r["messages"]
     assert [t.split(" was ")[0] for _, t in r["messages"]] == ["arcpy.mp.ArcGISProject" + more for more in ("", ".activeMap.addDataFromPath", ".activeMap.addDataFromPath.transparency", ".save")], r["messages"]
     # What it is asked, the script may work on: its layers, where it lies, whether there is a map.
-    for ask, name in (("for l in shown.listLayers(): pass", ".activeMap.listLayers"), ("print(aprx.defaultGeodatabase)", ".defaultGeodatabase"), ("print(shown)", ".activeMap"), ("if shown: pass", ".activeMap"),
+    for ask, name in (("for l in shown.listLayers(): pass", ".activeMap.listLayers"), ("print(aprx.filePath)", ".filePath"), ("print(shown)", ".activeMap"), ("if shown: pass", ".activeMap"),
                       ("arcpy.management.Dissolve(shown.addDataFromPath('C'), 'D')", ".activeMap.addDataFromPath"), ("shown.definitionQuery = 'A = 1'", ".activeMap.definitionQuery"), ("arcpy.mp.ArcGISProject('C:/a.aprx')", "")):
         r = start(show + "\n" + ask, BLOCKS)
         assert not r["ok"] and any(s == 2 and t.startswith("arcpy.mp.ArcGISProject" + name) for s, t in r["messages"]), (ask, r["messages"])

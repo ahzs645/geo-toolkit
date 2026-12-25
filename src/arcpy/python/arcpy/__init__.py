@@ -536,8 +536,16 @@ def GetParameterInfo(tool_name=None):
     return _state.params
 
 
-def GetParameter(index): return _state.params[index].value if index < len(_state.params) else None
-def GetParameterAsText(index): return (_state.params[index].valueAsText or "") if index < len(_state.params) else ""
+def _parameter(index, how):
+    if index < len(_state.params):
+        return _state.params[index]
+    # As in ArcGIS Pro. A script without any parameters is one that runs by itself, where nothing is no error.
+    if _state.params:
+        raise RuntimeError("Object: Error in getting parameter%s. The script asks for parameter %d, and the tool has %d, counted from 0." % (how, index, len(_state.params)))
+
+
+def GetParameter(index): return getattr(_parameter(index, ""), "value", None)
+def GetParameterAsText(index): return getattr(_parameter(index, " as text"), "valueAsText", None) or ""
 def GetArgumentCount(): return len(_state.params)
 def SetParameter(index, value):
     if index < len(_state.params):

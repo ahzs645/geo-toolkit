@@ -786,7 +786,8 @@ def JoinField(in_data, in_field, join_table, join_field, fields=None, fm_option=
 
 @tool("management.SplitLineAtPoint")
 def SplitLineAtPoint(in_features, point_features, out_feature_class, search_radius=None):
-    ((d, _, a), (e, _, b)), sr = overlay_inputs([in_features, point_features])
+    # The search radius says which points count, so arcpy.env.XYTolerance has no say in that.
+    ((d, _, a), (e, _, b)), sr = overlay_inputs([in_features, point_features], 0)
     if d.shape != "Polyline" or DIMENSION[e.shape]:
         raise ExecuteError("Split Line At Point takes lines and points.")
     r = length_of(search_radius, sr) if search_radius else None
