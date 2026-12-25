@@ -20,11 +20,11 @@ from .state import ExecuteError, env, state
 
 # In arcpy.sa and arcpy.ia.
 SPATIAL = """
-Abs ACos ACosH ASin ASinH Aspect ATan ATan2 ATanH Basin BooleanAnd BooleanNot BooleanOr BooleanXOr Con Cos CosH CostAllocation CostBackLink CostDistance CostPath CreateConstantRaster
-DistanceAccumulation DistanceAllocation Divide EqualTo EucAllocation EucDirection EucDistance EuclideanAllocation EuclideanDirection EuclideanDistance Exp Exp10 Exp2 ExtractByAttributes ExtractByMask
-Fill Float FlowAccumulation FlowDirection FlowDistance FlowLength FocalStatistics GreaterThan GreaterThanEqual HillShade Hillshade Int IsNull LessThan LessThanEqual LineDensity Ln Log10 Log2 Minus Mod
-Negate NotEqual OptimalPathAsRaster Pick Plus Power RasterCalculator Reclassify RoundDown RoundUp SetNull Sin SingleOutputMapAlgebra SinH Slice Slope SnapPourPoint Square SquareRoot StreamLink
-StreamOrder Tan TanH Times TopoToRaster Viewshed Visibility Watershed WeightedOverlay ZonalStatistics
+Abs ACos ACosH Aggregate ASin ASinH Aspect ATan ATan2 ATanH Basin BooleanAnd BooleanNot BooleanOr BooleanXOr BoundaryClean CellStatistics Combine Con Cos CosH CostAllocation CostBackLink CostDistance
+CostPath CreateConstantRaster Curvature DistanceAccumulation DistanceAllocation Divide EqualTo EucAllocation EucDirection EucDistance EuclideanAllocation EuclideanDirection EuclideanDistance Exp Exp10
+Exp2 ExtractByAttributes ExtractByMask Fill Float FlowAccumulation FlowDirection FlowDistance FlowLength FocalStatistics GreaterThan GreaterThanEqual HillShade Hillshade Int IsNull LessThan
+LessThanEqual LineDensity Ln Log10 Log2 Minus Mod Negate NotEqual OptimalPathAsRaster Pick Plus Power RasterCalculator Reclassify RegionGroup RescaleByFunction RoundDown RoundUp SetNull Sin
+SingleOutputMapAlgebra SinH Slice Slope SnapPourPoint Square SquareRoot StreamLink StreamOrder Tan TanH Times TopoToRaster Viewshed Visibility Watershed WeightedOverlay WeightedSum ZonalStatistics
 """.split()
 # Of these, in arcpy.ddd too.
 THREE_D = "Aspect Divide Float Hillshade HillShade Int Minus Plus Reclassify Slice Slope Times TopoToRaster Viewshed Visibility ZonalStatistics".split()
@@ -297,6 +297,13 @@ offer("sa.NbrCircle", NbrCircle)
 offer("sa.NbrAnnulus", NbrAnnulus)
 
 
+def percentile(value):
+    p = 90.0 if blank(value) is None else float(value)
+    if not 0 <= p <= 100:
+        raise ExecuteError("The percentile value has to be from 0 to 100.")
+    return p
+
+
 def neighbourhood(n):
     if isinstance(n, _Nbr):
         return n
@@ -314,19 +321,20 @@ def neighbourhood(n):
 
 
 @gives(1)
-def FocalStatistics(in_raster, neighborhood=None, statistics_type="MEAN", ignore_nodata="DATA", percentile_value=90):
+def FocalStatistics(in_raster, neighborhood=None, statistics_type="MEAN", ignore_nodata="DATA", percentile_value=90, percentile_interpolation_type="AUTO_DETECT"):
     r = ras(in_raster)
     f = analysis([r])
-    how = chosen(statistics_type, "MEAN")
-    if how not in ("MEAN", "SUM", "MINIMUM", "MAXIMUM", "RANGE", "STD", "MEDIAN", "VARIETY"):
+    how, between = chosen(statistics_type, "MEAN"), chosen(percentile_interpolation_type, "AUTO_DETECT")
+    if how not in grids.STATISTICS:
         cannot("FocalStatistics with %s" % how)
-    if how == "VARIETY" and not r.isInteger:
-        raise ExecuteError("ERROR 010157: Variety needs a raster of whole numbers.")
+    if how in ("VARIETY", "MAJORITY", "MINORITY") and not r.isInteger:
+        raise ExecuteError("ERROR 010157: %s needs a raster of whole numbers." % how.capitalize())
+    near = between == "NEAREST" or between == "AUTO_DETECT" and r.isInteger
     foot, at = neighbourhood(neighborhood).cells(f)
     if foot.sum() > 2500:
         cannot("FocalStatistics with a neighbourhood of over 2500 cells")
-    v = grids.focal(masked(sample(r, f), f), foot, at, how, not agreed(ignore_nodata, "DATA", True))
-    return made(masked(v, f), f, r.isInteger and how in ("SUM", "MINIMUM", "MAXIMUM", "RANGE", "VARIETY"))
+    v = grids.focal(masked(sample(r, f), f), foot, at, how, not agreed(ignore_nodata, "DATA", True), percentile(percentile_value), near)
+    return made(masked(v, f), f, r.isInteger and (how in grids.STAYS_WHOLE or how == "PERCENTILE" and near))
 
 
 # --- cutting out
@@ -475,14 +483,14 @@ def FlowDistance(in_stream_raster, in_surface_raster, in_flow_direction_raster=N
 # --- zones
 
 
-def _zones(in_zone_data, zone_field, r):
-    """The cells of each zone by its value, the values of `r` there, their frame and the field of the zones."""
-    zr = ras(in_zone_data, False)
-    groups = {}
+def zones_on(item, field, f):
+    """The cells of each zone on a grid by its value, and the field of the zones. Features may share cells."""
+    zr, groups = ras(item, False), {}
     if zr is not None:
-        f = analysis([r, zr], cell=r if blank(env.cellSize) is None else None)
-        v, z = masked(sample(r, f), f), sample(zr, f)
-        src = zr.field(zone_field)
+        if not zr.isInteger:
+            raise ExecuteError("ERROR 010157: %s holds decimal numbers, and zones and classes are whole ones." % (zr.name or "The raster"))
+        z = sample(zr, f)
+        src = zr.field(str(field))
         tag = {x["Value"]: x[src.name] for x in zr.rows.values()}
         order = np.argsort(z, axis=None, kind="stable")
         s = z.ravel()[order]
@@ -493,19 +501,32 @@ def _zones(in_zone_data, zone_field, r):
                 groups.setdefault(tag[int(z.ravel()[part[0]])], []).append(part)
         field = src.copy()
     else:
-        # The work is done in the system of the raster, whatever the zones are in.
-        d, g = placed(in_zone_data, out_sr(r.sr))
-        if not g:
-            raise ExecuteError("ERROR 010151: The zones have no features.")
-        src = next((x for x in d.all_fields() if x.name.upper() == str(zone_field).upper()), None) or d.field(str(zone_field))
-        f = analysis([r], box=tuple(shapely.total_bounds(list(g.values()))))
-        v = masked(sample(r, f), f)
+        d, g = placed(item, f.sr)
+        src = next((x for x in d.all_fields() if x.name.upper() == str(field).upper()), None) or d.field(str(field))
         for i, x in g.items():
             a, b = cells(x, f)
             if len(a):
                 groups.setdefault(d.get(i, src.name), []).append(a * f.cols + b)
         field = Field("OBJECTID_1", "Integer") if src.type == "OID" else src.copy()
-    return {k: np.unique(np.concatenate(groups[k])) for k in sorted(groups, key=lambda x: (x is None, x)) if k is not None}, v, f, field
+    return {k: np.unique(np.concatenate(groups[k])) for k in sorted(groups, key=lambda x: (x is None, x)) if k is not None}, field
+
+
+def zone_grid(item, r, cell=None):
+    """The grid to count zones on: that of the raster `r`, where the zones are, in the system of the raster whatever the zones are in."""
+    zr = ras(item, False)
+    if zr is not None:
+        return analysis([r, zr], cell if blank(cell) is not None else r if blank(env.cellSize) is None else None)
+    g = placed(item, out_sr(r.sr))[1]
+    if not g:
+        raise ExecuteError("ERROR 010151: The zones have no features.")
+    return analysis([r], cell, box=tuple(shapely.total_bounds(list(g.values()))))
+
+
+def _zones(in_zone_data, zone_field, r):
+    """The cells of each zone by its value, the values of `r` there, their frame and the field of the zones."""
+    f = zone_grid(in_zone_data, r)
+    groups, field = zones_on(in_zone_data, zone_field, f)
+    return groups, masked(sample(r, f), f), f, field
 
 
 def _often(x, least):

@@ -11,7 +11,7 @@ import numpy as np
 from . import core as T, grids
 from .core import tool
 from .data import Extent, Field, Layer
-from .raster import RANGE, Raster, analysis, blank, cannot, chosen, each_band, made, masked, note, put, ras, sample, stacked
+from .raster import RANGE, Raster, analysis, blank, by_field, cannot, chosen, each_band, made, masked, note, put, ras, sample, stacked
 from .rasterdata import Clip as _clipped
 from .spatial import Aspect as _aspect, ExtractByMask, surface
 from .state import ExecuteError, state
@@ -530,24 +530,13 @@ def Arithmetic(raster, raster2, operation="PLUS", extent_type="INTERSECTION", ce
 
 @tool("functions.CellStatistics")
 def CellStatistics(rasters, operation="MEAN", ignore_nodata="true", extent_type="INTERSECTION", cellsize_type="MAXOF"):
-    import warnings
     items, how = [ras(x) for x in (rasters if isinstance(rasters, list) else [rasters])], chosen(operation, "MEAN")
     f = lined(items, cellsize_type, extent_type)
     bands = [b for r in items for b in r.bands()] if len(items) == 1 else items
-    v = np.stack([masked(sample(b, f), f) for b in bands])
-    work = {"MEAN": np.nanmean, "MAXIMUM": np.nanmax, "MEDIAN": np.nanmedian, "MINIMUM": np.nanmin, "RANGE": lambda a, axis: np.nanmax(a, axis) - np.nanmin(a, axis), "STD": np.nanstd, "SUM": np.nansum}
-    if how == "VARIETY":
-        s = np.sort(v, 0)
-        out = (np.diff(s, axis=0) > 0).sum(0) + 1.0
-    elif how in work:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", RuntimeWarning)
-            out = work[how](v, axis=0)
-    else:
+    if how not in grids.STATISTICS:
         cannot("Cell Statistics with the operation %s" % how)
-    empty = np.isnan(v)
-    out = np.where(empty.all(0) if yes(ignore_nodata) else empty.any(0), np.nan, out)
-    return made(out, f, how == "VARIETY" or how in ("MAXIMUM", "MINIMUM", "RANGE", "SUM") and all(b.isInteger for b in bands))
+    out = grids.together(np.stack([masked(sample(b, f), f) for b in bands], -1), how, yes(ignore_nodata))
+    return made(out, f, all(b.isInteger for b in bands) and how in grids.STAYS_WHOLE)
 
 
 @tool("functions.WeightedSum")
@@ -557,11 +546,5 @@ def WeightedSum(rasters, extent_type="INTERSECTION", cellsize_type="MAXOF"):
     f = lined([r for r, *_ in items], cellsize_type, extent_type)
     total = np.zeros((f.rows, f.cols))
     for r, weight, field in items:
-        v = sample(r, f)
-        if field and str(field).upper() != "VALUE":
-            name = r.field(str(field)).name
-            look = {row["Value"]: row[name] for row in r.rows.values()}
-            u, back = np.unique(np.nan_to_num(v), return_inverse=True)
-            v = np.where(np.isnan(v), np.nan, np.array([look.get(int(x), np.nan) for x in u], float)[back].reshape(v.shape))
-        total += v * weight
+        total += by_field(r, sample(r, f), field) * weight
     return made(masked(total, f), f)

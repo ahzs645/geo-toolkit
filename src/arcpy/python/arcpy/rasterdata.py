@@ -71,21 +71,27 @@ def PolygonToRaster(in_features, value_field, out_rasterdataset, cell_assignment
 
 @tool("conversion.PolylineToRaster")
 def PolylineToRaster(in_features, value_field, out_rasterdataset, cell_assignment="MAXIMUM_LENGTH", priority_field="NONE", cellsize=None, build_rat="BUILD"):
-    if blank(priority_field) and str(priority_field).upper() != "NONE" or chosen(cell_assignment, "MAXIMUM_LENGTH") != "MAXIMUM_LENGTH":
-        cannot("PolylineToRaster with a priority field or combined lengths")
-    return _lines(in_features, value_field, out_rasterdataset, cellsize)
-
-
-def _lines(in_features, value_field, out_raster, cellsize):
+    how = chosen(cell_assignment, "MAXIMUM_LENGTH")
+    if how not in ("MAXIMUM_LENGTH", "MAXIMUM_COMBINED_LENGTH"):
+        raise ExecuteError("Unknown cell assignment type: %s" % cell_assignment)
     d, g, sr = features(in_features)
     f = plan(g, cellsize, sr)
     value, whole, names, field = valued(d, list(g), value_field)
-    out, best = np.full((f.rows, f.cols), np.nan), np.zeros((f.rows, f.cols))
+    rank = {} if blank(priority_field) is None or str(priority_field).upper() == "NONE" else valued(d, list(g), priority_field)[0]
+    # The highest priority above 0 counts first, then the length in the cell. Lines counted together share both.
+    lines = {}
     for i in sorted(value):
-        r, c, n = grids.lengths(g[i], f.x, f.top, f.cx, f.cy, f.rows, f.cols)
-        more = n > best[r, c] + 1e-9 * f.cx
-        best[r[more], c[more]], out[r[more], c[more]] = n[more], value[i]
-    return kept(out, f, whole, names, field, out_raster)
+        key = max(0, rank.get(i, 0)), value[i], i if how == "MAXIMUM_LENGTH" else 0
+        lines.setdefault(key, []).append(grids.lengths(g[i], f.x, f.top, f.cx, f.cy, f.rows, f.cols))
+    out, best, first = np.full((f.rows, f.cols), np.nan), np.zeros((f.rows, f.cols)), np.zeros((f.rows, f.cols))
+    for (over, v, _), parts in lines.items():
+        at, where = np.unique(np.concatenate([r * f.cols + c for r, c, _ in parts]), return_inverse=True)
+        n = np.bincount(where, np.concatenate([n for *_, n in parts]), len(at)) if len(at) else np.empty(0)
+        r, c = np.divmod(at, f.cols)
+        more = (n > 0) & ((over > first[r, c]) | (over == first[r, c]) & (n > best[r, c] + 1e-9 * f.cx))
+        r, c, n = r[more], c[more], n[more]
+        best[r, c], out[r, c], first[r, c] = n, v, over
+    return kept(out, f, whole, names, field, out_rasterdataset)
 
 
 @tool("conversion.PointToRaster")
@@ -415,26 +421,16 @@ def Clip(in_raster, rectangle=None, out_raster=None, in_template_dataset=None, n
     return put(made(v, f, r.isInteger, r.pixelType), out_raster)
 
 
-@tool("management.MosaicToNewRaster")
-def MosaicToNewRaster(input_rasters, output_location, raster_dataset_name_with_extension, coordinate_system_for_the_raster=None, pixel_type="8_BIT_UNSIGNED", cellsize=None, number_of_bands=1, mosaic_method="LAST", mosaic_colormap_mode="FIRST"):
-    items = [ras(i) for i in (input_rasters if isinstance(input_rasters, (list, tuple)) else T.listed(input_rasters))]
-    if int(number_of_bands) != 1:
-        cannot("MosaicToNewRaster with %s bands" % number_of_bands)
-    sr = SpatialReference(coordinate_system_for_the_raster) if blank(coordinate_system_for_the_raster) else items[0].sr
-    cell = cell_of(cellsize) or (items[0].frame.cx, items[0].frame.cy)
-    boxes = [moved_box(r.frame.box, r.sr, sr) for r in items]
-    e = set_extent(sr)
-    box = e if isinstance(e, tuple) else (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
-    first = items[0].frame
-    f = framed(box, cell, sr, first if one_sr(first.sr, sr) and abs(first.cx - cell[0]) < 1e-9 * cell[0] else None)
-    how = chosen(mosaic_method, "LAST")
+def _merged(rasters, f, how):
+    """Rasters of one band put together on a grid, by what counts where they overlap."""
+    boxes = [moved_box(r.frame.box, r.sr, f.sr) for r in rasters]
     out, n = np.full((f.rows, f.cols), np.nan), np.zeros((f.rows, f.cols), np.int32)
-    for r, b in zip(items, boxes):
+    for r, b in zip(rasters, boxes):
         c0, c1 = max(0, math.floor((b[0] - f.x) / f.cx)), min(f.cols, math.ceil((b[2] - f.x) / f.cx) + 1)
         r0, r1 = max(0, math.floor((f.top - b[3]) / f.cy)), min(f.rows, math.ceil((f.top - b[1]) / f.cy) + 1)
         if c1 <= c0 or r1 <= r0:
             continue
-        v = sample(r, Frame(f.x + c0 * f.cx, f.top - r1 * f.cy, f.cx, f.cy, r1 - r0, c1 - c0, sr))
+        v = sample(r, Frame(f.x + c0 * f.cx, f.top - r1 * f.cy, f.cx, f.cy, r1 - r0, c1 - c0, f.sr))
         s = np.s_[r0:r1, c0:c1]
         old, known = out[s], ~np.isnan(v)
         fresh = np.isnan(old)
@@ -450,11 +446,51 @@ def MosaicToNewRaster(input_rasters, output_location, raster_dataset_name_with_e
         elif how == "SUM":
             out[s] = np.where(known, np.nan_to_num(old) + v, old)
         else:
-            cannot("MosaicToNewRaster with the %s method" % how)
+            cannot("mosaics with the %s method" % how)
     if how == "MEAN":
         out = np.where(n > 0, out / np.maximum(n, 1), np.nan)
-    v, whole, kind = typed(out, all(r.isInteger for r in items) and how != "MEAN", pixel_type or "8_BIT_UNSIGNED")
-    return put(made(v, f, whole, kind), str(output_location) + "/" + str(raster_dataset_name_with_extension))
+    return out
+
+
+def _mosaic(items, f, how, bands, pixel, path):
+    if any(len(r.bands()) != bands for r in items):
+        raise ExecuteError("ERROR 000463: Every raster has to have the number of bands asked for, %d." % bands)
+    out = []
+    for each in zip(*(r.bands() for r in items)):
+        v, whole, kind = typed(_merged(each, f, how), all(r.isInteger for r in each) and how != "MEAN", pixel)
+        out.append(made(v, f, whole, kind))
+    return put(stacked(out, items[0].named), path)
+
+
+@tool("management.MosaicToNewRaster")
+def MosaicToNewRaster(input_rasters, output_location, raster_dataset_name_with_extension, coordinate_system_for_the_raster=None, pixel_type="8_BIT_UNSIGNED", cellsize=None, number_of_bands=1, mosaic_method="LAST", mosaic_colormap_mode="FIRST"):
+    items = [ras(i) for i in (input_rasters if isinstance(input_rasters, (list, tuple)) else T.listed(input_rasters))]
+    sr = SpatialReference(coordinate_system_for_the_raster) if blank(coordinate_system_for_the_raster) else items[0].sr
+    cell = cell_of(cellsize) or (items[0].frame.cx, items[0].frame.cy)
+    boxes = [moved_box(r.frame.box, r.sr, sr) for r in items]
+    e = set_extent(sr)
+    box = e if isinstance(e, tuple) else (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+    first = items[0].frame
+    f = framed(box, cell, sr, first if one_sr(first.sr, sr) and abs(first.cx - cell[0]) < 1e-9 * cell[0] else None)
+    how = chosen(mosaic_method, "LAST")
+    return _mosaic(items, f, how, int(number_of_bands), pixel_type or "8_BIT_UNSIGNED", str(output_location) + "/" + str(raster_dataset_name_with_extension))
+
+
+@tool("management.Mosaic", fixed={"colormap": (), "onebit_to_eightbit": (), "mosaicking_tolerance": (), "MatchingMethod": ("NONE",)})
+def Mosaic(inputs, target, mosaic_type="LAST", colormap="FIRST", background_value=None, nodata_value=None, onebit_to_eightbit=None, mosaicking_tolerance=None, MatchingMethod="NONE"):
+    """Adds rasters to one that is there, which grows to hold them."""
+    if blank(background_value) is not None or blank(nodata_value) is not None:
+        cannot("Mosaic with a background or NoData value")
+    to = ras(target)
+    items = [to] + [ras(i) for i in (inputs if isinstance(inputs, (list, tuple)) else T.listed(inputs))]
+    boxes = [moved_box(r.frame.box, r.sr, to.sr) for r in items]
+    box = min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)
+    f, path = framed(box, (to.frame.cx, to.frame.cy), to.sr, to.frame), to.path
+    before, env.overwriteOutput = env.overwriteOutput, True
+    try:
+        return _mosaic(items, f, chosen(mosaic_type, "LAST"), len(to.bands()), next(k for k, v in PIXELS.items() if v[0] == to.pixelType), path)
+    finally:
+        env.overwriteOutput = before
 
 
 @tool("management.GetRasterProperties")

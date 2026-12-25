@@ -460,6 +460,40 @@ def sample(r, f, how="NEAREST"):
     return out
 
 
+def by_field(r, v, field):
+    """Values of a raster as the numbers a field of its table has for them."""
+    if blank(field) is None or str(field).upper() == "VALUE":
+        return v
+    name = r.field(str(field)).name
+    look = {row["Value"]: row[name] for row in r.rows.values()}
+    if any(isinstance(x, str) for x in look.values()):
+        raise ExecuteError("The field %s holds text, and numbers are needed." % name)
+    u, back = np.unique(np.nan_to_num(v), return_inverse=True)
+    return np.where(np.isnan(v), np.nan, np.array([look.get(int(x), np.nan) for x in u], float)[back].reshape(v.shape))
+
+
+def read_at(v, f, xy, smooth=False):
+    """The values of a grid at places: of the cell they lie in, or between the four nearest cells."""
+    c, w = (xy[:, 0] - f.x) / f.cx, (f.top - xy[:, 1]) / f.cy
+    with np.errstate(invalid="ignore"):
+        inside = (c >= 0) & (c <= f.cols) & (w >= 0) & (w <= f.rows)
+    c, w = np.where(inside, c, 0), np.where(inside, w, 0)
+    pick = lambda i, j: v[np.clip(i, 0, f.rows - 1), np.clip(j, 0, f.cols - 1)]
+    if not smooth:
+        return np.where(inside, pick(np.floor(w).astype(np.int64), np.floor(c).astype(np.int64)), np.nan)
+    i, j = np.floor(w - 0.5).astype(np.int64), np.floor(c - 0.5).astype(np.int64)
+    a, b = w - 0.5 - i, c - 0.5 - j
+    total, weight = np.zeros(len(xy)), np.zeros(len(xy))
+    for di, u in ((0, 1 - a), (1, a)):
+        for dj, t in ((0, 1 - b), (1, b)):
+            got = pick(i + di, j + dj)
+            known = ~np.isnan(got)
+            total += np.where(known, got, 0) * u * t
+            weight += known * u * t
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(inside & (weight > 1e-9), total / weight, np.nan)
+
+
 def burnt(item, f):
     """The cells of a mask: a raster's valid cells, or those whose centre is in a polygon (or that a line or point touches)."""
     r = ras(item, False) if not isinstance(item, (list, Geometry)) else None

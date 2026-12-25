@@ -321,7 +321,19 @@ function filled(tool: SystemTool, first: string): ToolValues {
     const field = p.numbers || p.type === 'Calculator Expression' ? 'VOL' : 'KIND'
     if (p.output) values[p.name] = 'made'
     else if (p.columns)
-      values[p.name] = [p.columns.map((c) => (c.type === 'Field' ? (c.open ? 'NEW' : 'VOL') : c.choices![0].value))]
+      values[p.name] = [
+        p.columns.map((c) =>
+          c.type === 'Raster'
+            ? 'Classes'
+            : c.type === 'Text'
+              ? ''
+              : c.type === 'Field'
+                ? c.open
+                  ? 'NEW'
+                  : 'VOL'
+                : c.choices![0].value,
+        ),
+      ]
     else if (p.type === 'Field') values[p.name] = p.multiple ? [field] : field
     else if (p.type === 'Linear Unit') values[p.name] = '20 Meters'
     else if (p.type === 'Coordinate System') values[p.name] = '3005'
@@ -387,7 +399,7 @@ import base64
 from arcpy import raster
 base64.b64encode(raster.geotiff(raster.load("Classes", ([[1] * 20 + [2] * 20] * 30, ${x}, ${y}, 5), 3005))).decode()`) as string
     for (const tool of systemTools) {
-      const onCells = tool.params.some((p) => /Raster/.test(p.type))
+      const onCells = tool.params.some((p) => /Raster/.test(p.type + p.columns?.map((c) => c.type)))
       for (const [name, pick] of [['as it opens', {}] as [string, ToolValues], ...picks(tool)]) {
         if (other(tool, name)) continue
         const values = {

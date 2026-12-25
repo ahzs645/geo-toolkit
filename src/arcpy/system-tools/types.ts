@@ -40,6 +40,8 @@ export type ToolType =
   | 'Weighted Overlay Table'
   /** Layers with the field of their heights and what they are: `readTopoInputs` has it as rows. */
   | 'Topo Features'
+  /** "MSLARGE 1 1 # # # #": the function and its settings, `transformations` lists them. */
+  | 'Transformation Function'
   /** "Rectangle 3 3 CELL", "Circle 3 CELL", "Annulus 1 3 MAP". */
   | 'Neighborhood'
   /** The colours from one end to the other: "#000000,#ffffff". */

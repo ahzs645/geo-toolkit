@@ -561,10 +561,11 @@ if importlib.util.find_spec("scipy") and importlib.util.find_spec("rasterio"):
     import grids
     import overlays
     import rasters
+    import sampling
     import travel
     import water
     import zones
-    CHECKS += grids.CHECKS + rasters.CHECKS + overlays.CHECKS + functions.CHECKS + zones.CHECKS + travel.CHECKS + water.CHECKS
+    CHECKS += grids.CHECKS + rasters.CHECKS + overlays.CHECKS + functions.CHECKS + zones.CHECKS + sampling.CHECKS + travel.CHECKS + water.CHECKS
 else:
     print("ok   without the checks of rasters, which need scipy and rasterio")
 for f in CHECKS:

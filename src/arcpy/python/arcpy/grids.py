@@ -132,7 +132,62 @@ def convolve(z, kernel):
     return np.where(np.isnan(z), np.nan, out)
 
 
-def focal(z, foot, at, stat, keep_nodata=False, percentile=90):
+# What of whole numbers is whole again.
+STAYS_WHOLE = ("MAXIMUM", "MINIMUM", "RANGE", "SUM", "VARIETY", "MAJORITY", "MINORITY")
+STATISTICS = STAYS_WHOLE + ("MEAN", "MEDIAN", "PERCENTILE", "STD")
+ORDERED = ("MEDIAN", "VARIETY", "PERCENTILE", "MAJORITY", "MINORITY")
+
+
+def ordered(s, n, stat, percentile=90, whole=False):
+    """A statistic of values sorted along the last axis, NaN last, `n` of them known. A percentile is the nearest value for whole numbers, else between two."""
+    k = s.shape[-1]
+    pick = lambda i: np.take_along_axis(s, np.clip(i, 0, k - 1).astype(np.int64)[..., None], -1)[..., 0]
+    if stat == "MEDIAN":
+        return (pick(n // 2) + pick((n - 1) // 2)) / 2
+    if stat == "PERCENTILE":
+        at = np.maximum(n - 1, 0) * percentile / 100
+        if whole:
+            return pick(np.floor(at + 0.5))
+        low = np.floor(at + 1e-9)
+        return pick(low) + (pick(np.minimum(low + 1, np.maximum(n - 1, 0))) - pick(low)) * np.clip(at - low, 0, 1)
+    with np.errstate(invalid="ignore"):
+        if stat == "VARIETY":
+            return np.sum(s[..., 1:] > s[..., :-1], -1) + 1.0
+        # Along the sorted values, how long each run of equals is. The first of the longest or shortest is the lowest value.
+        out, best, run = np.full(n.shape, np.nan), np.zeros(n.shape, int) if stat == "MAJORITY" else np.full(n.shape, k + 1), np.zeros(n.shape, int)
+        for j in range(k):
+            run += 1
+            ends = ~np.isnan(s[..., j]) & ((s[..., j] != s[..., j + 1]) if j + 1 < k else True)
+            better = ends & (run > best if stat == "MAJORITY" else run < best)
+            out[better], best[better] = s[..., j][better], run[better]
+            run[ends] = 0
+    return out
+
+
+def together(v, stat, skip_nodata=True, percentile=90, whole=False):
+    """A statistic along the last axis, NaN where nothing is known, or with skip_nodata off where anything is not."""
+    s = np.sort(v, -1)
+    n = np.sum(~np.isnan(s), -1)
+    known = ~np.isnan(s)
+    x = np.where(known, s, 0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        if stat in ORDERED:
+            out = ordered(s, n, stat, percentile, whole)
+        elif stat in ("MINIMUM", "MAXIMUM", "RANGE"):
+            low, high = s[..., 0], np.take_along_axis(s, np.maximum(n - 1, 0)[..., None], -1)[..., 0]
+            out = low if stat == "MINIMUM" else high if stat == "MAXIMUM" else high - low
+        elif stat == "SUM":
+            out = x.sum(-1)
+        elif stat == "MEAN":
+            out = x.sum(-1) / n
+        elif stat == "STD":
+            out = np.sqrt((np.where(known, s - (x.sum(-1) / n)[..., None], 0) ** 2).sum(-1) / n)
+        else:
+            raise ValueError(stat)
+    return np.where(n < (1 if skip_nodata else v.shape[-1]), np.nan, out)
+
+
+def focal(z, foot, at, stat, keep_nodata=False, percentile=90, whole=False):
     """A statistic of the cells under `foot` (a mask whose processing cell is `at`), ignoring NoData unless keep_nodata."""
     rows, cols = z.shape
     fr, fc = foot.shape
@@ -140,22 +195,19 @@ def focal(z, foot, at, stat, keep_nodata=False, percentile=90):
     out = np.full(z.shape, np.nan)
     places = np.argwhere(foot)
     k = len(places)
-    for a, b in blocks(rows, max(1, int(3e7 / (cols * k)) if stat in ("MEDIAN", "VARIETY", "PERCENTILE", "MAJORITY", "MINORITY") else 256)):
+    for a, b in blocks(rows, max(1, int(3e7 / (cols * k)) if stat in ORDERED else 256)):
         w = np.full((b - a + fr - 1, cols + fc - 1), np.nan)
         lo, hi = max(a - up, 0), min(b + fr - 1 - up, rows)
         w[lo - a + up:hi - a + up, left:left + cols] = z[lo:hi]
         views = [w[r:r + b - a, c:c + cols] for r, c in places]
-        if stat in ("MEDIAN", "VARIETY", "PERCENTILE", "MAJORITY", "MINORITY"):
+        if stat in ORDERED:
             s = np.sort(np.stack(views, -1), -1)  # NaN last
             n = np.sum(~np.isnan(s), -1)
-            if stat == "MEDIAN":
-                top = np.take_along_axis(s, np.maximum(n // 2, 0)[..., None].clip(0, k - 1), -1)[..., 0]
-                low = np.take_along_axis(s, np.maximum((n - 1) // 2, 0)[..., None], -1)[..., 0]
-                got = (top + low) / 2
-            elif stat == "VARIETY":
-                got = np.sum(s[..., 1:] > s[..., :-1], -1) + 1.0
-            else:
-                raise ValueError(stat)
+            got = ordered(s, n, stat, percentile, whole)
+            if stat in ("MAJORITY", "MINORITY"):  # of equals, the value of the cell itself stays
+                own, x = z[a:b], got
+                many = lambda v: np.sum(s == v[..., None], -1)
+                got = np.where(~np.isnan(own) & (many(own) > 0) & (many(own) == many(x)), own, x)
         else:
             n = np.zeros((b - a, cols), np.int32)
             total = np.zeros((b - a, cols))
@@ -494,7 +546,7 @@ def polygons(codes, x0, top, cx, cy):
     """Outlines of the areas of equal code (joined by sides, not by corners). Codes under 0 are NoData. Gives (codes, polygons)."""
     import shapely
     rows, cols = codes.shape
-    area_of = _regions(codes)
+    area_of = regions(codes)
     p = np.full((rows + 2, cols + 2), -1, np.intp)
     p[1:-1, 1:-1] = np.where(codes < 0, -1, area_of)
     wide = cols + 2
@@ -563,8 +615,36 @@ def polygons(codes, x0, top, cx, cy):
     return value[outs][back], list(made[back])
 
 
-def _regions(codes):
-    """A number for each area of equal code joined by its sides."""
+def boundary_clean(rank, twice=True):
+    """Classes by rank (0: none, the highest wins) with smoother edges: each spreads by a cell and draws back, and with `twice` the lowest do so after it.
+
+    What draws back keeps its class where some neighbour still has it. The second time, only cells amid one class take it.
+    """
+    around = [(a, b) for a in (-1, 0, 1) for b in (-1, 0, 1) if a or b]
+    rows, cols = rank.shape
+
+    def beside(a, edge):
+        p = np.pad(a, 1, constant_values=edge)
+        return [p[1 + r:1 + r + rows, 1 + c:1 + c + cols] for r, c in around]
+    spread, kept = rank.copy(), np.zeros(rank.shape, bool)
+    for b in beside(rank, -1):
+        spread = np.maximum(spread, b)
+    for b in beside(spread, -1):
+        kept |= b == rank
+    out = np.where(kept, rank, spread)
+    if not twice:
+        return out
+    top = out.max() + 1
+    spread, amid = out.copy(), np.ones(rank.shape, bool)
+    for b in beside(out, top):
+        spread = np.minimum(spread, b)
+    for b in beside(spread, top):
+        amid &= (b == spread) | (b == top)
+    return np.where(amid, spread, out)
+
+
+def regions(codes, corners=False):
+    """A number for each area of equal code joined by its sides, or by its corners as well."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     rows, cols = codes.shape
@@ -572,7 +652,13 @@ def _regions(codes):
     start[:, 1:] = codes[:, 1:] != codes[:, :-1]
     run = np.cumsum(start.ravel()).reshape(codes.shape) - 1
     same = codes[1:] == codes[:-1]
-    a, b = run[:-1][same], run[1:][same]
+    a, b = [run[:-1][same]], [run[1:][same]]
+    if corners:
+        for up, down in ((np.s_[:-1, :-1], np.s_[1:, 1:]), (np.s_[:-1, 1:], np.s_[1:, :-1])):
+            same = codes[up] == codes[down]
+            a.append(run[up][same])
+            b.append(run[down][same])
+    a, b = np.concatenate(a), np.concatenate(b)
     n = int(run[-1, -1]) + 1
     _, label = connected_components(coo_matrix((np.ones(len(a), np.int8), (a, b)), shape=(n, n)), directed=False)
     return label[run]

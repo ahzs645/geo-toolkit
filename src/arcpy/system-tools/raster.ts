@@ -1,5 +1,5 @@
 import { check, choices, forRasters, forShapes, outFeatures, outTable, param, tool } from './shared.js'
-import { factor, forZones, onValues, outRaster, planarOnly, raster } from './shared-raster.js'
+import { factor, forZones, onValues, outRaster, percentiles, planarOnly, raster, statistics } from './shared-raster.js'
 import type { SystemTool, ToolParameter } from './types.js'
 
 /**
@@ -282,23 +282,11 @@ const cells: SystemTool[] = [
         'statistics_type',
         'Statistics type',
         'String',
-        'What is worked out. Variety needs a raster of whole numbers.',
+        'What is worked out. Majority, minority and variety need a raster of whole numbers.',
         {
           optional: true,
           default: 'MEAN',
-          choices: choices(
-            'MEAN: Mean',
-            'MAJORITY: Majority !Not worked out here.',
-            'MAXIMUM: Maximum',
-            'MEDIAN: Median',
-            'MINIMUM: Minimum',
-            'MINORITY: Minority !Not worked out here.',
-            'PERCENTILE: Percentile !Not worked out here.',
-            'RANGE: Range',
-            'STD: Standard deviation',
-            'SUM: Sum',
-            'VARIETY: Variety',
-          ),
+          choices: statistics,
         },
       ),
       check(
@@ -308,6 +296,7 @@ const cells: SystemTool[] = [
         true,
         'Leaves out cells without a value. Otherwise a cell near one gets no value.',
       ),
+      ...percentiles(),
     ],
     forRasters,
   ),

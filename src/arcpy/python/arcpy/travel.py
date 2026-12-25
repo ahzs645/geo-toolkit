@@ -19,23 +19,12 @@ def sources(item, cell, like=None, field=None):
     r = ras(item, False)
     if r is not None:
         f = analysis([r] + (like or []), cell, joined="MAXOF" if not like else "MINOF")
-        return zones_of(r, field, f), f, r
+        return by_field(r, sample(r, f), field), f, r
     g = features(item)[1]
     if not g:
         raise ExecuteError("ERROR 010151: The source has no features.")
     f = analysis(like, cell) if like else plan(g, cell, out_sr(T.find(item)[0].sr))
     return marked(item, field, f), f, None
-
-
-def zones_of(r, field, f):
-    """A raster on a grid, by a field of its table if one is named."""
-    v = sample(r, f)
-    if blank(field) is None or str(field).upper() == "VALUE":
-        return v
-    out, name = np.full(v.shape, np.nan), r.field(str(field)).name
-    for row in r.rows.values():
-        out[v == row["Value"]] = row[name]
-    return out
 
 
 def marked(item, field, f):
@@ -151,7 +140,7 @@ def DistanceAllocation(in_source_data, in_barrier_data=None, in_surface_raster=N
 def _starts(in_destination_data, field, a, f, how):
     """The value of each destination cell, and the cells where the paths start."""
     r = ras(in_destination_data, False)
-    zone = zones_of(r, field, f) if r is not None else marked(in_destination_data, field, f)
+    zone = by_field(r, sample(r, f), field) if r is not None else marked(in_destination_data, field, f)
     reach = ~np.isnan(zone) & ~np.isnan(a)
     if not reach.any():
         note("No destination lies where a source can be reached, so there is no path.")
