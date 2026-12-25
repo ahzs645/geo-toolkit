@@ -1,21 +1,12 @@
 import type { Position } from 'geojson'
 import proj4 from 'proj4'
+import { knownSystems } from '../coordinate-systems.js'
 
 /**
  * Coordinate systems this module turns into each other. All are on NAD83 or WGS84, which PROJ also takes as one
  * without grids, so nothing here can be metres off for want of a datum shift. Any other pair is left to GDAL.
  */
-function definition(epsg: number): string | null {
-  if (epsg === 4326) return '+proj=longlat +datum=WGS84 +no_defs'
-  if (epsg === 4269) return '+proj=longlat +datum=NAD83 +no_defs'
-  if (epsg === 3857)
-    return '+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +no_defs'
-  if (epsg === 3005)
-    return '+proj=aea +lat_1=50 +lat_2=58.5 +lat_0=45 +lon_0=-126 +x_0=1000000 +y_0=0 +datum=NAD83 +units=m +no_defs'
-  if (epsg >= 26901 && epsg <= 26923) return `+proj=utm +zone=${epsg - 26900} +datum=NAD83 +units=m +no_defs`
-  if (epsg >= 32601 && epsg <= 32660) return `+proj=utm +zone=${epsg - 32600} +datum=WGS84 +units=m +no_defs`
-  return null
-}
+const definition = (epsg: number) => knownSystems.find((s) => s.epsg === epsg)?.definition
 
 const NAMES: Record<number, string> = {
   3005: 'NAD83 / BC Albers',

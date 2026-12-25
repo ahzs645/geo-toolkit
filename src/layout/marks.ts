@@ -12,7 +12,8 @@ interface Paint {
 /** What a page is drawn with: few enough kinds to write as SVG and as PDF alike. Colours are #rrggbb. */
 export type Mark =
   | ({ type: 'rect'; x: number; y: number; width: number; height: number } & Paint)
-  | ({ type: 'path'; points: readonly Point[]; closed?: boolean } & Paint)
+  /** `holes` are cut out of a closed path. */
+  | ({ type: 'path'; points: readonly Point[]; closed?: boolean; holes?: readonly (readonly Point[])[] } & Paint)
   | ({ type: 'circle'; x: number; y: number; r: number } & Paint)
   /** `y` is the baseline. */
   | {
@@ -64,7 +65,7 @@ export function svgMark(mark: Mark): string {
     case 'circle':
       return `<circle cx="${n(mark.x)}" cy="${n(mark.y)}" r="${n(mark.r)}"${paint(mark)}/>`
     case 'path':
-      return `<path d="M${mark.points.map((p) => p.map(n).join(' ')).join('L')}${mark.closed ? 'Z' : ''}"${paint(mark)}/>`
+      return `<path d="${[mark.points, ...(mark.holes ?? [])].map((line) => `M${line.map((p) => p.map(n).join(' ')).join('L')}${mark.closed ? 'Z' : ''}`).join('')}"${mark.holes ? ' fill-rule="evenodd"' : ''}${paint(mark)}/>`
     case 'text':
       return (
         `<text x="${n(mark.x)}" y="${n(mark.y)}" font-family="${escape(FONT_FAMILY)}" font-size="${n(mark.size)}"` +
@@ -89,7 +90,12 @@ export function placeMarks(marks: readonly Mark[], dx: number, dy: number, scale
   return marks.map((mark) => {
     if (mark.type === 'path') {
       const { strokeWidth, dash } = mark
-      return { ...mark, points: mark.points.map(at), ...sizes(strokeWidth, dash, scale) }
+      return {
+        ...mark,
+        points: mark.points.map(at),
+        ...(mark.holes ? { holes: mark.holes.map((hole) => hole.map(at)) } : {}),
+        ...sizes(strokeWidth, dash, scale),
+      }
     }
     const [x, y] = at([mark.x, mark.y])
     if (mark.type === 'text') return { ...mark, x, y, size: mark.size * scale }

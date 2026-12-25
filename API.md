@@ -263,6 +263,54 @@ Check `unreadable`: those features are returned without a shape. Tables the geod
 network dataset's or a raster's internal ones) are not shown. Layers compressed in ArcGIS Pro (`.cdf`) must be
 uncompressed there first; `UnsupportedGeodatabase` says so. Dates have no time zone, as stored.
 
+Fields of a File Geodatabase also carry what the file says about them: `alias`, `length`, the type as `stored`
+(a short integer from a long one) and `domain`, the descriptions of its coded values.
+
+### Text files and Excel tables
+
+`/table-files` reads tables without shapes: text split by commas, tabs, semicolons or bars, and `.xlsx` or `.xlsm`
+workbooks. The first row names the fields, as a geodatabase would (`2010 pop` becomes `F2010_pop`, with the
+heading kept as `alias`).
+
+```ts
+import { decodeText, openWorkbook, readTextTable } from '@pgmaps/geo-toolkit/table-files'
+
+const { fields, rows } = readTextTable(decodeText(new Uint8Array(await file.arrayBuffer())))
+const workbook = await openWorkbook(file)
+const sheet = await workbook.read(workbook.sheets[0])
+```
+
+Every value counts towards a field's type. Numbers with leading zeros or over 16 digits stay text, and so do dates
+written with slashes when the day and the month cannot be told apart. In a workbook, mixed columns are text and
+formulas give the values Excel saved. `coordinateFields(fields)` suggests which fields hold x, y and z.
+
+### Coordinate systems
+
+`coordinateSystem(epsgOrWkt)` from `/coordinate-systems` turns coordinates into and out of longitude and latitude,
+for the codes in `knownSystems` or the `wkt` of a layer. It makes no datum shift that needs a grid file.
+`mapPositions(geometry, project)` moves a whole shape.
+
+## Joins, statistics and sizes in tables
+
+All from `/analysis`, on plain rows:
+
+```ts
+import { geometryAttribute, matchTables, pointsFromTable, summaryStatistics } from '@pgmaps/geo-toolkit/analysis'
+
+const { records, matched } = matchTables({ rows: blocks, field: 'ZONE' }, { rows: zones, field: 'CODE' })
+const { names, rows } = summaryStatistics(blocks, { cases: ['ZONE'], fields: [{ field: 'HA', statistic: 'SUM' }] })
+const hectares = geometryAttribute(shape, 'AREA_GEODESIC', { system: coordinateSystem(3005)!, unit: 'Hectares' })
+const { features, empty, outside } = pointsFromTable(rows, { x: 'LONGITUDE', y: 'LATITUDE', system: coordinateSystem(4326)! })
+```
+
+- `matchTables` pairs rows as Add Join does: the first match whatever its capitals, or with `many` one record for
+  each match, capitals counting. `transferFields` is Join Field, and `validateJoin` says what a join would do.
+- `summaryStatistics` is Summary Statistics. Standard deviation and variance are those of a sample.
+- `geometryAttribute` gives any of `geometryProperties` (ArcGIS's Calculate Geometry Attributes) in `lengthUnits`
+  or `surfaceUnits`. `planarRefusal` says why a planar size is refused in degrees and on Web Mercator.
+- `pointsFromTable` is XY Table To Point. Rows without coordinates stay, without a shape; longitudes or latitudes
+  beyond 400 degrees are left out.
+
 ## Running QGIS plugins
 
 `/qgis` runs QGIS plugins in the page, unmodified. A plugin is Python written against QGIS's and Qt's classes; here

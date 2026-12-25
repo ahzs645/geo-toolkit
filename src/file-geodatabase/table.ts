@@ -14,6 +14,8 @@ export type Field = {
   alias: string
   type: FieldType
   nullable: boolean
+  /** The most characters a text field takes. */
+  length?: number
   /** Where a raster is kept; 1 is a number in the row, the others are bytes. */
   rasterKind?: number
 }
@@ -112,7 +114,7 @@ export class Table {
       this.fields.push(field)
       return
     }
-    if (type === 'string') from.skip(4)
+    if (type === 'string') field.length = from.i32()
     else from.skip(1)
     const flag = from.u8()
     field.nullable = (flag & 1) !== 0

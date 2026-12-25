@@ -1,4 +1,4 @@
-import type { Mark, Point } from './marks.js'
+import { placeMarks, type Mark, type Point } from './marks.js'
 import { textWidth, wrapText } from './text.js'
 
 export interface Box {
@@ -192,6 +192,8 @@ export interface LegendSymbol {
   width?: number
   size?: number
   dash?: boolean
+  /** Draws the symbol itself in its place, for a marker or a pattern of the host's own. */
+  draw?: (box: Box) => readonly Mark[]
 }
 export interface LegendItem {
   /** Left out where the one class says enough. */
@@ -210,8 +212,9 @@ export interface LegendOptions {
 const patch = { width: 24, gap: 6 }
 export function symbolMarks(
   { width, height }: Box,
-  { shape, fill, opacity, outline, width: line = 1, size = 6, dash }: LegendSymbol,
+  { shape, fill, opacity, outline, width: line = 1, size = 6, dash, draw }: LegendSymbol,
 ): Mark[] {
+  if (draw) return [...draw({ width, height })]
   const stroke = outline
     ? { stroke: outline, strokeWidth: line, ...(dash ? { dash: [4 * line, 2.5 * line] } : {}) }
     : {}
@@ -296,8 +299,7 @@ function flow(box: Box, items: readonly LegendItem[], title: string | undefined,
         took(text - x + Math.max(textWidth(low, size), textWidth(high ?? '', size)), height)
         continue
       }
-      if (each.symbol)
-        for (const mark of symbolMarks(swatch, each.symbol)) marks.push(shift(mark, left, y + size * 0.12))
+      if (each.symbol) marks.push(...placeMarks(symbolMarks(swatch, each.symbol), left, y + size * 0.12))
       const text = left + swatch.width + patch.gap * k
       marks.push({ type: 'text', x: text, y: y + size, text: each.label, size, color })
       took(text - x + textWidth(each.label, size), lineHeight)
@@ -305,11 +307,6 @@ function flow(box: Box, items: readonly LegendItem[], title: string | undefined,
   })
   return { marks, fits: wide <= box.width + 0.01 && tall <= box.height + size * 0.4 }
 }
-const shift = (mark: Mark, dx: number, dy: number): Mark =>
-  mark.type === 'path'
-    ? { ...mark, points: mark.points.map(([x, y]) => [x + dx, y + dy] as const) }
-    : { ...mark, x: mark.x + dx, y: mark.y + dy }
-
 /* ---- Text ---- */
 export interface TextOptions {
   size?: number
