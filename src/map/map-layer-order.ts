@@ -19,3 +19,11 @@ export function registerMapLayerOrder(map: MapLibreGL.Map, layers: string[], ord
     groups.delete(key)
   }
 }
+
+/** The lowest layer that has a place in the drawing order: what goes under all of them goes before it. */
+export function lowestOrderedLayer(map: MapLibreGL.Map): string | undefined {
+  const groups = groupsByMap.get(map)
+  if (!groups?.size) return
+  const ordered = new Set([...groups.values()].flatMap((group) => group.layers))
+  return map.getLayersOrder().find((id) => ordered.has(id))
+}
