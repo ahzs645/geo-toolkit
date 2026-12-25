@@ -41,8 +41,19 @@ const POLYGONS = '{70737809-852C-4A03-9E22-2CECEA5B9BFA}'
 const RASTER = '{5ED667A3-9CA9-44A2-8029-D95BF23704B9}'
 /** A geodatabase holding one layer, named Blocks. */
 const CODED = '{8C368B12-A12E-4C7E-9638-C9C64E69E98F}'
+const RANGE = '{C29DA988-8C3E-45F7-8B5C-18E51EE7BEB4}'
+const RANGE_XML = `<typens:GPRangeDomain2 xsi:type='x'><DomainName>Rates</DomainName><FieldType>esriFieldTypeSingle</FieldType><Description>Per year</Description>
+  <MaxValue xsi:type='xs:float'>4.5</MaxValue><MinValue xsi:type='xs:float'>0</MinValue></typens:GPRangeDomain2>`
+const SUBTYPES_XML = `<AliasName>City blocks</AliasName><SubtypeFieldName>Kind</SubtypeFieldName><DefaultSubtypeCode>2</DefaultSubtypeCode><Subtypes xsi:type='x'>
+  <Subtype xsi:type='x'><SubtypeName>Park &amp; ride</SubtypeName><SubtypeCode>1</SubtypeCode><FieldInfos xsi:type='x'></FieldInfos></Subtype>
+  <Subtype xsi:type='x'><SubtypeName>Street</SubtypeName><SubtypeCode>2</SubtypeCode><FieldInfos xsi:type='x'>
+  <SubtypeFieldInfo xsi:type='x'><FieldName>Rate</FieldName><DomainName>Rates</DomainName><DefaultValue xsi:type='xs:float'>1.5</DefaultValue></SubtypeFieldInfo></FieldInfos></Subtype></Subtypes>
+  <EditorTrackingEnabled>true</EditorTrackingEnabled><CreatorFieldName>Made_By</CreatorFieldName><CreatedAtFieldName>Made</CreatedAtFieldName><EditorFieldName></EditorFieldName><IsTimeInUTC>true</IsTimeInUTC>
+  <AttributeRules xsi:type='x'><AttributeRule xsi:type='x'><Id>1</Id><Name>Fill in</Name><Type>esriARTCalculation</Type><FieldName>Ha</FieldName><SubtypeCode>-1</SubtypeCode><Description></Description>
+  <ErrorNumber>-1</ErrorNumber><IsEnabled>true</IsEnabled><ScriptExpression>$feature.Rate &lt; 2</ScriptExpression><TriggeringEvents>esriARTEInsert|esriARTEUpdate</TriggeringEvents><Batch>false</Batch></AttributeRule></AttributeRules>`
 const LAYER_XML = `<DEFeatureClassInfo><GPFieldInfoExs xsi:type='x'><GPFieldInfoEx xsi:type='x'><Name>Name</Name><FieldType>esriFieldTypeString</FieldType></GPFieldInfoEx>
-  <GPFieldInfoEx xsi:type='x'><Name>Ha</Name><DomainName>Sizes</DomainName></GPFieldInfoEx></GPFieldInfoExs><SpatialReference><WKID>102190</WKID></SpatialReference></DEFeatureClassInfo>`
+  <GPFieldInfoEx xsi:type='x'><Name>Ha</Name><DomainName>Sizes</DomainName><DefaultValueNumeric>0.96</DefaultValueNumeric><IsNullable>false</IsNullable></GPFieldInfoEx>
+  <GPFieldInfoEx xsi:type='x'><Name>Rate</Name><DomainName>Rates</DomainName></GPFieldInfoEx></GPFieldInfoExs>${SUBTYPES_XML}<SpatialReference><WKID>102190</WKID></SpatialReference></DEFeatureClassInfo>`
 const DOMAIN_XML = `<typens:GPCodedValueDomain2 xsi:type='x'><DomainName>Sizes</DomainName><FieldType>esriFieldTypeDouble</FieldType><CodedValues>
   <CodedValue xsi:type='x'><Name>Under &lt; 1</Name><Code xsi:type='xs:double'>0.96</Code></CodedValue>
   <CodedValue xsi:type='x'><Name>Big</Name><Code xsi:type="xs:string">B</Code></CodedValue></CodedValues></typens:GPCodedValueDomain2>`
@@ -53,6 +64,7 @@ function geodatabase(layer: ReturnType<typeof table>, blocks = POLYGONS) {
   const items = table(0, [objectId(), type, text('Name'), text('Definition')], [
     { id: 1, body: bytes().u8(0).bytes(guidBytes(blocks)).text('Blocks').text(LAYER_XML) },
     { id: 3, body: bytes().u8(0).bytes(guidBytes(CODED)).text('Sizes').text(DOMAIN_XML) },
+    { id: 5, body: bytes().u8(0).bytes(guidBytes(RANGE)).text('Rates').text(RANGE_XML) },
     { id: 2, body: bytes().u8(0).bytes(guidBytes(POLYGONS)).text('Gone').text('') },
     { id: 4, body: bytes().u8(0).bytes(guidBytes(RASTER)).text('Slope').text('') },
   ]) // prettier-ignore
@@ -123,6 +135,31 @@ describe('reading a File Geodatabase', () => {
     expect(name).toEqual({ name: 'Name', alias: 'Name of block', type: 'string', length: 255 })
     expect(ha.domain).toEqual({ name: 'Sizes', codes: [[0.96, 'Under < 1'], ['B', 'Big']] }) // prettier-ignore
     expect(rate.domain).toBeUndefined()
+  })
+
+  it('gives subtypes, ranges, defaults, editor tracking and attribute rules', async () => {
+    const gdb = open(plain())
+    const layer = await gdb.layer('Blocks')
+    const [, ha, rate] = layer.fields
+    expect([layer.alias, ha.default, ha.required, rate.range]).toEqual([
+      'City blocks', 0.96, true, { name: 'Rates', min: 0, max: 4.5 },
+    ]) // prettier-ignore
+    expect(layer.subtypes).toEqual({
+      field: 'Kind',
+      default: 2,
+      list: [
+        { code: 1, name: 'Park & ride', fields: {} },
+        { code: 2, name: 'Street', fields: { Rate: { domain: 'Rates', default: 1.5 } } },
+      ],
+    })
+    expect(layer.tracking).toEqual({ creator: 'Made_By', created: 'Made', utc: true })
+    expect(layer.rules).toEqual([
+      { name: 'Fill in', type: 'calculation', field: 'Ha', expression: '$feature.Rate < 2', triggers: ['insert', 'update'], enabled: true, batch: false },
+    ]) // prettier-ignore
+    expect((await gdb.domains()).map(({ name, description, fieldType }) => [name, description, fieldType])).toEqual([
+      ['Sizes', undefined, 'float64'],
+      ['Rates', 'Per year', 'float32'],
+    ])
   })
 
   it('reads shapes, holes and values, keeps ids across gaps and leaves deleted rows out', async () => {
