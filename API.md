@@ -896,6 +896,18 @@ Preserved source RGBA takes precedence over restyling; disable source-pixel
 preservation explicitly when classification colors should be rendered. Styling
 or zooming never creates additional source detail.
 
+### Georeference a scan, and band combinations
+
+`fitTransformation(points, kind)` works out where a picture goes from control points, each with a `from` on the picture and a
+`to` on the map. `kind` is one of `TRANSFORMATIONS`: `shift`, `similarity`, `affine`, `projective`, `polynomial2`,
+`polynomial3` or `spline` (thin plate). It gives `{ forward, inverse, residuals, rms }`, or null where the points do not settle
+it. `transformedPlace(place, fit, mostCells?)` finds the upright grid that holds the result and `transformGrid(bands, from,
+fit, to)` fills it with the nearest cells, NaN outside. `readWorldFile(text)` reads a `.tfw`, `.jgw` or `.pgw`, turned ones
+too; `readControlPoints` and `controlPointsText` read and write the text file ArcGIS uses.
+
+`bandCombinations(names)` gives the combinations an image can be shown in, such as Natural Color and Color Infrared, from
+the names of its bands. `toneAdjuster({ brightness, contrast, saturation })` (`/scales`) returns a function for one colour.
+
 ## Animate a globe and its routes
 
 Import `@pgmaps/geo-toolkit/globe` independently of MapLibre. The component wraps
