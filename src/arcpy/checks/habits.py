@@ -196,8 +196,8 @@ def a_layer_shows_the_data_that_took_its_place():
 def a_place_on_another_computer_is_named_as_such():
     for code in (r'arcpy.management.CopyFeatures(r"Q:\made\up.gdb\Roads", "C")', r'open(r"\\made\up\list.csv")', r'open("Q:\\made\\list.csv")'):
         r = start(code)
-        assert not r["ok"] and any("names this place outright" in t for _, t in r["messages"]), r["messages"]
-    assert not any("outright" in t for _, t in start('open("list.csv")')["messages"])
+        assert not r["ok"] and any("cannot be reached from here" in t for _, t in r["messages"]), r["messages"]
+    assert not any("cannot be reached from here" in t for _, t in start('open("list.csv")')["messages"])
 
 
 @check
