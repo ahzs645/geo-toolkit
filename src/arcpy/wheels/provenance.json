@@ -10,10 +10,7 @@
       "project": "https://pypi.org/project/et_xmlfile/2.0.0/",
       "sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
       "license": "MIT, with parts under the Python Software Foundation License",
-      "licenseFiles": [
-        "LICENSE-et_xmlfile.txt",
-        "LICENSE-et_xmlfile.python.txt"
-      ],
+      "licenseFiles": ["LICENSE-et_xmlfile.txt", "LICENSE-et_xmlfile.python.txt"],
       "modifications": "None: the wheel as PyPI serves it."
     },
     {
@@ -25,9 +22,7 @@
       "project": "https://pypi.org/project/openpyxl/3.1.5/",
       "sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
       "license": "MIT",
-      "licenseFiles": [
-        "LICENSE-openpyxl.txt"
-      ],
+      "licenseFiles": ["LICENSE-openpyxl.txt"],
       "modifications": "None: the wheel as PyPI serves it."
     },
     {
@@ -39,9 +34,7 @@
       "project": "https://pypi.org/project/XlsxWriter/3.3.4/",
       "sha256": "da62fecb24fdd0f003c874c86109b9e1245ae89533052745ab85a085eb2b04d7",
       "license": "BSD-2-Clause",
-      "licenseFiles": [
-        "LICENSE-xlsxwriter.txt"
-      ],
+      "licenseFiles": ["LICENSE-xlsxwriter.txt"],
       "modifications": "None: the wheel as PyPI serves it."
     }
   ]

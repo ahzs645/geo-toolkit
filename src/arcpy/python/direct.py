@@ -4,7 +4,6 @@ import re
 import traceback
 
 import arcpy
-from shapely.geometry import mapping
 
 from arcpy.core import TOOLS, Result, find, known
 from arcpy.data import Dataset, Layer, SpatialReference, _to
@@ -119,7 +118,7 @@ class Before:
         self.sr = {l.name: l.data.sr for l in state.layers.values()}
         self.layers = {l.name: (l, l.data, list(l.data.rows), {i: r["SHAPE"] for i, r in l.data.rows.items()}, l.selected) for l in state.layers.values() if l.listed and not getattr(l.data, "raster", False)}
 
-    def told(self, dump):
+    def told(self, dump, tell):
         """What a run changed: rows, selections, joins, and layers it deleted. Rows and selections count from 0 in the
         order the run was given them; a row that was not there has none, and one that kept its shape does not repeat it."""
         out = []
@@ -142,7 +141,7 @@ class Before:
                 if moved:
                     said.update({k: whole[k] for k in ("crs", "epsg", "wkt") if k in whole})
                 to = SpatialReference(whole["epsg"] if moved else self.epsg[title])
-                place = lambda g: mapping(g if d.sr.factoryCode == to.factoryCode else _to(g, d.sr, to.crs)) if g is not None else None
+                place = lambda g: tell(g if d.sr.factoryCode == to.factoryCode else _to(g, d.sr, to.crs)) if g is not None else None
                 said.update(fields=whole["fields"], rows=[
                     {"properties": f["properties"], **({"from": at[i]} if i in at else {}), **({} if i in at and not moved and d.rows[i]["SHAPE"] is shapes[i] else {"geometry": place(d.rows[i]["SHAPE"])})}
                     for i, f in zip(d.rows, whole["features"])])

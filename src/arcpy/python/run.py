@@ -11,6 +11,7 @@ import sys
 import traceback
 import types
 
+import numpy as np
 import shapely
 from shapely.geometry import mapping, shape
 
@@ -19,7 +20,7 @@ import direct
 from arcpy import database, legacy, raster
 from arcpy.app import APP
 from arcpy.core import TOOLS, find, key, known, listed, pieces, table_of
-from arcpy.data import Dataset, Field, Layer, SpatialReference, _to, single
+from arcpy.data import Dataset, Field, Layer, SpatialReference, _to
 from arcpy.modeltools import PATH_PARTS, Untold
 from arcpy.state import Unsupported, env, state
 from arcpy.winpaths import accept
@@ -27,6 +28,7 @@ from fixed import geodatabases
 
 GDB = "project.gdb"  # a run can give it another name
 GROUP = "Layers"  # the feature dataset for a tool that asks for one
+TYPES = ("Point", "LineString", "LinearRing", "Polygon", "MultiPoint", "MultiLineString", "MultiPolygon", "GeometryCollection")  # by the number shapely gives them
 SHAPES = {"Point": "Point", "MultiPoint": "Multipoint", "LineString": "Polyline", "MultiLineString": "Polyline", "Polygon": "Polygon", "MultiPolygon": "Polygon"}
 KINDS = {"Short": "SHORT", "Long": "LONG", "Big Integer": "BIGINTEGER", "Float": "FLOAT", "Double": "DOUBLE", "Date": "DATE", "GUID": "TEXT", "Global ID": "TEXT"}
 FOLDER = "out"  # where a tool that asks for a folder writes
@@ -49,15 +51,51 @@ def system(job):
     return job.get("wkt") or job["epsg"]
 
 
+class Crossing:
+    """The shapes that come with a job and go back with its outcome, as well-known binary (see src/arcpy/shapes.ts).
+    In the JSON each is its number. Without it the shapes are in the JSON itself."""
+
+    given = back = None
+
+    def open(self, packed):
+        self.given, self.back = None, None
+        if packed is not None:
+            ends, data = (x.to_py() if hasattr(x, "to_py") else x for x in packed)
+            ends = np.asarray(ends, "f8").astype("i8").tolist()
+            self.given, self.back = shapely.from_wkb([bytes(data[a:b]) for a, b in zip([0, *ends], ends)], on_invalid="fix") if ends else [], []
+
+    def tell(self, g):
+        if self.back is None:
+            return mapping(g)
+        self.back.append(g)
+        return len(self.back) - 1
+
+    def close(self):
+        """Where each shape that goes back ends, and their bytes."""
+        texts = shapely.to_wkb(np.array(self.back or [], object), flavor="iso", byte_order=1)
+        self.given = self.back = None
+        return np.cumsum([len(t) for t in texts], dtype="f8").tobytes(), b"".join(texts)
+
+
+crossing = Crossing()
+packed = crossing.close
+
+
 def load(layer, epsg, path=None):
     """A project layer as a feature class of the project's geodatabase, with a layer of the same name on it; or only the feature class, at a path of its own."""
     source, to = SpatialReference(layer["epsg"]), SpatialReference(epsg)
     fields = [Field(f["name"], KINDS.get(f["type"], "TEXT"), f.get("length") or (4000 if f["type"] not in KINDS else None)) for f in layer["fields"] if f["name"].upper() not in SYSTEM]
-    features = [(f.get("properties") or {}, single(shapely.force_2d(shape(f["geometry"]))) if f.get("geometry") else None) for f in layer["features"]]
+    shapes = np.empty(len(layer["features"]), object)
+    shapes[:] = [crossing.given[g] if isinstance(g, int) else shape(g) if g else None for g in (f.get("geometry") for f in layer["features"])]
+    shapes = shapely.force_2d(shapes)
+    # A line or polygon as a multipart shape of one part is that part.
+    alone = np.isin(shapely.get_type_id(shapes), (5, 6)) & (shapely.get_num_geometries(shapes) == 1)
+    shapes[alone] = shapely.get_geometry(shapes[alone], 0)
     # Files give single points as multipoints too. They are points when no feature has more than one.
-    if all(g is None or g.geom_type == "Point" or g.geom_type == "MultiPoint" and len(g.geoms) == 1 for _, g in features):
-        features = [(row, g.geoms[0] if g is not None and g.geom_type == "MultiPoint" else g) for row, g in features]
-    kinds = {SHAPES[g.geom_type] for _, g in features if g is not None}
+    id, many = shapely.get_type_id(shapes), shapely.get_num_geometries(shapes)
+    if ((id == -1) | (id == 0) | (id == 4) & (many == 1)).all():
+        shapes[id == 4] = shapely.get_geometry(shapes[id == 4], 0)
+    kinds = {SHAPES[TYPES[i]] for i in np.unique(shapely.get_type_id(shapes)) if i >= 0}
     if len(kinds - {"Point", "Multipoint"}) + bool(kinds & {"Point", "Multipoint"}) > 1:
         raise Unsupported("a layer that mixes points, lines and polygons (%s)" % layer["name"])
     kind = None if layer.get("table") else "Multipoint" if "Multipoint" in kinds else next(iter(kinds), layer.get("shape") or "Polygon")
@@ -67,10 +105,14 @@ def load(layer, epsg, path=None):
     # The features keep their numbers, which the outputs of many tools refer to.
     given = [str(f.get("id")) for f in layer["features"]]
     own = [int(i) for i in given] if all(re.fullmatch("[1-9][0-9]{0,8}", i) for i in given) and len(set(given)) == len(given) else range(1, len(given) + 1)
-    for number, (row, g) in zip(own, features):
+    if kind == "Multipoint":
+        lone = shapely.get_type_id(shapes) == 0
+        shapes[lone] = [shapely.multipoints([g]) for g in shapes[lone]]
+    if kinds:
+        shapes = _to(shapes, source, to.crs)
+    for number, f, g in zip(own, layer["features"], shapes):
         d.next = number
-        g = shapely.multipoints([g]) if kind == "Multipoint" and g is not None and g.geom_type == "Point" else g
-        d.add({k: (json.dumps(v) if isinstance(v, (dict, list)) else str(v)) if k in text and v is not None else v for k, v in row.items() if k in names}, _to(g, source, to.crs) if g is not None else None)
+        d.add({k: (json.dumps(v) if isinstance(v, (dict, list)) else str(v)) if k in text and v is not None else v for k, v in (f.get("properties") or {}).items() if k in names}, g)
     d.next = max(own, default=0) + 1
     state.data[d.path.lower()] = d
     if path:
@@ -257,15 +299,15 @@ def dump(d, edited=False, shapes=True):
     if getattr(d, "raster", False):
         return dump_raster(d, edited)
     own = d.sr and d.sr.factoryCode == 3005
-    rows = []
-    for i, row in d.rows.items():
-        g = row["SHAPE"] if shapes else None
-        if g is not None and not own:
-            if not d.sr or not d.sr.crs:
-                raise arcpy.ExecuteError("%s has no coordinate system, so it cannot be placed on the map." % d.name)
-            g = _to(g, d.sr, SpatialReference(4326).crs)
+    rows, placed = [], np.empty(len(d.rows), object)
+    placed[:] = [row["SHAPE"] if shapes else None for row in d.rows.values()]
+    if not own and any(g is not None for g in placed):
+        if not d.sr or not d.sr.crs:
+            raise arcpy.ExecuteError("%s has no coordinate system, so it cannot be placed on the map." % d.name)
+        placed = _to(placed, d.sr, SpatialReference(4326).crs)
+    for (i, row), g in zip(d.rows.items(), placed):
         values = {k: v if isinstance(v, (int, float, str, type(None))) else v.isoformat() if hasattr(v, "isoformat") else str(v) for k, v in row.items() if k != "SHAPE"}
-        rows.append({"type": "Feature", "id": i, "properties": values, "geometry": mapping(g) if g is not None else None})
+        rows.append({"type": "Feature", "id": i, "properties": values, "geometry": crossing.tell(g) if g is not None else None})
     return {"name": re.sub(r"(?i)\.(shp|dbf)$", "", d.name), "shape": d.shape, "epsg": 3005 if own else 4326, "crs": d.sr.crs.name if d.sr and d.sr.crs else "", **wkt_of(d, own), "edited": edited,
             "fields": [{"name": f.name, "type": f.type, "length": f.length} for f in d.fields], "features": rows}
 
@@ -491,9 +533,11 @@ def run_steps(held, steps):
             held.made[p["ids"][0]] = result[result.outputCount - 1] if low.endswith("count") else result[0]
 
 
-def start(job, listen=None):
-    """Runs a job (see src/arcpy/engine.ts) and returns its outcome as JSON."""
+def start(job, listen=None, shapes=None):
+    """Runs a job (see src/arcpy/engine.ts) and returns its outcome as JSON. With `shapes`, those of the job come beside
+    it, and `packed` then gives those of the outcome."""
     global GDB
+    crossing.open(shapes)
     job = json.loads(job) if isinstance(job, str) else job
     GDB = job.get("workspace") or "project.gdb"
     home = os.getcwd()
@@ -636,5 +680,5 @@ def start(job, listen=None):
         except Exception as e:
             ok = False
             state.say(2, str(e) if isinstance(e, arcpy.ExecuteError) else "%s could not be passed on: %s" % (d.name, e))
-    told = {"values": values, "changes": before_run.told(dump) if ok or session else []} if before_run else {}
+    told = {"values": values, "changes": before_run.told(dump, crossing.tell) if ok or session else []} if before_run else {}
     return json.dumps({**told, "ok": ok, "messages": state.messages, "calls": state.calls, "missing": state.missing, "outputs": given, "files": files}, allow_nan=False, default=str)

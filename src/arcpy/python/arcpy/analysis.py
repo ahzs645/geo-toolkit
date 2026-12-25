@@ -5,6 +5,7 @@ from shapely.geometry import Point as SPoint
 
 from .core import Result, choice, edit, find, flag, inside, kept, layers_of, listed, mapped, mappings, merged, names_of, new, pairs, shapes, summarise, table_of, tool, values, windowed, working
 from .data import AREAS, DIMENSION, UNITS, Field, SpatialReference, _to, length_of, only, outline, unit
+from .parts import Beside, common, showing, without
 from .state import ExecuteError, Unsupported, state
 
 SMALL = 0.01  # the share of its areas or lengths that a cluster tolerance may move to count as small (tolerated)
@@ -114,9 +115,9 @@ def _intersect(in_features, out_feature_class, join_attributes, output_type, tol
         return Result(out.path)
     pieces = [((i,), g) for i, g in inputs[0][2].items()]
     for d, _, other in inputs[1:]:
-        step = []
+        step, beside = [], {j: Beside(g) for j, g in other.items()}
         for at, j in pairs(dict(enumerate(g for _, g in pieces)), other):
-            got = shapely.intersection(pieces[at][1], other[j])
+            got = beside[j].common(pieces[at][1])
             g = only(got, min(shapely.get_dimensions(pieces[at][1]), DIMENSION[d.shape]) if dimension == low else dimension)
             if dimension < low and only(got, 1) is not None:
                 raise Unsupported("Intersect to points where lines run together")
@@ -152,9 +153,18 @@ def cut(a, b):
     """Shapes of a without those of b."""
     hit = {}
     for i, j in pairs(a, b):
-        hit.setdefault(i, []).append(b[j])
+        hit.setdefault(i, []).append(j)
+    inside, beside = {i for _, i in pairs(b, a, "contains_properly")}, {j: Beside(g) for j, g in b.items()}
     for i, g in a.items():
-        yield i, only(g.difference(together(hit[i])) if i in hit else g, shapely.get_dimensions(g))
+        n = shapely.get_dimensions(g)
+        if i in inside:
+            yield i, None
+        elif i in hit and any(beside[j].large for j in hit[i]):
+            for j in hit[i]:
+                g = g and only(beside[j].without(g), n)
+            yield i, g
+        else:
+            yield i, only(without(g, together([b[j] for j in hit[i]])) if i in hit else g, n)
 
 
 @tool("analysis.Erase", "analysis.PairwiseErase")
@@ -174,9 +184,16 @@ def _clip(in_features, clip_features, out_feature_class, tolerance):
     out = new(out_feature_class, d.shape, sr, kept(d))
     hit = {}
     for i, j in pairs(a, b):
-        hit.setdefault(i, []).append(b[j])
-    for i in a:
-        g = only(a[i].intersection(together(hit[i])), shapely.get_dimensions(a[i])) if i in hit else None
+        hit.setdefault(i, []).append(j)
+    inside, beside = {i for _, i in pairs(b, a, "contains_properly")}, {j: Beside(g) for j, g in b.items()}
+    for i, js in hit.items():
+        if i in inside:
+            g = a[i]
+        elif any(beside[j].large for j in js):
+            g = together([beside[j].common(a[i]) for j in js])
+        else:
+            g = common(a[i], together([b[j] for j in js]))
+        g = only(g, shapely.get_dimensions(a[i]))
         if g is not None:
             out.add(values(d, i, d.copied()), g)
     return Result(out.path)
@@ -199,9 +216,9 @@ def Identity(in_features, identity_features, out_feature_class, join_attributes=
     if e.shape not in ("Polygon", d.shape):
         raise ExecuteError("ERROR 000366: the identity features must be polygons, or of the type of the input")
     fields, (m, n) = joined(inputs, join_attributes)
-    out = new(out_feature_class, d.shape, sr, fields)
+    out, beside = new(out_feature_class, d.shape, sr, fields), {j: Beside(g) for j, g in b.items()}
     for i, j in pairs(a, b):
-        g = only(a[i].intersection(b[j]), shapely.get_dimensions(a[i]))
+        g = only(beside[j].common(a[i]), shapely.get_dimensions(a[i]))
         if g is not None:
             out.add({**values(d, i, m), **values(e, j, n)}, g)
     for i, g in cut(a, b):
@@ -290,23 +307,34 @@ def _buffer(in_features, out_feature_class, distance, option, dissolve_field, me
     if not d.shape or not d.sr or not d.sr.crs:
         raise ExecuteError("The input needs features with a coordinate system.")
     made, collapsed, sr = [], 0, working(d.sr)
-    for i, g in inside(d, ids, sr).items():
-        r, shape = buffered(d, sr, i, g, distance, by_field, choice(method, "PLANAR", "GEODESIC") == "GEODESIC", cap, outside)
+    every, geodesic = inside(d, ids, sr), choice(method, "PLANAR", "GEODESIC") == "GEODESIC"
+    option = choice(option, "NONE", "ALL", "LIST")
+    by = names_of(dissolve_field) if option == "LIST" else []
+    if option == "LIST" and not by:
+        raise ExecuteError("Choose the fields to dissolve by.")
+    if by_field or geodesic or outside or not every or sr.type == "Geographic":
+        found = (buffered(d, sr, i, g, distance, by_field, geodesic, cap, outside) for i, g in every.items())
+    else:
+        r = length_of(distance, sr)
+        if option != "NONE" and cap == "round" and DIMENSION[d.shape] < 2:
+            groups = {}
+            for i in every:
+                groups.setdefault(tuple(d.get(i, n) for n in by), []).append(i)
+            keep = {i for ids in groups.values() for i, shows in zip(ids, showing([every[i] for i in ids], r)) if shows}
+            every = {i: g for i, g in every.items() if i in keep}
+        found = ((r, g if g.geom_type == "Polygon" and not g.is_empty else only(g, 2)) for g in shapely.buffer(list(every.values()), r, SEGMENTS, cap_style=cap))
+    for i, (r, shape) in zip(every, found):
         if shape is not None:
             made.append((i, r, shape))
         elif r is not None:
             collapsed += 1
     if collapsed:
         state.say(1, "%d features left no buffer at this distance." % collapsed)
-    option = choice(option, "NONE", "ALL", "LIST")
     if option == "NONE":
         out = new(out_feature_class, "Polygon", sr, kept(d) + [Field(n, k) for n, k in (("BUFF_DIST", "Double"), ("ORIG_FID", "Integer")) if not d.has(n)])
         for i, r, g in made:
             out.add({**values(d, i, d.copied()), "BUFF_DIST": r, "ORIG_FID": i}, g)
         return Result(out.path)
-    by = names_of(dissolve_field) if option == "LIST" else []
-    if option == "LIST" and not by:
-        raise ExecuteError("Choose the fields to dissolve by.")
     out = new(out_feature_class, "Polygon", sr, [d.field(n).copy() for n in by])
     groups = {}
     for i, _, g in made:

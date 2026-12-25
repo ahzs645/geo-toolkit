@@ -1,4 +1,5 @@
 import type { Sources, ToolModel } from './code.js'
+import { packJob, unpackOutcome } from './shapes.js'
 import type { Ask, Told } from './worker.js'
 
 export type JobLayer = {
@@ -153,12 +154,12 @@ export function createToolRunner({ worker: open, app }: RunnerOptions) {
       worker.onerror = (event) => end(() => reject(Error(event.message || 'Python stopped unexpectedly.')))
       worker.onmessage = ({ data }: MessageEvent<Told>) => {
         if (data.kind === 'message') watch.message(data.level, data.text)
-        else if (data.kind === 'done') end(() => resolve(JSON.parse(data.result)), true)
+        else if (data.kind === 'done') end(() => resolve(unpackOutcome(data.result, data.shapes)), true)
         else if (data.kind === 'failed') end(() => reject(Error(data.text)))
         else watch.step(data.text)
       }
-      const ask: Ask = { python, app, sources: Object.values(job.files), job: JSON.stringify(job), grids: !!job.grids }
-      worker.postMessage(ask)
+      const ask: Ask = { python, app, sources: Object.values(job.files), ...packJob(job), grids: !!job.grids }
+      worker.postMessage(ask, [ask.shapes!.bytes.buffer, ask.shapes!.ends.buffer] as Transferable[])
     })
   }
   return {

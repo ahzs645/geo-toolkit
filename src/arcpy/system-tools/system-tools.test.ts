@@ -3,8 +3,9 @@ import { loadPyodide } from 'pyodide'
 import { describe, expect, it } from 'vitest'
 import python from '../python-files.mjs'
 import { supportedBy } from '../supported.js'
-import { installTools, type ToolPyodide } from '../worker.js'
-import type { Job, JobLayer, Outcome } from '../engine.js'
+import { packJob, unpackOutcome } from '../shapes.js'
+import { installTools, shapesOf, type ToolPyodide } from '../worker.js'
+import type { Job, JobLayer } from '../engine.js'
 import {
   applies,
   calculatorParts,
@@ -352,7 +353,12 @@ base64.b64encode(raster.geotiff(raster.load("Classes", ([[1] * 20 + [2] * 20] * 
           ...(onCells ? { rasters: [{ name: 'Classes', data }], grids: true } : {}),
           ...toolJob(tool, values),
         }
-        const outcome = JSON.parse(run.start(JSON.stringify(job), () => {})) as Outcome
+        // The way they go between the page and its worker.
+        const { job: text, shapes } = packJob(job)
+        const outcome = unpackOutcome(
+          run.start(text, () => {}, [shapes.ends, shapes.bytes]),
+          shapesOf(run),
+        )
         count++
         if (!outcome.ok) failed.push(`${tool.call} ${name}: ${outcome.messages.at(-1)?.[1].split('\n')[0]}`)
       }

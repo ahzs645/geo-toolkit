@@ -1,5 +1,6 @@
 /** What runs in the application's worker: scripts work away from the page, so it stays usable and a run can be stopped. */
 import { wheelsFor } from './packages.js'
+import type { Packed } from './shapes.js'
 
 export type Ask = {
   python: Record<string, string>
@@ -7,13 +8,15 @@ export type Ask = {
   app?: string
   sources: string[]
   job: string
+  /** The shapes of its layers; in the job each is its number. */
+  shapes?: Packed
   /** Whether it needs what works on rasters. */
   grids: boolean
 }
 export type Told =
   | { kind: 'step' | 'progress'; text: string }
   | { kind: 'message'; level: 0 | 1 | 2; text: string }
-  | { kind: 'done'; result: string }
+  | { kind: 'done'; result: string; shapes?: Packed }
   | { kind: 'failed'; text: string }
 type Quiet = { messageCallback: () => void }
 /** The part of Pyodide this uses. */
@@ -23,7 +26,9 @@ export type ToolPyodide = {
   loadPackagesFromImports(source: string, options: Quiet): Promise<unknown>
   runPython(source: string): unknown
   pyimport(name: string): {
-    start(job: string, tell: (level: number, text: string) => void): string
+    start(job: string, tell: (level: number, text: string) => void, shapes?: [Float64Array, Uint8Array]): string
+    /** Where each shape of the outcome ends, and their bytes, after a job whose shapes came beside it. */
+    packed(): { toJs(): [Uint8Array, Uint8Array]; destroy(): void }
     destroy(): void
   }
 }
@@ -47,11 +52,18 @@ export function installTools(py: ToolPyodide, python: Record<string, string>, ap
   py.FS.mkdirTree('/work')
   py.runPython("import os, sys\nsys.path.insert(0, '/arcpy-tools')\nos.chdir('/work')\nimport run")
 }
+/** The shapes of the outcome of the last job, which `start` was given shapes with. */
+export function shapesOf(run: ReturnType<ToolPyodide['pyimport']>): Packed {
+  const packed = run.packed()
+  const [ends, bytes] = packed.toJs()
+  packed.destroy()
+  return { ends: new Float64Array(ends.slice().buffer), bytes }
+}
 /** Answers the runner of `createToolRunner`. Call it once, as the worker starts. */
 export function serveTools({ pyodide, wheels }: ServeOptions) {
   const scope = self as unknown as {
     onmessage: ((event: MessageEvent<Ask>) => void) | null
-    postMessage(told: Told): void
+    postMessage(told: Told, transfer?: Transferable[]): void
   }
   const tell = (told: Told) => scope.postMessage(told)
   const quiet = { messageCallback: () => {} }
@@ -82,11 +94,17 @@ export function serveTools({ pyodide, wheels }: ServeOptions) {
     }
     tell({ kind: 'step', text: 'Running…' })
     const run = py.pyimport('run')
-    const result = run.start(ask.job, (level, text) =>
-      tell(level < 0 ? { kind: 'progress', text } : { kind: 'message', level: level as 0 | 1 | 2, text }),
-    )
+    const heard = (level: number, text: string) =>
+      tell(level < 0 ? { kind: 'progress', text } : { kind: 'message', level: level as 0 | 1 | 2, text })
+    if (!ask.shapes) {
+      const result = run.start(ask.job, heard)
+      run.destroy()
+      return tell({ kind: 'done', result })
+    }
+    const result = run.start(ask.job, heard, [ask.shapes.ends, ask.shapes.bytes])
+    const shapes = shapesOf(run)
     run.destroy()
-    tell({ kind: 'done', result })
+    scope.postMessage({ kind: 'done', result, shapes }, [shapes.ends.buffer, shapes.bytes.buffer])
   }
   scope.onmessage = ({ data }) =>
     void answer(data).catch((error) =>

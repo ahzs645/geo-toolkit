@@ -3,10 +3,12 @@ import functools
 import inspect
 import re
 
+import numpy as np
 import shapely
 
 from .data import Dataset, Extent, Field, Geometry, Layer, SpatialReference, _to
 from . import database
+from .parts import touching
 from .state import ExecuteError, Unsupported, env, state
 
 TOOLS = {}
@@ -319,7 +321,7 @@ def shapes(d, ids, sr=None):
     """Geometry by row, in the asked coordinate system."""
     out = {i: d.rows[i]["SHAPE"] for i in ids if d.rows[i]["SHAPE"] is not None}
     if sr and sr.crs and d.sr and d.sr.crs and d.sr.crs != sr.crs:
-        out = {i: _to(g, d.sr, sr.crs) for i, g in out.items()}
+        out = dict(zip(out, _to(np.array(list(out.values()), object), d.sr, sr.crs)))
     return out
 
 
@@ -592,5 +594,6 @@ def pairs(a, b, predicate="intersects"):
     ka, kb = list(a), list(b)
     if not ka or not kb:
         return []
-    left, right = shapely.STRtree([b[k] for k in kb]).query([a[k] for k in ka], predicate=predicate)
+    A, B = [a[k] for k in ka], [b[k] for k in kb]
+    left, right = touching(A, B) if predicate == "intersects" else shapely.STRtree(B).query(A, predicate=predicate)
     return sorted((ka[i], kb[j]) for i, j in zip(left, right))

@@ -1,0 +1,139 @@
+import type { Geometry, Position } from 'geojson'
+import type { Job, Outcome } from './engine.js'
+
+/**
+ * Shapes on their way to Python and back, as well-known binary one after the other: as text, a layer with a few
+ * million corners takes longer to write and read than most tools take to run. In the JSON beside them each shape is
+ * its number.
+ */
+export type Packed = { /** Where each ends. An empty one is no shape. */ ends: Float64Array; bytes: Uint8Array }
+
+const KINDS = ['Point', 'LineString', 'Polygon', 'MultiPoint', 'MultiLineString', 'MultiPolygon', 'GeometryCollection']
+const single = { MultiPoint: 'Point', MultiLineString: 'LineString', MultiPolygon: 'Polygon' } as const
+
+class Writer {
+  view = new DataView(new ArrayBuffer(1 << 16))
+  at = 0
+  room(more: number) {
+    if (this.at + more <= this.view.byteLength) return
+    const next = new Uint8Array(Math.max(this.view.byteLength * 2, this.at + more))
+    next.set(new Uint8Array(this.view.buffer, 0, this.at))
+    this.view = new DataView(next.buffer)
+  }
+  count(n: number) {
+    this.room(4)
+    this.view.setUint32(this.at, n, true)
+    this.at += 4
+  }
+  positions(all: Position[]) {
+    this.room(all.length * 16)
+    for (const p of all) {
+      this.view.setFloat64(this.at, p[0], true)
+      this.view.setFloat64(this.at + 8, p[1], true)
+      this.at += 16
+    }
+  }
+  shape(g: Geometry) {
+    this.room(5)
+    this.view.setUint8(this.at, 1)
+    this.view.setUint32(this.at + 1, KINDS.indexOf(g.type) + 1, true)
+    this.at += 5
+    switch (g.type) {
+      case 'Point':
+        return this.positions([g.coordinates.length ? g.coordinates : [NaN, NaN]])
+      case 'LineString':
+        this.count(g.coordinates.length)
+        return this.positions(g.coordinates)
+      case 'Polygon':
+        this.count(g.coordinates.length)
+        for (const ring of g.coordinates) {
+          this.count(ring.length)
+          this.positions(ring)
+        }
+        return
+      case 'GeometryCollection':
+        this.count(g.geometries.length)
+        return g.geometries.forEach((one) => this.shape(one))
+      default: {
+        const type = single[g.type]
+        this.count(g.coordinates.length)
+        for (const coordinates of g.coordinates) this.shape({ type, coordinates } as Geometry)
+      }
+    }
+  }
+}
+
+/** The job with a number for each shape of its layers, and the shapes. */
+export function packJob(job: Job): { job: string; shapes: Packed } {
+  const out = new Writer()
+  const ends: number[] = []
+  const numbered = (layers: Job['layers']) =>
+    layers.map((layer) => ({
+      ...layer,
+      features: layer.features.map((f) => {
+        if (!f.geometry) return f
+        out.shape(f.geometry as Geometry)
+        return { ...f, geometry: ends.push(out.at) - 1 }
+      }),
+    }))
+  const text = JSON.stringify({
+    ...job,
+    layers: numbered(job.layers),
+    ...(job.tables && { tables: numbered(job.tables) }),
+  })
+  return { job: text, shapes: { ends: Float64Array.from(ends), bytes: new Uint8Array(out.view.buffer, 0, out.at) } }
+}
+
+function reader({ ends, bytes }: Packed) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  let at = 0
+  const count = () => view.getUint32((at += 4) - 4, true)
+  /** Dimensions past the first two are the thousands of the kind: 1000 has heights, 2000 measures, 3000 both. */
+  const position = (size: number): Position => {
+    const p: Position = [view.getFloat64(at, true), view.getFloat64(at + 8, true)]
+    if (size > 2) p.push(view.getFloat64(at + 16, true))
+    at += size * 8
+    return p
+  }
+  const list = <T>(read: () => T) => {
+    const n = count()
+    const all = new Array<T>(n)
+    for (let i = 0; i < n; i++) all[i] = read()
+    return all
+  }
+  const shape = (): Geometry => {
+    at += 1
+    const code = count()
+    const size = [2, 3, 3, 4][Math.floor(code / 1000)]
+    const type = KINDS[(code % 1000) - 1]
+    const line = () => list(() => position(size))
+    if (type === 'Point') {
+      const p = position(size)
+      return { type, coordinates: Number.isNaN(p[0]) ? [] : p }
+    }
+    if (type === 'LineString') return { type, coordinates: line() }
+    if (type === 'Polygon') return { type, coordinates: list(line) }
+    if (type === 'GeometryCollection') return { type, geometries: list(shape) }
+    return { type, coordinates: list(() => (shape() as { coordinates: unknown }).coordinates) } as Geometry
+  }
+  return (n: number): Geometry => {
+    at = n ? ends[n - 1] : 0
+    return shape()
+  }
+}
+
+/** The outcome with its shapes in their places. */
+export function unpackOutcome(text: string, shapes?: Packed): Outcome {
+  const outcome = JSON.parse(text) as Outcome
+  if (!shapes) return outcome
+  const read = reader(shapes)
+  const fill = (rows: { geometry?: unknown }[]) => {
+    for (const row of rows) if (typeof row.geometry === 'number') row.geometry = read(row.geometry)
+  }
+  for (const made of outcome.outputs) fill(made.features)
+  for (const change of outcome.changes ?? []) {
+    fill(change.rows ?? [])
+    for (const { made } of change.joins ?? []) if (made) fill(made.features)
+  }
+  return outcome
+}
