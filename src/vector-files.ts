@@ -11,6 +11,7 @@
  */
 import type {
   AttributeRule,
+  ItemMetadata,
   CodedDomain,
   EditorTracking,
   FieldType,
@@ -108,6 +109,7 @@ export type LayerInfo = {
   subtypes?: Subtypes
   tracking?: EditorTracking
   rules?: AttributeRule[]
+  metadata?: ItemMetadata
   domains?: GeodatabaseDomain[]
 }
 

@@ -7,6 +7,7 @@
  * Bézier curves, ellipses) become short straight segments no farther from the curve than `deviation`.
  */
 import type { Feature } from 'geojson'
+import { type ItemMetadata, readItemMetadata } from './metadata.js'
 import { type AttributeRule, designOf, type EditorTracking, type Subtypes } from './design.js'
 import { type CodedDomain, domainIn, type GeodatabaseDomain, type RangeDomain } from './domains.js'
 import { type ByteSource, DamagedGeodatabase } from './bytes.js'
@@ -17,6 +18,7 @@ import { type Field, type FieldType, Table, type TableGeometry } from './table.j
 
 export { blobSource, type ByteSource, DamagedGeodatabase } from './bytes.js'
 export { UnsupportedShape } from './geometry.js'
+export { type ItemMetadata, readItemMetadata } from './metadata.js'
 export type { AttributeRule, EditorTracking, Subtype, SubtypeField, Subtypes } from './design.js'
 export type { CodedDomain, GeodatabaseDomain, RangeDomain } from './domains.js'
 export type { FieldType } from './table.js'
@@ -61,6 +63,8 @@ export type GeodatabaseLayer = {
   subtypes?: Subtypes
   tracking?: EditorTracking
   rules?: AttributeRule[]
+  /** Its item description, where it has one. */
+  metadata?: ItemMetadata
 }
 export type ReadLayerOptions = {
   /** Attributes to return; all but binary ones when left out. */
@@ -104,7 +108,7 @@ export type ReadRasterOptions = {
   onProgress?: (blocks: number, total: number) => void
 }
 
-type Listed = { name: string; number: number; definition: string | null }
+type Listed = { name: string; number: number; definition: string | null; documentation?: string | null }
 const SPATIAL = '{70737809-852C-4A03-9E22-2CECEA5B9BFA}'
 const PLAIN = '{CD06BC3B-789D-4C51-AAFA-A467912B8965}'
 /** Null for one that is read here, or what it is called. */
@@ -212,16 +216,17 @@ export class FileGeodatabase {
       const table = await this.table(items)
       for await (const rows of table.rows())
         for (const { row } of rows) {
-          const item = table.values(row, (f) => ['Type', 'Name', 'Definition'].includes(f.name))
+          const item = table.values(row, (f) => ['Type', 'Name', 'Definition', 'Documentation'].includes(f.name))
           const kind = RASTERS[String(item?.Type)]
           if (kind !== undefined) this.rasters.set(String(item!.Name), kind)
           if (DOMAINS.includes(String(item?.Type))) {
             const domain = domainIn(String(item!.Definition ?? ''))
             if (domain) this.known.set(domain.name, domain)
           }
-          if (item?.Type !== SPATIAL && item?.Type !== PLAIN) continue
+          // The geodatabase’s own tables, such as those of rule errors, are not listed, as in ArcGIS Pro.
+          if ((item?.Type !== SPATIAL && item?.Type !== PLAIN) || /^GDB_/i.test(String(item.Name))) continue
           const number = numbers.get(String(item.Name))
-          if (number) listed.push({ name: String(item.Name), number, definition: item.Definition as string | null })
+          if (number) listed.push({ name: String(item.Name), number, definition: item.Definition as string | null, documentation: item.Documentation as string | null }) // prettier-ignore
         }
     }
     // Version 9 geodatabases, and any with a damaged list: every table that is not the system's own.
@@ -309,10 +314,11 @@ export class FileGeodatabase {
   }
 
   async layer(name: string): Promise<GeodatabaseLayer> {
-    const { number, definition } = await this.find(name)
+    const { number, definition, documentation } = await this.find(name)
     const { fields, geometry, rowCount } = await this.table(number)
     const design = designOf(definition ?? '')
     const { alias: shown, subtypes, tracking, rules } = design
+    const metadata = documentation ? readItemMetadata(documentation) : null
     return {
       name,
       ...(shown && shown !== name && { alias: shown }),
@@ -332,6 +338,7 @@ export class FileGeodatabase {
       ...(subtypes && { subtypes }),
       ...(tracking && { tracking }),
       ...(rules.length && { rules }),
+      ...(metadata && { metadata }),
     }
   }
 
