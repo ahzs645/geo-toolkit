@@ -96,7 +96,24 @@ const imports = (source: string) =>
     m[1] ? [m[1]] : m[2].split(',').map((name) => name.trim().split(/\s/)[0]),
   )
 
-/** Collects the Python the tools of an add-in need: their scripts and the modules beside them that those import. */
+/**
+ * Whether Python code names a file of its own: a script by its name, or a small text file, such as a table of classes, by
+ * its name or its folder's.
+ */
+export function readsFile(source: string, path: string) {
+  const script = /\.pyw?$/i.test(path)
+  if (!script && !/\.(xml|json|csv|txt|ini|cfg|lcc)$/i.test(path)) return false
+  return [nameIn(path), script ? '' : (folderOf(path).pop() ?? '')].some(
+    (name) => name.length > 3 && ['"', "'"].some((mark) => source.includes(mark + name + mark)),
+  )
+}
+/** The largest such file that is kept, in characters. */
+const largestData = 200_000
+
+/**
+ * Collects the Python the tools of an add-in need: their scripts, the modules beside them that those import, and the
+ * small text files that these name.
+ */
 export function sourceCollector(files: ToolFiles) {
   const scripts = [...files.keys()].filter((p) => /\.pyw?$/i.test(p))
   const sources: Sources = {}
@@ -120,7 +137,18 @@ export function sourceCollector(files: ToolFiles) {
     const [folder, other] = folders
     return folder && !other ? scripts.filter((p) => p.startsWith(folder)) : []
   }
+  async function named(of: string) {
+    for (const [path, read] of files) {
+      if (Object.prototype.hasOwnProperty.call(sources, path) || !readsFile(sources[of], path)) continue
+      const text = sourceText(await read())
+      // One too many is left out: the tool can do without it, or says itself what it misses.
+      if (text.length > largestData || size + text.length > largestTogether) continue
+      keep(path, text)
+      if (/\.pyw?$/i.test(path)) await helpers(path)
+    }
+  }
   async function helpers(of: string) {
+    await named(of)
     const folder = of.includes('/') ? of.slice(0, of.lastIndexOf('/') + 1) : ''
     for (const name of imports(sources[of])) {
       const [top] = name.split('.')

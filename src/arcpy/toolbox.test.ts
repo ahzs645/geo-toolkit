@@ -64,6 +64,29 @@ it('finds a script the toolbox points to on its author’s drive, and what it im
   expect(JSON.stringify([code, python.sources])).not.toContain('office')
 })
 
+it('keeps the scripts and small text files that the code names, and no others', async () => {
+  const bytes = (value: string) => async () => new TextEncoder().encode(value)
+  const files = new Map([
+    ['kit/Box.pyt', bytes('FOLDER = "Classes"\nopen("notes.txt")\nload("own.py")\n')],
+    ['kit/lib/own.py', bytes('import near\n')],
+    ['kit/lib/near.py', bytes('')],
+    ['kit/Classes/Forest.xml', bytes('<classes/>')],
+    ['kit/Classes/big.csv', bytes('1,'.repeat(200_000))],
+    ['kit/notes.txt', bytes('a')],
+    ['kit/other/readme.txt', bytes('b')],
+    ['kit/Classes/map.png', bytes('c')],
+  ])
+  const python = sourceCollector(files)
+  await python.resolve('kit/Box.pyt', { params: [], script: { link: '' } })
+  expect(Object.keys(python.sources).sort()).toEqual([
+    'kit/Box.pyt',
+    'kit/Classes/Forest.xml',
+    'kit/lib/near.py',
+    'kit/lib/own.py',
+    'kit/notes.txt',
+  ])
+})
+
 it('takes in a package that lies away from the script, and knows which layer a field box goes by', async () => {
   const bytes = (value: string) => async () => new TextEncoder().encode(value)
   const files = new Map([

@@ -162,6 +162,15 @@ class Raster(Dataset):
     mean = property(lambda s: s._stat(np.mean))
     standardDeviation = property(lambda s: s._stat(np.std))
 
+    def getStatistics(self, variable_name=None):
+        """One dictionary for each band, as ArcGIS Pro gives them."""
+        return [{"min": b.minimum, "max": b.maximum, "mean": b.mean, "standardDeviation": b.standardDeviation, "skipX": 1, "skipY": 1, "count": float(b.known.sum())} for b in self.bands()]
+
+    def computeStatistics(self, variable=None, aoi=None, cellsize=None):
+        if variable or aoi or cellsize:
+            cannot("Raster.computeStatistics with a variable, an area or a cell size")
+        return self.getStatistics()
+
     # The attribute table of whole numbers: one row for each value, made when something asks for it.
     def _made(self):
         if self.table is None:

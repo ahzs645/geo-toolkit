@@ -494,7 +494,7 @@ import {
 const box = await readToolbox(await files.get(path)!(), path) // title, sections of tools with their fields, problems
 const tool = box.sections[0].tools[0]
 
-// The script it runs with the modules that imports, found again by name where the toolbox points to an office drive.
+// The script it runs with the modules that imports and the small text files they name, found again by name where the toolbox points to an office drive.
 const python = sourceCollector(files)
 const code = await python.resolve(path, tool.code!)
 

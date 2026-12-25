@@ -223,3 +223,9 @@ def a_required_box_may_be_left_to_the_validation_code():
         said.append((r["ok"], [t for _, t in r["messages"]]))
     assert said[0][0] and "x" in said[0][1], said
     assert not said[1][0] and "ERROR 000735: First: Value is required" in said[1][1] and "Second" not in str(said[1][1]), said
+
+
+@check
+def a_raster_gives_its_statistics_as_a_list():
+    code = 'from arcpy.sa import *\nr = Raster(arcpy.NumPyArrayToRaster(numpy.array([[1, 2], [3, 6]]), arcpy.Point(%d, %d), 10, 10))\ns = r.getStatistics()\nprint(len(s), s[0]["min"], s[0]["max"], s[0]["mean"], s[0]["count"])' % (X, Y)
+    assert last("import numpy\n" + code) == "1 1.0 6.0 3.0 4.0"
