@@ -48,7 +48,7 @@ not a promise that every historical module is stable.
 | `/projects`                          | Scene/layer types, codecs, repositories and JSON import/export/share ports                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | None                                                                                                                     |
 | `/export`                            | `toCsv`, `csvRows`, `csvCell`, `downloadBlob`, `downloadText`, `createZip`, `zipBlob`, `crc32`; `CsvColumn`, `CsvOptions`, `ZipEntry`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | None; downloads need a browser DOM                                                                                       |
 | `/format`                            | `formatMeasure`, `formatNumber`, `formatPercent`, currency/date/byte/length/area formatters                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | None                                                                                                                     |
-| `/layout`                            | Print layouts: `PAGE_SIZES` (ANSI, Architectural, ISO) and `pagePoints`; a legend, scale bar, north arrow and wrapped text (`legendMarks`, `scaleBarMarks`, `northArrowMarks`, `textMarks`) as marks that `pageSvg` and `pagePdf` draw alike                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | None                                                                                                                     |
+| `/layout`                            | Print layouts: `PAGE_SIZES` (ANSI, Architectural, ISO) and `pagePoints`; a legend, scale bar, north arrow and wrapped text (`legendMarks`, `scaleBarMarks`, `northArrowMarks`, `textMarks`) as marks that `pageSvg`, `pagePdf` and `printHtml` draw alike                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | None                                                                                                                     |
 | `/poster`                            | Posters, wallpapers and social images: size presets (`POSTER_SIZE_PRESETS`, `posterPresetsIn`, `nearestPosterPreset`, `printPixels`), frames (`posterFrame`, `POSTER_LAYOUTS`, including the holiday card) and nine title anchors (`titleAnchor`), typography (`POSTER_FONTS`, `fillTrackedText`, `fitTrackedText`, `formatPosterCoordinates`), `paintPoster`; the exploded layer stack (`layerStackPlacements` for stack, cascade and unfold, `layerStackCss`, `fitLayerStack`, `paintLayerStack`); marks over the map (`paintMarker`, `paintRoute`, `paintOrnament`, `paintMoonPhase`); time-of-day light and weather (`atmosphereLight`, `paintAtmosphere`, `paintWeather`, `seasonalWeather`)                                                                                                                                                                                                                                                                                                | None; painting needs a 2D canvas                                                                                         |
 | `/patterns`                          | Organic hatch fields (`organicHatchStrokes`, `organicHatchTileStrokes`, `organicHatchSvgGroup`; the hatch that grows with a zoom, `growingHatchTile`; patch style `patchHatchStrokes`, `patchHatchTileStrokes`, `patchHatchSvgGroup`), saved recipes (`OrganicHatchRecipe`, `parseOrganicHatchRecipe`, `recipeStrokes`, `ORGANIC_HATCH_PRESETS`), clipped SVG layers (`organicHatchSvgLayer`) and RGBA tiles or chunks (`organicHatchTile`, `organicHatchChunk`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | None                                                                                                                     |
 | `/radar`                             | Weather radar, DOM-free: `.pal` colour tables (`parseColourTable`, `colourAt`, `sampleColourTable`), `bunzip2`, NEXRAD Level 3 (`readLevel3`, `level3Value`, `LEVEL3_PRODUCTS`, bucket keys), sweeps on Web Mercator (`rasterizeSweep`, `sweepBox`, `boxCorners`, `colourCodes`), code colours (`codeColours`, `tableCodeColours`, `defaultRadarTable`, `hydrometeorColours`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                     |
@@ -1499,6 +1499,10 @@ const file = pagePdf(page, marks, { title: 'Study area' })
   languages; `pdfCanWrite` says when a page has other letters, and then the host draws the SVG into one picture.
 - `scaleBarMarks` takes the widest round division that fits. `legendMarks` goes on in the next column when one is full
   and makes the letters smaller until everything fits; `size` in its answer is what it came to.
+- `printHtml(page, marks, { paper, tiling, title })` is a document that prints the page in a browser with nothing cut
+  off, scaled or spilt onto a blank sheet: on paper of its own size, or of another at its own size (`actual`), made to
+  fit (`fit`) or over several sheets (`tile`); `printSheets` has the sums. `printDocument(html)` opens the browser's
+  print window for it, where the printer and the copies are chosen.
 
 ## Exports and display formatting
 
@@ -2293,6 +2297,17 @@ settled viewport observation. A null map uses singleton fallback. The host owns
 marker rendering, priority meaning, and cluster-click behavior. This API does not
 replace the map-source clustering used by `MapClusterLayer`.
 
+### Point clusters by zoom
+
+`pointClusters(points, { radius, maxZoom })` from `/calculations` clusters `[longitude, latitude]` places for
+every zoom without a map: `at(zoom)` returns `{ clusters, singles }`, where a cluster has its middle
+(`longitude`, `latitude`) and `members`, and both lists name points by their place in the input. Use it where the
+features of a cluster matter (their values, a selection, labels for the single ones), or to list clusters outside the
+map; a map that only draws them can leave it to its GeoJSON source. `radius` is in screen pixels. The clusters of a
+zoom are made of those one zoom closer, so zooming in only splits them, and panning changes nothing. Points at one
+place stay a cluster at `maxZoom` (default 22) and closer. A zoom is worked out when first asked for: 100,000 points
+take about a third of a second.
+
 ## Offline maps and site framing
 
 `@pgmaps/geo-toolkit/map/raster-snapshot` exports `layoutRasterTileSnapshot` (pure)
@@ -2340,9 +2355,41 @@ tile server, glyphs or sprites. Pass it as both `styles.light` and
 `styles.dark` (with theme colours) for static sites and exports. Without
 glyphs, label places with markers rather than symbol layers.
 
+`<MapOpenBasemap basemap="topographic" />` puts one of the world basemaps of
+`OPEN_BASEMAPS` under the layers of a map that is open: satellite imagery with
+or without names, streets by day or night, topographic, terrain, light gray and
+dark gray. They come from OpenFreeMap (OpenStreetMap), the 2016 Sentinel-2
+mosaic of EOX (CC BY 4.0) and AWS Terrain Tiles, which need no key and allow any
+use with credit: show the `credits` of the chosen one wherever the map is seen.
+`visible={{ base, reference }}` switches the ground and the place names, which
+stand at `referenceOrder` above the data. The last basemap stays until the next
+one has loaded. `onStatus` says `loading`, `ready` or `failed` (no network); it
+is asked for again once there is one. `nearestOpenBasemap('World_Imagery')`
+gives the id of the one most like a basemap of ArcGIS Pro, or null. The list and
+this function are also at `@pgmaps/geo-toolkit/map/open-basemaps`, without MapLibre.
+
+`glyphsFrom([{ url, ranges, fonts }, { url }])` makes the `glyphs` of a style
+that reads letters from the host's own files first and from a service
+(`OPEN_BASEMAP_GLYPHS`) for the rest.
+
 `pointBounds(points, { trim, pad, minSpan })` frames finite `[lon, lat]` points;
 `trim` drops a quantile from each end so a few overseas sites do not shrink the
 rest. `fitMapToPoints(map, points, options)` applies it with `fitBounds`.
+
+### Layer effects
+
+`<MapLayerEffect orders={[2.99, 3.01]} blend="multiply" opacity={0.6} />` treats every layer with a
+`layerOrder` between the two as one picture, and mixes it with what lies under it. `layers` takes
+the ids of neighbouring layers instead. `LAYER_BLEND_MODES` has the 21 modes with their names and
+groups: those of the W3C compositing specification, and the linear, pin and vivid ones of image
+editors. `window` shows the picture in a part of the map only, and `windowRef` the same without a
+render, for a swipe: change `ref.current` and call `map.triggerRepaint()`. `featureBlend` mixes the
+features within the group with each other, by the modes in `FEATURE_BLEND_MODES`.
+
+It works for vectors, rasters, heat maps, hillshades and labels, and in anything read from the
+map's canvas. It copies the canvas twice a frame for each effect; a map without one draws as
+before. It is not for a map with 3D terrain. `blendColors(mode, background, layer)` gives a colour
+without a map, also at `@pgmaps/geo-toolkit/map/layer-blend`.
 
 ## Form fields and numeric ranges
 

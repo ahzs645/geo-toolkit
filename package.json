@@ -108,6 +108,14 @@
       "types": "./dist/map/index.d.ts",
       "default": "./dist/map/index.js"
     },
+    "./map/open-basemaps": {
+      "types": "./dist/map/open-basemaps.d.ts",
+      "default": "./dist/map/open-basemaps.js"
+    },
+    "./map/layer-blend": {
+      "types": "./dist/map/layer-blend.d.ts",
+      "default": "./dist/map/layer-blend.js"
+    },
     "./map/raster-snapshot": {
       "types": "./dist/map/raster-snapshot.d.ts",
       "default": "./dist/map/raster-snapshot.js"

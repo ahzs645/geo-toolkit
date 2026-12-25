@@ -26,6 +26,13 @@ export {
   type MapRasterQuadStyle,
 } from './layers/canvas.js'
 export { MapRasterLayer, type MapRasterLayerProps } from './layers/raster.js'
+export { MapLayerEffect, type LayerWindow, type MapLayerEffectProps } from './layers/layer-effect.js'
+export {
+  MapOpenBasemap,
+  BASEMAP_HANDOFF_MS,
+  type MapOpenBasemapProps,
+  type OpenBasemapStatus,
+} from './layers/open-basemap.js'
 export { MapTerrain, type MapTerrainProps } from './layers/terrain.js'
 export { MapHeatmapLayer, type MapHeatmapLayerProps } from './layers/heatmap.js'
 export type { ZoomStops, ColorStops } from './layers/heatmap.js'
