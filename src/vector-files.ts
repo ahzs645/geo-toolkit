@@ -10,7 +10,7 @@
  * (or after an export used the mount for its own files).
  */
 import type { CodedDomain, FieldType } from './file-geodatabase/index.js'
-import { listGeodatabase, readGeodatabase } from './file-geodatabase/layers.js'
+import { listGeodatabase, listGeodatabaseRasters, readGeodatabase } from './file-geodatabase/layers.js'
 import type { PickedFile } from './ui/picked-files.js'
 import { zipEntryNames } from './zip-entries.js'
 
@@ -348,6 +348,10 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
     return own ?? exclusive(() => listLayersNow(all, dataset))
   }
 
+  /** The rasters a File Geodatabase holds, by name. They are left out of `listLayers`: nothing here reads their cells. */
+  const listRasters = async (dataset: DetectedDataset): Promise<string[]> =>
+    dataset.kind === 'gdb' ? listGeodatabaseRasters(dataset) : []
+
   async function listLayersNow(all: DetectedDataset[], dataset: DetectedDataset): Promise<LayerInfo[]> {
     const gdal = await load()
     const handle = await datasetHandle(gdal, all, dataset)
@@ -507,5 +511,5 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
     return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } })
   }
 
-  return { loadGdal: load, withGdal, listLayers, readLayer, writeGeodatabase }
+  return { loadGdal: load, withGdal, listLayers, listRasters, readLayer, writeGeodatabase }
 }

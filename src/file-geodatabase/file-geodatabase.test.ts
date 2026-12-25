@@ -146,12 +146,13 @@ const LAYER_XML = `<DEFeatureClassInfo><GPFieldInfoExs xsi:type='x'><GPFieldInfo
 const DOMAIN_XML = `<GPCodedValueDomain2 xsi:type='x'><DomainName>Sizes</DomainName><FieldType>esriFieldTypeDouble</FieldType><CodedValues>
   <CodedValue xsi:type='x'><Name>Under &lt; 1</Name><Code xsi:type='xs:double'>0.96</Code></CodedValue>
   <CodedValue xsi:type='x'><Name>Big</Name><Code xsi:type="xs:string">B</Code></CodedValue></CodedValues></GPCodedValueDomain2>`
-function geodatabase(layer: ReturnType<typeof table>) {
+const RASTER = '{5ED667A3-9CA9-44A2-8029-D95BF23704B9}'
+function geodatabase(layer: ReturnType<typeof table>, blocks = POLYGONS) {
   const names = ['GDB_SystemCatalog', 'GDB_Items', 'Blocks']
   const catalog = table(0, [objectId(), text('Name')], names.map((n, i) => ({ id: i + 1, body: bytes().u8(0).text(n) }))) // prettier-ignore
   const type = bytes().short('Type').short('').u8(10, 38, 0)
   const items = table(0, [objectId(), type, text('Name'), text('Definition')], [
-    { id: 1, body: bytes().u8(0).bytes(guidBytes(POLYGONS)).text('Blocks').text(LAYER_XML) },
+    { id: 1, body: bytes().u8(0).bytes(guidBytes(blocks)).text('Blocks').text(LAYER_XML) },
     { id: 3, body: bytes().u8(0).bytes(guidBytes(CODED)).text('Sizes').text(DOMAIN_XML) },
     { id: 2, body: bytes().u8(0).bytes(guidBytes(POLYGONS)).text('Gone').text('') },
   ]) // prettier-ignore
@@ -200,6 +201,18 @@ describe('reading a File Geodatabase', () => {
     expect(layer.fields.map((f) => [f.name, f.type])).toEqual([
       ['Name', 'string'], ['Ha', 'float64'], ['Rate', 'float32'], ['Big', 'int64'], ['Cut', 'datetime'],
     ]) // prettier-ignore
+  })
+
+  it('names the rasters it holds and does not list them as layers', async () => {
+    const files = geodatabase(table(4, FIELDS, [{ id: 1, body: row(polygon([square(0, 0, 1)]), 'cell', 1) }]), RASTER)
+    const gdb = open(files)
+    expect([await gdb.layerNames(), await gdb.rasterNames()]).toEqual([[], ['Blocks']])
+    expect(await open(plain()).rasterNames()).toEqual([])
+    const picked = [...files].map(([name, blob]) => ({ path: 'dem.gdb/' + name, file: new File([blob], name) }))
+    const [dataset] = detectDatasets(picked, 'r')
+    // GDAL is not asked: the answer is that there are rasters only.
+    const gis = createVectorFiles(() => Promise.reject(new Error('GDAL was loaded')))
+    expect([await gis.listLayers([dataset], dataset), await gis.listRasters(dataset)]).toEqual([[], ['Blocks']])
   })
 
   it('gives aliases, lengths and the descriptions of coded values', async () => {
