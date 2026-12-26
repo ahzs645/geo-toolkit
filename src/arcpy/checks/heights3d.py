@@ -90,3 +90,18 @@ with arcpy.da.UpdateCursor("Road", ["SHAPE@"]) as rows:
     (change,) = r["changes"]
     # Cut short at its middle, the road is there as high as it was.
     assert change["layer"] == "Road" and [list(c) for c in change["rows"][0]["geometry"]["coordinates"]] == corners((0, 0, 0), (50, 0, 15)), change
+
+
+@check
+def json_has_heights_when_they_are_asked_for():
+    import base64
+    code = """import arcpy
+arcpy.conversion.FeaturesToJSON("Road", "flat.json")
+arcpy.conversion.FeaturesToJSON("Road", "high.json", include_z_values="Z_VALUES")
+arcpy.conversion.FeaturesToJSON("Road", "geo.geojson", include_z_values="Z_VALUES", geoJSON="GEOJSON")"""
+    r = json.loads(run.start(json.dumps({"files": {"t.py": code}, "main": "t.py", "epsg": 3005, "layers": [ROAD], "params": []})))
+    assert r["ok"], r["messages"]
+    files = {f["name"]: json.loads(base64.b64decode(f["data"])) for f in r["files"]}
+    assert "hasZ" not in files["flat.json"] and files["flat.json"]["features"][0]["geometry"]["paths"] == [[[X, Y], [X + 100, Y]]]
+    assert files["high.json"]["hasZ"] and files["high.json"]["features"][0]["geometry"]["paths"] == [corners((0, 0, 0), (100, 0, 30))]
+    assert files["geo.geojson"]["features"][0]["geometry"]["coordinates"] == corners((0, 0, 0), (100, 0, 30))

@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 import shapely
-from shapely.geometry import LineString, MultiLineString, MultiPolygon, Point as SPoint, Polygon as SPolygon
+from shapely.geometry import mapping, LineString, MultiLineString, MultiPolygon, Point as SPoint, Polygon as SPolygon
 from shapely.geometry.polygon import orient
 
 from .app import APP
@@ -115,14 +115,14 @@ def _esri(s, kind):
     if s is None:
         return None
     if kind == "Point":
-        return {"x": s.x, "y": s.y}
+        return {"x": s.x, "y": s.y, **({"z": s.z} if s.has_z else {})}
     parts = list(getattr(s, "geoms", [s]))
     if kind == "Polygon":
         return {"rings": [[list(c) for c in r.coords] for p in (orient(p, -1) for p in parts) for r in (p.exterior, *p.interiors)]}
     return {"points": [list(p.coords[0]) for p in parts]} if kind == "Multipoint" else {"paths": [[list(c) for c in p.coords] for p in parts]}
 
 
-@tool("conversion.FeaturesToJSON", fixed={"include_z_values": ("NO_Z_VALUES", "FALSE"), "include_m_values": ("NO_M_VALUES", "FALSE")})
+@tool("conversion.FeaturesToJSON", fixed={"include_m_values": ("NO_M_VALUES", "FALSE")})
 def FeaturesToJSON(in_features, out_json_file, format_json="NOT_FORMATTED", include_z_values="NO_Z_VALUES", include_m_values="NO_M_VALUES", geoJSON="NO_GEOJSON", outputToWGS84="KEEP_INPUT_SR", use_field_alias="USE_FIELD_NAME"):
     d, ids = find(in_features)
     geo, world, alias = flag(geoJSON, "GEOJSON", "NO_GEOJSON"), flag(outputToWGS84, "WGS84", "KEEP_INPUT_SR"), flag(use_field_alias, "USE_FIELD_ALIAS", "USE_FIELD_NAME")
@@ -131,6 +131,9 @@ def FeaturesToJSON(in_features, out_json_file, format_json="NOT_FORMATTED", incl
         path += ".geojson" if geo else ".json"
     sr = SpatialReference(WORLD) if world else d.sr
     g, keep = shapes(d, ids, sr), [f for f in d.all_fields() if f.type != "Geometry"]
+    high = flag(include_z_values, "Z_VALUES", "NO_Z_VALUES") and d.hasZ
+    if not high:
+        g = {i: shapely.force_2d(s) for i, s in g.items()}
 
     def plain(v):
         return int((v - datetime.datetime(1970, 1, 1)).total_seconds() * 1000) if isinstance(v, datetime.datetime) else v
@@ -138,9 +141,9 @@ def FeaturesToJSON(in_features, out_json_file, format_json="NOT_FORMATTED", incl
     code = sr.factoryCode if sr and sr.crs else 0
     if geo:
         out = {"type": "FeatureCollection", **({"crs": {"type": "name", "properties": {"name": "EPSG:%d" % code}}} if code else {}),
-               "features": [{"type": "Feature", "id": i, "geometry": s and json.loads(shapely.to_geojson(_turned(s))), "properties": a} for i, a, s in rows]}
+               "features": [{"type": "Feature", "id": i, "geometry": s and mapping(_turned(s)), "properties": a} for i, a, s in rows]}
     else:
-        out = {"displayFieldName": "", "fieldAliases": {f.name: f.aliasName for f in keep}, "geometryType": "esriGeometry" + str(d.shape), "spatialReference": {"wkid": code, "latestWkid": code} if code else {},
+        out = {"displayFieldName": "", "fieldAliases": {f.name: f.aliasName for f in keep}, "geometryType": "esriGeometry" + str(d.shape), **({"hasZ": True} if high else {}), "spatialReference": {"wkid": code, "latestWkid": code} if code else {},
                "fields": [{"name": f.name, "type": "esriFieldType" + (f.type if f.type in ("OID", "Integer", "SmallInteger", "Double", "Single", "Date") else "String"), "alias": f.aliasName, **({"length": f.length} if f.type == "String" else {})} for f in keep],
                "features": [{"attributes": a, "geometry": _esri(s, d.shape)} for _, a, s in rows]}
     path = state.file(path)
