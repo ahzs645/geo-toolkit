@@ -94,7 +94,7 @@ export function modelFromCode(code: ToolModel, params: readonly CodeParam[], def
   const m = emptyModel()
   const ids = new Map<string, string>()
   const next = (id: string) => ids.get(id) ?? (ids.set(id, String(ids.size + 1)), ids.get(id)!)
-  const used = new Set(code.steps.flatMap((s) => s.ports.flatMap((p) => p.ids ?? [])))
+  const used = new Set(code.steps.flatMap((s) => [...s.ports.flatMap((p) => p.ids ?? []), ...(s.after ?? [])]))
   const outputs = new Map(code.steps.flatMap((s) => s.ports.flatMap((p) => (p.out ? (p.ids ?? []).map((id) => [id, { call: s.call, port: p.name }] as const) : []))))
   for (const v of code.variables) {
     const param = params.find((p) => p.name === v.param)
@@ -111,7 +111,7 @@ export function modelFromCode(code: ToolModel, params: readonly CodeParam[], def
   for (const [i, s] of code.steps.entries()) {
     const tool = modelTool(s.call)
     const nameOf = (port: string) => tool?.params.find((p) => p.name.toLowerCase() === port.toLowerCase())?.name ?? port
-    const t: ModelToolBox = { id: next('step ' + i), x: 0, y: 0, label: s.label, call: tool?.call ?? s.call, values: {}, links: {}, outs: {}, ...(s.settings ? { settings: s.settings } : {}) }
+    const t: ModelToolBox = { id: next('step ' + i), x: 0, y: 0, label: s.label, call: tool?.call ?? s.call, values: {}, links: {}, outs: {}, ...(s.settings ? { settings: s.settings } : {}), ...(s.after?.length ? { after: s.after.map(next) } : {}) }
     for (const port of s.ports) {
       const name = nameOf(port.name)
       if (port.out) { if (port.ids?.[0]) t.outs[name] = next(port.ids[0]) } // prettier-ignore

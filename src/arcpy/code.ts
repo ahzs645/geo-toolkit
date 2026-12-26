@@ -36,6 +36,7 @@ export type ToolModel = {
     call: string
     ports: ModelPort[]
     settings?: Record<string, string>
+    /** Its preconditions: the variables that have to be there first. The order of the steps goes by them. */ after?: string[]
   }[]
   /** Variables whose data goes on the map. */
   show: string[]

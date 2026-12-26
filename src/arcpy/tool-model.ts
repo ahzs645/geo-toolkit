@@ -190,7 +190,7 @@ export function arrange(
   return {
     model: {
       variables: variables.map(({ data: _data, display: _display, unread: _unread, ...v }) => v),
-      steps: steps.map(({ after: _after, ...step }) => step),
+      steps,
       show,
     },
     problems: [...problems],
