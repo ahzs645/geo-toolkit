@@ -95,7 +95,10 @@ export type LayerInfo = {
   name: string
   featureCount: number
   geometryType: string | null
-  /** Its shapes can have heights. `readLayer` leaves them out unless it is asked for them. */
+  /**
+   * Its shapes can have heights. `readLayer` leaves them out unless it is asked for them. A layer that mixes kinds of
+   * shapes, as GeoJSON can, does not say: the shapes read with `heights` tell.
+   */
   hasZ?: boolean
   /**
    * What a layer without one declared type really holds, most features first: GeoJSON and KML may mix points, lines
@@ -450,7 +453,7 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
         name: layer.name,
         featureCount: layer.featureCount,
         geometryType: held?.length === 1 ? shapes[held[0].dimension].multi : (geometry?.type ?? null),
-        ...(/^3D /i.test(geometry?.type ?? '') ? { hasZ: true } : {}),
+        ...(/^3D |ZM?$/.test(geometry?.type ?? '') ? { hasZ: true } : {}),
         ...(held?.length ? { kinds: held } : {}),
         fields: layer.fields.map((field) => ({ name: field.name, type: field.type })),
         crs: crs?.projjson?.name ?? (crs?.wkt ? 'Custom CRS' : null),

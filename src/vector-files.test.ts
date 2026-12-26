@@ -79,7 +79,7 @@ describe('reading and writing', () => {
       }),
       close: async () => undefined,
       ogrinfo: async () => ({
-        layers: ['3D Point', 'Point'].map((type) => ({
+        layers: ['3D Point', 'MultiPolygonZ', 'Point'].map((type) => ({
           name: type,
           featureCount: 1,
           fields: [],
@@ -94,7 +94,7 @@ describe('reading and writing', () => {
       getOutputFiles: async () => [],
     }))
     const all = detectDatasets([picked('a.geojson')], 't')
-    expect((await files.listLayers(all, all[0])).map(({ hasZ }) => hasZ)).toEqual([true, undefined])
+    expect((await files.listLayers(all, all[0])).map(({ hasZ }) => hasZ)).toEqual([true, true, undefined])
     await files.readLayer(all, all[0], 'a', { fields: [] })
     await files.readLayer(all, all[0], 'a', { fields: [], heights: true })
     expect(calls.map((options) => options.includes('-dim'))).toEqual([true, false])
