@@ -41,6 +41,14 @@ describe('LAS and LAZ files', () => {
     for (const axis of [0, 1, 2] as const) expect(real(both, axis).slice(12)).toEqual(real(both, axis).slice(0, 12))
     expect(both.files.map((f) => f.count)).toEqual([12, 12])
   })
+  it('does not take files of two coordinate systems as one', async () => {
+    const one = await open('format6.laz')
+    const cloud = await readPointCloud([one], { laz })
+    const other = { name: 'other.las', data: writeLas({ ...cloud, system: { epsg: 26910 } }) }
+    await expect(readPointCloud([one, other], { laz })).rejects.toThrow(
+      'other.las is in another coordinate system or unit than format6.laz',
+    )
+  })
   it('writes what it reads', async () => {
     for (const name of ['format6.laz', 'format7.laz']) {
       const cloud = await readPointCloud([await open(name)], { laz })

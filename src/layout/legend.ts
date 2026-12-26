@@ -1,6 +1,10 @@
+import { color as parsed } from 'd3'
+import { samplePalette } from '../scales/paletteScale.js'
 import { placeMarks, type Mark } from './marks.js'
 import type { Box } from './surrounds.js'
 import { lineMarks, lineLength, type TextStyle } from './text-marks.js'
+
+const rampSteps = 48
 
 export interface LegendSymbol {
   shape: 'point' | 'line' | 'polygon'
@@ -26,7 +30,7 @@ export interface LegendItem {
   classes: readonly {
     label: string
     symbol?: LegendSymbol
-    /** A raster's colours, from low to high. */ ramp?: readonly string[]
+    /** A raster's colours, from low to high; a few are blended into a smooth ramp. */ ramp?: readonly string[]
   }[]
   /** Text of its own, over that of the legend. */
   texts?: LegendTexts
@@ -138,8 +142,8 @@ function blocksOf(item: LegendItem, { size = 10, color = '#000000', texts, wrap 
   const classes = item.classes.map((each, i): Block => {
     if (each.ramp) {
       const height = label.size * 5
-      const step = (height - label.size * 0.4) / each.ramp.length
-      const colours = [...each.ramp].reverse()
+      const colours = (each.ramp.length < rampSteps ? samplePalette({ colors: each.ramp }, rampSteps).map((mixed) => parsed(mixed)!.formatHex()) : [...each.ramp]).reverse() // prettier-ignore
+      const step = (height - label.size * 0.4) / colours.length
       const [low, high = ''] = each.label.split('\n')
       const text = swatch.width * 0.6 + gap
       return {

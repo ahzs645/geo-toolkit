@@ -71,7 +71,7 @@ async function eachBatch(
   }
 }
 
-/** Files are placed on the first one's scale and offset. They have to share its coordinate system: that is not checked. */
+/** Files are placed on the first one's scale and offset. They have to share its coordinate system and unit of height. */
 export async function readPointCloud(
   files: { name: string; data: Blob }[],
   { laz, progress, limit = pointLimit }: ReadOptions = {},
@@ -83,6 +83,9 @@ export async function readPointCloud(
     throw Error(headers.length === 1 ? `${headers[0].name} has no points.` : 'The files have no points.')
   if (count > limit)
     throw Error(`${headers.length === 1 ? headers[0].name + ' has' : 'These files have'} ${count.toLocaleString('en')} points. At most ${limit.toLocaleString('en')} can be open at once here: use fewer or smaller tiles.`) // prettier-ignore
+  const full = headers.filter((h) => h.count)
+  const other = full.find(({ system: { epsg, zMetres } }) => differ(epsg, full[0].system.epsg) || differ(zMetres, full[0].system.zMetres)) // prettier-ignore
+  if (other) throw Error(`${other.name} is in another coordinate system or unit than ${full[0].name}, so they cannot be read as one.`) // prettier-ignore
   const colours = headers.some((h) => hasColours(h.format))
   let columns: PointColumns
   try {
@@ -90,7 +93,7 @@ export async function readPointCloud(
   } catch {
     throw Error(`There is not enough memory for ${count.toLocaleString('en')} points.`)
   }
-  const { scale, offset, system } = headers.find((h) => h.count)!
+  const { scale, offset, system } = full[0]
   const cloud: PointCloud = { ...columns, count, scale, offset, system, files: [] }
   let from = 0
   for (const [i, header] of headers.entries()) {
@@ -108,6 +111,7 @@ export async function readPointCloud(
   }
   return cloud
 }
+const differ = (a?: number, b?: number) => a !== undefined && b !== undefined && a !== b
 function lowColours(view: DataView, count: number, { format, length }: LasHeader, rgb: Uint8Array, to: number) {
   const red = format === 2 ? 20 : format === 3 || format === 5 ? 28 : 30
   for (let n = 0; n < count; n++)

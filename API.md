@@ -33,6 +33,7 @@ not a promise that every historical module is stable.
 | `/visualizations/react`              | `TimeSeriesChart`, `LineBandChart`, `ScatterPlot`, `ChartViewport`, `XYPlot`, `SizedChart`, `DonutRingMap`, canvas points and typed series/axis contracts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | React, React DOM                                                                                                         |
 | `/grids`                             | `decodePngPixels`, `reconstructImageClassGrid`, `rasterGridCellRing`, `hillshadeGrid`; the names and colours of a raster's values: `tiffColorMap`, `auxiliaryValues` (`.aux.xml`), `dbfValues` (`.vat.dbf`), `rasterValueTable` (rows of any table); `writeGeoTiff` (several bands, any type, no-data value, coordinate system, colours); grid constants and data types                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | None                                                                                                                     |
 | `/grids/map-raster-grid`             | `createRasterGridLayer`, `RasterGridPick`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `@deck.gl/core`, `@deck.gl/geo-layers`, `@deck.gl/layers`                                                                |
+| `/point-clouds`                      | [Lidar files](#lidar-point-clouds): `readPointCloud`, `createPointCloudReader`, `servePointClouds`, `readLasHeader`, `filesOfLasd`, `writeLas`; `pointTest`, `presetFilters`, `pointStatistics`, `lasClasses`; `pointSurface`, `surfaceAngles`, `pointPainter`, `pointTiles`, `nearestPoint`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `laz-perf`, which the application's worker loads, for LAZ                                                                |
 | `/terrain`                           | Terrarium DEM tiles: `ElevationGrid` (bilinear, `NaN` for missing ground), `loadElevationGrid` with an injectable decoder and `createTerrainTileStore`, `createTerrainTileCache`, tile ranges, Web Mercator and pixel conversions, `ElevationSource`, `CanopySource`; DOM-free terrain analysis (`slopeAspectGrid`, `aspectSector`, `shadeGrid`, `sunAngleAt`, `terrainAnalysisRgba`, `terrainAnalysisLegend`, `tileCellSizeMeters`, slope-class and aspect colours); relief views, skyline, landform, water level, ground block and red-cyan pictures                                                                                                                                                                                                                                                                                                                                                                                                                                           | None; `slopeAspectGrid` (`method: 'horn'` matches ArcGIS); `testSightline`, `computeViewshed`, `computeCombinedViewshed` |
 | `/indoor`                            | `createIndoorDirectory`, `openIndoorMapsDirectory`, `createIndoorRouter`, `indoorLinkFilter`, `floorJourney`, `distanceFromJourney`, `indoorOverview`, `selectIndoorJourney`, `decodeOpenIndoorDrawing`, `projectOpenIndoorPoint`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | None                                                                                                                     |
 | `/hydrology`                         | `parseHydrologyGeoJSON`, `createStreamSegment`, `createFlowGauge`, `streamElevationProfile`, `isStreamSegment`, `hydrologyLocation`, `hydrologyKey` and feature types                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | None                                                                                                                     |
@@ -368,10 +369,47 @@ Every value counts towards a field's type. Numbers with leading zeros or over 16
 written with slashes when the day and the month cannot be told apart. In a workbook, mixed columns are text and
 formulas give the values Excel saved. `coordinateFields(fields)` suggests which fields hold x, y and z.
 
+### Lidar point clouds
+
+`/point-clouds` reads LAS 1.0 to 1.4, point formats 0 to 10, and LAZ without waveforms (a COPC file is a LAZ file), into
+columns of numbers. Unpacking takes [laz-perf](https://github.com/hobuinc/laz-perf) (Apache 2.0), which the application's worker loads:
+
+```ts
+// las.worker.ts
+import { servePointClouds, type LazPerf } from '@pgmaps/geo-toolkit/point-clouds'
+import { createLazPerf } from 'laz-perf/lib/worker/index.js'
+import wasm from 'laz-perf/lib/worker/laz-perf.wasm?url'
+
+servePointClouds({ laz: () => createLazPerf({ locateFile: () => wasm }) as unknown as Promise<LazPerf> })
+```
+
+```ts
+const read = createPointCloudReader(() => new Worker(new URL('./las.worker.ts', import.meta.url), { type: 'module' }))
+```
+
+- A point takes 17 bytes, 20 with colours, and `pointLimit` (40 million) is the most that open together. GPS time, scan
+  angle, flight line, waveforms and extra bytes are not kept. Files read together go on the first one's scale and have to
+  share its coordinate system, which is `cloud.system`: an EPSG code or WKT for `/coordinate-systems`, with the unit of heights.
+- `filesOfLasd(bytes)` names the files that a LAS dataset lists. Esri doesn't publish the format, so it looks for the
+  paths in it.
+- `PointFilter` says which classes, returns, flags and heights count, as a LAS dataset layer's filter does. `presetFilters`
+  has All Points, Ground, Non Ground and First Return. `pointTest(cloud, filter)` is the test for one point.
+- `pointStatistics(cloud)` counts by class, return and flag, with heights and intensities.
+- `writeLas(cloud, options)` writes LAS 1.4 or older, not LAZ.
+- `pointSurface(cloud, { passes })` is a grid of mean heights to look at, and `surfaceAngles` its slope or aspect. For a
+  raster to measure, run LAS Dataset To Raster of `/arcpy`.
+
+`MapPointCloud` (from `/map`) draws one, thinned evenly past `limit` points in view. Each point is at its height: on a
+tilted map the cloud stands up, on the terrain's sea level if the map has terrain and with its lowest point on the ground if not.
+
+```tsx
+<MapPointCloud cloud={cloud} toLngLat={system.toLngLat} zMetres={1} paint={paint} passes={passes} size={2} />
+```
+
 ### Coordinate systems
 
 `coordinateSystem(epsgOrWkt)` from `/coordinate-systems` turns coordinates into and out of longitude and latitude,
-for the codes in `knownSystems`, the State Plane zones of the United States, some national grids and continental
+for the codes in `knownSystems`, the State Plane zones of the United States, some national, provincial and state grids and continental
 projections besides (by EPSG code or Esri's own), or the `wkt` of a layer. Its `definition` is for proj4. It makes no datum shift that needs a grid file.
 `mapPositions(geometry, project)` moves a whole shape. `systemFromGeoKeys(keys)` works out the system of a GeoTIFF that
 spells it out key by key in place of a code (Albers, Lambert, Transverse Mercator and the like, in metres or feet), or
@@ -595,6 +633,12 @@ serveTools({
   stand-in: the app runs it, as Validate Topology with `checkTopology` of `/editing`, or Evaluate Rules.
   Two parameters keep their settings as text, too: `readTransformation` and `transformationText` for the function of
   Rescale by Function (`transformations` lists them), and "VARIABLE 12 500" or "FIXED 500 3" for a search radius.
+- **Lidar.** A job's `clouds` are point clouds of `/point-clouds`, each with its layer's filter, and a run gives back those
+  it made or changed. The tools for LAS datasets of ArcGIS Pro read them: LAS Dataset To Raster, LAS Point Statistics As
+  Raster, LAS Dataset Statistics, Point File Information, LAS To Multipoint, Extract LAS, Convert LAS, and those that
+  classify ground, heights and codes. Binning takes Average, Minimum, Maximum, Nearest or IDW with Simple, Linear or no
+  void fill; triangulation is linear. Natural neighbours, breaklines and compressed output are not here. Classify LAS
+  Ground finds the ground with a simple morphological filter (SMRF), not Esri's method, so its classes differ a little.
 - **What the raster and shape tools leave out.** Hydrology, distance, density, IDW, zonal, local, cluster and sampling tools have
   ArcGIS Pro's names, parameters and output fields. Where they do less, the choice says why: Distance Accumulation has no
   surface, vertical, horizontal or source characteristics; Kernel Density and IDW have no barriers; Density-based Clustering
