@@ -10,6 +10,7 @@
  * (or after an export used the mount for its own files).
  */
 import type {
+  AnnotationDesign,
   AttributeRule,
   ItemMetadata,
   CodedDomain,
@@ -113,6 +114,8 @@ export type LayerInfo = {
   rules?: AttributeRule[]
   metadata?: ItemMetadata
   domains?: GeodatabaseDomain[]
+  /** For geodatabase annotation. Its features come with an `Element` that holds the JSON of an `AnnotationElement`. */
+  annotation?: AnnotationDesign
 }
 
 const SHAPEFILE_PARTS = new Set(['shp', 'shx', 'dbf', 'prj', 'cpg', 'qix'])

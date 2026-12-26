@@ -305,6 +305,12 @@ something it leaves to GDAL: a change of datum (it knows NAD83 and WGS84 in degr
 Mercator), a 3D surface, or a shape it cannot decode. Other formats and `writeGeodatabase` always use GDAL.
 Binary and raster attributes of a layer are left out.
 
+Annotation (ArcGIS Pro's, not ArcMap's) is a layer of polygons, one round each text, with `annotation` in its
+`LayerInfo`: the `referenceScale` at which `FontSize` is the size in points, and the `symbols` that `SymbolID` names. Its
+features' `Element` is the JSON of an `AnnotationElement`: the angle, colour, halo and leading that no attribute has and,
+for text along a curve, the `path` it stands on, in the same coordinates as the polygons. `gdb.read(name, { annotation:
+true })` gives the same.
+
 `/file-geodatabase` is that reader on its own, for heights, progress, a finer or coarser curve deviation, or
 coordinates exactly as stored:
 
@@ -2021,6 +2027,26 @@ and across. All are planar: pass projected or locally scaled coordinates where t
 matters.
 
 ### Symbols of several layers
+
+`MapTextLayer` from `/map` draws texts that belong to the ground, as annotation does: they keep their size in metres and
+turn with the map, and none is left out for another. `text-box` geometry goes with it, in the map's own plane (`toPlane`,
+`fromPlane`): `boxAt` puts a text's box at a point it is lined up with, `boxRing` and `boxOf` go between a box and its
+polygon, and `lettersAlong` sets letters along a curve, for a text whose letters each go in as a `MapText`.
+
+```tsx
+<MapTextLayer
+  texts={[
+    {
+      at: [-123.1, 49.3],
+      text: 'Howe Sound',
+      size: 80,
+      angle: 20,
+      color: '#004da8',
+      font: ['Georgia Italic', 'Georgia'],
+    },
+  ]}
+/>
+```
 
 `MapSymbolLayers` from `/map` draws points, lines or areas with a list of symbol layers, the first on top: `stroke`
 (width, dash, ends, corners), `fill`, `hatch` (angle, separation) and `marker` (at each point, along a line, at its ends,
