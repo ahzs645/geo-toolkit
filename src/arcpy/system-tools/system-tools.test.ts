@@ -41,7 +41,14 @@ const sources = Object.entries(python)
 function taken(call: string) {
   const [box, name] = call.split('.')
   const known = `"${call}"`
-  const at = box === 'sa' && !sources.includes(known) ? sources.indexOf(`def ${name}(`) : sources.indexOf(known)
+  const own = sources.indexOf(`def ${name}(`)
+  // Those of two rasters are made in a loop, by one function.
+  const at =
+    box === 'sa' && !sources.includes(known)
+      ? own < 0
+        ? sources.indexOf('def run(in_raster_or_constant1')
+        : own
+      : sources.indexOf(known)
   const args = new RegExp(`def \\w+\\(([^)]*)\\)`).exec(sources.slice(at))![1]
   return args.split(/,\s+/).map((arg) => arg.split('=')[0])
 }
