@@ -105,3 +105,17 @@ export function lettersAlong(text: string, lines: Position[][], widthOf: (letter
     })
   })
 }
+/** The smallest box turned by `angle` that holds all the points. */
+export function boxAround(points: Position[], angle = 0): TurnedBox {
+  const [cos, sin] = [Math.cos(angle * rad), Math.sin(angle * rad)]
+  let [left, right, foot, top] = [Infinity, -Infinity, Infinity, -Infinity]
+  for (const [x, y] of points) {
+    const [a, b] = [x * cos + y * sin, y * cos - x * sin]
+    left = Math.min(left, a)
+    right = Math.max(right, a)
+    foot = Math.min(foot, b)
+    top = Math.max(top, b)
+  }
+  const [a, b] = [(left + right) / 2, (foot + top) / 2]
+  return { center: [a * cos - b * sin, a * sin + b * cos], width: right - left, height: top - foot, angle }
+}

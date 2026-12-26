@@ -2031,7 +2031,8 @@ matters.
 `MapTextLayer` from `/map` draws texts that belong to the ground, as annotation does: they keep their size in metres and
 turn with the map, and none is left out for another. `text-box` geometry goes with it, in the map's own plane (`toPlane`,
 `fromPlane`): `boxAt` puts a text's box at a point it is lined up with, `boxRing` and `boxOf` go between a box and its
-polygon, and `lettersAlong` sets letters along a curve, for a text whose letters each go in as a `MapText`.
+polygon, and `lettersAlong` sets letters along a curve, for a text whose letters each go in as a `MapText`. `placeTexts` finds room for labels at one scale, each clear of
+those before it: beside points, inside polygons and along lines, with the bent line under the letters where one bends.
 
 ```tsx
 <MapTextLayer
