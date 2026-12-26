@@ -107,6 +107,8 @@ export type GeodatabaseRaster = RasterLayout & {
   wkt: string | null
   /** Its attribute table: what each value is called, how many cells have it, and its colour if the table has one. */
   values: RasterValueTable | null
+  /** Why its attribute table is left out, where it has one that can't be read. */
+  valuesUnread?: string
 }
 export type ReadRasterOptions = {
   /** Counted from 1. All of them when left out. */
@@ -305,13 +307,19 @@ export class FileGeodatabase {
     const table = await this.rasterTable(name, '').catch(() => null)
     const definition = this.definitions.get(name) ?? null
     const wkt = table?.fields.find((f) => f.type === 'raster')?.wkt || systemIn(definition)
-    return { name, ...layout, wkid: wkidOf(definition, wkt) ?? zoneOf(wkt), wkt, values: await this.rasterValues(name) }
+    return { name, ...layout, wkid: wkidOf(definition, wkt) ?? zoneOf(wkt), wkt, ...(await this.rasterValues(name)) }
   }
-  private async rasterValues(name: string): Promise<RasterValueTable | null> {
+  private async rasterValues(name: string): Promise<Pick<GeodatabaseRaster, 'values' | 'valuesUnread'>> {
     const number = this.numbers.get(`vat_${name}`.toLowerCase())
-    if (!number || !this.files.has(fileName(number) + '.gdbtable')) return null
-    const table = await this.table(number).catch(() => null)
-    if (!table) return null
+    // The list can still name one that was deleted.
+    if (!number || ![...this.files.keys()].some((file) => file.startsWith(fileName(number) + '.')))
+      return { values: null }
+    const table = await this.table(number).catch((problem: Error) => problem)
+    if (table instanceof Error)
+      return {
+        values: null,
+        ...(table instanceof UnsupportedGeodatabase ? { valuesUnread: table.message.replace('layer', 'table') } : {}),
+      }
     const columns = table.fields.filter((f) => ['int16', 'int32', 'int64', 'float32', 'float64', 'string'].includes(f.type)) // prettier-ignore
     const rows: (string | number | null)[][] = []
     for await (const batch of table.rows())
@@ -319,10 +327,8 @@ export class FileGeodatabase {
         const values = table.values(row, (f) => columns.includes(f)) ?? {}
         rows.push(columns.map((f) => (values[f.name] as string | number | null | undefined) ?? null))
       }
-    return rasterValueTable(
-      columns.map((f) => f.name),
-      rows,
-    )
+    const names = columns.map((f) => f.name)
+    return { values: rasterValueTable(names, rows) }
   }
 
   /** The cells of a raster dataset, row by row from the top. */

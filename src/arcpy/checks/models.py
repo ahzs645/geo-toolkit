@@ -16,12 +16,12 @@ def of(name, type, value=None, **more): return {"name": name, "type": type, **({
 def out(name, type, i): return {"name": name, "type": type, "out": True, "ids": [i]}
 
 
-def go(steps, layers=(BLOCKS, PLOTS), show=(), **variables):
+def go(steps, layers=(BLOCKS, PLOTS), show=(), environments=None, **variables):
     """Runs steps of (label, call, ports). A variable is its value, or its label and value."""
     about = [{"id": i, **(dict(zip(("label", "value"), v)) if isinstance(v, tuple) else {"label": i, "value": v})} for i, v in variables.items()]
     model = {"variables": about, "steps": [{"label": l, "call": c, "ports": p, **({"after": a[0]} if a else {})} for l, c, p, *a in steps], "show": list(show)}
     heard = []
-    r = json.loads(run.start(json.dumps({"files": {}, "epsg": 3005, "layers": list(layers), "params": [], "live": True, "model": model}), lambda level, text: heard.append(text) if level < 0 else None))
+    r = json.loads(run.start(json.dumps({"files": {}, "epsg": 3005, "layers": list(layers), "params": [], "live": True, "model": model, **({"environments": environments} if environments else {})}), lambda level, text: heard.append(text) if level < 0 else None))
     return {**r, "heard": heard}
 
 
@@ -130,3 +130,16 @@ def a_precondition_decides_whether_a_step_runs():
         said = [m[1] for m in r["messages"]]
         assert not r["outputs"] and "count" not in r.get("variables", {})
         assert "Buffer did not run: %s is false, 0 or empty." % why in said and "Get Count did not run: Near was not made." in said, said
+
+
+@check
+def the_projects_environments_hold_for_every_step():
+    near = ("Buffer", "analysis.Buffer", [of("in_features", "Feature Layer", "Plots"), out("out_feature_class", "Feature Class", "near"), of("buffer_distance_or_field", "Linear Unit; Field", "5 Meters")])
+    names = dict(near=("Near", "Near"))
+    crs = lambda r: r["outputs"][0]["crs"]
+    assert crs(good([near], show=["near"], environments={"outputCoordinateSystem": "26910"}, **names)) == "NAD83 / UTM zone 10N"
+    # A step's own setting goes before the project's, and nothing is left for the next run.
+    model = {"variables": [{"id": "near", "label": "Near", "value": "Near"}], "steps": [{"label": near[0], "call": near[1], "ports": near[2], "settings": {"outputCoordinateSystem": "4326"}}], "show": ["near"]}
+    job = {"files": {}, "epsg": 3005, "layers": [BLOCKS, PLOTS], "params": [], "live": True, "model": model}
+    assert crs(json.loads(run.start({**job, "environments": {"outputCoordinateSystem": "26910"}}))).startswith("WGS 84")
+    assert crs(good([near], show=["near"], **names)) == "NAD83 / BC Albers"

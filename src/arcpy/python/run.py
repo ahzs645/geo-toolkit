@@ -751,6 +751,8 @@ def start(job, listen=None, shapes=None):
         os.chdir(main_folder)
         connections_of(job["params"])
         sys.stdout = _Print()
+        for name, value in (job.get("environments") or {}).items():
+            setattr(env, name, value)
         if kept:
             kept.back()
         before_run = direct.Before({l["name"]: l["epsg"] for l in job["layers"]}) if job.get("live") else None

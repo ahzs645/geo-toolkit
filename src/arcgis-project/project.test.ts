@@ -39,6 +39,10 @@ const gdb = (dataset: string, more: object = {}) => ({
 
 const project = {
   type: 'CIMGISProject',
+  moduleSettings: [
+    { type: 'CIMModuleSettings', moduleName: 'esri_mapping' },
+    { type: 'CIMModuleSettings', moduleName: 'esri_geoprocessing', settingsXML: '<gp_project_root ver="1">\r\n<gallery/><environments>\r\n<env name="cellSize">30</env><env name="snapRaster">.\\Town &amp; land.gdb\\hills</env></environments></gp_project_root>' }, // prettier-ignore
+  ],
   views: [
     { type: 'CIMTableView' },
     { type: 'CIMMapView', viewableObjectPath: 'CIMPATH=Town/Town.json', camera: { type: 'CIMViewCamera', x: 10, y: 20, z: 'NaN', scale: 5000, heading: 30, viewportWidth: 400, viewportHeight: 200 } }, // prettier-ignore
@@ -127,6 +131,7 @@ describe('readArcgisProject', () => {
     const read = await readArcgisProject('Town.aprx', new Blob([zip(aprx)]))
     expect(read).toMatchObject({ kind: 'project', name: 'Town', version: '3.4.0', damaged: [], files: [] })
     expect(read.maps.map(({ name, kind }) => [name, kind])).toEqual([['Hills', 'scene'], ['Town', 'map']]) // prettier-ignore
+    expect(read.environments).toEqual({ cellSize: '30', snapRaster: '.\\Town & land.gdb\\hills' })
     expect(read.items).toEqual([{ kind: 'notebook', name: 'Counts.ipynb' }])
     expect(read.activeMap).toBe('Town/Town.json')
     const map = read.maps[1]

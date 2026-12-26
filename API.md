@@ -655,6 +655,15 @@ serveTools({
   they set is said. Validation code that fails is left out with a warning.
 - **What a box goes by.** A field's `depends` is the id of the parameter whose layer has the fields.
 - **Problems.** A file that is no toolbox throws an error with the reason; tools that can't be read are named in `problems` while the others still open. What a hidden field holds, such as a password, is not returned; a script's own text is.
+- **Models.** A `ModelDraft` is a model as ModelBuilder shows it: tools and variables with their places. `emptyModel()` starts
+  one and `editModel(model, edits)` changes it (`tool`, `connect`, `value`, `fill`, `move`…); the edits are plain data, and one
+  that cannot be made throws. `modelFromCode` makes a draft of a model that `readToolbox` read, and a `MadeTool` with a `model`
+  is written as a model. `modelLines` says what is joined, `lacksOf` why a tool cannot run yet, and `modelRun(model, { done,
+until })` gives the steps still to run as the `model` of a `Job`. `modelPython` and `modelReport` write it out.
+  `toolsForModels` has the tools that can be steps, with ModelBuilder's own iterators and utilities; `missingModelTools` those
+  that cannot, and why. A step does not run when a precondition is false, 0 or empty, nor do the steps that need its results.
+- **Environments.** `environments` of a `Job` holds the project's settings by the names of `systemSettings`. Those of a tool or
+  a step go before them. `readArcgisProject` gives those of a project.
 - **Repair.** `repairedToolboxes` gives back `.atbx` files whose links to scripts were made relative again, so they open in
   ArcGIS Pro without "ERROR 000576".
 

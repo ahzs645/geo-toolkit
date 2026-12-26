@@ -1,6 +1,6 @@
 import { isSevenZip, unpackSevenZip, type SevenZipOptions } from '../archives/seven-zip.js'
 import { unzipEntry, zipEntries } from '../zip-entries.js'
-import { given, many, one, parseCim, text, type Cim } from './cim.js'
+import { decode, given, many, one, parseCim, text, type Cim } from './cim.js'
 import { layoutOf, type ProjectLayout } from './layouts.js'
 import { addressOf, layersOf, mapOf, tablesOf, type Lookup, type ProjectLayer, type ProjectMap, type ProjectTable } from './layers.js' // prettier-ignore
 import { viewOf, type ProjectView } from './places.js'
@@ -22,6 +22,8 @@ export type ArcgisProject = {
   /** What a layer file holds. A project has its layers in its maps. */
   layers: ProjectLayer[]
   tables: ProjectTable[]
+  /** The project's geoprocessing environments by name, such as `cellSize`, as ArcGIS Pro keeps them. Data is there by its path. */
+  environments?: Record<string, string>
   /** What else is in the project: toolboxes that hold tools, notebooks, tasks… */
   items: { kind: 'toolbox' | 'notebook' | 'task' | 'other'; name: string }[]
   /** Documents that could not be read. */
@@ -75,9 +77,18 @@ const finder =
     return found.get(path) ?? found.get(path.replace(/\.xml$/, '.json')) ?? found.get(path.replace(/\.json$/, '.xml'))
   }
 
+/** They are in the settings of one of the project's modules, as XML within the document. */
+function environmentsIn(project: Cim) {
+  const xml = many(project.moduleSettings).flatMap((one) => text(one.settingsXML) ?? []).find((one) => one.includes('<environments>')) // prettier-ignore
+  const part = xml && /<environments>([\s\S]*?)<\/environments>/.exec(xml)?.[1]
+  if (!part) return undefined
+  const all = [...part.matchAll(/<env name="(\w+)">([^<]*)<\/env>/g)].map(([, name, value]) => [name, decode(value).trim()]) // prettier-ignore
+  return all.length ? (Object.fromEntries(all) as Record<string, string>) : undefined
+}
+
 type Parts = Pick<
   ArcgisProject,
-  'maps' | 'layouts' | 'layers' | 'tables' | 'items' | 'version' | 'activeMap' | 'damaged'
+  'environments' | 'maps' | 'layouts' | 'layers' | 'tables' | 'items' | 'version' | 'activeMap' | 'damaged'
 >
 async function readProject(file: Blob, folder: string, options: ReadOptions): Promise<Parts> {
   const damaged: string[] = []
@@ -109,6 +120,7 @@ async function readProject(file: Blob, folder: string, options: ReadOptions): Pr
     layers: [],
     tables: [],
     items,
+    environments: environmentsIn(project),
     version: text(about.version) ?? text(about.documentVersion),
     activeMap: open.find((map) => map?.kind === 'map')?.id,
     damaged,

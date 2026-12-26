@@ -112,6 +112,14 @@ describe('rasters of a File Geodatabase', () => {
     files.delete('a00000003.gdbtable')
     expect(await open(files).raster('Slope')).toMatchObject({ width: 8, wkid: 26910, wkt: UTM })
   })
+  it('says that an attribute table is compressed', async () => {
+    const files = geodatabase({ types: types(16, 1), width: 8, height: 8, blocks: [{ row: 0, column: 0, data: cells(128, () => 0) }], values: [[0, 1, 'Water']] }) // prettier-ignore
+    for (const name of ['a00000006.gdbtable', 'a00000006.gdbtablx']) files.delete(name)
+    expect(await open(files).raster('Slope')).toMatchObject({ values: null })
+    expect((await open(files).raster('Slope')).valuesUnread).toBeUndefined()
+    files.set('a00000006.gdbtable.cdf', new Blob([]))
+    expect((await open(files).raster('Slope')).valuesUnread).toBe('This table is compressed. Uncompress the geodatabase in ArcGIS Pro first.')
+  }) // prettier-ignore
   it('reads cells across blocks, with their place, system and attribute table', async () => {
     // 10 by 9 cells in blocks of 8: the value is 100 x row + column.
     const block = (row: number, column: number) => ({

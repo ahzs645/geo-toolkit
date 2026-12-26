@@ -22,6 +22,8 @@ export type Job = {
   uploads?: Record<string, string>
   /** Files that lie beside one of those, in a folder, or beside the geodatabase: by the value of that parameter, then by name. */
   beside?: Record<string, Record<string, string>>
+  /** The environment settings of the project, by the names of `systemSettings`. Those of a tool or a step go before them. */
+  environments?: Record<string, string>
   /** What the geodatabase with the layers is called, if not project.gdb. */
   workspace?: string
   main?: string

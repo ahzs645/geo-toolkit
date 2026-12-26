@@ -53,8 +53,11 @@ export const systemTools: readonly SystemTool[] = [
   ...generalizeTools,
 ].sort(byTitle)
 const calls = new Map(systemTools.map((tool) => [tool.call.toLowerCase(), tool]))
-/** By the name Python has for it: "analysis.SpatialJoin". */
-export const systemTool = (call: string) => calls.get(call.toLowerCase())
+/** By the name Python has for it: "analysis.SpatialJoin". 3D Analyst and Spatial Analyst have many tools in common. */
+export const systemTool = (call: string) => {
+  const name = call.toLowerCase()
+  return calls.get(name) ?? calls.get(name.replace(/^ddd\./, 'sa.')) ?? calls.get(name.replace(/^sa\./, 'ddd.'))
+}
 
 export type ToolValues = Record<string, ToolValue>
 /** What a form holds when the tool opens. */

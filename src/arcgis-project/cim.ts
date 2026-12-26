@@ -6,7 +6,7 @@
 export type Cim = { type?: string; [property: string]: unknown }
 
 const entities: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" }
-const decode = (text: string) =>
+export const decode = (text: string) =>
   text.replace(/&(#x[\da-f]+|#\d+|\w+);/gi, (all, name: string) => {
     if (name[0] !== '#') return entities[name] ?? all
     const code = /^#x/i.test(name) ? parseInt(name.slice(2), 16) : Number(name.slice(1))

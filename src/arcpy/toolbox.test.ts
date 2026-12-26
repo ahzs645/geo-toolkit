@@ -2,7 +2,7 @@
 import JSZip from 'jszip'
 import { expect, it } from 'vitest'
 import { compound, hex, modelSteps, parameter, step, text, u32 } from './ole.test.helper.js'
-import { isToolbox, modelFromCode, modelLines, readToolbox, sourceCollector } from './index.js'
+import { isToolbox, modelFromCode, modelLines, modelTool, readToolbox, sourceCollector } from './index.js'
 
 const script =
   'import arcpy\nimport spacing\narcpy.analysis.Buffer(arcpy.GetParameterAsText(0), "rows", spacing.of(4))\n'
@@ -244,5 +244,7 @@ it('reads the tables and functions of a raster model, and a tool that it runs tw
   const label = (id: string) => [...drawn.variables, ...drawn.tools].find((b) => b.id === id)!.label
   const into = (tool: string) => modelLines(drawn).filter((l) => label(l.to) === tool).map((l) => [label(l.from), l.kind])
   expect(into('Weighted Sum')).toEqual([['Far cost', 'data'], ['Cover cost', 'data'], ['Owner cost', 'data']])
+  // 3D Analyst's Reclassify has the form of Spatial Analyst's.
+  expect(modelTool('ddd.Reclassify')?.title).toBe('Reclassify')
   expect(into('Reclassify (2)')).toEqual([['Owner', 'data'], ['Cover cost', 'precondition']])
 }) // prettier-ignore
