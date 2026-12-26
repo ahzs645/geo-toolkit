@@ -1,6 +1,8 @@
 export * from './cloud.js'
 export * from './filter.js'
 export { readLasHeader, systemFromWkt, type LasHeader } from './las.js'
+export * from './lasd.js'
 export * from './read.js'
+export * from './surface.js'
 export * from './tiles.js'
 export * from './write.js'
