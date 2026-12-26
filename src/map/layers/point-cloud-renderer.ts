@@ -149,8 +149,10 @@ void main() { result = vec4(shade.rgb * opacity, opacity); }`
 export type PointFrame = {
   /** `defaultProjectionData.mainMatrix` of a custom layer. */
   matrix: ArrayLike<number>
-  /** The exaggeration of the map's terrain; null where it has none. */
+  /** What heights are multiplied by over the map's terrain; null where it has none. */
   terrain: number | null
+  /** Metres added to the heights over terrain. */
+  offset?: number
   pitch: number
   /** Pixels of the drawing buffer. */
   size: number
@@ -193,14 +195,18 @@ export class PointRenderer {
     this.plan = plan
   }
   /** Returns what it drew, and whether more of it is still to come: a frame loads only so many points. */
-  draw({ matrix, terrain, pitch, size, opacity }: PointFrame): { shown: number; inView: number; more: boolean } {
+  draw({ matrix, terrain, offset = 0, pitch, size, opacity }: PointFrame): {
+    shown: number
+    inView: number
+    more: boolean
+  } {
     const { gl, plan, program, uniform } = this
     if (!plan || !program) return { shown: 0, inView: 0, more: false }
     // Over a map with terrain, heights are above the sea as the terrain's are. A tilted map without it is flat, and the
     // cloud stands on it with its lowest point; straight from above a flat map has no heights, so points are in place.
     const flat = terrain === null && pitch < 0.01
     const zFactor = flat ? 0 : plan.perMetre * (terrain ?? 1)
-    const base = terrain === null ? plan.low : 0
+    const base = terrain === null ? plan.low : -offset
     const m = Float64Array.from(matrix)
     for (let row = 0; row < 4; row++) m[12 + row] += m[row] * plan.origin[0] + m[4 + row] * plan.origin[1]
     const chosen = plan.choose({ matrix: m, zFactor, base })

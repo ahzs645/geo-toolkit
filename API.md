@@ -402,7 +402,8 @@ const read = createPointCloudReader(() => new Worker(new URL('./las.worker.ts', 
   raster to measure, run LAS Dataset To Raster of `/arcpy`.
 
 `MapPointCloud` (from `/map`) draws one, thinned evenly past `limit` points in view. Each point is at its height: on a
-tilted map the cloud stands up, on the terrain's sea level if the map has terrain and with its lowest point on the ground if not.
+tilted map the cloud stands up, with its lowest point on the ground. Over
+terrain heights are above the sea; `offset` moves a cloud whose heights are not, and `exaggeration` stretches them.
 
 ```tsx
 <MapPointCloud cloud={cloud} toLngLat={system.toLngLat} zMetres={1} paint={paint} passes={passes} size={2} />
