@@ -18,6 +18,8 @@ export type ToolColumn = {
 export type ToolType =
   | 'Feature Layer'
   | 'Table View'
+  /** A raster stands for its attribute table. */
+  | 'Table View; Raster Layer'
   | 'Raster Layer'
   /** A raster, or one number for every cell. */
   | 'Raster Layer; Constant'
@@ -40,14 +42,26 @@ export type ToolType =
   | 'Weighted Overlay Table'
   /** Layers with the field of their heights and what they are: `readTopoInputs` has it as rows. */
   | 'Topo Features'
+  /** "MSLARGE 1 1 # # # #": the function and its settings, `transformations` lists them. */
+  | 'Transformation Function'
+  /** "VARIABLE 12 500", so many points within a distance, or "FIXED 500 3", those within a distance and at least so many. */
+  | 'Search Radius'
   /** "Rectangle 3 3 CELL", "Circle 3 CELL", "Annulus 1 3 MAP". */
   | 'Neighborhood'
   /** The colours from one end to the other: "#000000,#ffffff". */
   | 'Color Ramp'
   | 'Python Code'
   | 'Linear Unit'
+  /** "5 Hectares", with a unit of `areaUnits`. */
+  | 'Areal Unit'
   | 'Coordinate System'
   | 'Extent'
+  /** A file of text by its name, with the ending that `ending` says: `filesOf` lists them for a job. */
+  | 'File'
+  /** A topology of the geodatabase, by its name. */
+  | 'Topology Layer'
+  /** A subtype, by its name, of the feature class in the parameter `from`. */
+  | 'Subtype'
   | 'Boolean'
   | 'String'
   | 'Double'
@@ -71,11 +85,17 @@ export type ToolParameter = {
   from?: string[]
   /** The kinds of layer it takes. All, when left out. */
   geometry?: ('Point' | 'Polyline' | 'Polygon')[]
+  /** The shape itself can be chosen among the fields. */
+  shape?: true
+  /** A field that the tool only reads, though it changes the table. */
+  reads?: true
   /** Only fields with numbers. */
   numbers?: true
   /** A name that is not a field yet can be typed. */
   open?: true
   columns?: ToolColumn[]
+  /** What the name of a file ends in, without the dot. */
+  ending?: string
   /** The heading it is folded away under. */
   group?: string
   /** Shown only while another parameter has one of these values. */
@@ -114,4 +134,8 @@ export type SystemTool = {
   /** The settings it reads: those the stand-in keeps to, and those a form can only show. */
   settings: string[]
   effect?: ToolEffect
+  /** Works with SciPy, though none of its layers may be a raster: `grids` of a job. */
+  grids?: true
+  /** The stand-in has no function for it: the host runs it, with the module it names. */
+  host?: 'editing'
 }

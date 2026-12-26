@@ -3,6 +3,7 @@ import {
   legendMarks,
   northArrowMarks,
   pagePdf,
+  pagesPdf,
   pagePoints,
   pageSvg,
   PAGE_SIZES,
@@ -16,6 +17,7 @@ import {
   wrapText,
   type Box,
   type Mark,
+  type ScaleNumbers,
 } from './index'
 
 const read = (bytes: Uint8Array) => String.fromCharCode(...bytes)
@@ -45,6 +47,34 @@ describe('text', () => {
   })
 })
 
+describe('text on a page', () => {
+  type Text = Extract<Mark, { type: 'text' }>
+  const lines = (...args: Parameters<typeof textMarks>) => textMarks(...args) as Text[]
+  const box = { width: 100, height: 100 }
+  it('writes parts in styles of their own, one after the other', () => {
+    const [bold, rest, next] = lines(box, [{ text: 'This map', bold: true }, { text: ' was\nmade' }], { size: 10 })
+    expect([bold.text, bold.bold, bold.x]).toEqual(['This map', true, 0])
+    expect(rest).toMatchObject({ text: ' was', x: textWidth('This map', 10, true), y: 10 })
+    expect(next).toMatchObject({ text: 'made', x: 0, y: 22 })
+    // A word in two styles is not broken, and a larger part makes room for itself.
+    const [small, middle, large] = lines({ width: 40, height: 50 }, [{ text: 'aa bb' }, { text: 'cc', size: 20 }], {
+      size: 10,
+    })
+    expect([small.text, small.y, middle.text, middle.y, large.text, large.y]).toEqual(['aa', 10, 'bb', 32, 'cc', 32])
+  })
+  it('keeps one text for a line in one style, whichever side it stands on', () => {
+    expect(lines(box, 'a  b', { align: 'right' })).toMatchObject([{ text: 'a  b', x: 100, align: 'right' }])
+    const [a, b] = lines(box, [{ text: 'a' }, { text: 'b', bold: true }], { align: 'center' })
+    expect(a.x + (b.x + textWidth('b', 12, true))).toBeCloseTo(100)
+  })
+  it('justifies every line but the last of a paragraph', () => {
+    const words = lines(box, 'one two three four five six', { size: 12, align: 'justify' })
+    const first = words.filter((w) => w.y === 12)
+    expect(first.at(-1)!.x + textWidth(first.at(-1)!.text, 12)).toBeCloseTo(100)
+    expect(words.at(-1)).toMatchObject({ text: 'four five six'.slice(-words.at(-1)!.text.length), x: 0 })
+  })
+})
+
 describe('scale bar', () => {
   it('takes the widest round division that fits, and is as long as its label says', () => {
     for (const [scale, units, metres] of [
@@ -65,6 +95,21 @@ describe('scale bar', () => {
       )
       expect(Math.max(...ends)).toBeLessThanOrEqual(200)
     }
+  })
+  it('is as long as the division asked for', () => {
+    // Four times half a kilometre at 1:36,000 is 2000 / 36000 metres of paper.
+    const { marks, division, width } = scaleBarMarks({ width: 20, height: 30 }, { scale: 36_000, units: 'Kilometers', divisions: 4, subdivisions: 1, division: 0.5, style: 'alternating' }) // prettier-ignore
+    const bars = marks.flatMap((m) => (m.type === 'rect' ? [m] : []))
+    expect([division, bars.length]).toEqual([0.5, 4])
+    expect(bars.reduce((sum, m) => sum + m.width, 0)).toBeCloseTo((2000 / 36_000 / 0.0254) * 72, 6)
+    expect(marks.flatMap((m) => (m.type === 'text' ? [m.text] : []))).toEqual(['0', '0.5', '1', '1.5', '2', ' km'])
+    expect(width).toBeGreaterThan((2000 / 36_000 / 0.0254) * 72)
+    const words = (numbers: ScaleNumbers) =>
+      scaleBarMarks({ width: 200, height: 30 }, { scale: 36_000, divisions: 2, subdivisions: 4, division: 1, label: 'Kilometers', numbers }).marks.flatMap((m) => (m.type === 'text' ? [m.text] : [])) // prettier-ignore
+    expect(words('none')).toEqual([' Kilometers'])
+    expect(words('ends')).toEqual(['0', '2', ' Kilometers'])
+    expect(words('midpoint')).toEqual(['0', '1', '2', '0.5', ' Kilometers'])
+    expect(words('subdivisions')).toEqual(['0', '1', '2', '0.25', '0.5', '0.75', ' Kilometers'])
   })
   it('is empty where nothing fits', () => {
     expect(scaleBarMarks({ width: 10, height: 10 }, { scale: 1000 }).marks).toEqual([])
@@ -118,11 +163,45 @@ describe('files', () => {
     expect(file.slice(start, start + 4)).toBe('xref')
     const offsets = [...file.slice(start).matchAll(/(\d{10}) 00000 n/g)].map((m) => Number(m[1]))
     offsets.forEach((offset, i) => expect(file.slice(offset, offset + 9)).toContain(`${i + 1} 0 obj`))
-    const [, length, stream] = /\/Length (\d+) >>\nstream\n([\s\S]*?)\nendstream/.exec(file.slice(offsets[3]))!
+    const [, length, stream] = /\/Length (\d+) >>\nstream\n([\s\S]*?)\nendstream/.exec(
+      file.slice(file.indexOf('<< /Length')),
+    )!
     expect(stream).toHaveLength(Number(length))
     // The rectangle's lower left corner, from the bottom of the page.
     expect(stream).toContain('72 670 100 50 re')
     expect(file).toContain('/ca 0.5')
+  })
+  it('writes several pages, with a picture they share only once', () => {
+    const small = { width: 100, height: 50 }
+    const file = read(
+      pagesPdf([
+        { page, marks },
+        { page: small, marks },
+        { page, marks: marks.slice(0, 2) },
+      ]),
+    )
+    expect(file).toContain('/Count 3')
+    expect(file.match(/\/Type \/Page /g)).toHaveLength(3)
+    expect(file).toContain('/MediaBox [0 0 100 50]')
+    expect(file.match(/\/Subtype \/Image/g)).toHaveLength(1)
+    const kids = /\/Kids \[([^\]]*)\]/.exec(file)![1].match(/\d+(?= 0 R)/g)!
+    for (const id of kids) expect(file).toContain(`\n${id} 0 obj\n<< /Type /Page /Parent 2 0 R`)
+    expect(() => pagesPdf([])).toThrow(RangeError)
+  })
+  it('cuts a picture to a shape and turns a text, in both files', () => {
+    const clip = [[0, 0], [10, 0], [0, 10]] as const // prettier-ignore
+    const picture = marks.find((m) => m.type === 'image')!
+    const cut: Mark[] = [
+      { ...picture, clip },
+      { type: 'text', x: 20, y: 30, text: 'Up', size: 10, turn: -90 },
+    ]
+    const svg = pageSvg(page, placeMarks(cut, 5, 5))
+    expect(svg).toContain('<path d="M5 5L15 5L5 15Z"/></clipPath>')
+    expect(svg).toContain('rotate(-90 25 35)')
+    const file = read(pagePdf(page, cut))
+    expect(file).toContain('0 792 m 10 792 l 0 782 l h W n')
+    // Reading upwards: along y, from the same place.
+    expect(file).toContain('0 1 -1 0 20 762 Tm')
   })
   it('cuts holes out of a path, in both files', () => {
     const ring = (from: number, to: number) =>

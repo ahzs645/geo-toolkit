@@ -165,8 +165,11 @@ class File {
       const [root, ...path] = from[1].split('.')
       for (const [name, as = name] of names) {
         if (root === 'arcpy') {
-          if (name === '*') this.stars.push(path.join('.'))
-          else this.aliases.set(as, [...path, name])
+          if (name === '*') {
+            this.stars.push(path.join('.'))
+            // Its star import brings arcpy itself too (arcpy/__init__.py).
+            if (/^(sa|ia)$/.test(path.join('.')) && !this.aliases.has('arcpy')) this.aliases.set('arcpy', [])
+          } else this.aliases.set(as, [...path, name])
         } else if (name !== '*') this.bound.add(as)
       }
       return root ? [root] : []
@@ -317,11 +320,19 @@ export function scan(code: ToolCode, sources: Sources, has: Supported, app = 'th
   const read: { param: number; name: string }[] = []
   /** Fields a script makes itself, or may do without. */
   const made = new Set<string>()
+  /** Whether a method belongs to another tool of the toolbox: they all have an `execute`, and nothing here makes one. */
+  function ofAnotherTool(at: File, node: SyntaxNode) {
+    let owner = node.parent
+    while (owner && owner.name !== 'ClassDefinition') owner = owner.parent
+    if (!code.tool || at !== main || !owner || seen.has(at.path + ':' + owner.from)) return false
+    return methods(at, owner, ['getParameterInfo']).length > 0
+  }
   function enter(name: string, method: boolean, loose: boolean) {
     for (const { file: at, node } of definitions.get(name) ?? []) {
       const own =
         node.parent?.parent?.name === 'ClassDefinition' || node.parent?.parent?.parent?.name === 'ClassDefinition'
       if (node.name === 'FunctionDefinition' && own !== method) continue
+      if (method && ofAnotherTool(at, node)) continue
       visitDefinition(at, node, loose)
     }
   }

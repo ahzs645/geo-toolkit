@@ -152,25 +152,42 @@ def Near(in_features, near_features, search_radius=None, location="NO_LOCATION",
 # --- lines and polygons
 
 
-@tool("management.PointsToLine", fixed={"Line_Construction_Method": (), "Attribute_Source": (), "Transfer_Fields": ()})
+@tool("management.PointsToLine")
 def PointsToLine(Input_Features, Output_Feature_Class, Line_Field=None, Sort_Field=None, Close_Line="NO_CLOSE", Line_Construction_Method="CONTINUOUS", Attribute_Source="NONE", Transfer_Fields=None):
     d, ids = find(Input_Features)
     if DIMENSION.get(d.shape) != 0:
         raise ExecuteError("ERROR 000366: Points To Line takes points")
     sr = working(d.sr)
     g, by, close, groups = inside(d, ids, sr), names_of(Line_Field), flag(Close_Line, "CLOSE", "NO_CLOSE"), {}
+    pairs = choice(Line_Construction_Method, "CONTINUOUS", "TWO_POINT") == "TWO_POINT"
+    source = choice(Attribute_Source, "NONE", "BOTH_ENDS", "START", "END")
+    taken = [] if source == "NONE" else [d.field(n) for n in names_of(Transfer_Fields)]
+    # The fields of the points at either end, by what they are called in the output.
+    ends = {}
+    fields = [d.field(n).copy() for n in by]
+    for end, prefix in (((0, "START_"), (-1, "END_")) if source == "BOTH_ENDS" else ((0 if source == "START" else -1, ""),)):
+        for f in taken:
+            name = prefix + f.name
+            if name.upper() in {x.name.upper() for x in fields}:
+                continue
+            fields.append(f.copy(name))
+            fields[-1].aliasName = prefix + (f.aliasName or f.name)
+            ends[name] = end, f.name
     ids = [i for i in ids if i in g]
     for n in reversed(names_of(Sort_Field)):
         ids.sort(key=lambda i: (d.get(i, n) is not None, d.get(i, n)))
     for i in ids:
-        groups.setdefault(tuple(d.get(i, n) for n in by), []).extend(map(tuple, shapely.get_coordinates(g[i])))
-    out, alone = new(Output_Feature_Class, "Polyline", sr, [d.field(n).copy() for n in by]), 0
+        groups.setdefault(tuple(d.get(i, n) for n in by), []).extend((tuple(p), i) for p in shapely.get_coordinates(g[i]))
+    out, alone = new(Output_Feature_Class, "Polyline", sr, fields), 0
     for k, path in groups.items():
         path = path + [path[0]] if close and len(path) > 2 else path
-        if len(path) > 1 and LineString(path).length:
-            out.add(dict(zip(by, k)), LineString(path))
-        else:
-            alone += 1
+        lines = list(zip(path, path[1:])) if pairs else [path]
+        for line in lines:
+            if len(line) > 1 and LineString([p for p, _ in line]).length:
+                out.add({**dict(zip((f.name for f in fields), k)), **{name: d.get(line[end][1], n) for name, (end, n) in ends.items()}}, LineString([p for p, _ in line]))
+            elif not pairs:
+                alone += 1
+        alone += pairs and not lines
     if alone:
         state.say(1, "%d groups have a single place and give no line." % alone)
     return Result(out.path)

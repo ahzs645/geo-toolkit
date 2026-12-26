@@ -62,7 +62,7 @@ def SelectLayerByLocation(in_layer, overlap_type="INTERSECT", select_features=No
         a = shapes(layer.data, layer.within_query())
         d, ids = find(select_features if select_features is not None else layer)
         relation = _relation(overlap_type, length_of(search_distance, layer.data.sr) if search_distance else None)
-        found = {i for i, _ in related(a, shapes(d, ids, layer.data.sr), relation)}
+        found = {i for i, _ in related(a, shapes(d, ids, layer.data.sr), relation, layer.data.sr)}
         if flag(invert_spatial_relationship, "INVERT", "NOT_INVERT"):
             found = set(layer.within_query()) - found
         count += select(layer, found, selection_type)
@@ -117,24 +117,23 @@ def copied(item, out, clause=None, table=False, field_mapping=None, order=None):
 
 @tool("management.XYTableToPoint")
 def XYTableToPoint(in_table, out_feature_class, x_field, y_field, z_field=None, coordinate_system=None):
-    if z_field:
-        raise Unsupported("XYTableToPoint with a Z field")
     d, ids = find(in_table)
     sr = SpatialReference(coordinate_system or 4326)
-    for name in (x_field, y_field):
+    for name in (x_field, y_field, *([z_field] if z_field else [])):
         kind = next((f.type for f in d.all_fields() if f.name.upper() == str(name).upper()), None) if not d.found(str(name)) else d.found(str(name)).type
         if kind in ("String", "Date", "Geometry"):
-            raise ExecuteError("ERROR 000308: %s does not hold numbers. X and Y have to be number fields." % name)
+            raise ExecuteError("ERROR 000308: %s does not hold numbers. %s to be number fields." % (name, "X, Y and Z have" if z_field else "X and Y have"))
     rows, wrong = [], []
     for i in ids:
         x, y = d.get(i, str(x_field)), d.get(i, str(y_field))
         if x is not None and y is not None and sr.type == "Geographic" and max(abs(x), abs(y)) > 400:
             wrong.append(i)
             continue
-        rows.append((i, shapely.Point(x, y) if x is not None and y is not None else None))
+        rows.append((i, shapely.Point(x, y, *([d.get(i, str(z_field)) or 0] if z_field else [])) if x is not None and y is not None else None))
     if wrong:
         state.say(1, "WARNING 002642: %d rows have coordinates that are not degrees, and were left out: %s" % (len(wrong), ", ".join(map(str, wrong[:10]))))
     out = new(out_feature_class, "Point", sr, kept(d))
+    out.high = bool(z_field)
     lets = windowed([{i: g for i, g in rows if g is not None}], sr, [out])[0]
     for i, g in rows:
         if i in lets or g is None and not extent_set():
@@ -325,7 +324,7 @@ def schema(template):
     return [f.copy() for t in listed(template) for f in find(t)[0].fields] if template else []
 
 
-@tool("management.CreateFeatureclass", fixed={**GRIDS, "has_m": ("FALSE",), "has_z": ("FALSE",), "oid_type": ("32_BIT", "SAME_AS_TEMPLATE")})
+@tool("management.CreateFeatureclass", fixed={**GRIDS, "has_m": ("FALSE", "SAME_AS_TEMPLATE"), "oid_type": ("32_BIT", "SAME_AS_TEMPLATE")})
 def CreateFeatureclass(out_path, out_name, geometry_type="POLYGON", template=None, has_m="DISABLED", has_z="DISABLED", spatial_reference=None, config_keyword=None, spatial_grid_1=None, spatial_grid_2=None, spatial_grid_3=None, out_alias=None, oid_type=None):
     if str(geometry_type).upper() not in KINDS:
         raise Unsupported("feature classes of type " + str(geometry_type))
@@ -333,13 +332,19 @@ def CreateFeatureclass(out_path, out_name, geometry_type="POLYGON", template=Non
     dataset = state.places.get(key(out_path).lower())
     sr = dataset or (SpatialReference(spatial_reference) if spatial_reference else SpatialReference(env.outputCoordinateSystem) if env.outputCoordinateSystem else None)
     d = new("%s/%s" % (out_path, out_name), KINDS[str(geometry_type).upper()], sr, schema(template))
-    d.fixed = bool(sr)
+    d.fixed, d.alias = bool(sr), out_alias
+    if str(has_z).upper() == "SAME_AS_TEMPLATE":
+        d.high = any(find(t)[0].hasZ for t in listed(template)) if template else False
+    else:
+        d.high = flag(has_z, "ENABLED", "DISABLED")
     return Result(d.path)
 
 
 @tool("management.CreateTable", fixed={**STORAGE, "oid_type": ("32_BIT", "SAME_AS_TEMPLATE")})
 def CreateTable(out_path, out_name, template=None, config_keyword=None, out_alias=None, oid_type=None):
-    return Result(new("%s/%s" % (out_path, out_name), None, None, schema(template)).path)
+    d = new("%s/%s" % (out_path, out_name), None, None, schema(template))
+    d.alias = out_alias
+    return Result(d.path)
 
 
 def place(folder, name, sr=None):
@@ -367,7 +372,10 @@ def CreateFileGDB(out_folder_path, out_name, out_version=None):
 
 @tool("management.CreateFolder")
 def CreateFolder(out_folder_path, out_name):
-    return place(out_folder_path, out_name)
+    made = place(out_folder_path, out_name)
+    # Scripts write their own files there too.
+    os.makedirs(str(made), exist_ok=True)
+    return made
 
 
 @tool("management.CreateFeatureDataset")
@@ -533,7 +541,7 @@ def ends(line):
 
 
 def bearing(line):
-    (ax, ay), (bx, by) = ends(line)
+    (ax, ay, *_), (bx, by, *_) = ends(line)
     return math.degrees(math.atan2(bx - ax, by - ay)) % 360
 
 
@@ -637,6 +645,13 @@ def Dissolve(in_features, out_feature_class, dissolve_field=None, statistics_fie
     return dissolved(in_features, out_feature_class, dissolve_field, statistics_fields, multi_part, unsplit_lines, concatenation_separator)
 
 
+@tool("management.UnsplitLine")
+def UnsplitLine(in_features, out_feature_class, dissolve_field=None, statistics_fields=None, concatenation_separator=""):
+    if find(in_features)[0].shape != "Polyline":
+        raise ExecuteError("ERROR 000366: Unsplit Line takes lines")
+    return dissolved(in_features, out_feature_class, dissolve_field, statistics_fields, "SINGLE_PART", "UNSPLIT_LINES", concatenation_separator)
+
+
 @tool("analysis.PairwiseDissolve", fixed={"out_lineage_table": (), "precision": ()})
 def PairwiseDissolve(in_features, out_feature_class, dissolve_field=None, statistics_fields=None, multi_part="MULTI_PART", concatenation_separator="", out_lineage_table=None, precision=None):
     if statistics_fields and not flag(multi_part, "MULTI_PART", "SINGLE_PART"):
@@ -644,17 +659,41 @@ def PairwiseDissolve(in_features, out_feature_class, dissolve_field=None, statis
     return dissolved(in_features, out_feature_class, dissolve_field, statistics_fields, multi_part, "DISSOLVE_LINES", concatenation_separator)
 
 
+def chains(d, ids):
+    """Lines grouped by those that become one: they meet end to end, with no third line there."""
+    ends, leads = {}, {i: i for i in ids}
+
+    def lead(i):
+        while leads[i] != i:
+            i = leads[i]
+        return i
+    for i in ids:
+        g = d.rows[i]["SHAPE"]
+        merged = None if g is None else shapely.line_merge(g)
+        for part in shapely.get_parts(merged) if merged is not None else ():
+            for at in (part.coords[0], part.coords[-1]):
+                ends.setdefault(at[:2], []).append(i)
+    for here in ends.values():
+        if len(here) == 2:
+            leads[lead(here[0])] = lead(here[1])
+    groups = {}
+    for i in ids:
+        groups.setdefault(lead(i), []).append(i)
+    return list(groups.values())
+
+
 def dissolved(in_features, out_feature_class, dissolve_field, statistics, multi_part, unsplit, separator):
     d, ids = find(in_features)
     multi = flag(multi_part, "MULTI_PART", "SINGLE_PART")
     unsplit = flag(unsplit, "UNSPLIT_LINES", "DISSOLVE_LINES") and d.shape == "Polyline"
-    if unsplit and statistics:
-        raise Unsupported("Dissolve with unsplit lines and statistics")
     lets = inside(d, ids)
     ids = [i for i in ids if i in lets or not extent_set()]
     fields, rows = summarise(d, ids, names_of(dissolve_field), statistics, separator)
     kind = d.shape if DIMENSION[d.shape] else "Multipoint" if multi else "Point"
     out = new(out_feature_class, kind, d.sr, fields)
+    if unsplit and statistics:
+        # Each line that comes out has the statistics of the lines it is made of.
+        rows = [each for _, members in rows for chain in chains(d, members) for each in summarise(d, chain, names_of(dissolve_field), statistics, separator)[1]]
     for row, members in rows:
         g = [d.rows[i]["SHAPE"] for i in members if d.rows[i]["SHAPE"] is not None]
         if unsplit:
@@ -696,6 +735,25 @@ def circle(g):
     return shapely.minimum_bounding_circle(g).centroid.buffer(r, 64) if r else None
 
 
+def about(g, kind):
+    """The width, length and direction of a bounding polygon, in the order of the MBG_ fields."""
+    at = shapely.get_coordinates(g.exterior)[:-1]
+    if kind == "CIRCLE":
+        return [2 * float(shapely.minimum_bounding_radius(g))]
+    clockwise = lambda a, b: math.degrees(math.atan2(b[0] - a[0], b[1] - a[1])) % 180
+    if kind == "CONVEX_HULL":  # the closest and the farthest two corners
+        shortest, longest, ends = math.inf, -1.0, None
+        for i in range(len(at) - 1):
+            away = [math.hypot(x - at[i][0], y - at[i][1]) for x, y in at[i + 1:]]
+            shortest = min(shortest, *away)
+            if max(away) > longest:
+                longest = max(away)
+                ends = at[i], at[i + 1 + away.index(longest)]
+        return [shortest, longest, *(float(v) for p in ends for v in p), clockwise(*ends)]
+    sides = sorted(((math.dist(a, b), clockwise(a, b)) for a, b in zip(at[:2], at[1:3])))
+    return [sides[0][0], sides[1][0]] + ([sides[1][1]] if kind != "ENVELOPE" else [])
+
+
 def narrow(g):
     """The rectangle of the least width: one of its sides lies along an edge of the hull."""
     hull = g.convex_hull
@@ -712,15 +770,20 @@ def narrow(g):
     return best[1]
 
 
-@tool("management.MinimumBoundingGeometry", fixed={"mbg_fields_option": ("FALSE",)})
+@tool("management.MinimumBoundingGeometry")
 def MinimumBoundingGeometry(in_features, out_feature_class, geometry_type="RECTANGLE_BY_AREA", group_option="NONE", group_field=None, mbg_fields_option="NO_MBG_FIELDS"):
     d, ids = find(in_features)
     shape = {"ENVELOPE": lambda g: g.envelope, "CONVEX_HULL": lambda g: g.convex_hull, "RECTANGLE_BY_AREA": shapely.oriented_envelope, "RECTANGLE_BY_WIDTH": narrow, "CIRCLE": circle}.get(str(geometry_type).upper())
     if not shape:
         raise Unsupported("MinimumBoundingGeometry with " + str(geometry_type))
     group = choice(group_option, "NONE", "ALL", "LIST")
+    if group == "NONE" and d.shape == "Point":  # a point has no shape round it: ArcGIS does not offer None for points
+        group = "ALL"
     by, groups = names_of(group_field) if group == "LIST" else [], {}
-    out = new(out_feature_class, "Polygon", d.sr, with_source(d) if group == "NONE" else [d.field(n).copy() for n in by])
+    measured = flag(mbg_fields_option, "MBG_FIELDS", "NO_MBG_FIELDS")
+    kind = str(geometry_type).upper()
+    more = ([] if not measured else ["MBG_Diameter"] if kind == "CIRCLE" else ["MBG_Width", "MBG_Length"] + (["MBG_APodX1", "MBG_APodY1", "MBG_APodX2", "MBG_APodY2"] if kind == "CONVEX_HULL" else []) + (["MBG_Orientation"] if kind != "ENVELOPE" else []))
+    out = new(out_feature_class, "Polygon", d.sr, (with_source(d) if group == "NONE" else [d.field(n).copy() for n in by]) + [Field(n, "Double") for n in more])
     for i, g in inside(d, ids).items():
         groups.setdefault(i if group == "NONE" else tuple(d.get(i, n) for n in by), []).append(g)
     for k, members in groups.items():
@@ -728,7 +791,7 @@ def MinimumBoundingGeometry(in_features, out_feature_class, geometry_type="RECTA
         if g is None:
             state.say(1, "A shape without area has no bounding polygon here and is left out.")
             continue
-        out.add({**values(d, k, d.copied()), "ORIG_FID": k} if group == "NONE" else dict(zip(by, k)), g)
+        out.add({**({**values(d, k, d.copied()), "ORIG_FID": k} if group == "NONE" else dict(zip(by, k))), **(dict(zip(more, about(g, kind))) if measured else {})}, g)
     return Result(out.path)
 
 
@@ -746,22 +809,14 @@ def RepairGeometry(in_features, delete_null="DELETE_NULL", validation_method="ES
     return Result(d.path)
 
 
-@tool("management.DeleteIdentical", fixed={"xy_tolerance": (), "z_tolerance": ("0",), "out_mapping_table": ()})
-def DeleteIdentical(in_dataset, fields, xy_tolerance=None, z_tolerance=None, out_mapping_table=None):
-    d, ids = edit(in_dataset)
-    seen = set()
-    for i in list(ids):
-        shape = d.rows[i]["SHAPE"]
-        k = tuple((shape and shape.normalize().wkb) if n.upper() == "SHAPE" else d.get(i, n) for n in names_of(fields))
-        if k in seen:
-            del d.rows[i]
-        seen.add(k)
-    return Result(d.path)
-
-
 @tool("management.Sort", fixed={"spatial_sort_method": ("UR",)})
 def Sort(in_dataset, out_dataset, sort_field, spatial_sort_method=None):
     return copied(in_dataset, out_dataset, order=sort_field)
+
+
+def of_shape(d, name):
+    """Shape_Length or Shape_Area as a field of its own, if that is what a name says."""
+    return None if d.found(name) else next((Field(f.name, "Double") for f in d.all_fields() if f.name.upper() == str(name).upper() in ("SHAPE_LENGTH", "SHAPE_AREA")), None)
 
 
 @tool("management.JoinField", fixed={"fm_option": ("NOT_USE_FM", "FALSE"), "field_mapping": (), "index_join_fields": ("NO_INDEXES", "NEW_INDEXES", "REPLACE_INDEXES")})
@@ -772,12 +827,13 @@ def JoinField(in_data, in_field, join_table, join_field, fields=None, fm_option=
     for j in other:
         at.setdefault(e.get(j, join_field), j)
     matched = {i: at.get(v) if (v := d.get(i, in_field)) is not None else None for i in d.rows}
-    for f in [e.field(n) for n in names_of(fields)] if fields else list(e.fields):
+    kept = {f.name.upper() for f in d.all_fields()}
+    for f in [of_shape(e, n) or e.field(n) for n in names_of(fields)] if fields else list(e.fields):
         name, n = f.name, 0
-        while d.has(name):
+        while name.upper() in kept or d.has(name):
             n += 1
             name = "%s_%d" % (f.name, n)
-        taken = {i: e.rows[j][f.name] if j is not None else None for i, j in matched.items()}
+        taken = {i: e.get(j, f.name) if j is not None else None for i, j in matched.items()}
         d.fields.append(f.copy(name))
         for i, v in taken.items():
             d.rows[i][name] = v
@@ -786,7 +842,8 @@ def JoinField(in_data, in_field, join_table, join_field, fields=None, fm_option=
 
 @tool("management.SplitLineAtPoint")
 def SplitLineAtPoint(in_features, point_features, out_feature_class, search_radius=None):
-    ((d, _, a), (e, _, b)), sr = overlay_inputs([in_features, point_features])
+    # The search radius says which points count, so arcpy.env.XYTolerance has no say in that.
+    ((d, _, a), (e, _, b)), sr = overlay_inputs([in_features, point_features], 0)
     if d.shape != "Polyline" or DIMENSION[e.shape]:
         raise ExecuteError("Split Line At Point takes lines and points.")
     r = length_of(search_radius, sr) if search_radius else None

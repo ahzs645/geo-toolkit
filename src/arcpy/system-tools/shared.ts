@@ -40,7 +40,7 @@ export const tool = (
   about: string,
   params: ToolParameter[],
   settings: string[],
-  more: { effect?: SystemTool['effect']; page?: string } = {},
+  more: { effect?: SystemTool['effect']; grids?: true; page?: string } = {},
 ): SystemTool => {
   const box = call.split('.')[0]
   const [folder, toolbox] = boxes[box]
@@ -55,14 +55,18 @@ export const tool = (
     settings,
     page: `https://doc.esri.com/en/arcgis-pro/latest/tool-reference/${folder}/${page}.html`,
     ...(more.effect ? { effect: more.effect } : {}),
+    ...(more.grids ? { grids: more.grids } : {}),
   }
 }
 const boxes: Record<string, [folder: string, toolbox: string]> = {
+  cartography: ['cartography', 'Cartography Tools'],
   analysis: ['analysis', 'Analysis Tools'],
   management: ['data-management', 'Data Management Tools'],
   conversion: ['conversion', 'Conversion Tools'],
   sa: ['spatial-analyst', 'Spatial Analyst Tools'],
   ddd: ['3d-analyst', '3D Analyst Tools'],
+  stats: ['spatial-statistics', 'Spatial Statistics Tools'],
+  edit: ['editing', 'Editing Tools'],
 }
 
 /** The settings of tools that write shapes, in the order of ArcGIS Pro's Environments tab. */
@@ -162,6 +166,19 @@ export const planar = (more: More = {}, geodesic = '') =>
     ...more,
   })
 /** The units of a distance, by the keyword a tool's text has: "20 Meters". */
+export const areaUnits = choices(
+  'SquareKilometers: Square Kilometers',
+  'Hectares: Hectares',
+  'Ares: Ares',
+  'SquareMeters: Square Meters',
+  'SquareCentimeters: Square Centimeters',
+  'SquareMillimeters: Square Millimeters',
+  'SquareMilesInt: Square Statute Miles',
+  'Acres: International Acres',
+  'SquareYardsInt: Square International Yards',
+  'SquareFeetInt: Square International Feet',
+  'SquareInches: Square Inches',
+)
 export const distanceUnits = choices(
   'Kilometers: Kilometers',
   'Meters: Meters',

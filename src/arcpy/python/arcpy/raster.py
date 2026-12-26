@@ -162,6 +162,15 @@ class Raster(Dataset):
     mean = property(lambda s: s._stat(np.mean))
     standardDeviation = property(lambda s: s._stat(np.std))
 
+    def getStatistics(self, variable_name=None):
+        """One dictionary for each band, as ArcGIS Pro gives them."""
+        return [{"min": b.minimum, "max": b.maximum, "mean": b.mean, "standardDeviation": b.standardDeviation, "skipX": 1, "skipY": 1, "count": float(b.known.sum())} for b in self.bands()]
+
+    def computeStatistics(self, variable=None, aoi=None, cellsize=None):
+        if variable or aoi or cellsize:
+            cannot("Raster.computeStatistics with a variable, an area or a cell size")
+        return self.getStatistics()
+
     # The attribute table of whole numbers: one row for each value, made when something asks for it.
     def _made(self):
         if self.table is None:
@@ -329,8 +338,11 @@ def set_extent(sr):
     if isinstance(e, Extent):
         return moved_box((e.XMin, e.YMin, e.XMax, e.YMax), e.spatialReference, sr) if e.spatialReference else (e.XMin, e.YMin, e.XMax, e.YMax)
     if isinstance(e, str) and re.match(r"\s*-?[\d.]+(e[+-]?\d+)?[\s,]+-?[\d.]", e, re.I):
-        n = [float(x) for x in re.split(r"[\s,]+", e.strip())[:4]]
-        return tuple(n)
+        words = re.split(r"[\s,]+", e.strip(), maxsplit=4)
+        n = tuple(float(x) for x in words[:4])
+        # ArcGIS Pro writes the coordinate system of the numbers after them.
+        own = re.search(r"\w+\[.*", words[4], re.S) if len(words) > 4 else None
+        return moved_box(n, SpatialReference(own[0]), sr) if own and sr else n
     r = ras(e, False)
     if r is not None:
         return moved_box(r.frame.box, r.sr, sr)
@@ -460,6 +472,40 @@ def sample(r, f, how="NEAREST"):
     return out
 
 
+def by_field(r, v, field):
+    """Values of a raster as the numbers a field of its table has for them."""
+    if blank(field) is None or str(field).upper() == "VALUE":
+        return v
+    name = r.field(str(field)).name
+    look = {row["Value"]: row[name] for row in r.rows.values()}
+    if any(isinstance(x, str) for x in look.values()):
+        raise ExecuteError("The field %s holds text, and numbers are needed." % name)
+    u, back = np.unique(np.nan_to_num(v), return_inverse=True)
+    return np.where(np.isnan(v), np.nan, np.array([look.get(int(x), np.nan) for x in u], float)[back].reshape(v.shape))
+
+
+def read_at(v, f, xy, smooth=False):
+    """The values of a grid at places: of the cell they lie in, or between the four nearest cells."""
+    c, w = (xy[:, 0] - f.x) / f.cx, (f.top - xy[:, 1]) / f.cy
+    with np.errstate(invalid="ignore"):
+        inside = (c >= 0) & (c <= f.cols) & (w >= 0) & (w <= f.rows)
+    c, w = np.where(inside, c, 0), np.where(inside, w, 0)
+    pick = lambda i, j: v[np.clip(i, 0, f.rows - 1), np.clip(j, 0, f.cols - 1)]
+    if not smooth:
+        return np.where(inside, pick(np.floor(w).astype(np.int64), np.floor(c).astype(np.int64)), np.nan)
+    i, j = np.floor(w - 0.5).astype(np.int64), np.floor(c - 0.5).astype(np.int64)
+    a, b = w - 0.5 - i, c - 0.5 - j
+    total, weight = np.zeros(len(xy)), np.zeros(len(xy))
+    for di, u in ((0, 1 - a), (1, a)):
+        for dj, t in ((0, 1 - b), (1, b)):
+            got = pick(i + di, j + dj)
+            known = ~np.isnan(got)
+            total += np.where(known, got, 0) * u * t
+            weight += known * u * t
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(inside & (weight > 1e-9), total / weight, np.nan)
+
+
 def burnt(item, f):
     """The cells of a mask: a raster's valid cells, or those whose centre is in a polygon (or that a line or point touches)."""
     r = ras(item, False) if not isinstance(item, (list, Geometry)) else None
@@ -502,6 +548,14 @@ def features(item):
         raise ExecuteError("%s has no shapes." % d.name)
     sr = out_sr(d.sr)
     return d, T.shapes(d, ids, sr), sr
+
+
+def placed(item, sr):
+    """Features and their shapes in the coordinate system of a grid."""
+    d, ids = T.find(item)
+    if not d.shape:
+        raise ExecuteError("%s has no shapes." % d.name)
+    return d, T.shapes(d, ids, sr)
 
 
 def plan(shapes, cell, sr):
@@ -562,7 +616,12 @@ def local(f, *inputs, whole=None):
     got = [operand(x) for x in inputs]
     rasters = [r for _, _, r in got if r is not None]
     if not rasters:
-        raise ExecuteError("Map algebra needs at least one raster.")
+        # A number stands for a raster of that value everywhere, and goes with whatever raster it meets next.
+        with np.errstate(all="ignore"):
+            n = float(f(*[np.float64(v) for v, _, _ in got]))
+        if not np.isfinite(n):
+            raise ExecuteError("Map algebra on numbers alone gave no number.")
+        return int(n) if (all(w for _, w, _ in got) if whole is None else whole) and n.is_integer() else n
     fr = analysis(rasters)
     arrays = [v if r is None else sample(r, fr) for v, _, r in got]
     if whole is None:

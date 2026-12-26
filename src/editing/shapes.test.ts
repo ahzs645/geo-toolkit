@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { LineString, Polygon } from 'geojson'
 import {
-  centreOf, circleSketch, completePolygon, findSnap, mergeGeometries, moveGeometry, planarArea, rectangleSketch,
-  reshapeGeometry, rotateGeometry, scaleGeometry, splitPath, splitSurface, pastEnds, containsPoint, type Coordinate, type Surface,
+  boxOfGeometries, centreOf, circleSketch, completePolygon, ellipseSketch, findSnap, mergeGeometries, moveGeometry, planarArea, rectangleSketch,
+  reshapeGeometry, rotateGeometry, scaleGeometry, splitPath, splitSurface, stretchBy, stretchGeometry, pastEnds, containsPoint, type Coordinate, type Surface,
 } from './index.js' // prettier-ignore
 
 const line = (...coordinates: Coordinate[]): LineString => ({ type: 'LineString', coordinates })
@@ -100,6 +100,28 @@ describe('move, turn, grow and construct', () => {
     expect(rectangleSketch([0, 0], [4, 0], [9, 3])).toEqual([[0, 0], [4, 0], [4, 3], [0, 3]]) // prettier-ignore
     const circle = circleSketch([0, 0], [10, 0])
     expect(area({ type: 'Polygon', coordinates: [[...circle, circle[0]]] })).toBeCloseTo(Math.PI * 100, -1)
+  })
+})
+describe('a box dragged by its handles', () => {
+  const shape = box(2, 2, 4, 2)
+  const all = boxOfGeometries([shape])
+  const drag = (handle: Parameters<typeof stretchBy>[1], to: Coordinate, keep?: boolean) => {
+    const { factors, about } = stretchBy(all, handle, to, keep)
+    return boxOfGeometries([stretchGeometry(shape, factors, about)])
+  }
+  it('moves the side or corner that is held and leaves the opposite one', () => {
+    expect(all).toEqual([2, 2, 6, 4])
+    expect(drag('e', [10, 99])).toEqual([2, 2, 10, 4])
+    expect(drag('nw', [0, 6])).toEqual([0, 2, 6, 6])
+  })
+  it('keeps the shape when asked, and mirrors past the other side', () => {
+    expect(drag('ne', [10, 4], true)).toEqual([2, 2, 10, 6])
+    expect(drag('e', [0, 0])).toEqual([0, 2, 2, 4])
+  })
+  it('makes an ellipse in a box', () => {
+    const ring = ellipseSketch([0, 0], [10, 4])
+    expect(area({ type: 'Polygon', coordinates: [[...ring, ring[0]]] })).toBeCloseTo(Math.PI * 10, 0)
+    expect(() => ellipseSketch([0, 0], [0, 4])).toThrow()
   })
 })
 it('knows what is inside an area', () => {

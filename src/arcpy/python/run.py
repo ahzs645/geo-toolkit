@@ -1,9 +1,12 @@
 """Runs one tool of a toolbox, or the steps of a model, on the project's layers and gives back what it made."""
 import base64
+import importlib.abc
+import importlib.machinery
 import inspect
 import itertools
 import json
 import linecache
+import math
 import os
 import re
 import shutil
@@ -25,6 +28,7 @@ from arcpy.modeltools import PATH_PARTS, Untold
 from arcpy.state import Unsupported, env, state
 from arcpy.winpaths import accept
 from fixed import geodatabases
+from validation import checked, filled, validator
 
 GDB = "project.gdb"  # a run can give it another name
 GROUP = "Layers"  # the feature dataset for a tool that asks for one
@@ -84,10 +88,11 @@ packed = crossing.close
 def load(layer, epsg, path=None):
     """A project layer as a feature class of the project's geodatabase, with a layer of the same name on it; or only the feature class, at a path of its own."""
     source, to = SpatialReference(layer["epsg"]), SpatialReference(epsg)
-    fields = [Field(f["name"], KINDS.get(f["type"], "TEXT"), f.get("length") or (4000 if f["type"] not in KINDS else None)) for f in layer["fields"] if f["name"].upper() not in SYSTEM]
+    fields = [Field(f["name"], KINDS.get(f["type"], "TEXT"), f.get("length") or (4000 if f["type"] not in KINDS else None), f.get("alias")) for f in layer["fields"] if f["name"].upper() not in SYSTEM]
     shapes = np.empty(len(layer["features"]), object)
     shapes[:] = [crossing.given[g] if isinstance(g, int) else shape(g) if g else None for g in (f.get("geometry") for f in layer["features"])]
-    shapes = shapely.force_2d(shapes)
+    if not layer.get("hasZ"):
+        shapes = shapely.force_2d(shapes)
     # A line or polygon as a multipart shape of one part is that part.
     alone = np.isin(shapely.get_type_id(shapes), (5, 6)) & (shapely.get_num_geometries(shapes) == 1)
     shapes[alone] = shapely.get_geometry(shapes[alone], 0)
@@ -110,10 +115,13 @@ def load(layer, epsg, path=None):
         shapes[lone] = [shapely.multipoints([g]) for g in shapes[lone]]
     if kinds:
         shapes = _to(shapes, source, to.crs)
+    if layer.get("hasZ"):
+        shapes = shapely.force_3d(shapes)
     for number, f, g in zip(own, layer["features"], shapes):
         d.next = number
         d.add({k: (json.dumps(v) if isinstance(v, (dict, list)) else str(v)) if k in text and v is not None else v for k, v in (f.get("properties") or {}).items() if k in names}, g)
     d.next = max(own, default=0) + 1
+    d.high = bool(layer.get("hasZ"))
     state.data[d.path.lower()] = d
     if path:
         return d
@@ -161,6 +169,12 @@ def connections_of(params):
 def load_raster(given, path=None):
     """A raster of the project, from its GeoTIFF."""
     r = raster.load(path or "%s/%s" % (GDB, name_of(given["name"])), base64.b64decode(given["data"]))
+    # A GeoTIFF holds no attribute table, so the page gives it back.
+    own = {f["name"].lower(): f["name"] for f in (given.get("table") or {}).get("fields", [])}
+    if r.isInteger and "value" in own:
+        fields = [Field(f["name"], KINDS.get(f["type"], "TEXT"), f.get("length"), f.get("alias")) for f in given["table"]["fields"] if f["name"].upper() not in SYSTEM]
+        rows = [row for row in given["table"]["rows"] if row.get(own["value"]) is not None]
+        r.table = fields, {i: {**{f.name: row.get(f.name) for f in fields}, "SHAPE": None} for i, row in enumerate(rows, 1)}
     if path:
         return r
     state.layer(Layer(given["name"], r)).listed = True
@@ -278,10 +292,14 @@ def dump_raster(d, edited):
     """A raster for the page: a GeoTIFF, what to say about it, and the attribute table of whole numbers with few values."""
     f, table = d.frame, []
     if d.isInteger and (d.table or len(raster.np.unique(d.v[d.known])) <= 1000):
-        table = [{"type": "Feature", "id": i, "properties": {k: v for k, v in row.items() if k != "SHAPE"}, "geometry": None} for i, row in d.rows.items()]
+        table = [{"type": "Feature", "id": i, "properties": values, "geometry": None} for i, values in zip(d.rows, passed_on(d))]
+    low, high = d.minimum, d.maximum
+    if not all(v is None or math.isfinite(v) for v in (low, high)):
+        cells = d.v[np.isfinite(d.v)]
+        low, high = (float(cells.min()), float(cells.max())) if cells.size else (None, None)
     return {"name": re.sub(r"(?i)\.(tiff?|img|asc|png|jpe?g|bil)$", "", d.name), "shape": "Raster", "epsg": 4326, "crs": d.sr.crs.name if d.sr and d.sr.crs else "", "edited": edited,
             "fields": [{"name": x.name, "type": x.type, "length": x.length} for x in d.fields] if table else [], "features": table, **spelled(d.sr),
-            "raster": {"width": f.cols, "height": f.rows, "cellX": f.cx, "cellY": f.cy, "low": d.minimum, "high": d.maximum, "whole": d.isInteger, "data": base64.b64encode(raster.geotiff(d)).decode("ascii")}}
+            "raster": {"width": f.cols, "height": f.rows, "cellX": f.cx, "cellY": f.cy, "low": low, "high": high, "whole": d.isInteger, "data": base64.b64encode(raster.geotiff(d)).decode("ascii")}}
 
 
 def wkt_of(d, own):
@@ -298,22 +316,46 @@ def spelled(sr):
         return {}
 
 
+def passed_on(d):
+    """The rows of a dataset as JSON has them. It has no infinity and no "not a number", so such a value goes on as null."""
+    lost, out = {}, []
+    for row in d.rows.values():
+        values = {}
+        for k, v in row.items():
+            if k == "SHAPE":
+                continue
+            if isinstance(v, float) and not math.isfinite(v):
+                lost[k], v = lost.get(k, 0) + 1, None
+            values[k] = v if isinstance(v, (int, float, str, type(None))) else v.isoformat() if hasattr(v, "isoformat") else str(v)
+        out.append(values)
+    for k, n in lost.items():
+        state.say(1, "%s: %d %s of the field %s %s infinite or not a number, and shown as <Null>." % (d.name, n, "value" if n == 1 else "values", k, "is" if n == 1 else "are"))
+    return out
+
+
+def told(d):
+    """The fields for the page. An alias that is another field's name would mix the two up, and a shapefile keeps none."""
+    names = {f.name.upper() for f in d.fields}
+    return [{"name": f.name, "type": f.type, "length": f.length, **({"alias": f.aliasName} if not d.flat and f.aliasName and f.aliasName.upper() not in names else {})} for f in d.fields]
+
+
 def dump(d, edited=False, shapes=True):
     """A dataset for the page: BC Albers stays as it is, everything else goes to longitude and latitude."""
     if getattr(d, "raster", False):
         return dump_raster(d, edited)
     own = d.sr and d.sr.factoryCode == 3005
-    rows, placed = [], np.empty(len(d.rows), object)
+    rows, placed, high = [], np.empty(len(d.rows), object), bool(d.shape) and d.hasZ
     placed[:] = [row["SHAPE"] if shapes else None for row in d.rows.values()]
+    # One feature class has heights for all of its features or for none.
+    placed = shapely.force_3d(placed) if high else shapely.force_2d(placed)
     if not own and any(g is not None for g in placed):
         if not d.sr or not d.sr.crs:
             raise arcpy.ExecuteError("%s has no coordinate system, so it cannot be placed on the map." % d.name)
         placed = _to(placed, d.sr, SpatialReference(4326).crs)
-    for (i, row), g in zip(d.rows.items(), placed):
-        values = {k: v if isinstance(v, (int, float, str, type(None))) else v.isoformat() if hasattr(v, "isoformat") else str(v) for k, v in row.items() if k != "SHAPE"}
+    for i, values, g in zip(d.rows, passed_on(d), placed):
         rows.append({"type": "Feature", "id": i, "properties": values, "geometry": crossing.tell(g) if g is not None else None})
-    return {"name": re.sub(r"(?i)\.(shp|dbf)$", "", d.name), "shape": d.shape, "epsg": 3005 if own else 4326, "crs": d.sr.crs.name if d.sr and d.sr.crs else "", **wkt_of(d, own), "edited": edited,
-            "fields": [{"name": f.name, "type": f.type, "length": f.length} for f in d.fields], "features": rows}
+    return {"name": re.sub(r"(?i)\.(shp|dbf)$", "", d.name), "shape": d.shape, "epsg": 3005 if own else 4326, "crs": d.sr.crs.name if d.sr and d.sr.crs else "", **wkt_of(d, own), **({"hasZ": True} if high else {}), "edited": edited,
+            "fields": told(d), "features": rows, **({"alias": d.alias} if getattr(d, "alias", None) else {})}
 
 
 uploads = {}  # files the person chose and folders they filled: the value of the parameter, and where the content lies
@@ -407,18 +449,36 @@ def script(job, folder):
                 p.value = [value_of(v, kind, p.direction) for v in given["value"]] if isinstance(given["value"], list) else value_of(given["value"], kind, p.direction, p.columns)
                 p.altered = True
         state.params = params
+        checked(t, params, params, value_of=value_of)
         t.execute(params, arcpy.Messages())
         return
     for given, v in zip(job["params"], values):
-        p = arcpy.Parameter(name=given["name"], datatype=given["type"], direction=given["direction"], multiValue=bool(given.get("multiple")))
+        p = arcpy.Parameter(name=given["name"], displayName=given.get("label"), datatype=given["type"], direction=given["direction"], multiValue=bool(given.get("multiple")), parameterType="Required" if given.get("required") else "Optional")
         p.value = v
+        p.altered = v is not None
         state.params.append(p)
+    if job.get("validation"):
+        checked(validator(os.path.join(folder, job["validation"])), state.params, value_of=value_of)
+    filled(state.params)
     sys.argv = [path] + [p.valueAsText or "#" for p in state.params]
     sys.modules["__main__"], before = module, sys.modules.get("__main__")
     try:
         exec(code, module.__dict__)
     finally:
         sys.modules["__main__"] = before
+
+
+class Elsewhere(importlib.abc.MetaPathFinder):
+    """Modules of the import that do not lie beside the script. A toolbox's validation code puts their folder on sys.path
+    in ArcGIS, and a run has none of that, so a name nothing else has is looked for in the whole import."""
+
+    def __init__(self, folder): self.folder = folder
+
+    def find_spec(self, name, path=None, target=None):
+        if path is not None:
+            return None
+        found = [at for at, folders, files in os.walk(self.folder) if name + ".py" in files or name in folders and any(f.endswith(".py") for f in os.listdir(os.path.join(at, name)))]
+        return importlib.machinery.PathFinder.find_spec(name, [min(found, key=len)]) if found else None
 
 
 INLINE = {"scratchgdb": "scratch/scratch.gdb", "scratchfolder": "scratch", "scratchworkspace": "scratch/scratch.gdb"}
@@ -585,6 +645,7 @@ def start(job, listen=None, shapes=None):
         os.makedirs(os.path.join(main_folder, place), exist_ok=True)
     modules, paths, argv, stdout = set(sys.modules), list(sys.path), sys.argv, sys.stdout
     before = {(path := os.path.join(at, f)): (os.stat(path).st_mtime_ns, os.stat(path).st_size) for at, _, names in os.walk(folder) for f in names}
+    elsewhere = Elsewhere(folder)
     ok, shown, inputs, outputs, files, values, before_run = True, [], [], [], [], [], None
     try:
         if wrong:
@@ -608,6 +669,7 @@ def start(job, listen=None, shapes=None):
         dataset_of(job["params"])
         inputs = [(*i[:4], i[1].path) for i in inputs]
         sys.path.insert(0, main_folder)
+        sys.meta_path.append(elsewhere)
         os.chdir(main_folder)
         connections_of(job["params"])
         sys.stdout = _Print()
@@ -646,6 +708,8 @@ def start(job, listen=None, shapes=None):
     finally:
         sys.stdout, sys.argv = stdout, argv
         sys.path[:] = paths
+        if elsewhere in sys.meta_path:
+            sys.meta_path.remove(elsewhere)
         os.chdir(home)
         for n in set(sys.modules) - modules:
             if (getattr(sys.modules[n], "__file__", None) or "").startswith(folder):

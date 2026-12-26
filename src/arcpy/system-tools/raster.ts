@@ -1,5 +1,5 @@
 import { check, choices, forRasters, forShapes, outFeatures, outTable, param, tool } from './shared.js'
-import { factor, forZones, onValues, outRaster, planarOnly, raster } from './shared-raster.js'
+import { factor, forZones, onValues, outRaster, percentiles, planarOnly, raster, statistics } from './shared-raster.js'
 import type { SystemTool, ToolParameter } from './types.js'
 
 /**
@@ -75,9 +75,13 @@ const surface: SystemTool[] = [
         optional: true,
         default: '45',
       }),
-      check('model_shadows', 'Model shadows', ['SHADOWS', 'NO_SHADOWS'], false, 'Lets hills throw shadows on others.', {
-        missing: 'Only the shade of a slope itself is worked out here.',
-      }),
+      check(
+        'model_shadows',
+        'Model shadows',
+        ['SHADOWS', 'NO_SHADOWS'],
+        false,
+        'Lets hills throw shadows on others: 0 in the output.',
+      ),
       factor,
     ],
     forRasters,
@@ -282,23 +286,11 @@ const cells: SystemTool[] = [
         'statistics_type',
         'Statistics type',
         'String',
-        'What is worked out. Variety needs a raster of whole numbers.',
+        'What is worked out. Majority, minority and variety need a raster of whole numbers.',
         {
           optional: true,
           default: 'MEAN',
-          choices: choices(
-            'MEAN: Mean',
-            'MAJORITY: Majority !Not worked out here.',
-            'MAXIMUM: Maximum',
-            'MEDIAN: Median',
-            'MINIMUM: Minimum',
-            'MINORITY: Minority !Not worked out here.',
-            'PERCENTILE: Percentile !Not worked out here.',
-            'RANGE: Range',
-            'STD: Standard deviation',
-            'SUM: Sum',
-            'VARIETY: Variety',
-          ),
+          choices: statistics,
         },
       ),
       check(
@@ -308,6 +300,7 @@ const cells: SystemTool[] = [
         true,
         'Leaves out cells without a value. Otherwise a cell near one gets no value.',
       ),
+      ...percentiles(),
     ],
     forRasters,
   ),
@@ -547,54 +540,6 @@ const topo = (call: string, toolset: string) =>
     forRasters,
   )
 
-const distance = tool(
-  'sa.EucDistance',
-  'Euclidean Distance',
-  'Distance',
-  'Finds how far each cell is from the nearest source.',
-  [
-    param(
-      'in_source_data',
-      'Input raster or feature source data',
-      'Raster Layer; Feature Layer',
-      'What to measure from: features, or the cells of a raster that have a value.',
-    ),
-    outRaster('out_distance_raster', 'Output distance raster'),
-    param('maximum_distance', 'Maximum distance', 'Double', 'Cells further away get no value.', { optional: true }),
-    param(
-      'cell_size',
-      'Output cell size',
-      'Double',
-      'The size of the new cells. Without it: that of the source raster, or the shorter side of the features’ extent divided by 250.',
-      { optional: true },
-    ),
-    param('out_direction_raster', 'Output direction raster', 'Raster Dataset', 'The direction to the nearest source.', {
-      output: true,
-      optional: true,
-      missing: 'Only the distance is worked out here.',
-    }),
-    planarOnly('Distances', 'distance_method', 'Distance Method'),
-    param(
-      'in_barrier_data',
-      'Input raster or feature barrier data',
-      'Raster Layer; Feature Layer',
-      'What to go round.',
-      {
-        optional: true,
-        missing: 'Distances here go straight.',
-      },
-    ),
-    param(
-      'out_back_direction_raster',
-      'Out back direction raster',
-      'Raster Dataset',
-      'The direction to the next cell on the way.',
-      { output: true, optional: true, missing: 'Only the distance is worked out here.' },
-    ),
-  ],
-  forRasters,
-)
-
 const hydrology: SystemTool[] = [
   tool(
     'sa.Fill',
@@ -673,6 +618,5 @@ export const rasterTools: SystemTool[] = [
   zonalRaster,
   weighted,
   topo('sa.TopoToRaster', 'Interpolation'),
-  distance,
   ...hydrology,
 ]

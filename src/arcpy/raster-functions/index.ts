@@ -6,7 +6,13 @@ import { fn, type RasterFunction } from './shared.js'
 import { surface } from './surface.js'
 
 export { bandOrder } from './bands.js'
-export { readFunctionTemplate, type FunctionTemplate } from './template.js'
+export {
+  readFunctionTemplate,
+  renameInput,
+  withoutLayers,
+  writeFunctionTemplate,
+  type FunctionTemplate,
+} from './template.js'
 export type { RasterFunction } from './shared.js'
 
 const constant = (name: string, label = 'Raster'): ToolParameter => ({
@@ -67,6 +73,7 @@ const plain: [category: string, call: string, title: string, about: string, inpu
 /** Spatial Analyst tools that are functions too: the same form, but for the output. */
 const tools: [call: string, category: string, title?: string][] = [
   ['sa.WeightedOverlay', 'Analysis'],
+  ['sa.SegmentMeanShift', 'Classification'],
   ['sa.EucDistance', 'Distance (Legacy)'],
   ['sa.Fill', 'Hydrology'],
   ['sa.FlowAccumulation', 'Hydrology'],
@@ -90,7 +97,10 @@ export const rasterFunctions: readonly RasterFunction[] = [
   }), // prettier-ignore
   ...tools.map(([call, category, title]) => {
     const tool = systemTool(call)!
-    const params = tool.params.filter((p) => !p.output)
+    // The pane fills in a raster's own field of values, which the tool leaves empty.
+    const params = tool.params
+      .filter((p) => !p.output)
+      .map((p) => (call === 'sa.ZonalStatistics' && p.name === 'zone_field' ? { ...p, default: 'Value' } : p))
     return fn(call, title ?? tool.title, category, tool.about, params)
   }),
 ]
@@ -100,7 +110,6 @@ export const rasterFunction = (call: string) => byCall.get(call.toLowerCase())
 
 const none = 'This function is not worked out here.'
 const times = 'Rasters here have no dimensions such as time.'
-const classes = 'Image classification is not here.'
 const lidar = 'LAS data and terrain datasets are not here.'
 const radar = 'Radar images are not here.'
 const withTool = (tool: string) => `Use the ${tool} tool.`
@@ -114,7 +123,12 @@ const pane: [category: string, items: (string | [title: string, missing: string]
     ],
   ],
   ['Appearance', [['Contrast and Brightness', none], 'Convolution', ['Pansharpen', none], ['Statistics and Histogram', none], 'Stretch']],
-  ['Classification', ['Classify', 'Linear Spectral Unmixing', 'ML Classify', 'Predict Using Regression', 'Region Grow', 'Region Pixel Count', 'Segment Mean Shift'].map((t) => [t, classes])],
+  [
+    'Classification',
+    [
+      ['Classify', withTool('Classify Raster')], ['Linear Spectral Unmixing', none], ['ML Classify', withTool('Maximum Likelihood Classification')], ['Predict Using Regression', none], ['Region Grow', none], ['Region Pixel Count', withTool('Region Group')], 'Segment Mean Shift',
+    ],
+  ],
   [
     'Conversion',
     [

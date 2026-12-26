@@ -4,6 +4,7 @@ import { createZip } from '../export/zip'
 import {
   filesOfSource,
   isArcgisFile,
+  layeredLook,
   plainLook,
   rampColors,
   readArcgisProject,
@@ -16,6 +17,7 @@ import { parseCim } from './cim'
 import { colorOf, rampOf } from './colors'
 import { rendererOf } from './renderers'
 import { sourcesOf } from './sources'
+import type { MarkerLayer } from '../layout/symbol-layers'
 import { symbolOf } from './symbols'
 
 const encode = (text: string) => new TextEncoder().encode(text)
@@ -307,6 +309,38 @@ describe('symbols', () => {
   })
 })
 
+describe('symbols layer by layer', () => {
+  it('keeps the sizes of effects, ends, corners and dashes', () => {
+    const line = symbolOf({ type: 'CIMLineSymbol', effects: [{ type: 'CIMGeometricEffectOffset', offset: 2 }], symbolLayers: [
+      stroke(rgb(255, 255, 255, 100), 1, { capStyle: 'Round', joinStyle: 'Miter' }),
+      stroke(rgb(0, 0, 0, 50), 3, { capStyle: 'Butt', effects: [{ type: 'CIMGeometricEffectDashes', dashTemplate: [6, 2] }, { type: 'CIMGeometricEffectWave' }] }),
+    ] })! // prettier-ignore
+    const effects = [{ type: 'offset', offset: 2 }]
+    expect(layeredLook(line)).toEqual({
+      layers: [
+        { kind: 'stroke', color: '#ffffff', width: 1, cap: 'round', join: 'miter', effects },
+        { kind: 'stroke', color: '#000000', opacity: 0.5, width: 3, cap: 'butt', dash: [6, 2], effects },
+      ],
+      lost: ['Wave effect'],
+    })
+    const sizes = [{ scale: 5000, size: 3 }, { scale: 100000, size: 1 }] // prettier-ignore
+    expect(symbolOf({ type: 'CIMSymbolReference', symbol: { type: 'CIMLineSymbol', symbolLayers: [] }, scaleDependentSizeVariation: sizes })?.sizes).toEqual(sizes) // prettier-ignore
+    const area = symbolOf(polygon(fill(rgb(9, 9, 9, 100), { effects: [{ type: 'CIMGeometricEffectDonut', width: 6 }] }), fill(rgb(1, 1, 1, 0))))! // prettier-ignore
+    expect(layeredLook(area)).toEqual({ layers: [{ kind: 'fill', color: '#090909', effects: [{ type: 'donut', width: 6 }] }], lost: [] }) // prettier-ignore
+  })
+  it('places markers along lines and in areas, their shapes in shares of the size', () => {
+    const place = (markerPlacement: object, type = 'CIMLineSymbol') => layeredLook(symbolOf({ type, symbolLayers: [vector(8, circle, [fill(rgb(255, 0, 0, 100)), stroke(rgb(0, 0, 0, 100), 1)], { markerPlacement })] })!) // prettier-ignore
+    const { layers, lost } = place({ type: 'CIMMarkerPlacementAlongLineSameSize', placementTemplate: [10, 20], angleToLine: true }) // prettier-ignore
+    expect(lost).toEqual([])
+    expect(layers[0]).toMatchObject({ kind: 'marker', shape: 'circle', size: 8, fill: '#ff0000', outline: '#000000', width: 1, placement: { at: 'along', spacing: 15, angled: true } }) // prettier-ignore
+    const [piece] = (layers[0] as MarkerLayer).parts!
+    expect(piece).toMatchObject({ closed: true, fill: 'fill', stroke: 'outline' })
+    expect(Math.max(...piece.rings[0].map(([, y]) => y))).toBeCloseTo(0.5)
+    expect(place({ type: 'CIMMarkerPlacementInsidePolygon', gridType: 'Fixed', stepX: 12, stepY: 9, shiftOddRows: true }, 'CIMPolygonSymbol').layers[0]).toMatchObject({ placement: { at: 'fill', stepX: 12, stepY: 9, shifted: true } }) // prettier-ignore
+    expect(place({ type: 'CIMMarkerPlacementAtRatioPositions' }).lost).toEqual(['AtRatioPositions markers'])
+  })
+})
+
 describe('renderers', () => {
   it('reads class breaks from the lowest up', () => {
     const breaks = [30, 10, 20].map((upperBound) => ({ upperBound, label: `to ${upperBound}`, symbol: polygon(fill(rgb(upperBound, 0, 0, 100))) })) // prettier-ignore
@@ -371,7 +405,7 @@ describe('layouts', () => {
       type: 'CIMLayout',
       name: 'Page',
       uRI: 'CIMPATH=layout/page.json',
-      page: { width: 21, height: 29.7, units: { uwkid: 1033 } },
+      page: { width: 21, height: 29.7, units: { uwkid: 1033 }, guides: [{ position: 1, orientation: 'Horizontal' }, { position: 10.5, orientation: 'Vertical' }] }, // prettier-ignore
       elements: [
         { type: 'CIMMapFrame', name: 'Map Frame', uRI: 'CIMPATH=Town/Town.json', visible: true, frame: frame(1, 1, 20, 28), view: { camera: { x: 5, y: 6, scale: 1000 } }, graphicFrame: { borderSymbol: reference({ type: 'CIMLineSymbol', symbolLayers: [stroke(rgb(0, 0, 0, 100), 1)] }) } }, // prettier-ignore
         { type: 'CIMGroupElement', elements: [{ type: 'CIMGraphicElement', name: 'Title', graphic: { type: 'CIMTextGraphic', text: 'Town', shape: { x: 10.5, y: 29 }, symbol: reference(text) } }] }, // prettier-ignore
@@ -380,8 +414,10 @@ describe('layouts', () => {
     }
     const read = await readArcgisProject('Page.pagx', new Blob([JSON.stringify({ type: 'CIMLayoutDocument', layoutDefinition: layout })])) // prettier-ignore
     expect(read.kind).toBe('layout')
-    const [{ page, elements }] = read.layouts
+    const [{ page, guides, elements }] = read.layouts
     expect([page.units, Math.round(page.width), Math.round(page.height)]).toEqual(['cm', 595, 842])
+    // Pro measures its guides from the lower left.
+    expect(guides.map(({ axis, at }) => [axis, Math.round((at / 72) * 254) / 100])).toEqual([['y', 28.7], ['x', 10.5]]) // prettier-ignore
     expect(elements).toMatchObject([
       { kind: 'map', map: 'Town/Town.json', shape: 'rectangle', view: { scale: 1000 }, frame: { line: { width: 1 } } },
       { kind: 'text', text: 'Town', align: 'center', anchor: 'bottom', font: { size: 24, family: 'Arial' } },

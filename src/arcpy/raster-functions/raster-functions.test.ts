@@ -9,6 +9,9 @@ import {
   rasterFunctionList,
   rasterFunctions,
   readFunctionTemplate,
+  renameInput,
+  withoutLayers,
+  writeFunctionTemplate,
   type FunctionStep,
 } from './index.js'
 
@@ -102,8 +105,57 @@ describe('raster function templates', () => {
     expect(functionJob(got.step, 'x').params[0].value).toContain('(B1-B2)/(B1+B2)')
   })
   it('names what it cannot read', () => {
-    expect(() => readFunctionTemplate(whole(78))).toThrow('Minus')
+    expect(() => readFunctionTemplate(whole(11))).toThrow('Minus')
     expect(() => readFunctionTemplate('<a/>')).toThrow('not a raster function template')
     expect(() => readFunctionTemplate(file(template('GeometricFunction', 'Geometric', '', {}, 'RasterFunctionTemplate')))).toThrow('Geometric') // prettier-ignore
+  })
+  it('reads the numbers of choices, constants and the raster that a step was made with', () => {
+    const shade = (type: number) =>
+      file(template('HillshadeFunction', 'Hillshade', 'U8', { DEM: x('Raster', '<A><DatasetName><Name>Elevation</Name></DatasetName></A>'), HillshadeType: fixed(`<Value>${type}</Value>`), Azimuth: fixed('<Value>300</Value>'), SlopeType: fixed('<Value>3</Value>') }, 'RasterFunctionTemplate')) // prettier-ignore
+    expect(readFunctionTemplate(shade(0))).toMatchObject({
+      asks: ['Elevation'],
+      step: { function: 'functions.Hillshade', values: { raster: 'Elevation', azimuth: '300', scaling: 'ADJUSTED' } },
+    })
+    expect(() => readFunctionTemplate(shade(1))).toThrow('Hillshade Type')
+  })
+  it('goes into variables that hold a step or a number, and follows references', () => {
+    const dem = asked('Heights').replace('<AnyType', '<AnyType id="ID9"')
+    const empty = x('RasterFunctionVariable', template('LocalFunction', 'Is Null', 'U8', { Rasters: fixed(`<Value>${dem}</Value>`), Operation: fixed('<Value>31</Value>') }, 'Value').replace(/^/, '<Name>Raster_1</Name>') + '<IsDataset>true</IsDataset>') // prettier-ignore
+    const zero = x('RasterFunctionVariable', '<Name>Const_1</Name><Value xsi:type="typens:Scalar"><Value>0</Value></Value><IsDataset>true</IsDataset>') // prettier-ignore
+    const got = readFunctionTemplate(file(template('LocalFunction', 'Con', 'F32', { Rasters: fixed(`<Value>${empty}${zero}<Argument xsi:type="typens:RasterFunctionVariable" href="ID9"/></Value>`), Operation: fixed('<Value>78</Value>') }, 'RasterFunctionTemplate'))) // prettier-ignore
+    expect(got.asks).toEqual(['Heights'])
+    expect(got.step.values).toEqual({ in_conditional_raster: 'Is Null', in_true_raster_or_constant: '0', in_false_raster_or_constant: 'Heights' }) // prettier-ignore
+  })
+  it('writes what it reads', () => {
+    const steep: FunctionStep = { function: 'sa.GreaterThan', values: { in_raster_or_constant1: 'Slope', in_raster_or_constant2: '30' }, name: 'Steep & high', inputs: { Slope: { ...slope, name: 'Slope' } } } // prettier-ignore
+    const both: FunctionStep = { function: 'sa.RasterCalculator', values: { expression: 'Con("steep" == 1, "cover", 0)' }, name: 'Calculator', pixel: 'U8', inputs: { steep, cover: { function: 'functions.Remap', values: { raster: 'land', remap: '1 5 2;7 7 NODATA' }, name: 'Remap' } } } // prettier-ignore
+    const bands: FunctionStep = { function: 'functions.BandArithmetic', values: { raster: 'Extract Bands', method: 'NDWI', band_indexes: '1 2' }, name: 'Index', inputs: { 'Extract Bands': { function: 'functions.ExtractBands', values: { raster: 'photo', combination: '4 2' }, name: 'Extract Bands' } } } // prettier-ignore
+    for (const [step, asks] of [
+      [steep, ['dem']],
+      [both, ['dem', 'land']],
+      [bands, ['photo']],
+    ] as const) {
+      const { xml, own } = writeFunctionTemplate({ name: 'Mine', description: 'a < b', step })
+      expect(own).toEqual([])
+      const back = readFunctionTemplate(xml)
+      expect(back).toMatchObject({ name: 'Mine', description: 'a < b', asks })
+      expect(writeFunctionTemplate(back).xml.replace(/<Description>.*?<\/Description>/g, '')).toBe(
+        xml.replace(/<Description>.*?<\/Description>/g, ''),
+      )
+    }
+    expect(readFunctionTemplate(writeFunctionTemplate({ name: 'a', description: '', step: both }).xml).step.values).toEqual({ expression: 'Con("Steep & high" == 1, "Remap", 0)' }) // prettier-ignore
+  })
+  it('names the steps that only it reads again', () => {
+    const step: FunctionStep = { function: 'functions.WeightedSum', values: { rasters: [['Slope', '', '2']] }, inputs: { Slope: slope } } // prettier-ignore
+    const { xml, own } = writeFunctionTemplate({ name: 'Sum', description: '', step })
+    expect(own).toEqual(['Weighted Sum'])
+    expect(readFunctionTemplate(xml)).toMatchObject({ asks: ['dem'], step })
+  })
+  it('asks for the layers of a chain by their names', () => {
+    const step: FunctionStep = { function: 'sa.Minus', values: { in_raster_or_constant1: 'Before', in_raster_or_constant2: 'dem' }, inputs: { Before: { layer: 'dem' }, dem: { ...slope, inputs: { dem: { layer: 'hills' } } } } } // prettier-ignore
+    const made = withoutLayers(step)
+    expect(made.values).toEqual({ in_raster_or_constant1: 'dem', in_raster_or_constant2: 'dem 2' })
+    expect(functionLayers(made)).toEqual(['dem', 'hills'])
+    expect(renameInput({ function: 'sa.RasterCalculator', values: { expression: '"a" + "ab"' } }, 'a', 'b').values).toEqual({ expression: '"b" + "ab"' }) // prettier-ignore
   })
 })

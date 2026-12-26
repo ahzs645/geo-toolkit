@@ -44,10 +44,15 @@ test('the page reads what the stand-in has from its source', () => {
   expect([...has.data]).toEqual([
     'Describe',
     'Editor',
+    'ExtendTable',
+    'FeatureClassToNumPyArray',
     'InsertCursor',
     'ListDatabaseSequences',
     'ListDomains',
+    'NumPyArrayToFeatureClass',
+    'NumPyArrayToTable',
     'SearchCursor',
+    'TableToNumPyArray',
     'UpdateCursor',
     'Walk',
   ])
@@ -120,6 +125,35 @@ class Two(object):
   expect(read(source, {}, { tool: 'One' }).problems).toEqual([outside('helper')])
 })
 
+test('a method of another tool in the toolbox is not this tool’s, though it has the same name', () => {
+  const tool = (name: string, call: string) => `
+class ${name}:
+    def getParameterInfo(self): return []
+    def execute(self, parameters, messages): self.work()
+    def work(self): arcpy.${call}("a")
+`
+  const source = 'import arcpy' + tool('One', 'sa.Slope') + tool('Two', 'sa.NoSuch')
+  expect(names(read(source, {}, { tool: 'One' }))).toEqual(['sa.Slope'])
+  // Unless it is built on that one.
+  const built =
+    'import arcpy' +
+    tool('One', 'sa.Slope') +
+    '\nclass Three(One):\n    def getParameterInfo(self): return []\n    def execute(self, p, m): self.work()\n'
+  expect(names(read(built, {}, { tool: 'Three' }))).toEqual(['sa.Slope'])
+})
+
+test('a star import of arcpy.sa brings arcpy too, and arcpy.mapping in a try holds nothing back', () => {
+  expect(names(read('from arcpy.sa import *\narcpy.management.NoSuch("a")\nx = Slope("dem")\n'))).toEqual([
+    '!management.NoSuch',
+    'sa.Slope',
+  ])
+  const both = read(
+    'import arcpy, ctypes, certifi\ntry:\n    arcpy.mapping.MapDocument("CURRENT")\nexcept Exception:\n    arcpy.glob.glob("*")\n',
+  )
+  expect(both.problems).toEqual([])
+  expect(both.uses[0]).toMatchObject({ name: 'arcpy.mapping.MapDocument', spare: 'branch' })
+})
+
 test('modules and Python 2 are named', () => {
   expect(
     read('import numpy, os.path\nimport arcgis\ntry:\n    import fancy\nexcept ImportError:\n    fancy = None\n')
@@ -149,9 +183,9 @@ test('raster tools and the old geoprocessor are known in each of their forms', (
     expect([call, found.rasters, names(found)]).toEqual([call, true, [call.replace(/^gp\./, '').replace(/\(.*/, '')]])
   }
   const old = read(
-    'import arcgisscripting\ngp = arcgisscripting.create(9.3)\ngp.OverWriteOutput = 1\ngp.workspace = "x"\nrows = gp.searchcursor("a")\ngp.BUFFER_analysis("a", "b", 1)\ngp.CostDistance_sa("a")\n',
+    'import arcgisscripting\ngp = arcgisscripting.create(9.3)\ngp.OverWriteOutput = 1\ngp.workspace = "x"\nrows = gp.searchcursor("a")\ngp.BUFFER_analysis("a", "b", 1)\ngp.PathDistance_sa("a")\n',
   )
-  expect(names(old)).toEqual(['SearchCursor', 'BUFFER_analysis', '!CostDistance_sa'])
+  expect(names(old)).toEqual(['SearchCursor', 'BUFFER_analysis', '!PathDistance_sa'])
   expect(old.problems).toEqual([])
 })
 

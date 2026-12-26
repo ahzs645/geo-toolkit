@@ -9,15 +9,28 @@
  * Each mount replaces the last, so every input is mounted together and re-mounted when the set changes
  * (or after an export used the mount for its own files).
  */
-import type { CodedDomain, FieldType } from './file-geodatabase/index.js'
+import type {
+  AnnotationDesign,
+  AttributeRule,
+  ItemMetadata,
+  CodedDomain,
+  EditorTracking,
+  FieldType,
+  GeodatabaseDomain,
+  RangeDomain,
+  Subtypes,
+} from './file-geodatabase/index.js'
+import { hasHeights } from './editing/heights.js'
 import { lineFiles, moveToLines } from './file-geodatabase/lines.js'
 import {
   describeRaster,
   listGeodatabase,
   listGeodatabaseRasters,
+  unreadLayers,
   rasterGeoTiff,
   readGeodatabase,
   type Shift,
+  type UnreadLayer,
 } from './file-geodatabase/layers.js'
 import type { PickedFile } from './ui/picked-files.js'
 import { zipEntryNames } from './zip-entries.js'
@@ -68,6 +81,12 @@ export type LayerField = {
   stored?: FieldType
   /** The values its domain allows, with their descriptions. */
   domain?: CodedDomain
+  /** The least and the most its domain allows, where the domain is a range. */
+  range?: RangeDomain
+  /** What a new feature gets. A subtype can have its own. */
+  default?: string | number
+  /** It may not be left empty. */
+  required?: boolean
 }
 
 /** Points 0, lines 1, polygons 2, single and multi alike. */
@@ -77,6 +96,11 @@ export type LayerInfo = {
   name: string
   featureCount: number
   geometryType: string | null
+  /**
+   * Its shapes can have heights. `readLayer` leaves them out unless it is asked for them. A layer that mixes kinds of
+   * shapes, as GeoJSON can, does not say: the shapes read with `heights` tell.
+   */
+  hasZ?: boolean
   /**
    * What a layer without one declared type really holds, most features first: GeoJSON and KML may mix points, lines
    * and polygons. With one entry it is an ordinary layer; with more, read each kind on its own (`ReadOptions.dimension`).
@@ -89,6 +113,15 @@ export type LayerInfo = {
   wkt: string | null
   /** The extent the file gives for the layer, in the layer's own coordinates. It can be larger than its features. */
   extent?: LayerBox
+  /** A File Geodatabase also gives these: what the layer is shown as, its design, and all of the geodatabase's domains. */
+  alias?: string
+  subtypes?: Subtypes
+  tracking?: EditorTracking
+  rules?: AttributeRule[]
+  metadata?: ItemMetadata
+  domains?: GeodatabaseDomain[]
+  /** For geodatabase annotation. Its features come with an `Element` that holds the JSON of an `AnnotationElement`. */
+  annotation?: AnnotationDesign
 }
 
 const SHAPEFILE_PARTS = new Set(['shp', 'shx', 'dbf', 'prj', 'cpg', 'qix'])
@@ -232,6 +265,8 @@ export type ReadOptions = {
   targetEpsg?: number
   /** Decimal places kept. */
   precision?: number
+  /** Keep the heights of shapes that have them, as the third number of each position. */
+  heights?: boolean
 }
 
 export type OutputLayer = {
@@ -245,6 +280,8 @@ export type OutputLayer = {
   epsg?: number
   /** What the feature class holds; areas by default. */
   geometry?: 'MULTIPOLYGON' | 'MULTILINESTRING' | 'MULTIPOINT'
+  /** Whether the feature class can hold heights. Without it, it can when a position has one. A position without gets 0. */
+  heights?: boolean
 }
 
 /**
@@ -287,6 +324,8 @@ export function layerGeoJson(layer: OutputLayer): string {
     features,
   }).replace(new RegExp(`"${MARK}(-?\\d+)"`, 'g'), '$1.0')
 }
+
+const high = (layer: OutputLayer) => layer.heights ?? layer.features.some(({ geometry }) => hasHeights(geometry))
 
 /** Reading and writing through the GDAL that `loadGdal` loads. One set shares one queue and one mount. */
 export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(loadGdal: () => Promise<G>) {
@@ -385,6 +424,11 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
     return (dataset.kind === 'gdb' && (await listGeodatabaseRasters(dataset))) || []
   }
 
+  /** What `listLayers` leaves out of a dataset because nothing here can open it, and why. */
+  async function listUnread(dataset: DetectedDataset): Promise<UnreadLayer[]> {
+    return dataset.kind === 'gdb' ? unreadLayers(dataset) : []
+  }
+
   async function listLayersNow(all: DetectedDataset[], dataset: DetectedDataset): Promise<LayerInfo[]> {
     const gdal = await load()
     const handle = await datasetHandle(gdal, all, dataset)
@@ -412,6 +456,7 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
         name: layer.name,
         featureCount: layer.featureCount,
         geometryType: held?.length === 1 ? shapes[held[0].dimension].multi : (geometry?.type ?? null),
+        ...(/^3D |ZM?$/.test(geometry?.type ?? '') ? { hasZ: true } : {}),
         ...(held?.length ? { kinds: held } : {}),
         fields: layer.fields.map((field) => ({ name: field.name, type: field.type })),
         crs: crs?.projjson?.name ?? (crs?.wkt ? 'Custom CRS' : null),
@@ -437,7 +482,11 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
       `read${outputCounter}`,
     )
     const bytes = await gdal.getFileBytes(output)
-    return JSON.parse(new TextDecoder().decode(bytes)) as GeoJSON.FeatureCollection
+    // A date column of a dBASE table that was left empty holds zeros. GDAL writes them out as if they were a day.
+    const plain = (_: string, value: unknown) =>
+      typeof value === 'string' && /^0000[-/]00[-/]00(T00:00:00Z?)?$/.test(value) ? null : value
+    const text = new TextDecoder().decode(bytes)
+    return JSON.parse(text, /"0000[-/]00[-/]00/.test(text) ? plain : undefined) as GeoJSON.FeatureCollection
   }
 
   /**
@@ -493,8 +542,7 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
     const handle = await datasetHandle(gdal, all, dataset)
     const base = [
       '-preserve_fid',
-      '-dim',
-      'XY',
+      ...(options.heights ? [] : ['-dim', 'XY']),
       '-t_srs',
       `EPSG:${target}`,
       '-nlt',
@@ -555,6 +603,7 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
       for (const [index, layer] of layers.entries()) {
         onProgress?.(`Writing ${layer.name}`)
         const source = opened.datasets.find((dataset) => dataset.path.startsWith(`out${index}_`))
+        const tall = !layer.table && high(layer)
         if (!source) throw new Error(`GDAL could not read the ${layer.name} layer back`)
         await gdal.ogr2ogr(
           source,
@@ -567,7 +616,8 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
             '-a_srs',
             `EPSG:${layer.epsg ?? BC_ALBERS}`,
             '-nlt',
-            layer.table ? 'NONE' : (layer.geometry ?? 'MULTIPOLYGON'),
+            layer.table ? 'NONE' : (layer.geometry ?? 'MULTIPOLYGON') + (tall ? 'Z' : ''),
+            ...(tall ? ['-dim', 'XYZ'] : []),
             ...(layer.table ? [] : ['-lco', 'GEOMETRY_NAME=SHAPE']),
           ],
           target,
@@ -591,6 +641,7 @@ export function createVectorFiles<D extends GdalDataset, G extends GdalApi<D>>(l
     withGdal,
     listLayers,
     listRasters,
+    listUnread,
     describeRaster,
     rasterGeoTiff,
     readLayer,

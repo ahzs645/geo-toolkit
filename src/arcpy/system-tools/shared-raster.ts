@@ -37,3 +37,40 @@ export const resampling = choices(
   'CUBIC: Cubic',
   'MAJORITY: Majority !Not worked out here.',
 )
+/** What tools work out of several cells. */
+export const statistics = choices(
+  'MEAN: Mean',
+  'MAJORITY: Majority',
+  'MAXIMUM: Maximum',
+  'MEDIAN: Median',
+  'MINIMUM: Minimum',
+  'MINORITY: Minority',
+  'PERCENTILE: Percentile',
+  'RANGE: Range',
+  'STD: Standard deviation',
+  'SUM: Sum',
+  'VARIETY: Variety',
+)
+/** What the Percentile statistic asks for besides. */
+export const percentiles = (): ToolParameter[] => {
+  const when = { name: 'statistics_type', is: ['PERCENTILE'] }
+  return [
+    param('percentile_value', 'Percentile value', 'Double', 'From 0, the lowest value, to 100, the highest.', {
+      optional: true,
+      default: '90',
+      when,
+    }),
+    param(
+      'percentile_interpolation_type',
+      'Percentile interpolation type',
+      'String',
+      'What counts where the percentile falls between two values. Auto-detect takes the nearest for whole numbers and goes between them for others.',
+      {
+        optional: true,
+        default: 'AUTO_DETECT',
+        choices: choices('AUTO_DETECT: Auto-detect', 'NEAREST: Nearest', 'LINEAR: Linear'),
+        when,
+      },
+    ),
+  ]
+}

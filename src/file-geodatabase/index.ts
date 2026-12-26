@@ -7,16 +7,22 @@
  * Bézier curves, ellipses) become short straight segments no farther from the curve than `deviation`.
  */
 import type { Feature } from 'geojson'
-import { codedDomain, domainsOf, type CodedDomain } from './domains.js'
+import { type ItemMetadata, readItemMetadata } from './metadata.js'
+import { type AnnotationDesign, type AnnotationElement, annotationIn, readElement } from './annotation.js'
+import { type AttributeRule, designOf, type EditorTracking, type Subtypes } from './design.js'
+import { type CodedDomain, domainIn, type GeodatabaseDomain, type RangeDomain } from './domains.js'
 import { type ByteSource, DamagedGeodatabase } from './bytes.js'
 import { type Box, readShape } from './geometry.js'
 import { rasterValueTable, type RasterValueTable } from '../grids/rasterValues.js'
 import { type RasterBands, type RasterLayout, type RasterRead, readBands, readCells, UnsupportedRaster } from './raster.js' // prettier-ignore
 import { type Field, type FieldType, Table, type TableGeometry } from './table.js'
 
+export { type AnnotationDesign, type AnnotationElement, type AnnotationSymbol } from './annotation.js'
 export { blobSource, type ByteSource, DamagedGeodatabase } from './bytes.js'
 export { UnsupportedShape } from './geometry.js'
-export type { CodedDomain } from './domains.js'
+export { type ItemMetadata, readItemMetadata } from './metadata.js'
+export type { AttributeRule, EditorTracking, Subtype, SubtypeField, Subtypes } from './design.js'
+export type { CodedDomain, GeodatabaseDomain, RangeDomain } from './domains.js'
 export type { FieldType } from './table.js'
 export { UnsupportedRaster } from './raster.js'
 export type { RasterCells, RasterCompression, RasterLayout, RasterPixel, RasterRead } from './raster.js'
@@ -31,11 +37,19 @@ export type GeodatabaseField = {
   type: FieldType
   /** The most characters a text field takes. */
   length?: number
-  /** The values its domain allows, with the description of each; only a domain of coded values has them. */
+  /** The values its domain allows, with the description of each, where the domain is one of coded values. */
   domain?: CodedDomain
+  /** The least and the most its domain allows, where the domain is a range. */
+  range?: RangeDomain
+  /** What a new feature gets. A subtype can have its own. */
+  default?: string | number
+  /** It may not be left empty. */
+  required?: boolean
 }
 export type GeodatabaseLayer = {
   name: string
+  /** What the layer is shown as, where that is not its name. */
+  alias?: string
   /** Null for a table without shapes. */
   geometry: TableGeometry['kind'] | null
   featureCount: number
@@ -47,6 +61,14 @@ export type GeodatabaseLayer = {
   hasZ: boolean
   /** The layer's stored extent, which can be larger than its features. */
   extent: Box | null
+  /** The kinds its features are sorted into, each with defaults and domains of its own. */
+  subtypes?: Subtypes
+  tracking?: EditorTracking
+  rules?: AttributeRule[]
+  /** Its item description, where it has one. */
+  metadata?: ItemMetadata
+  /** For annotation: the scale its texts are sized for, and their symbols. */
+  annotation?: AnnotationDesign
 }
 export type ReadLayerOptions = {
   /** Attributes to return; all but binary ones when left out. */
@@ -57,6 +79,11 @@ export type ReadLayerOptions = {
   heights?: boolean
   /** The farthest a straight segment may be from a true curve, in map units; the layer's tolerance by default. */
   deviation?: number
+  /**
+   * Gives the `Element` of each annotation as the JSON of an `AnnotationElement`, in place of its bytes. It is left out
+   * where it can't be read.
+   */
+  annotation?: boolean
   /** Stop with an error past this many features. */
   most?: number
   signal?: AbortSignal
@@ -90,7 +117,7 @@ export type ReadRasterOptions = {
   onProgress?: (blocks: number, total: number) => void
 }
 
-type Listed = { name: string; number: number; definition: string | null }
+type Listed = { name: string; number: number; definition: string | null; documentation?: string | null }
 const SPATIAL = '{70737809-852C-4A03-9E22-2CECEA5B9BFA}'
 const PLAIN = '{CD06BC3B-789D-4C51-AAFA-A467912B8965}'
 /** Null for one that is read here, or what it is called. */
@@ -99,7 +126,7 @@ const RASTERS: Record<string, string | null> = {
   '{F8413DCB-2248-4935-BFE9-315F397E5110}': 'a mosaic dataset',
   '{35B601F7-45CE-4AFF-ADB7-7702D3839B12}': 'a raster catalogue',
 }
-const CODED = '{8C368B12-A12E-4C7E-9638-C9C64E69E98F}'
+const DOMAINS = ['{8C368B12-A12E-4C7E-9638-C9C64E69E98F}', '{C29DA988-8C3E-45F7-8B5C-18E51EE7BEB4}']
 const fileName = (number: number) => `a${number.toString(16).padStart(8, '0')}`
 
 // Esri's own codes for systems that EPSG numbers too.
@@ -122,6 +149,12 @@ function wkidOf(definition: string | null, wkt: string | null): number | null {
   return code ? (SAME[Number(code[1])] ?? (Number(code[1]) || null)) : null
 }
 
+/** The coordinate system in the description of an item, spelled out. */
+function systemIn(definition: string | null): string | null {
+  const found = definition && /<SpatialReference\b[\s\S]*?<WKT>([^<]+)<\/WKT>/.exec(definition)?.[1]
+  return found ? found.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').trim() : null // prettier-ignore
+}
+
 /** UTM zones, which Esri's descriptions name without a code. */
 function zoneOf(wkt: string | null): number | null {
   const found = wkt && /^PROJCS\["(NAD_1983|WGS_1984)_UTM_Zone_(\d+)([NS])"/.exec(wkt)
@@ -130,15 +163,26 @@ function zoneOf(wkt: string | null): number | null {
   return found[1] === 'WGS_1984' ? (found[3] === 'N' ? 32600 : 32700) + zone : found[3] === 'N' && zone <= 23 ? 26900 + zone : null // prettier-ignore
 }
 
+/** A field's domain, under the name that says which kind it is. */
+function domainOf(domain?: GeodatabaseDomain): Pick<GeodatabaseField, 'domain' | 'range'> {
+  if (!domain) return {}
+  const { name } = domain
+  return 'codes' in domain
+    ? { domain: { name, codes: domain.codes } }
+    : { range: { name, min: domain.min, max: domain.max } }
+}
+
 export class FileGeodatabase {
   private tables = new Map<string, Promise<Table>>()
   private listed: Promise<Listed[]> | null = null
   /** By name: null, or why one is not read. */
   private rasters = new Map<string, string | null>()
+  /** What the list of items says of each raster. */
+  private definitions = new Map<string, string>()
   /** The number of every table by its name in small letters, the system's own included. */
   private numbers = new Map<string, number>()
   private bands = new Map<string, Promise<RasterBands>>()
-  private domains = new Map<string, CodedDomain>()
+  private known = new Map<string, GeodatabaseDomain>()
 
   /** `files` are the geodatabase folder's files by name, without the folder. */
   constructor(private files: Map<string, ByteSource | (() => Promise<ByteSource>)>) {
@@ -189,16 +233,20 @@ export class FileGeodatabase {
       const table = await this.table(items)
       for await (const rows of table.rows())
         for (const { row } of rows) {
-          const item = table.values(row, (f) => ['Type', 'Name', 'Definition'].includes(f.name))
+          const item = table.values(row, (f) => ['Type', 'Name', 'Definition', 'Documentation'].includes(f.name))
           const kind = RASTERS[String(item?.Type)]
-          if (kind !== undefined) this.rasters.set(String(item!.Name), kind)
-          if (item?.Type === CODED) {
-            const domain = codedDomain(String(item.Definition ?? ''))
-            if (domain) this.domains.set(domain.name, domain)
+          if (kind !== undefined) {
+            this.rasters.set(String(item!.Name), kind)
+            this.definitions.set(String(item!.Name), String(item!.Definition ?? ''))
           }
-          if (item?.Type !== SPATIAL && item?.Type !== PLAIN) continue
+          if (DOMAINS.includes(String(item?.Type))) {
+            const domain = domainIn(String(item!.Definition ?? ''))
+            if (domain) this.known.set(domain.name, domain)
+          }
+          // The geodatabase’s own tables, such as those of rule errors, are not listed, as in ArcGIS Pro.
+          if ((item?.Type !== SPATIAL && item?.Type !== PLAIN) || /^GDB_/i.test(String(item.Name))) continue
           const number = numbers.get(String(item.Name))
-          if (number) listed.push({ name: String(item.Name), number, definition: item.Definition as string | null })
+          if (number) listed.push({ name: String(item.Name), number, definition: item.Definition as string | null, documentation: item.Documentation as string | null }) // prettier-ignore
         }
     }
     // Version 9 geodatabases, and any with a damaged list: every table that is not the system's own.
@@ -217,6 +265,12 @@ export class FileGeodatabase {
 
   async layerNames(): Promise<string[]> {
     return (await this.list()).map((l) => l.name)
+  }
+
+  /** Every domain of the geodatabase, used by a field or not. */
+  async domains(): Promise<GeodatabaseDomain[]> {
+    await this.list()
+    return [...this.known.values()]
   }
 
   /** The rasters it holds, by name, with the mosaics and raster catalogues that `raster` refuses. */
@@ -249,8 +303,9 @@ export class FileGeodatabase {
     const { layout } = await this.rasterBands(name)
     // Its cells are in tables of their own, and can be read where this one can't.
     const table = await this.rasterTable(name, '').catch(() => null)
-    const wkt = table?.fields.find((f) => f.type === 'raster')?.wkt ?? null
-    return { name, ...layout, wkid: wkidOf(null, wkt) ?? zoneOf(wkt), wkt, values: await this.rasterValues(name) }
+    const definition = this.definitions.get(name) ?? null
+    const wkt = table?.fields.find((f) => f.type === 'raster')?.wkt || systemIn(definition)
+    return { name, ...layout, wkid: wkidOf(definition, wkt) ?? zoneOf(wkt), wkt, values: await this.rasterValues(name) }
   }
   private async rasterValues(name: string): Promise<RasterValueTable | null> {
     const number = this.numbers.get(`vat_${name}`.toLowerCase())
@@ -280,28 +335,38 @@ export class FileGeodatabase {
   }
 
   async layer(name: string): Promise<GeodatabaseLayer> {
-    const { number, definition } = await this.find(name)
+    const { number, definition, documentation } = await this.find(name)
     const { fields, geometry, rowCount } = await this.table(number)
-    const domains = domainsOf(definition ?? '')
+    const design = designOf(definition ?? '')
+    const { alias: shown, subtypes, tracking, rules } = design
+    const metadata = documentation ? readItemMetadata(documentation) : null
+    const annotation = annotationIn(definition ?? '')
     return {
       name,
+      ...(shown && shown !== name && { alias: shown }),
       geometry: geometry?.kind ?? null,
       featureCount: rowCount,
       fields: fields
         .filter((f) => f.type !== 'objectid' && f.type !== 'geometry')
         .map(({ name, alias, type, length }) => {
-          const domain = this.domains.get(domains.get(name) ?? '')
-          return { name, alias, type, ...(length && { length }), ...(domain && { domain }) }
+          const { domain: named, ...rest } = design.fields.get(name) ?? {}
+          const domain = this.known.get(named ?? '')
+          return { name, alias, type, ...(length && { length }), ...domainOf(domain), ...rest }
         }),
       wkid: geometry && wkidOf(definition, geometry.wkt),
       wkt: geometry?.wkt ?? null,
       hasZ: geometry?.hasZ ?? false,
       extent: geometry?.extent ?? null,
+      ...(subtypes && { subtypes }),
+      ...(tracking && { tracking }),
+      ...(rules.length && { rules }),
+      ...(metadata && { metadata }),
+      ...(annotation && { annotation }),
     }
   }
 
   async read(name: string, options: ReadLayerOptions = {}): Promise<LayerRead> {
-    const { boxes, heights = false, most = Infinity, signal, onProgress } = options
+    const { boxes, heights = false, annotation = false, most = Infinity, signal, onProgress } = options
     const table = await this.table((await this.find(name)).number)
     const unknown = options.fields?.find((f) => !table.fields.some((field) => field.name === f))
     if (unknown) throw new Error(`${name} has no field named ${unknown}.`)
@@ -315,26 +380,36 @@ export class FileGeodatabase {
     for await (const rows of table.rows(signal)) {
       for (const { id, row } of rows) {
         let geometry: Feature['geometry'] | null = null
-        const properties = table.values(row, want, (bytes) => {
-          const start = bytes.at
-          try {
-            // Several boxes: the first one the shape touches keeps it.
-            for (const each of boxes ?? [undefined]) {
-              bytes.at = start
-              const shape = readShape(bytes, { grid: grid!, heights, deviation, box: each })
-              if (shape === 'outside') continue
-              geometry = shape.geometry
-              if (shape.curved) out.curved++
-              if (shape.surface) out.surfaces++
-              return !boxes || geometry !== null
+        let element: AnnotationElement | null = null
+        const keep = (bytes: Uint8Array, { name }: Field) => {
+          if (name.toLowerCase() === 'element') element = readElement(bytes)
+        }
+        const properties = table.values(
+          row,
+          want,
+          (bytes) => {
+            const start = bytes.at
+            try {
+              // Several boxes: the first one the shape touches keeps it.
+              for (const each of boxes ?? [undefined]) {
+                bytes.at = start
+                const shape = readShape(bytes, { grid: grid!, heights, deviation, box: each })
+                if (shape === 'outside') continue
+                geometry = shape.geometry
+                if (shape.curved) out.curved++
+                if (shape.surface) out.surfaces++
+                return !boxes || geometry !== null
+              }
+              return false
+            } catch (error) {
+              out.unreadable.push({ id, reason: error instanceof Error ? error.message : String(error) })
+              return true
             }
-            return false
-          } catch (error) {
-            out.unreadable.push({ id, reason: error instanceof Error ? error.message : String(error) })
-            return true
-          }
-        })
+          },
+          annotation ? keep : undefined,
+        )
         if (!properties || (boxes && !geometry && table.geometry)) continue
+        if (element) properties.Element = JSON.stringify(element)
         if (out.features.length >= most) throw new RangeError(`${name} has more than ${most} features to read.`)
         out.features.push({ type: 'Feature', id, properties, geometry: geometry as unknown as Feature['geometry'] })
       }

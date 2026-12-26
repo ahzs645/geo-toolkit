@@ -8,7 +8,9 @@ export type JobLayer = {
   table?: boolean
   /** What it would hold, for a layer that may be empty. */
   shape?: 'Point' | 'Polyline' | 'Polygon'
-  fields: { name: string; type: string; length?: number }[]
+  /** Its shapes have heights, as the third number of each position. Without it they are left out. */
+  hasZ?: boolean
+  fields: { name: string; type: string; length?: number; alias?: string }[]
   /** The places of the selected features. A tool reads only these when it is given the layer. */
   selected?: number[]
   features: { id?: string | number; geometry: unknown; properties: unknown }[]
@@ -24,6 +26,8 @@ export type Job = {
   workspace?: string
   main?: string
   tool?: string
+  /** Code that checks the parameters first, among `files`. */
+  validation?: string
   /** The coordinate system the layers are worked with in. */
   epsg: number
   /** The same as well known text, for a system without an EPSG number. It goes before `epsg`. */
@@ -31,12 +35,22 @@ export type Job = {
   layers: JobLayer[]
   /** Tables of a database, by SCHEMA.TABLE, read before the run. A script finds them through any connection file, not among the layers. */
   tables?: JobLayer[]
-  /** GeoTIFFs in base64, each in its own coordinate system. `file` is what the file was called. */
-  rasters?: { name: string; file?: string; data: string }[]
+  /** GeoTIFFs in base64, each in its own coordinate system. `file` is what the file was called, and
+   * `table` its attribute table, where that has more than Value and Count. */
+  rasters?: {
+    name: string
+    file?: string
+    data: string
+    table?: { fields: JobLayer['fields']; rows: object[] }
+  }[]
   /** Whether it may work on rasters: then the packages for that are fetched too. */
   grids?: boolean
   params: {
     name: string
+    /** What the form calls it, for messages about it. */
+    label?: string
+    /** A run with validation code stops if this is empty after that, unless the code switched it off. */
+    required?: boolean
     type: string
     direction: 'Input' | 'Output'
     multiple?: boolean
@@ -55,18 +69,23 @@ export type Job = {
 export type Message = [level: 0 | 1 | 2, text: string]
 export type Made = {
   name: string
+  /** Given to a feature class or table when it was made: what a layer of it is called. */
+  alias?: string
   /** Point, Multipoint, Polyline, Polygon or Raster; none for a table. */
   shape: string | null
   epsg: 3005 | 4326
   crs: string
   /** The system the shapes were made in, unless that is BC Albers: `features` are then in longitude and latitude. That of any raster. */
   wkt?: string
+  /** Its shapes have heights. */
+  hasZ?: true
   edited: boolean
   /** The geodatabase or folder it lies in. */
   place?: string
   /** Not among what the tool says are its results. */
   working?: true
-  fields: { name: string; type: string; length: number }[]
+  /** An alias is left out where it is the name. */
+  fields: { name: string; type: string; length: number; alias?: string }[]
   features: {
     type: 'Feature'
     id: number

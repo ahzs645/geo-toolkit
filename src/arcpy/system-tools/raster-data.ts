@@ -16,6 +16,58 @@ const field = param('raster_field', 'Field', 'Field', 'The field that gives the 
   from: ['in_raster'],
   default: 'Value',
 })
+const valueField = (name = 'value_field', label = 'Value field') =>
+  param(name, label, 'Field', 'The field with the values. Text gets a number for each word.', { from: ['in_features'] })
+const priority = (help: string) =>
+  param('priority_field', 'Priority field', 'Field', help, { optional: true, from: ['in_features'], numbers: true })
+const newCells = (name: string, label: string) =>
+  param(
+    name,
+    label,
+    'Double',
+    'The size of the new cells. Without it, the shorter side of the extent divided by 250.',
+    { optional: true },
+  )
+const rasterTable = check(
+  'build_rat',
+  'Build raster attribute table',
+  ['BUILD', 'DO_NOT_BUILD'],
+  true,
+  'Lists the values of the raster in a table.',
+  { missing: 'A raster of whole numbers always gets its table here.' },
+)
+const operator = param('mosaic_method', 'Mosaic Operator', 'String', 'What counts where rasters overlap.', {
+  optional: true,
+  default: 'LAST',
+  choices: choices(
+    'FIRST: First',
+    'LAST: Last',
+    'BLEND: Blend !Take Mean, or cut the rasters where they meet.',
+    'MEAN: Mean',
+    'MINIMUM: Minimum',
+    'MAXIMUM: Maximum',
+    'SUM: Sum',
+  ),
+})
+const colormap = param('mosaic_colormap_mode', 'Mosaic Colormap Mode', 'String', 'Whose colours the new raster has.', {
+  optional: true,
+  default: 'FIRST',
+  choices: choices('FIRST: First', 'LAST: Last', 'MATCH: Match', 'REJECT: Reject'),
+  missing: 'A layer here has its colours in its symbology.',
+})
+const pixelTypes = choices(
+  '1_BIT: 1 bit',
+  '2_BIT: 2 bit',
+  '4_BIT: 4 bit',
+  '8_BIT_UNSIGNED: 8 bit unsigned',
+  '8_BIT_SIGNED: 8 bit signed',
+  '16_BIT_UNSIGNED: 16 bit unsigned',
+  '16_BIT_SIGNED: 16 bit signed',
+  '32_BIT_UNSIGNED: 32 bit unsigned',
+  '32_BIT_SIGNED: 32 bit signed',
+  '32_BIT_FLOAT: 32 bit float',
+  '64_BIT: 64 bit',
+)
 /** The raster tools of Conversion Tools and Data Management Tools. */
 export const rasterDataTools: SystemTool[] = [
   tool(
@@ -66,9 +118,7 @@ export const rasterDataTools: SystemTool[] = [
     'Makes a raster whose cells take the value of the polygon they lie in.',
     [
       features('in_features', 'Input Features', 'The polygons.', { geometry: ['Polygon'] }),
-      param('value_field', 'Value field', 'Field', 'The field with the values. Text gets a number for each word.', {
-        from: ['in_features'],
-      }),
+      valueField(),
       outRaster('out_rasterdataset', 'Output Raster Dataset'),
       param('cell_assignment', 'Cell assignment type', 'String', 'Which polygon a cell takes when it has several.', {
         optional: true,
@@ -91,23 +141,149 @@ export const rasterDataTools: SystemTool[] = [
           when: { name: 'cell_assignment', is: ['CELL_CENTER'] },
         },
       ),
-      param(
-        'cellsize',
-        'Cellsize',
-        'Double',
-        'The size of the new cells. Without it, the shorter side of the extent divided by 250.',
-        { optional: true },
-      ),
-      check(
-        'build_rat',
-        'Build raster attribute table',
-        ['BUILD', 'DO_NOT_BUILD'],
-        true,
-        'Lists the values of the raster in a table.',
-        { missing: 'A raster of whole numbers always gets its table here.' },
-      ),
+      newCells('cellsize', 'Cellsize'),
+      rasterTable,
     ],
     forRasters,
+  ),
+  tool(
+    'conversion.PolylineToRaster',
+    'Polyline to Raster',
+    'To Raster',
+    'Makes a raster whose cells take the value of the line that runs through them.',
+    [
+      features('in_features', 'Input Features', 'The lines.', { geometry: ['Polyline'] }),
+      valueField(),
+      outRaster('out_rasterdataset', 'Output Raster Dataset'),
+      param('cell_assignment', 'Cell assignment type', 'String', 'Which line a cell takes when it has several.', {
+        optional: true,
+        default: 'MAXIMUM_LENGTH',
+        choices: choices('MAXIMUM_LENGTH: Maximum length', 'MAXIMUM_COMBINED_LENGTH: Maximum combined length'),
+      }),
+      priority('The line with the highest number above 0 counts first.'),
+      newCells('cellsize', 'Cellsize'),
+      rasterTable,
+    ],
+    forRasters,
+  ),
+  tool(
+    'conversion.PointToRaster',
+    'Point to Raster',
+    'To Raster',
+    'Makes a raster whose cells take the value of the points in them.',
+    [
+      features('in_features', 'Input Features', 'The points.', { geometry: ['Point'] }),
+      valueField(),
+      outRaster('out_rasterdataset', 'Output Raster Dataset'),
+      param('cell_assignment', 'Cell assignment type', 'String', 'What a cell with several points gets.', {
+        optional: true,
+        default: 'MOST_FREQUENT',
+        choices: choices(
+          'MOST_FREQUENT: Most frequent',
+          'SUM: Sum',
+          'MEAN: Mean',
+          'STANDARD_DEVIATION: Standard deviation !Point Statistics does not run here.',
+          'MAXIMUM: Maximum',
+          'MINIMUM: Minimum',
+          'RANGE: Range',
+          'COUNT: Count',
+        ),
+      }),
+      { ...priority('Which of the points counts.'), missing: 'The most frequent value counts here.' },
+      newCells('cellsize', 'Cellsize'),
+      rasterTable,
+    ],
+    forRasters,
+  ),
+  tool(
+    'conversion.FeatureToRaster',
+    'Feature to Raster',
+    'To Raster',
+    'Makes a raster whose cells take the value of the features in them.',
+    [
+      features('in_features', 'Input features', 'The points, lines or polygons.'),
+      valueField('field', 'Field'),
+      outRaster('out_raster', 'Output raster'),
+      newCells('cell_size', 'Output cell size'),
+    ],
+    forRasters,
+  ),
+  tool(
+    'management.MosaicToNewRaster',
+    'Mosaic To New Raster',
+    'Raster Dataset',
+    'Puts rasters together into a new one.',
+    [
+      param('input_rasters', 'Input Rasters', 'Raster Layer', 'The rasters, with equally many bands.', {
+        multiple: true,
+      }),
+      param('output_location', 'Output Location', 'Workspace', 'The geodatabase it goes into.'),
+      param(
+        'raster_dataset_name_with_extension',
+        'Raster Dataset Name with Extension',
+        'String',
+        'The name of the new raster. In a geodatabase it has no extension.',
+      ),
+      param(
+        'coordinate_system_for_the_raster',
+        'Spatial Reference for Raster',
+        'Coordinate System',
+        'The coordinate system of the new raster. Without it: that of the first one.',
+        { optional: true },
+      ),
+      param('pixel_type', 'Pixel Type', 'String', 'The numbers it can hold. Values that do not fit get lost.', {
+        optional: true,
+        default: '8_BIT_UNSIGNED',
+        choices: pixelTypes,
+      }),
+      param('cellsize', 'Cellsize', 'Double', 'The size of its cells. Without it: that of the first raster.', {
+        optional: true,
+      }),
+      param('number_of_bands', 'Number of Bands', 'Long', 'How many bands each of the rasters has.', { default: '1' }),
+      operator,
+      colormap,
+    ],
+    ['extent'],
+  ),
+  tool(
+    'management.Mosaic',
+    'Mosaic',
+    'Raster Dataset',
+    'Adds rasters to one that is there, which grows to hold them.',
+    [
+      param('inputs', 'Input Rasters', 'Raster Layer', 'The rasters to add.', { multiple: true }),
+      raster('target', 'Target Raster', 'The raster that changes.'),
+      { ...operator, name: 'mosaic_type' },
+      { ...colormap, name: 'colormap' },
+      param('background_value', 'Ignore Background Value', 'Double', 'A value that becomes NoData.', {
+        optional: true,
+        missing: 'Set Null takes a value out first.',
+      }),
+      param('nodata_value', 'NoData Value', 'Double', 'A value that becomes NoData.', {
+        optional: true,
+        missing: 'Set Null takes a value out first.',
+      }),
+      check(
+        'onebit_to_eightbit',
+        'Convert 1 bit data to 8 bit',
+        ['OneBitTo8Bit', 'NONE'],
+        false,
+        'Turns the 1 of rasters of 1 bit into 255.',
+        { missing: 'Values here stay as they are.' },
+      ),
+      param('mosaicking_tolerance', 'Mosaicking Tolerance', 'Double', 'How far cells may be off without resampling.', {
+        optional: true,
+        missing: 'Cells here take the nearest cell of the raster that is added.',
+      }),
+      param('MatchingMethod', 'Color Matching Method', 'String', 'Whether the colours are made alike first.', {
+        optional: true,
+        default: 'NONE',
+        choices: choices('NONE: None'),
+        missing: 'Colours here stay as they are.',
+      }),
+    ],
+    ['extent'],
+    { effect: 'rows' },
   ),
   tool(
     'management.Clip',

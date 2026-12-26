@@ -30,6 +30,8 @@ type Made = {
   blocks: Block[]
   values?: [value: number, count: number, name: string][]
   type?: string
+  /** What the list of items says of it. */
+  definition?: string
 }
 /** A geodatabase with one raster, `Slope`, of 10 m cells whose outer corner is 500 000, 6 000 000. */
 function geodatabase({
@@ -43,12 +45,13 @@ function geodatabase({
   blocks,
   values,
   type = DATASET,
+  definition = '',
 }: Made) {
   // prettier-ignore
   const names = ['GDB_SystemCatalog', 'GDB_Items', 'Slope', 'fras_bnd_Slope', 'fras_blk_SLOPE', 'VAT_Slope']
   const catalog = table(0, [objectId(), text('Name')], names.map((n, i) => ({ id: i + 1, body: bytes().u8(0).text(n) }))) // prettier-ignore
   const items = table(0, [objectId(), bytes().short('Type').short('').u8(10, 38, 0), text('Name'), text('Definition')], [
-    { id: 1, body: bytes().u8(0).bytes(guidBytes(type)).text('Slope').text('') },
+    { id: 1, body: bytes().u8(0).bytes(guidBytes(type)).text('Slope').text(definition) },
   ]) // prettier-ignore
   const raster = bytes()
     .short('RASTER')
@@ -104,6 +107,11 @@ const f32 = (d: DataView, at: number, v: number) => d.setFloat32(at, v)
 const s16 = (d: DataView, at: number, v: number) => d.setInt16(at, v)
 
 describe('rasters of a File Geodatabase', () => {
+  it('takes the system from the list of items where the raster’s own table is compressed', async () => {
+    const files = geodatabase({ types: types(16, 1), width: 8, height: 8, blocks: [{ row: 0, column: 0, data: cells(128, () => 0) }], definition: `<DERasterDataset><SpatialReference xsi:type='typens:ProjectedCoordinateSystem'><WKT>${UTM.replace(/"/g, '&quot;')}</WKT><WKID>26910</WKID></SpatialReference></DERasterDataset>` }) // prettier-ignore
+    files.delete('a00000003.gdbtable')
+    expect(await open(files).raster('Slope')).toMatchObject({ width: 8, wkid: 26910, wkt: UTM })
+  })
   it('reads cells across blocks, with their place, system and attribute table', async () => {
     // 10 by 9 cells in blocks of 8: the value is 100 x row + column.
     const block = (row: number, column: number) => ({

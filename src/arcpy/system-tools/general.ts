@@ -84,21 +84,6 @@ export const generalTools: SystemTool[] = [
     { effect: 'delete' },
   ),
   tool(
-    'management.DeleteIdentical',
-    'Delete Identical',
-    'General',
-    'Removes rows whose chosen fields equal those of a row before.',
-    [
-      table('in_dataset', 'Input Dataset', 'The layer or table to remove rows from.'),
-      param('fields', 'Fields', 'Field', 'The fields to compare. Shape compares where features lie.', {
-        multiple: true,
-        from: ['in_dataset'],
-      }),
-    ],
-    ['extent'],
-    { effect: 'rows' },
-  ),
-  tool(
     'management.Merge',
     'Merge',
     'General',

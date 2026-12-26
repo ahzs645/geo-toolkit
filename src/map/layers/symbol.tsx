@@ -31,14 +31,14 @@ export type MapSymbolLayerProps = MapLayerZoomRange & {
   spacing?: number
   /** The label: a literal or an expression such as `['get', 'label']`. Line breaks are kept. */
   text?: MapStyleValue<string>
-  /** Glyph stacks the map's style serves. */
-  font?: readonly string[]
+  /** Glyph stacks the map's style serves, or an expression whose answers are such stacks. */
+  font?: readonly string[] | MapStyleExpression
   textSize?: MapStyleValue<number>
   textColor?: MapStyleValue<string>
   textOpacity?: MapStyleValue<number>
   haloColor?: MapStyleValue<string>
   /** In pixels. */
-  haloWidth?: number
+  haloWidth?: MapStyleValue<number>
   textAnchor?: MapStyleValue<MapSymbolAnchor>
   /** Anchors to try in turn until the label fits; `textRadialOffset` then sets its distance. */
   textVariableAnchor?: readonly MapSymbolAnchor[]
@@ -54,6 +54,8 @@ export type MapSymbolLayerProps = MapLayerZoomRange & {
   textMaxWidth?: number
   /** Draw labels over each other rather than leaving some out. */
   allowOverlap?: boolean
+  /** Turn and tilt labels with the map rather than keep them upright. */
+  withMap?: boolean
   /** Lower draws and places first. */
   sortKey?: MapStyleValue<number>
   /** The id of one of `images`, or an expression choosing one. Icons always overlap. */
@@ -92,6 +94,7 @@ export function MapSymbolLayer({
   textJustify = 'auto',
   textMaxWidth = 10,
   allowOverlap = false,
+  withMap,
   sortKey,
   icon,
   images,
@@ -119,6 +122,8 @@ export function MapSymbolLayer({
     'text-radial-offset': textVariableAnchor ? textRadialOffset : undefined,
     'text-offset': textVariableAnchor ? undefined : textOffset,
     'text-rotate': textRotate,
+    'text-rotation-alignment': withMap ? 'map' : undefined,
+    'text-pitch-alignment': withMap ? 'map' : undefined,
     'text-justify': textJustify,
     'text-max-width': textMaxWidth,
     'text-allow-overlap': allowOverlap,

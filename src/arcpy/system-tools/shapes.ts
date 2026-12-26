@@ -67,7 +67,7 @@ export const shapeTools: SystemTool[] = [
       param('has_z', 'Has Z', 'String', 'Whether corners have a height.', {
         optional: true,
         default: 'DISABLED',
-        choices: choices('DISABLED: No', 'ENABLED: Yes !Shapes here have no heights.'),
+        choices: choices('DISABLED: No', 'ENABLED: Yes'),
       }),
       param('spatial_reference', 'Coordinate System', 'Coordinate System', 'What its coordinates mean.', {
         optional: true,
@@ -194,11 +194,17 @@ export const shapeTools: SystemTool[] = [
           'ENVELOPE: Envelope',
         ),
       }),
-      param('group_option', 'Group Option', 'String', 'One shape for each feature, for all, or for equal values.', {
-        optional: true,
-        default: 'NONE',
-        choices: choices('NONE: None', 'ALL: All', 'LIST: List'),
-      }),
+      param(
+        'group_option',
+        'Group Option',
+        'String',
+        'One shape for each feature, for all, or for equal values. Points always get one for all or for equal values.',
+        {
+          optional: true,
+          default: 'NONE',
+          choices: choices('NONE: None', 'ALL: All', 'LIST: List'),
+        },
+      ),
       param('group_field', 'Group Fields', 'Field', 'Features with equal values here share a shape.', {
         optional: true,
         multiple: true,
@@ -211,7 +217,6 @@ export const shapeTools: SystemTool[] = [
         ['MBG_FIELDS', 'NO_MBG_FIELDS'],
         false,
         'Writes the width, length and direction of each shape.',
-        { missing: 'Use Calculate Geometry Attributes on the output.' },
       ),
     ],
     forShapes,
@@ -222,26 +227,6 @@ export const shapeTools: SystemTool[] = [
     'Features',
     'Makes a feature of its own of every separate piece.',
     [features(), outFeatures()],
-    forShapes,
-  ),
-  tool(
-    'management.PointsToLine',
-    'Points To Line',
-    'Features',
-    'Joins points to lines in their order.',
-    [
-      features('Input_Features', 'Input Features', 'The points to join.', { geometry: ['Point'] }),
-      outFeatures('Output_Feature_Class'),
-      param('Line_Field', 'Line Field', 'Field', 'Points with equal values here make one line. Without it, all do.', {
-        optional: true,
-        from: ['Input_Features'],
-      }),
-      param('Sort_Field', 'Sort Field', 'Field', 'The order of the points. Without it, that of the table.', {
-        optional: true,
-        from: ['Input_Features'],
-      }),
-      check('Close_Line', 'Close Line', ['CLOSE', 'NO_CLOSE'], false, 'Ends each line where it starts.'),
-    ],
     forShapes,
   ),
   tool(
@@ -294,7 +279,7 @@ export const shapeTools: SystemTool[] = [
       param('z_field', 'Z Field', 'Field', 'The field with heights.', {
         optional: true,
         from: ['in_table'],
-        missing: 'Points here have no heights.',
+        numbers: true,
       }),
       param('coordinate_system', 'Coordinate System', 'Coordinate System', 'What the coordinates mean.', {
         optional: true,

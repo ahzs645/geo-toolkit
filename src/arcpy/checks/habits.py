@@ -257,9 +257,9 @@ def a_small_cluster_tolerance_is_passed_over_and_said():
         r = start("import arcgisscripting\ngp = arcgisscripting.create(9.3)\n" + call, BLOCKS, ZONE)
         note = [t for s, t in r["messages"] if s == 1]
         assert r["ok"] and len(note) == 1 and "nothing was snapped together" in note[0] and "0.4 %" in note[0], r["messages"]
-    # At 1 m it is 4 %, which could show; and what a line does to another line it decides however small it is.
+    # At 1 m it is 4 %, which could show; and lines that run nearer to each other than that it would make one.
     path = layer("Path", (line((0, 0), (500, 0)), {"N": 1}))
-    for call, *layers in (("Clip('Blocks', 'Zone', 'c', 1)", BLOCKS, ZONE), ("Clip('Blocks', 'Zone', 'c', -.1)", BLOCKS, ZONE), ("Intersect(['Path', 'Way'], 'c', 'ALL', .001)", path, {**path, "name": "Way"})):
+    for call, *layers in (("Clip('Blocks', 'Zone', 'c', 1)", BLOCKS, ZONE), ("Clip('Blocks', 'Zone', 'c', -.1)", BLOCKS, ZONE), ("Intersect(['Path', 'Way'], 'c', 'ALL', .001)", path, layer("Way", (line((0, 0), (500, 0.0008)), {"N": 1}))), ("Intersect(['Path', 'Way'], 'c', 'ALL', .001)", path, layer("Way", (line((0, 0.0008), (500, 0.0008)), {"N": 1})))):
         r = start("arcpy.analysis." + call, *layers)
         assert not r["ok"] and not r["outputs"] and "is not small against these layers" in r["messages"][0][1], r["messages"]
     assert start("arcpy.analysis.Clip('Path', 'Zone', 'c', .1)", path, ZONE)["ok"]
@@ -277,7 +277,7 @@ aprx.save()"""
     assert r["ok"] and [o["name"] for o in r["outputs"]] == ["C"], r["messages"]
     assert [t.split(" was ")[0] for _, t in r["messages"]] == ["arcpy.mp.ArcGISProject" + more for more in ("", ".activeMap.addDataFromPath", ".activeMap.addDataFromPath.transparency", ".save")], r["messages"]
     # What it is asked, the script may work on: its layers, where it lies, whether there is a map.
-    for ask, name in (("for l in shown.listLayers(): pass", ".activeMap.listLayers"), ("print(aprx.defaultGeodatabase)", ".defaultGeodatabase"), ("print(shown)", ".activeMap"), ("if shown: pass", ".activeMap"),
+    for ask, name in (("for l in shown.listLayers(): pass", ".activeMap.listLayers"), ("print(aprx.filePath)", ".filePath"), ("print(shown)", ".activeMap"), ("if shown: pass", ".activeMap"),
                       ("arcpy.management.Dissolve(shown.addDataFromPath('C'), 'D')", ".activeMap.addDataFromPath"), ("shown.definitionQuery = 'A = 1'", ".activeMap.definitionQuery"), ("arcpy.mp.ArcGISProject('C:/a.aprx')", "")):
         r = start(show + "\n" + ask, BLOCKS)
         assert not r["ok"] and any(s == 2 and t.startswith("arcpy.mp.ArcGISProject" + name) for s, t in r["messages"]), (ask, r["messages"])

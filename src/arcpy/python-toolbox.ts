@@ -22,6 +22,8 @@ export type PythonParameter = {
   /** Some allowed values come from outside the file. */
   openChoices: boolean
   category: string
+  /** The names of the parameters it goes by, such as the layer whose fields it lists. */
+  depends: string[]
 }
 export type PythonTool = {
   name: string
@@ -856,6 +858,7 @@ function toParameter(p: Instance): PythonParameter | undefined {
   const name = word('name')
   if (!name) return
   const filter = get('filter')
+  const depends = get('parameterDependencies')
   const list = filter instanceof Instance ? filter.attributes.get('list') : undefined
   return {
     name,
@@ -864,11 +867,13 @@ function toParameter(p: Instance): PythonParameter | undefined {
     parameterType: word('parameterType'),
     direction: word('direction'),
     multiValue: truth(p.attributes.get('multiValue')) === true,
-    value: get('value'),
+    // `p.values = ["a", "b"]` is how several are set at once.
+    value: p.attributes.has('values') ? get('values') : get('value'),
     openChoices: list === UNKNOWN || (Array.isArray(list) && list.includes(UNKNOWN)),
     range: filter instanceof Instance && filter.attributes.get('type') === 'Range',
     choices: Array.isArray(list) ? list.filter((v) => v !== UNKNOWN) : [],
     category: word('category'),
+    depends: Array.isArray(depends) ? depends.map(known).filter(isText) : [],
   }
 }
 

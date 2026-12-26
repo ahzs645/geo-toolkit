@@ -32,6 +32,8 @@ export type ToolCode = {
   main?: string
   /** The tool's class, in a Python toolbox. */
   tool?: string
+  /** The code that checks the parameters before a run, by its path among the sources. A Python toolbox has it in the class. */
+  validation?: string
   model?: ToolModel
   /** Set when the toolbox points to a place its script is not: where the import had it instead. */
   repaired?: string
@@ -54,4 +56,6 @@ export type Parameter = {
   default?: string | number | boolean
   choices?: string[]
   geometry?: string[]
+  /** The id of the field it goes by: a box for a field lists those of the layer chosen there. */
+  depends?: string
 }

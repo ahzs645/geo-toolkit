@@ -44,15 +44,31 @@ def lacking(kind, name):
     raise AttributeError("%s.%s: %s does not have this yet." % (kind, name, APP))
 
 
+def system_of(name):
+    """The coordinate system of a dataset, by its name."""
+    from . import Describe, ExecuteError as Failed
+    try:
+        return Describe(name).spatialReference
+    except (Failed, AttributeError):
+        return None
+
+
 class SpatialReference:
     def __init__(self, item=None):
         if not isinstance(item, (SpatialReference, pyproj.CRS, str, int, type(None))):
-            item = item.spatialReference  # what Describe gives, or a geometry
+            item = getattr(item, "spatialReference", None) or str(item)  # what Describe gives, a geometry, or what a tool gave
         if isinstance(item, SpatialReference):
             item = item.crs
         if isinstance(item, str) and re.fullmatch(r"\s*\d+\s*", item):
             item = int(item)
-        self.crs = item if isinstance(item, pyproj.CRS) or item is None else pyproj.CRS.from_user_input(item)
+        try:
+            self.crs = item if isinstance(item, pyproj.CRS) or item is None else pyproj.CRS.from_user_input(item)
+        except pyproj.exceptions.CRSError:
+            # Tools take a layer's name for its coordinate system.
+            sr = system_of(item)
+            if sr is None:
+                raise
+            self.crs = sr.crs
 
     @property
     def factoryCode(self):
@@ -106,6 +122,10 @@ class Point:
         self.X, self.Y, self.Z, self.M, self.ID = float(X), float(Y), Z, M, ID
 
 
+for _n in ("contains", "crosses", "disjoint", "equals", "overlaps", "touches", "within"):
+    setattr(Point, _n, lambda self, second_geometry, _n=_n: getattr(PointGeometry(self), _n)(second_geometry))
+
+
 class Array(list):
     def __init__(self, items=()):
         super().__init__(items if isinstance(items, (list, tuple)) else [items])
@@ -139,6 +159,24 @@ class Extent:
     @property
     def polygon(self):
         return wrap(shapely.box(self.XMin, self.YMin, self.XMax, self.YMax), self.spatialReference)
+
+    def projectAs(self, spatial_reference, transformation_name=None):
+        """The box round this one in another system. Its sides bend there, so points along them are projected too."""
+        if transformation_name:
+            raise Unsupported("projectAs with the transformation " + str(transformation_name))
+        sr = SpatialReference(spatial_reference)
+        side = max(self.width, self.height) / 50
+        box = shapely.box(self.XMin, self.YMin, self.XMax, self.YMax)
+        return Extent(*map(float, _to(shapely.segmentize(box, side) if side else box, self.spatialReference, sr.crs).bounds), sr)
+
+    def _of(self, other): return other.polygon if isinstance(other, Extent) else other
+    def contains(self, other): return self.polygon.contains(self._of(other))
+    def within(self, other): return self.polygon.within(self._of(other))
+    def disjoint(self, other): return self.polygon.disjoint(self._of(other))
+    def overlaps(self, other): return self.polygon.overlaps(self._of(other))
+    def touches(self, other): return self.polygon.touches(self._of(other))
+    def crosses(self, other): return self.polygon.crosses(self._of(other))
+    def equals(self, other): return self.polygon.equals(self._of(other))
 
     def __str__(self):
         return "%s %s %s %s" % (self.XMin, self.YMin, self.XMax, self.YMax)
@@ -181,6 +219,18 @@ def along(shape, start, end):
             pieces.append(substring(part, a, b))
         at += part.length
     return MultiLineString(pieces) if len(pieces) > 1 else pieces[0] if pieces else LineString()
+
+
+def raised(shape, old):
+    """A shape with the heights of another: at each corner that of the nearest place on it."""
+    lines = shapely.get_parts(outline(old))
+
+    def high(c):
+        at = shapely.points(c)
+        near = lines[np.argmin([shapely.distance(line, at) for line in lines], axis=0)]
+        on = near if shapely.get_dimensions(old) == 0 else shapely.line_interpolate_point(near, shapely.line_locate_point(near, at))
+        return np.column_stack([c, shapely.get_z(on)])
+    return shapely.transform(shapely.force_3d(shape), lambda c: high(c[:, :2]), include_z=True)
 
 
 def wrap(shape, sr):
@@ -255,13 +305,13 @@ class Geometry:
     def _rings(self):
         for part in shapely.get_parts(self.shape):
             if part.geom_type == "Polygon":
-                out = Array([Point(x, y) for x, y in reversed(part.exterior.coords[:])] if part.exterior.is_ccw else [Point(*c[:2]) for c in part.exterior.coords])
+                out = Array([Point(*c) for c in (part.exterior.coords[::-1] if part.exterior.is_ccw else part.exterior.coords)])
                 for hole in part.interiors:
                     out.append(None)
-                    out.extend(Point(*c[:2]) for c in (hole.coords if hole.is_ccw else hole.coords[::-1]))
+                    out.extend(Point(*c) for c in (hole.coords if hole.is_ccw else hole.coords[::-1]))
                 yield out
             else:
-                yield Array([Point(*c) for c in shapely.get_coordinates(part, include_z=part.has_z)])
+                yield Array([Point(*c) for c in shapely.get_coordinates(part, include_z=part.has_z).tolist()])
 
     def getPart(self, i=None):
         parts = Array(list(self._rings()))
@@ -282,7 +332,7 @@ class Geometry:
     def difference(self, other): return self._made(self.shape.difference(self._same(other)))
     def symmetricDifference(self, other): return self._made(self.shape.symmetric_difference(self._same(other)))
     def intersect(self, other, dimension=4): return self._made(self.shape.intersection(self._same(other)), dimension // 2)
-    def move(self, dx=0, dy=0): return wrap(shapely.transform(self.shape, lambda c: c + [dx, dy]), self.sr)
+    def move(self, dx=0, dy=0): return wrap(shapely.transform(self.shape, lambda c: c + [dx, dy, 0][:c.shape[1]], include_z=self.shape.has_z), self.sr)
 
     def densify(self, type, distance, deviation=None):
         if str(type).upper() != "DISTANCE":
@@ -398,8 +448,10 @@ class Multipoint(Geometry):
 
 
 def _paths(value):
-    parts = value if value and isinstance(value[0], (list, tuple)) and not isinstance(value[0], Point) else [value]
-    return [[None if p is None else (p.X, p.Y) for p in part] for part in parts]
+    """The parts of a shape, each a list of corners: Points, or lists of numbers."""
+    corner = lambda p: isinstance(p, Point) or isinstance(p, (list, tuple)) and len(p) > 1 and isinstance(p[0], (int, float))
+    parts = value if value and isinstance(value[0], (list, tuple)) and not corner(value[0]) else [value]
+    return [[None if p is None else (p.X, p.Y) if isinstance(p, Point) else tuple(p[:2]) for p in part] for part in parts]
 
 
 class Polyline(Geometry):
@@ -467,6 +519,8 @@ def moment(value):
     if isinstance(value, datetime.date):
         value = value if isinstance(value, datetime.datetime) else datetime.datetime(value.year, value.month, value.day)
         return value.replace(tzinfo=None)
+    if re.match(r"\s*0000[-/]?00[-/]?00", str(value)):  # what a dBASE table holds for a date left empty
+        return None
     try:
         return written(value)
     except ValueError:
@@ -490,9 +544,11 @@ def short(names):
 class Dataset:
     """A feature class or table. A row is a dict of field values, with its geometry under SHAPE."""
     view = ""  # what a layer changes about it (see views.py)
+    high = None  # whether its shapes have heights, where that was said; else its shapes tell
 
     def __init__(self, path, shape=None, sr=None, fields=()):
         self.path, self.shape, self.sr, self.fields, self.rows, self.next = path, shape, sr, list(fields), {}, 1
+        self.alias = None  # what a layer of it is called, in place of its name
         self.edits = 0  # counts changes in place, so a run can tell that it altered one of its inputs
         self.fixed = False  # its coordinate system was asked for, so arcpy.env.outputCoordinateSystem leaves it
         # A shapefile and a dBASE table keep ten characters of a name, 254 of a text, and no nulls.
@@ -506,6 +562,16 @@ class Dataset:
 
     name = property(lambda s: re.split(r"[\\/]", s.path)[-1])
 
+    @property
+    def hasZ(self):
+        return self.high if self.high is not None else any(r["SHAPE"] is not None and r["SHAPE"].has_z for r in self.rows.values())
+
+    def level(self, shape, old=None):
+        """A shape as this feature class keeps it: without heights, or with one for every corner. A shape that lost them to a tool gets those of the old one, else 0."""
+        if shape is None or self.high is None or shape.has_z == self.high:
+            return shape
+        return shapely.force_2d(shape) if not self.high else raised(shape, old) if old is not None and old.has_z and not old.is_empty else shapely.force_3d(shape)
+
     def add(self, values, shape=None):
         oid = self.next
         self.next += 1
@@ -515,7 +581,7 @@ class Dataset:
             row[f.name] = f.check(v[:f.length] if self.flat and isinstance(v, str) else v)
         if self.flat:
             row.update({f.name: " " if f.type == "String" else 0 for f in self.fields if row[f.name] is None and f.type in ("String", "SmallInteger", "Integer", "BigInteger", "Single", "Double")})
-        row["SHAPE"] = shape
+        row["SHAPE"] = self.level(shape)
         self.rows[oid] = row
         return oid
 
@@ -589,7 +655,7 @@ class Dataset:
         if key == "SHAPE@Z" and shape is not None and shape.has_z:
             return float(shapely.get_coordinates(shape, include_z=True)[:, 2].mean())
         if key in ("SHAPE@Z", "SHAPE@M") or key.startswith("SHAPE@") and shape is None:
-            return None  # the data is two-dimensional
+            return None  # the shape has none
         if key.startswith("SHAPE@"):
             raise Unsupported("the cursor field " + str(name))
         raise ExecuteError("Field %s is not in %s." % (name, self.name))

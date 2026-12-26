@@ -1,4 +1,5 @@
 import type { Geometry, Position } from 'geojson'
+import { hasHeights } from '../editing/heights.js'
 import type { Job, Outcome } from './engine.js'
 
 /**
@@ -25,18 +26,27 @@ class Writer {
     this.view.setUint32(this.at, n, true)
     this.at += 4
   }
+  /** Whether the shape that is written has heights. A position of it without one gets 0. */
+  high = false
   positions(all: Position[]) {
-    this.room(all.length * 16)
+    this.room(all.length * (this.high ? 24 : 16))
     for (const p of all) {
       this.view.setFloat64(this.at, p[0], true)
       this.view.setFloat64(this.at + 8, p[1], true)
       this.at += 16
+      if (!this.high) continue
+      this.view.setFloat64(this.at, p[2] ?? (Number.isNaN(p[0]) ? NaN : 0), true)
+      this.at += 8
     }
+  }
+  whole(g: Geometry) {
+    this.high = hasHeights(g)
+    this.shape(g)
   }
   shape(g: Geometry) {
     this.room(5)
     this.view.setUint8(this.at, 1)
-    this.view.setUint32(this.at + 1, KINDS.indexOf(g.type) + 1, true)
+    this.view.setUint32(this.at + 1, KINDS.indexOf(g.type) + 1 + (this.high ? 1000 : 0), true)
     this.at += 5
     switch (g.type) {
       case 'Point':
@@ -72,7 +82,7 @@ export function packJob(job: Job): { job: string; shapes: Packed } {
       ...layer,
       features: layer.features.map((f) => {
         if (!f.geometry) return f
-        out.shape(f.geometry as Geometry)
+        out.whole(f.geometry as Geometry)
         return { ...f, geometry: ends.push(out.at) - 1 }
       }),
     }))
@@ -91,7 +101,8 @@ function reader({ ends, bytes }: Packed) {
   /** Dimensions past the first two are the thousands of the kind: 1000 has heights, 2000 measures, 3000 both. */
   const position = (size: number): Position => {
     const p: Position = [view.getFloat64(at, true), view.getFloat64(at + 8, true)]
-    if (size > 2) p.push(view.getFloat64(at + 16, true))
+    // An overlay can leave a corner without one.
+    if (size > 2) p.push(view.getFloat64(at + 16, true) || 0)
     at += size * 8
     return p
   }

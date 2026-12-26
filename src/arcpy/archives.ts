@@ -14,6 +14,7 @@ const layerOf = (made: Made): OutputLayer => ({
   features: made.features as OutputLayer['features'],
   integers: made.fields.filter((f) => /integer|oid/i.test(f.type)).map((f) => f.name),
   epsg: made.epsg,
+  ...(made.hasZ && { heights: true }),
   ...(made.shape ? { geometry: kinds[made.shape] } : { table: true }),
 })
 const bytesOf = (data: string) => Uint8Array.from(atob(data), (c) => c.charCodeAt(0))

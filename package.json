@@ -55,6 +55,10 @@
       "types": "./dist/archives/index.d.ts",
       "default": "./dist/archives/index.js"
     },
+    "./geocoding": {
+      "types": "./dist/geocoding.d.ts",
+      "default": "./dist/geocoding.js"
+    },
     "./arcgis-project": {
       "types": "./dist/arcgis-project/index.d.ts",
       "default": "./dist/arcgis-project/index.js"
@@ -62,6 +66,10 @@
     "./file-geodatabase": {
       "types": "./dist/file-geodatabase/index.d.ts",
       "default": "./dist/file-geodatabase/index.js"
+    },
+    "./addins": {
+      "types": "./dist/addins/index.d.ts",
+      "default": "./dist/addins/index.js"
     },
     "./arcpy": {
       "types": "./dist/arcpy/index.d.ts",

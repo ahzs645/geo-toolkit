@@ -1,3 +1,4 @@
+import type { LineCap, LineJoin, MarkerLayer, MarkerPlacement, SymbolEffect, SymbolLayer } from '../layout/symbol-layers.js' // prettier-ignore
 import { flag, given, many, number, numbers, one, text, type Cim } from './cim.js'
 import { colorOf, rampOf, type ProjectColor } from './colors.js'
 import { boxOf, nameOfShape, pointOf, shapeOf, type Shape, type ShapeName, type ShapePoint } from './shapes.js'
@@ -11,8 +12,12 @@ export type Stroke = {
   dash?: number[]
   /** Effects on the geometry other than dashes: `Offset`, `Buffer`… */
   effects?: string[]
+  /** Those of the effects that `/layout` can draw, with their sizes. */
+  shaped?: SymbolEffect[]
+  cap?: LineCap
+  join?: LineJoin
 }
-export type Fill = { kind: 'fill'; color: ProjectColor; effects?: string[] }
+export type Fill = { kind: 'fill'; color: ProjectColor; effects?: string[]; shaped?: SymbolEffect[] }
 export type Hatch = { kind: 'hatch'; angle: number; separation: number; lines: Stroke[] }
 export type Gradient = { kind: 'gradient'; colors: ProjectColor[] }
 /** A picture, repeated over an area or drawn once as a marker. */
@@ -43,6 +48,8 @@ export type Marker = {
   character?: { font: string; index: number; color?: ProjectColor }
   /** How markers are laid out along a line or in an area: `AlongLineSameSize`, `InsidePolygon`… */
   placement?: string
+  /** The same with its distances, where `/layout` can draw it. */
+  place?: MarkerPlacement
 }
 export type SymbolPart = Stroke | Fill | Hatch | Gradient | Picture | Marker
 export type ProjectSymbol = {
@@ -51,25 +58,82 @@ export type ProjectSymbol = {
   layers: SymbolPart[]
   /** What of the symbol is not described, by name. */
   other: string[]
+  /** Effects on every layer. */
+  effects?: SymbolEffect[]
+  /** Sizes by scale: of a point, a line or an outline, in points and evenly between the scales. */
+  sizes?: { scale: number; size: number }[]
 }
 
 const bare = (type: unknown, ...affixes: string[]) =>
   affixes.reduce((name, affix) => name.replace(affix, ''), String(type ?? 'unknown').replace(/^CIM/, ''))
+
+/** Effects by their CIM description: those that can be drawn, and the names of all but dashes. */
+function effectsOf(cims: readonly Cim[]) {
+  const others = cims.filter((e) => e.type !== 'CIMGeometricEffectDashes')
+  const shaped = others.flatMap((e): SymbolEffect[] => {
+    switch (bare(e.type, 'GeometricEffect')) {
+      case 'Offset':
+        return [{ type: 'offset', offset: number(e.offset) ?? 0 }]
+      case 'Donut':
+        return [{ type: 'donut', width: number(e.width) ?? 0 }]
+      case 'Buffer':
+        return [{ type: 'buffer', size: number(e.size) ?? 0 }]
+      case 'Move':
+        return [{ type: 'move', x: number(e.offsetX) ?? 0, y: number(e.offsetY) ?? 0 }]
+      default:
+        return []
+    }
+  })
+  return {
+    effects: others.length ? others.map((e) => bare(e.type, 'GeometricEffect')) : undefined,
+    shaped: shaped.length ? shaped : undefined,
+  }
+}
+const ends: Record<string, 'both' | 'begin' | 'end'> = { Both: 'both', JustBegin: 'begin', JustEnd: 'end', LineBeginning: 'begin', LineEnd: 'end' } // prettier-ignore
+/** A CIM placement as `/layout` draws it. */
+function placementOf(cim: Cim | undefined): MarkerPlacement | undefined {
+  const angled = flag(cim?.angleToLine) || undefined
+  switch (cim && bare(cim.type, 'MarkerPlacement')) {
+    case 'AlongLineSameSize': {
+      const template = numbers(cim!.placementTemplate).filter((n) => n > 0)
+      return template.length ? given({ at: 'along' as const, spacing: template.reduce((a, b) => a + b) / template.length, angled }) : undefined // prettier-ignore
+    }
+    case 'AtExtremities':
+      return ends[text(cim!.extremityPlacement) ?? 'Both'] && given({ at: 'ends' as const, which: ends[text(cim!.extremityPlacement) ?? 'Both'], angled }) // prettier-ignore
+    case 'OnVertices':
+      return given({ at: 'vertices' as const, angled })
+    case 'OnLine': {
+      const where = text(cim!.relativeTo) ?? 'LineMiddle'
+      return where === 'LineMiddle' ? given({ at: 'middle' as const, angled }) : ends[where] && given({ at: 'ends' as const, which: ends[where], angled }) // prettier-ignore
+    }
+    case 'InsidePolygon':
+      return given({
+        at: 'fill' as const,
+        stepX: number(cim!.stepX) || 10,
+        stepY: number(cim!.stepY) || 10,
+        shifted: flag(cim!.shiftOddRows) || undefined,
+        random: (text(cim!.gridType) ?? 'Fixed') !== 'Fixed' || undefined,
+      })
+    case 'PolygonCenter':
+      return { at: 'center' }
+  }
+}
+const caps: Record<string, LineCap> = { Butt: 'butt', Round: 'round', Square: 'square' }
+const joins: Record<string, LineJoin> = { Bevel: 'bevel', Round: 'round', Miter: 'miter' }
 
 function strokeOf(cim: Cim): Stroke | undefined {
   const color = colorOf(one(cim.color))
   if (!color) return
   const effects = many(cim.effects)
   const dash = numbers(effects.find((e) => e.type === 'CIMGeometricEffectDashes')?.dashTemplate)
-  const others = effects
-    .filter((e) => e.type !== 'CIMGeometricEffectDashes')
-    .map((e) => bare(e.type, 'GeometricEffect'))
   return given<Stroke>({
     kind: 'stroke',
     color,
     width: number(cim.width) ?? 0,
     dash: dash.some((length) => length > 0) ? dash : undefined,
-    effects: others.length ? others : undefined,
+    ...effectsOf(effects),
+    cap: caps[text(cim.capStyle) ?? ''],
+    join: joins[text(cim.joinStyle) ?? ''],
   })
 }
 function pictureOf(cim: Cim, height: number): Picture {
@@ -83,7 +147,7 @@ function pictureOf(cim: Cim, height: number): Picture {
 function markerOf(cim: Cim, other: string[]): Marker {
   const size = number(cim.size) ?? 0
   const placement = one(cim.markerPlacement)
-  const base = given<Marker>({ kind: 'marker', size, parts: [], placement: placement && bare(placement.type, 'MarkerPlacement') }) // prettier-ignore
+  const base = given<Marker>({ kind: 'marker', size, parts: [], placement: placement && bare(placement.type, 'MarkerPlacement'), place: placementOf(placement) }) // prettier-ignore
   const frame = shapeOf(one(cim.frame))
   const graphics = many(cim.markerGraphics).flatMap((graphic) => {
     const shape = shapeOf(one(graphic.geometry))
@@ -133,6 +197,10 @@ export function symbolOf(cim: Cim | undefined): ProjectSymbol | undefined {
   if (many(cim?.primitiveOverrides).length) other.push('Attribute-driven symbology')
   if (many(symbol.effects).length)
     other.push(...many(symbol.effects).map((e) => `Effect ${bare(e.type, 'GeometricEffect')}`))
+  const sizes = many(cim?.scaleDependentSizeVariation).flatMap((each) => {
+    const [scale, size] = [number(each.scale), number(each.size)]
+    return scale !== undefined && scale > 0 && size !== undefined ? [{ scale, size }] : []
+  })
   const layers = many(symbol.symbolLayers).flatMap((layer): SymbolPart[] => {
     if (!flag(layer.enable, true)) return []
     switch (layer.type) {
@@ -140,8 +208,7 @@ export function symbolOf(cim: Cim | undefined): ProjectSymbol | undefined {
         return [strokeOf(layer)].flatMap((stroke) => stroke ?? [])
       case 'CIMSolidFill': {
         const color = colorOf(one(layer.color))
-        const effects = many(layer.effects).map((e) => bare(e.type, 'GeometricEffect'))
-        return color ? [given<Fill>({ kind: 'fill', color, effects: effects.length ? effects : undefined })] : []
+        return color ? [given<Fill>({ kind: 'fill', color, ...effectsOf(many(layer.effects)) })] : []
       }
       case 'CIMHatchFill': {
         const lines = symbolOf(one(layer.lineSymbol))?.layers.filter((l): l is Stroke => l.kind === 'stroke') ?? []
@@ -170,7 +237,13 @@ export function symbolOf(cim: Cim | undefined): ProjectSymbol | undefined {
     CIMLineSymbol: 'line',
     CIMPolygonSymbol: 'polygon',
   }
-  return { geometry: kinds[symbol.type ?? ''] ?? 'other', layers, other: [...new Set(other)] }
+  return given<ProjectSymbol>({
+    geometry: kinds[symbol.type ?? ''] ?? 'other',
+    layers,
+    other: [...new Set(other)],
+    effects: effectsOf(many(symbol.effects)).shaped,
+    sizes: sizes.length > 1 ? sizes : undefined,
+  })
 }
 
 /** The few properties simple symbols have, for a map that draws only those. */
@@ -249,5 +322,76 @@ export function plainLook(symbol: ProjectSymbol): PlainLook {
     crossed: hatches.length > 1 || undefined,
     picture,
     lost: [...new Set(lost)],
+  })
+}
+
+/**
+ * The same symbol for `MapSymbolLayers` and `symbolLayerMarks`, layer by layer, the first on top. `lost` names what they
+ * can't draw: pictures, signs of a font, gradients and the rarer effects.
+ */
+export function layeredLook(symbol: ProjectSymbol): { layers: SymbolLayer[]; lost: string[] } {
+  const known = new Set(['Offset', 'Donut', 'Buffer', 'Move'])
+  const lost = symbol.other.filter((name) => !known.has(name.replace('Effect ', '')))
+  const paint = (color: ProjectColor) => ({ color: color.hex, ...(color.alpha < 1 ? { opacity: color.alpha } : {}) })
+  const shape = (part: { effects?: string[]; shaped?: SymbolEffect[] }) => {
+    lost.push(...(part.effects ?? []).filter((name) => !known.has(name)).map((name) => `${name} effect`))
+    const effects = [...(symbol.effects ?? []), ...(part.shaped ?? [])]
+    return effects.length ? { effects } : {}
+  }
+  const layers = symbol.layers.flatMap((part): SymbolLayer[] => {
+    switch (part.kind) {
+      case 'stroke':
+        if (!seen(part) || !(part.width > 0)) return []
+        return [given<SymbolLayer>({ kind: 'stroke', ...paint(part.color), width: part.width, cap: part.cap, join: part.join, dash: part.dash, ...shape(part) })] // prettier-ignore
+      case 'fill':
+        return seen(part) ? [{ kind: 'fill', ...paint(part.color), ...shape(part) }] : []
+      case 'hatch':
+        return part.lines.map((line) => given<SymbolLayer>({ kind: 'hatch', ...paint(line.color), width: line.width, angle: part.angle, separation: part.separation, dash: line.dash })) // prettier-ignore
+      case 'gradient': {
+        lost.push('Gradient fill')
+        const color = part.colors[Math.floor(part.colors.length / 2)]
+        return color ? [{ kind: 'fill', ...paint(color) }] : []
+      }
+      case 'picture':
+        lost.push(symbol.geometry === 'polygon' ? 'Picture fill' : 'Picture marker')
+        return []
+      case 'marker': {
+        if (part.character) lost.push(`Sign of the font ${part.character.font}`)
+        if (part.placement && !part.place) lost.push(`${part.placement} markers`)
+        const layer = markerLayer(part)
+        return layer ? [{ ...layer, ...shape({}) }] : []
+      }
+    }
+  })
+  return { layers, lost: [...new Set(lost)] }
+}
+/** A marker's outlines in shares of its size, with y downwards; the colours of the largest one can be changed. */
+function markerLayer({ size, parts, place }: Marker): MarkerLayer | undefined {
+  const shown = parts.filter((part) => part.fill?.alpha || part.stroke?.color.alpha)
+  if (!shown.length || !(size > 0)) return
+  const reach = (part: MarkerPart) => Math.max(...part.shape.rings.flat().map(([x, y]) => Math.hypot(x, y)))
+  const filled = shown.filter((part) => part.fill?.alpha)
+  const main = (filled.length ? filled : shown).reduce((a, b) => (reach(b) > reach(a) ? b : a))
+  const share = (n: number) => Math.round((n / size) * 1e4) / 1e4
+  const paint = (color: ProjectColor) => color.hex + (color.alpha < 1 ? Math.round(color.alpha * 255).toString(16).padStart(2, '0') : '') // prettier-ignore
+  return given<MarkerLayer>({
+    kind: 'marker',
+    shape: main.name,
+    size,
+    fill: main.fill?.alpha ? main.fill.hex : null,
+    outline: main.stroke?.color.alpha ? main.stroke.color.hex : null,
+    width: main.stroke?.width ?? 0,
+    opacity: shown.length === 1 && main.fill && main.fill.alpha < 1 ? main.fill.alpha : undefined,
+    parts: shown.map((part) => {
+      const own = part === main
+      return given({
+        rings: part.shape.rings.map((ring) => ring.map(([x, y]) => [share(x), share(-y)] as const)),
+        closed: part.shape.closed,
+        fill: part.fill?.alpha ? (own && (part.fill.alpha === 1 || shown.length === 1) ? 'fill' : paint(part.fill)) : undefined, // prettier-ignore
+        stroke: part.stroke?.color.alpha ? (own ? 'outline' : paint(part.stroke.color)) : undefined,
+        width: part.stroke && !own ? share(part.stroke.width) : undefined,
+      })
+    }),
+    placement: place,
   })
 }

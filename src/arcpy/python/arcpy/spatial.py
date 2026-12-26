@@ -20,12 +20,15 @@ from .state import ExecuteError, env, state
 
 # In arcpy.sa and arcpy.ia.
 SPATIAL = """
-Abs ACos ACosH ASin ASinH Aspect ATan ATan2 ATanH BooleanAnd BooleanNot BooleanOr BooleanXOr Con Cos CosH CreateConstantRaster DistanceAccumulation Divide EqualTo EucDistance EuclideanDistance Exp Exp10 Exp2
-ExtractByAttributes ExtractByMask Fill Float FlowAccumulation FlowDirection FlowDistance FocalStatistics GreaterThan GreaterThanEqual Hillshade HillShade Int IsNull LessThan LessThanEqual LineDensity
-Ln Log10 Log2 Minus Mod Negate NotEqual Pick Plus Power RasterCalculator Reclassify RoundDown RoundUp SetNull Sin SinH SingleOutputMapAlgebra Slice Slope Square SquareRoot Tan TanH Times TopoToRaster Viewshed Visibility WeightedOverlay ZonalStatistics
+Abs ACos ACosH Aggregate ASin ASinH Aspect ATan ATan2 ATanH Basin BooleanAnd BooleanNot BooleanOr BooleanXOr BoundaryClean CellStatistics ClassifyRaster Combine Con Cos CosH CostAllocation
+CostBackLink CostDistance CostPath CreateConstantRaster Curvature DistanceAccumulation DistanceAllocation Divide EqualTo EucAllocation EucDirection EucDistance EuclideanAllocation EuclideanDirection
+EuclideanDistance Exp Exp10 Exp2 Expand ExtractByAttributes ExtractByMask Fill Float FlowAccumulation FlowDirection FlowDistance FlowLength FocalStatistics GreaterThan GreaterThanEqual Hillshade HillShade
+Idw Int IsNull IsoClusterUnsupervisedClassification KernelDensity LessThan LessThanEqual LineDensity Ln Log10 Log2 MajorityFilter MaximumLikelihoodClassification Minus MLClassify Mod Negate Nibble NotEqual
+OptimalPathAsRaster Pick Plus PointDensity Power RasterCalculator ReclassByTable Reclassify RegionGroup RescaleByFunction RoundDown RoundUp SegmentMeanShift SetNull Shrink Sin SingleOutputMapAlgebra SinH Slice Slope
+SnapPourPoint Square SquareRoot StreamLink StreamOrder Tan TanH Times TopoToRaster Viewshed Visibility Watershed WeightedOverlay WeightedSum ZonalStatistics
 """.split()
 # Of these, in arcpy.ddd too.
-THREE_D = "Aspect Divide Float Hillshade HillShade Int Minus Plus Reclassify Slice Slope Times TopoToRaster Viewshed Visibility ZonalStatistics".split()
+THREE_D = "Aspect Divide Float Hillshade HillShade Idw Int Minus Plus ReclassByTable Reclassify Slice Slope Times TopoToRaster Viewshed Visibility ZonalStatistics".split()
 
 
 def gives(at, *names, out="out_raster"):
@@ -127,11 +130,12 @@ def Pick(in_position_raster, in_rasters_or_constants):
 
 
 def surface(item, cell=None, kind="BILINEAR"):
+    """The heights and their grid. The mask is for the output: ArcGIS uses the heights around it, too."""
     r = ras(item)
     f = analysis([r], cell)
     if f.sr and f.sr.type == "Geographic":
         note("The elevation data is in degrees, so slopes and shading mix degrees with metres. Project it first.")
-    return masked(sample(r, f, kind), f), f
+    return sample(r, f, kind), f
 
 
 @gives(1)
@@ -139,7 +143,7 @@ def Slope(in_raster, output_measurement="DEGREE", z_factor=1, method="PLANAR", z
     if chosen(method, "PLANAR") != "PLANAR":
         cannot("Slope with the GEODESIC method")
     z, f = surface(in_raster)
-    return made(grids.slope(z, f.cx, f.cy, chosen(output_measurement, "DEGREE").startswith("PERCENT"), float(blank(z_factor) or 1)), f)
+    return made(masked(grids.slope(z, f.cx, f.cy, chosen(output_measurement, "DEGREE").startswith("PERCENT"), float(blank(z_factor) or 1)), f), f)
 
 
 @gives(1)
@@ -150,23 +154,25 @@ def Aspect(in_raster, method="PLANAR", z_unit="METER", project_geodesic_azimuths
     # Square cells are assumed by the method; unequal ones would need their own lengths.
     if abs(f.cx - f.cy) > 1e-6 * f.cx:
         cannot("Aspect on cells that are not square")
-    return made(grids.aspect(z), f)
+    return made(masked(grids.aspect(z), f), f)
 
 
 @gives(1, "HillShade")
 def Hillshade(in_raster, azimuth=315, altitude=45, model_shadows="NO_SHADOWS", z_factor=1):
-    if agreed(model_shadows, "SHADOWS"):
-        cannot("Hillshade with cast shadows")
     z, f = surface(in_raster)
     num = lambda v, d: d if blank(v) is None else float(v)
-    return made(grids.hillshade(z, f.cx, f.cy, num(azimuth, 315), num(altitude, 45), num(z_factor, 1)), f, True, "U8")
+    sun = f.cx, f.cy, num(azimuth, 315), num(altitude, 45), num(z_factor, 1)
+    shade = grids.hillshade(z, *sun)
+    if agreed(model_shadows, "SHADOWS"):
+        shade[grids.shadows(z, *sun) & ~np.isnan(shade)] = 0
+    return made(masked(shade, f), f, True, "U8")
 
 
 # --- classes and classes of values
 
 
 class RemapRange:
-    def __init__(self, remapTable): self.table = [list(r) for r in remapTable]
+    def __init__(self, remapTable): self.table = [[str(v) if isinstance(v, T.Result) else v for v in r] for r in remapTable]
 
 
 class RemapValue(RemapRange):
@@ -227,6 +233,17 @@ def Reclassify(in_raster, reclass_field, remap, missing_values="DATA"):
     if not np.array_equal(np.trunc(out), out, equal_nan=True):
         note("Reclassify gives whole numbers: values outside its table were cut to whole numbers.")
     return made(masked(np.trunc(out), f), f, True)
+
+
+@gives(5)
+def ReclassByTable(in_raster, in_remap_table, from_value_field, to_value_field, output_value_field, missing_values="DATA"):
+    d, ids = T.find(in_remap_table)
+    low, high, to = (d.field(str(n)).name for n in (from_value_field, to_value_field, output_value_field))
+    rows = [[d.rows[i][low], d.rows[i][high], d.rows[i][to]] for i in ids]
+    rows = [r for r in rows if None not in r]
+    if not rows:
+        raise ExecuteError("The remap table has no rows.")
+    return Reclassify(in_raster, "VALUE", RemapRange(rows), missing_values)
 
 
 @gives(1)
@@ -290,9 +307,61 @@ class NbrAnnulus(NbrCircle):
     def __init__(self, innerRadius=1, outerRadius=3, units="CELL"): self.inner, self.radius, self.units = innerRadius, outerRadius, str(units).upper()
 
 
+class NbrWedge(_Nbr):
+    def __init__(self, radius=3, start_angle=0, end_angle=90, units="CELL"): self.radius, self.startAngle, self.endAngle, self.units = radius, start_angle, end_angle, str(units).upper()
+
+    def cells(self, f):
+        foot, at = NbrCircle(self.radius, self.units).cells(f)
+        y, x = np.indices(foot.shape)
+        # Counterclockwise from the x-axis, which points right; rows go down.
+        turn = np.degrees(np.arctan2((at[0] - y) * f.cy, (x - at[1]) * f.cx))
+        a, b = float(self.startAngle), float(self.endAngle)
+        wide = 360 if b - a >= 360 else (b - a) % 360
+        inside = (turn - a + 1e-9) % 360 <= wide + 2e-9
+        inside[at] = True
+        return foot & inside, at
+
+
+class NbrIrregular(_Nbr):
+    """The cells that a text file marks: its first line has the width and height, the others a number for each cell."""
+    def __init__(self, inKernelFile): self.inKernelFile = inKernelFile
+
+    @property
+    def kernel(self):
+        text = str(self.inKernelFile)
+        # Published scripts also give the lines themselves, with semicolons between them.
+        if ";" not in text:
+            from .imagery import written
+            with open(written(text), encoding="utf-8-sig", errors="replace") as file:
+                text = file.read()
+        try:
+            w, h, *all = (float(x) for x in text.replace(";", " ").split())
+            return np.array(all).reshape(int(h), int(w))
+        except ValueError:
+            raise ExecuteError("The kernel file has to start with a width and a height, and to hold a number for each cell of them") from None
+
+    def cells(self, f):
+        k = self.kernel
+        return k != 0, ((k.shape[0] - 1) // 2, (k.shape[1] - 1) // 2)
+
+
+class NbrWeight(NbrIrregular):
+    pass
+
+
 offer("sa.NbrRectangle", NbrRectangle)
 offer("sa.NbrCircle", NbrCircle)
 offer("sa.NbrAnnulus", NbrAnnulus)
+offer("sa.NbrWedge", NbrWedge)
+offer("sa.NbrIrregular", NbrIrregular)
+offer("sa.NbrWeight", NbrWeight)
+
+
+def percentile(value):
+    p = 90.0 if blank(value) is None else float(value)
+    if not 0 <= p <= 100:
+        raise ExecuteError("The percentile value has to be from 0 to 100.")
+    return p
 
 
 def neighbourhood(n):
@@ -308,23 +377,36 @@ def neighbourhood(n):
         return NbrCircle(*w[1:])
     if kind == "ANNULUS":
         return NbrAnnulus(*w[1:])
+    if kind == "WEDGE":
+        return NbrWedge(*w[1:])
+    if kind in ("IRREGULAR", "WEIGHT") and len(w) > 1:
+        return (NbrWeight if kind == "WEIGHT" else NbrIrregular)(str(n).split(None, 1)[1].strip("'\""))
     cannot("the %s neighbourhood" % w[0])
 
 
 @gives(1)
-def FocalStatistics(in_raster, neighborhood=None, statistics_type="MEAN", ignore_nodata="DATA", percentile_value=90):
+def FocalStatistics(in_raster, neighborhood=None, statistics_type="MEAN", ignore_nodata="DATA", percentile_value=90, percentile_interpolation_type="AUTO_DETECT"):
     r = ras(in_raster)
     f = analysis([r])
-    how = chosen(statistics_type, "MEAN")
-    if how not in ("MEAN", "SUM", "MINIMUM", "MAXIMUM", "RANGE", "STD", "MEDIAN", "VARIETY"):
+    how, between = chosen(statistics_type, "MEAN"), chosen(percentile_interpolation_type, "AUTO_DETECT")
+    if how not in grids.STATISTICS:
         cannot("FocalStatistics with %s" % how)
-    if how == "VARIETY" and not r.isInteger:
-        raise ExecuteError("ERROR 010157: Variety needs a raster of whole numbers.")
-    foot, at = neighbourhood(neighborhood).cells(f)
+    if how in ("VARIETY", "MAJORITY", "MINORITY") and not r.isInteger:
+        raise ExecuteError("ERROR 010157: %s needs a raster of whole numbers." % how.capitalize())
+    near = between == "NEAREST" or between == "AUTO_DETECT" and r.isInteger
+    near_by = neighbourhood(neighborhood)
+    foot, at = near_by.cells(f)
     if foot.sum() > 2500:
         cannot("FocalStatistics with a neighbourhood of over 2500 cells")
-    v = grids.focal(masked(sample(r, f), f), foot, at, how, not agreed(ignore_nodata, "DATA", True))
-    return made(masked(v, f), f, r.isInteger and how in ("SUM", "MINIMUM", "MAXIMUM", "RANGE", "VARIETY"))
+    if isinstance(near_by, NbrWeight):
+        if how not in ("MEAN", "STD", "SUM"):
+            raise ExecuteError("A weight neighborhood takes the statistics Mean, Standard deviation and Sum.")
+        weights = near_by.kernel
+        # Negative weights only count in sums.
+        v = grids.weighted(masked(sample(r, f), f), weights if how == "SUM" else np.maximum(weights, 0), at, how, not agreed(ignore_nodata, "DATA", True))
+        return made(masked(v, f), f, r.isInteger and how == "SUM" and np.array_equal(weights, np.trunc(weights)))
+    v = grids.focal(masked(sample(r, f), f), foot, at, how, not agreed(ignore_nodata, "DATA", True), percentile(percentile_value), near)
+    return made(masked(v, f), f, r.isInteger and (how in grids.STAYS_WHOLE or how == "PERCENTILE" and near))
 
 
 # --- cutting out
@@ -383,129 +465,6 @@ def CreateConstantRaster(constant_value, data_type="INTEGER", cell_size=None, ex
         raise ExecuteError("CreateConstantRaster needs an extent.")
     f = framed(e, cell or ((e[2] - e[0]) / 250,) * 2, sr)
     return made(masked(np.full((f.rows, f.cols), float(int(float(constant_value)) if whole else float(constant_value))), f), f, whole)
-
-
-# --- distance
-
-
-def sources(item, cell, like=None):
-    """Source cells and their grid, from features or from a raster's valid cells."""
-    r = ras(item, False)
-    if r is not None:
-        f = analysis([r] + (like or []), cell, joined="MAXOF" if not like else "MINOF")
-        return ~np.isnan(sample(r, f)), f, r
-    d, g, sr = features(item)
-    if not g:
-        raise ExecuteError("ERROR 010151: The source has no features.")
-    if like:
-        f = analysis(like, cell)
-    else:
-        f = plan(g, cell, sr)
-    on = np.zeros((f.rows, f.cols), bool)
-    for x in g.values():
-        a, b = cells(x, f)
-        on[a, b] = True
-    return on, f, None
-
-
-@gives(1, "EuclideanDistance", out="out_distance_raster")
-def EucDistance(in_source_data, maximum_distance=None, cell_size=None, out_direction_raster=None, distance_method="PLANAR", in_barrier_data=None, out_back_direction_raster=None):
-    if chosen(distance_method, "PLANAR") != "PLANAR" or blank(in_barrier_data) or blank(out_back_direction_raster) or blank(out_direction_raster):
-        cannot("EucDistance with geodesic distance, barriers or direction rasters")
-    on, f, _ = sources(in_source_data, cell_size)
-    if not on.any():
-        raise ExecuteError("ERROR 010151: No source cells inside the extent.")
-    v = grids.distance(on, f.cx, f.cy)
-    if blank(maximum_distance) is not None:
-        v[v > float(maximum_distance)] = np.nan
-    return made(masked(v, f), f)
-
-
-@gives(1, out="out_distance_accumulation_raster")
-def DistanceAccumulation(in_source_data, in_barrier_data=None, in_surface_raster=None, in_cost_raster=None, in_vertical_raster=None, vertical_factor=None, in_horizontal_raster=None, horizontal_factor=None, out_back_direction_raster=None,
-                         out_source_direction_raster=None, out_source_location_raster=None, source_initial_accumulation=None, source_maximum_accumulation=None, source_cost_multiplier=None, source_direction=None, distance_method="PLANAR"):
-    for what, v in (("a surface raster", in_surface_raster), ("a vertical raster", in_vertical_raster), ("a horizontal raster", in_horizontal_raster), ("a source direction raster", out_source_direction_raster),
-                    ("a source location raster", out_source_location_raster), ("a source initial accumulation", source_initial_accumulation), ("a source maximum accumulation", source_maximum_accumulation), ("a source cost multiplier", source_cost_multiplier)):
-        if blank(v):
-            cannot("DistanceAccumulation with " + what)
-    if chosen(distance_method, "PLANAR") != "PLANAR":
-        cannot("DistanceAccumulation with the GEODESIC method")
-    if blank(horizontal_factor):
-        note("DistanceAccumulation: a horizontal factor does nothing without a horizontal raster.")
-    cost = ras(in_cost_raster) if blank(in_cost_raster) is not None else None
-    on, f, r = sources(in_source_data, cost if cost is not None and blank(env.cellSize) is None else None, [cost] if cost is not None else None)
-    v = masked(sample(cost, f) if cost is not None else np.ones(on.shape), f)
-    if blank(in_barrier_data):
-        v[burnt(in_barrier_data, f)] = np.nan
-    if not (on & ~np.isnan(v)).any():
-        raise ExecuteError("ERROR 010151: No source cells on valid cost cells.")
-    far, back = grids.accumulate(on, v, f.cx, f.cy)
-    if blank(out_back_direction_raster) is not None:
-        put(made(back, f), out_back_direction_raster)
-    return made(far, f)
-
-
-@tool("sa.OptimalPathAsLine")
-def OptimalPathAsLine(in_destination_data, in_distance_accumulation_raster, in_back_direction_raster, out_polyline_features, destination_field=None, path_type="EACH_ZONE", create_network_paths="DESTINATIONS_TO_SOURCES"):
-    if chosen(create_network_paths, "DESTINATIONS_TO_SOURCES") not in ("DESTINATIONS_TO_SOURCES", "FALSE"):
-        cannot("OptimalPathAsLine with network paths")
-    far, back = ras(in_distance_accumulation_raster), ras(in_back_direction_raster)
-    f, a, b = far.frame, far.nan(), sample(back, far.frame)
-    how = chosen(path_type, "EACH_ZONE")
-    if how not in ("BEST_SINGLE", "EACH_ZONE", "EACH_CELL"):
-        raise ExecuteError("Unknown path type: %s" % path_type)
-    r = ras(in_destination_data, False)
-    zone = np.full(a.shape, np.nan)
-    if r is not None:
-        zone = sample(r, f)
-        if blank(destination_field) and str(destination_field).upper() != "VALUE":
-            look = {x["Value"]: x[r.field(str(destination_field)).name] for x in r.rows.values()}
-            for k, t in look.items():
-                zone[zone == k] = t
-    else:
-        d, g, _ = features(in_destination_data)
-        value = valued(d, list(g), destination_field or "OBJECTID")[0]
-        for i in sorted(value, reverse=True):
-            y, x = cells(_to(g[i], out_sr(d.sr), f.sr.crs) if not one_sr(out_sr(d.sr), f.sr) else g[i], f)
-            zone[y, x] = value[i]
-    reach = ~np.isnan(zone) & ~np.isnan(a)
-    starts = []
-    if reach.any():
-        if how == "BEST_SINGLE":
-            starts = [np.argmin(np.where(reach, a, np.inf))]
-        elif how == "EACH_ZONE":
-            starts = [np.argmin(np.where(reach & (zone == k), a, np.inf)) for k in np.unique(zone[reach])]
-        else:
-            starts = np.flatnonzero(reach)
-    out = T.new(out_polyline_features, "Polyline", f.sr, [Field("DestID", "Integer"), Field("PathCost", "Double")])
-    for s in starts:
-        y, x = divmod(int(s), f.cols)
-        path = grids.trace_back(b, a, a == 0, y, x, f.cx, f.cy)
-        if path is None:
-            raise ExecuteError("OptimalPathAsLine: the back directions do not lead from row %d, column %d to a source." % (y, x))
-        if len(path) > 1:
-            xy = np.array(path)
-            g = shapely.simplify(shapely.linestrings(f.x + (xy[:, 0] + 0.5) * f.cx, f.top - (xy[:, 1] + 0.5) * f.cy), 1e-6 * f.cx)
-            out.add({"DestID": int(zone[y, x]), "PathCost": float(a[y, x])}, g)
-    return T.Result(out.path)
-
-
-@gives(2)
-def LineDensity(in_polyline_features, population_field=None, cell_size=None, search_radius=None, area_unit_scale_factor="SQUARE_KILOMETERS"):
-    d, g, sr = features(in_polyline_features)
-    f = plan(g, cell_size, sr)
-    p = None if blank(population_field) is None or str(population_field).upper() == "NONE" else str(population_field)
-    weight = [float(d.get(i, p) or 0) if p else 1.0 for i in g]
-    radius = float(search_radius) if blank(search_radius) is not None else min(f.cols * f.cx, f.rows * f.cy) / 30
-    v = grids.line_density(np.array(list(g.values()), object), weight, f.x, f.top, f.cx, f.cy, f.rows, f.cols, radius)
-    u = chosen(area_unit_scale_factor, "SQUARE_KILOMETERS")
-    if u != "SQUARE_MAP_UNITS":
-        k = sr.metersPerUnit if sr else 1
-        length = {"SQUARE_KILOMETERS": 1000.0, "SQUARE_METERS": 1.0, "SQUARE_MILES": 1609.344, "SQUARE_FEET": 0.3048, "SQUARE_YARDS": 0.9144}.get(u)
-        if not length:
-            cannot("LineDensity in %s" % u)
-        v = v / k * length  # length per area, both in this unit
-    return made(masked(v, f), f)
 
 
 # --- water
@@ -575,14 +534,14 @@ def FlowDistance(in_stream_raster, in_surface_raster, in_flow_direction_raster=N
 # --- zones
 
 
-def _zones(in_zone_data, zone_field, r):
-    """The cells of each zone by its value, the values of `r` there, their frame and the field of the zones."""
-    zr = ras(in_zone_data, False)
-    groups = {}
+def zones_on(item, field, f):
+    """The cells of each zone on a grid by its value, and the field of the zones. Features may share cells."""
+    zr, groups = ras(item, False), {}
     if zr is not None:
-        f = analysis([r, zr], cell=r if blank(env.cellSize) is None else None)
-        v, z = masked(sample(r, f), f), sample(zr, f)
-        src = zr.field(zone_field)
+        if not zr.isInteger:
+            raise ExecuteError("ERROR 010157: %s holds decimal numbers, and zones and classes are whole ones." % (zr.name or "The raster"))
+        z = sample(zr, f)
+        src = zr.field(str(field))
         tag = {x["Value"]: x[src.name] for x in zr.rows.values()}
         order = np.argsort(z, axis=None, kind="stable")
         s = z.ravel()[order]
@@ -593,18 +552,32 @@ def _zones(in_zone_data, zone_field, r):
                 groups.setdefault(tag[int(z.ravel()[part[0]])], []).append(part)
         field = src.copy()
     else:
-        d, g, sr = features(in_zone_data)
-        src = next((x for x in d.all_fields() if x.name.upper() == str(zone_field).upper()), None) or d.field(str(zone_field))
-        f = analysis([r], box=tuple(shapely.total_bounds(list(g.values()))), sr=sr if not one_sr(sr, r.sr) and env.outputCoordinateSystem else None)
-        if not one_sr(sr, f.sr):
-            g = {i: _to(x, sr, f.sr.crs) for i, x in g.items()}
-        v = masked(sample(r, f), f)
+        d, g = placed(item, f.sr)
+        src = next((x for x in d.all_fields() if x.name.upper() == str(field).upper()), None) or d.field(str(field))
         for i, x in g.items():
             a, b = cells(x, f)
             if len(a):
                 groups.setdefault(d.get(i, src.name), []).append(a * f.cols + b)
         field = Field("OBJECTID_1", "Integer") if src.type == "OID" else src.copy()
-    return {k: np.unique(np.concatenate(groups[k])) for k in sorted(groups, key=lambda x: (x is None, x)) if k is not None}, v, f, field
+    return {k: np.unique(np.concatenate(groups[k])) for k in sorted(groups, key=lambda x: (x is None, x)) if k is not None}, field
+
+
+def zone_grid(item, r, cell=None):
+    """The grid to count zones on: that of the raster `r`, where the zones are, in the system of the raster whatever the zones are in."""
+    zr = ras(item, False)
+    if zr is not None:
+        return analysis([r, zr], cell if blank(cell) is not None else r if blank(env.cellSize) is None else None)
+    g = placed(item, out_sr(r.sr))[1]
+    if not g:
+        raise ExecuteError("ERROR 010151: The zones have no features.")
+    return analysis([r], cell, box=tuple(shapely.total_bounds(list(g.values()))))
+
+
+def _zones(in_zone_data, zone_field, r):
+    """The cells of each zone by its value, the values of `r` there, their frame and the field of the zones."""
+    f = zone_grid(in_zone_data, r)
+    groups, field = zones_on(in_zone_data, zone_field, f)
+    return groups, masked(sample(r, f), f), f, field
 
 
 def _often(x, least):
@@ -758,6 +731,19 @@ def Visibility(in_raster, in_observer_features, out_agl_raster=None, analysis_ty
 # --- expressions
 
 
+def _worked_out(expression, names):
+    space = {n[3:]: T.TOOLS[n.lower()] for n in T.NAMES if n.startswith("sa.")}
+    space.update(names, math=math)
+    try:
+        code = compile(str(expression).strip(), "expression", "eval")
+    except SyntaxError as e:
+        raise ExecuteError("ERROR 000539: Invalid expression: %s" % e.msg)
+    got = eval(code, space)
+    if not isinstance(got, Raster):
+        raise ExecuteError("ERROR 000539: The expression does not give a raster.")
+    return got
+
+
 @gives(1, out="output_raster")
 def RasterCalculator(expression):
     """The Python expression of the tool; a raster's name stands in quotes."""
@@ -769,16 +755,37 @@ def RasterCalculator(expression):
         items.append(Raster(r))
         return "_r[%d]" % (len(items) - 1)
     text = re.sub(r"""(["'])(.*?)\1""", stand, text)
-    space = {n[3:]: T.TOOLS[n.lower()] for n in T.NAMES if n.startswith("sa.")}
-    space.update(_r=items, math=math)
+    return _worked_out(text, {"_r": items})
+
+
+@tool("sa.RasterCalculator", "ia.RasterCalculator")
+def _calculated(rasters=None, input_names=None, expression=None, extent_type="FirstOf", cellsize_type="FirstOf"):
+    """Map algebra on a list of rasters, each under a name of its own. One expression alone is the older form, above."""
+    if rasters is None or expression is None:
+        return RasterCalculator(expression if rasters is None else rasters)
+    items, names = [Raster(ras(r)) for r in (T.listed(rasters) if isinstance(rasters, (list, tuple, str)) else [rasters])], T.listed(input_names)
+    if len(items) != len(names):
+        raise ExecuteError("RasterCalculator has %d rasters and %d names." % (len(items), len(names)))
+    first, frames = items[0].frame, [r.frame for r in items]
+    where, size = chosen(extent_type, "FIRSTOF"), chosen(cellsize_type, "FIRSTOF")
+    sizes = [(f.cx + f.cy) / 2 for f in frames]
+    if where not in ("FIRSTOF", "INTERSECTIONOF", "UNIONOF", "LASTOF") or size not in ("FIRSTOF", "MINOF", "MAXOF", "MEANOF", "LASTOF"):
+        cannot("RasterCalculator with %s and %s" % (extent_type, cellsize_type))
+    if all(first.same(f) for f in frames):
+        return _worked_out(expression, dict(zip(names, items)))
+    boxes = np.array([moved_box(f.box, f.sr, first.sr) for f in frames])
+    box = {"FIRSTOF": boxes[0], "LASTOF": boxes[-1], "UNIONOF": [*boxes[:, :2].min(0), *boxes[:, 2:].max(0)], "INTERSECTIONOF": [*boxes[:, :2].max(0), *boxes[:, 2:].min(0)]}[where]
+    if box[0] >= box[2] or box[1] >= box[3]:
+        raise ExecuteError("The rasters of RasterCalculator do not overlap.")
+    settings = {"extent": Extent(*map(float, box), first.sr), "cellSize": {"FIRSTOF": sizes[0], "LASTOF": sizes[-1], "MINOF": min(sizes), "MAXOF": max(sizes), "MEANOF": sum(sizes) / len(sizes)}[size], "snapRaster": items[-1 if where == "LASTOF" else 0]}
+    before = {k: getattr(env, k) for k in settings}
     try:
-        code = compile(text.strip(), "expression", "eval")
-    except SyntaxError as e:
-        raise ExecuteError("ERROR 000539: Invalid expression: %s" % e.msg)
-    got = eval(code, space)
-    if not isinstance(got, Raster):
-        raise ExecuteError("ERROR 000539: The expression does not give a raster.")
-    return got
+        for k, v in settings.items():
+            setattr(env, k, v)
+        return _worked_out(expression, dict(zip(names, items)))
+    finally:
+        for k, v in before.items():
+            setattr(env, k, v)
 
 
 _GRID = {"SQR": "Square", "SQRT": "SquareRoot", "SIN": "Sin", "COS": "Cos", "TAN": "Tan", "ASIN": "ASin", "ACOS": "ACos", "ATAN": "ATan", "ATAN2": "ATan2", "INT": "Int", "FLOAT": "Float", "ABS": "Abs", "EXP": "Exp", "LN": "Ln", "LOG10": "Log10",

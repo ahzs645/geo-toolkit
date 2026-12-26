@@ -33,6 +33,8 @@ export type ProjectLayout = {
   name: string
   /** In points. */
   page: { width: number; height: number; units: 'in' | 'cm' | 'mm' | 'pt' }
+  /** Lines to place elements by, in points from the left (`x`) or from the top (`y`). */
+  guides: { axis: 'x' | 'y'; at: number }[]
   /** From the lowest to the one on top. The elements of a group stand on their own. */
   elements: LayoutElement[]
 }
@@ -125,6 +127,11 @@ export function layoutOf(id: string, cim: Cim): ProjectLayout {
     id,
     name: text(cim.name) ?? 'Layout',
     page: { width, height, units: name },
+    guides: many(page.guides).flatMap(({ position, orientation }): ProjectLayout['guides'] => {
+      const at = number(position)
+      if (at === undefined) return []
+      return orientation === 'Vertical' ? [{ axis: 'x', at: at * points }] : [{ axis: 'y', at: height - at * points }]
+    }),
     elements: elementsOf(cim.elements),
   }
 }

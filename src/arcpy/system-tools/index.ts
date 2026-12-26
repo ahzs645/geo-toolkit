@@ -9,15 +9,26 @@ import { readTopoInputs, readWeightedTable } from './tables-in-text.js'
 import { systemSettings } from './settings.js'
 import { shapeTools } from './shapes.js'
 import { tableTools } from './tables.js'
+import { topologyTools } from './topology.js'
+import { travelTools } from './travel.js'
+import { cellTools } from './cells.js'
+import { columnTools } from './columns.js'
+import { constructTools } from './construct.js'
+import { densityTools } from './density.js'
+import { generalizeTools } from './generalize.js'
+import { imageTools } from './images.js'
+import { patternTools } from './patterns.js'
+import { waterTools } from './water.js'
 import type { Job } from '../engine.js'
 import type { MappedField, SystemTool, ToolParameter, ToolValue } from './types.js'
 
 export type * from './types.js'
 export { fieldMapFor, type LayerField } from './field-map.js'
 export { systemSettings }
-export { distanceUnits } from './shared.js'
+export { areaUnits, distanceUnits } from './shared.js'
 export { calculatorParts, rastersIn, type CalculatorPart } from './calculator.js'
 export * from './tables-in-text.js'
+export * from './transformations.js'
 
 const byTitle = (a: SystemTool, b: SystemTool) => a.title.localeCompare(b.title)
 /** The common tools of ArcGIS Pro that the stand-in runs, by title: what a form has to ask for each. */
@@ -30,6 +41,16 @@ export const systemTools: readonly SystemTool[] = [
   ...rasterDataTools,
   ...shapeTools,
   ...tableTools,
+  ...topologyTools,
+  ...travelTools,
+  ...cellTools,
+  ...densityTools,
+  ...patternTools,
+  ...constructTools,
+  ...columnTools,
+  ...waterTools,
+  ...imageTools,
+  ...generalizeTools,
 ].sort(byTitle)
 const calls = new Map(systemTools.map((tool) => [tool.call.toLowerCase(), tool]))
 /** By the name Python has for it: "analysis.SpatialJoin". */
@@ -76,6 +97,12 @@ export function layersIn(p: ToolParameter, value: ToolValue | undefined): string
   if (p.type === 'Topo Features') return [...new Set(readTopoInputs(value).map((r) => r.layer))]
   return []
 }
+/** The files that a tool reads, by the names in its form: `files` of its job needs their text. */
+export const filesOf = (tool: SystemTool, values: ToolValues): string[] =>
+  tool.params.flatMap((p) => {
+    const value = values[p.name]
+    return p.type === 'File' && !p.output && !p.missing && typeof value === 'string' && value ? [value] : []
+  })
 export type ToolSettings = Record<string, string>
 /** The parts of a job that run a tool of `systemTools`. The layers and the coordinate system are for the host to add. */
 export function toolJob(tool: SystemTool, values: ToolValues, settings: ToolSettings = {}) {
@@ -86,7 +113,13 @@ export function toolJob(tool: SystemTool, values: ToolValues, settings: ToolSett
     ...(p.multiple ? { multiple: true } : {}),
     value: sent(p, values),
   }))
-  return { live: true, call: { tool: tool.call, settings }, params } satisfies Partial<Job>
+  const grids = tool.grids || tool.params.some((p) => p.output && p.type === 'Raster Dataset')
+  return {
+    live: true,
+    call: { tool: tool.call, settings },
+    params,
+    ...(grids ? { grids: true } : {}),
+  } satisfies Partial<Job>
 }
 const python = (text: string) =>
   /\\/.test(text) && !/["\n]/.test(text) && !text.endsWith('\\') ? 'r"' + text + '"' : JSON.stringify(text)

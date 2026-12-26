@@ -93,6 +93,41 @@ def hillshade(z, cx, cy, azimuth=315.0, altitude=45.0, zf=1.0, edges=False):
     return out
 
 
+def shadows(z, cx, cy, azimuth=315.0, altitude=45.0, zf=1.0):
+    """Which cells other ground keeps the sun from. The line to the sun is checked where it crosses each row or column of
+    centres, with the height between the two cells there; NoData does not block."""
+    hidden = np.zeros(z.shape, bool)
+    known = ~np.isnan(z)
+    if altitude >= 90 or not known.any():
+        return hidden
+    east, south = math.sin(math.radians(azimuth)) / cx, -math.cos(math.radians(azimuth)) / cy
+    most = max(abs(east), abs(south))
+    climb, tall = math.tan(math.radians(altitude)) / most, (z[known].max() - z[known].min()) * zf
+    h = np.where(known, z, -np.inf) * zf
+    byrow = abs(south) >= abs(east)
+    if not byrow:
+        h, hidden = h.T, hidden.T
+    step, side = (int(np.sign(south)), east / most) if byrow else (int(np.sign(east)), south / most)
+    rows, cols = h.shape
+    for k in range(1, rows):
+        if climb > 0 and k * climb > tall:
+            break
+        there = h[k:] if step > 0 else h[:-k]
+        at = k * side
+        c, part = math.floor(at), at - math.floor(at)
+        part, c = (0.0, c + 1) if part > 1 - 1e-9 else (0.0 if part < 1e-9 else part, c)
+        a, b = max(0, -c), min(cols, cols - c - (part > 0))
+        if a >= b:
+            break
+        up = there[:, a + c:b + c]
+        if part:
+            with np.errstate(invalid="ignore"):
+                up = up * (1 - part) + there[:, a + c + 1:b + c + 1] * part
+        here = slice(0, rows - k) if step > 0 else slice(k, rows)
+        hidden[here, a:b] |= up > h[here, a:b] + k * climb + 1e-9 * abs(tall)
+    return (hidden if byrow else hidden.T) & known
+
+
 def curvature(z, cx, cy, kind="STANDARD", zf=1.0):
     """How the ground bends, times 100, by the surface of Zevenbergen and Thorne through a cell and its neighbours.
 
@@ -132,7 +167,62 @@ def convolve(z, kernel):
     return np.where(np.isnan(z), np.nan, out)
 
 
-def focal(z, foot, at, stat, keep_nodata=False, percentile=90):
+# What of whole numbers is whole again.
+STAYS_WHOLE = ("MAXIMUM", "MINIMUM", "RANGE", "SUM", "VARIETY", "MAJORITY", "MINORITY")
+STATISTICS = STAYS_WHOLE + ("MEAN", "MEDIAN", "PERCENTILE", "STD")
+ORDERED = ("MEDIAN", "VARIETY", "PERCENTILE", "MAJORITY", "MINORITY")
+
+
+def ordered(s, n, stat, percentile=90, whole=False):
+    """A statistic of values sorted along the last axis, NaN last, `n` of them known. A percentile is the nearest value for whole numbers, else between two."""
+    k = s.shape[-1]
+    pick = lambda i: np.take_along_axis(s, np.clip(i, 0, k - 1).astype(np.int64)[..., None], -1)[..., 0]
+    if stat == "MEDIAN":
+        return (pick(n // 2) + pick((n - 1) // 2)) / 2
+    if stat == "PERCENTILE":
+        at = np.maximum(n - 1, 0) * percentile / 100
+        if whole:
+            return pick(np.floor(at + 0.5))
+        low = np.floor(at + 1e-9)
+        return pick(low) + (pick(np.minimum(low + 1, np.maximum(n - 1, 0))) - pick(low)) * np.clip(at - low, 0, 1)
+    with np.errstate(invalid="ignore"):
+        if stat == "VARIETY":
+            return np.sum(s[..., 1:] > s[..., :-1], -1) + 1.0
+        # Along the sorted values, how long each run of equals is. The first of the longest or shortest is the lowest value.
+        out, best, run = np.full(n.shape, np.nan), np.zeros(n.shape, int) if stat == "MAJORITY" else np.full(n.shape, k + 1), np.zeros(n.shape, int)
+        for j in range(k):
+            run += 1
+            ends = ~np.isnan(s[..., j]) & ((s[..., j] != s[..., j + 1]) if j + 1 < k else True)
+            better = ends & (run > best if stat == "MAJORITY" else run < best)
+            out[better], best[better] = s[..., j][better], run[better]
+            run[ends] = 0
+    return out
+
+
+def together(v, stat, skip_nodata=True, percentile=90, whole=False):
+    """A statistic along the last axis, NaN where nothing is known, or with skip_nodata off where anything is not."""
+    s = np.sort(v, -1)
+    n = np.sum(~np.isnan(s), -1)
+    known = ~np.isnan(s)
+    x = np.where(known, s, 0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        if stat in ORDERED:
+            out = ordered(s, n, stat, percentile, whole)
+        elif stat in ("MINIMUM", "MAXIMUM", "RANGE"):
+            low, high = s[..., 0], np.take_along_axis(s, np.maximum(n - 1, 0)[..., None], -1)[..., 0]
+            out = low if stat == "MINIMUM" else high if stat == "MAXIMUM" else high - low
+        elif stat == "SUM":
+            out = x.sum(-1)
+        elif stat == "MEAN":
+            out = x.sum(-1) / n
+        elif stat == "STD":
+            out = np.sqrt((np.where(known, s - (x.sum(-1) / n)[..., None], 0) ** 2).sum(-1) / n)
+        else:
+            raise ValueError(stat)
+    return np.where(n < (1 if skip_nodata else v.shape[-1]), np.nan, out)
+
+
+def focal(z, foot, at, stat, keep_nodata=False, percentile=90, whole=False):
     """A statistic of the cells under `foot` (a mask whose processing cell is `at`), ignoring NoData unless keep_nodata."""
     rows, cols = z.shape
     fr, fc = foot.shape
@@ -140,22 +230,19 @@ def focal(z, foot, at, stat, keep_nodata=False, percentile=90):
     out = np.full(z.shape, np.nan)
     places = np.argwhere(foot)
     k = len(places)
-    for a, b in blocks(rows, max(1, int(3e7 / (cols * k)) if stat in ("MEDIAN", "VARIETY", "PERCENTILE", "MAJORITY", "MINORITY") else 256)):
+    for a, b in blocks(rows, max(1, int(3e7 / (cols * k)) if stat in ORDERED else 256)):
         w = np.full((b - a + fr - 1, cols + fc - 1), np.nan)
         lo, hi = max(a - up, 0), min(b + fr - 1 - up, rows)
         w[lo - a + up:hi - a + up, left:left + cols] = z[lo:hi]
         views = [w[r:r + b - a, c:c + cols] for r, c in places]
-        if stat in ("MEDIAN", "VARIETY", "PERCENTILE", "MAJORITY", "MINORITY"):
+        if stat in ORDERED:
             s = np.sort(np.stack(views, -1), -1)  # NaN last
             n = np.sum(~np.isnan(s), -1)
-            if stat == "MEDIAN":
-                top = np.take_along_axis(s, np.maximum(n // 2, 0)[..., None].clip(0, k - 1), -1)[..., 0]
-                low = np.take_along_axis(s, np.maximum((n - 1) // 2, 0)[..., None], -1)[..., 0]
-                got = (top + low) / 2
-            elif stat == "VARIETY":
-                got = np.sum(s[..., 1:] > s[..., :-1], -1) + 1.0
-            else:
-                raise ValueError(stat)
+            got = ordered(s, n, stat, percentile, whole)
+            if stat in ("MAJORITY", "MINORITY"):  # of equals, the value of the cell itself stays
+                own, x = z[a:b], got
+                many = lambda v: np.sum(s == v[..., None], -1)
+                got = np.where(~np.isnan(own) & (many(own) > 0) & (many(own) == many(x)), own, x)
         else:
             n = np.zeros((b - a, cols), np.int32)
             total = np.zeros((b - a, cols))
@@ -178,6 +265,31 @@ def focal(z, foot, at, stat, keep_nodata=False, percentile=90):
         got = np.where(n > 0, got, np.nan)
         out[a:b] = np.where(n == k, got, np.nan) if keep_nodata else got
     return out
+
+
+def weighted(z, kernel, at, stat, keep_nodata=False):
+    """The weighted mean, standard deviation or sum of the cells under a kernel, as Esri's reference writes them out. Cells of weight 0 don't count."""
+    rows, cols = z.shape
+    fr, fc = kernel.shape
+    up, left = at
+    w = np.full((rows + fr - 1, cols + fc - 1), np.nan)
+    w[up:up + rows, left:left + cols] = z
+    places = np.argwhere(kernel)
+    views = [(kernel[r, c], w[r:r + rows, c:c + cols]) for r, c in places]
+    n, total, share = np.zeros(z.shape, np.int32), np.zeros(z.shape), np.zeros(z.shape)
+    for k, v in views:
+        known = ~np.isnan(v)
+        n += known
+        total += np.where(known, k * v, 0)
+        share += np.where(known, k, 0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        got = total if stat == "SUM" else total / share
+        if stat == "STD":
+            square = np.zeros(z.shape)
+            for k, v in views:
+                square += np.where(np.isnan(v), 0, k * (v - got) ** 2)
+            got = np.sqrt(square / share)
+    return np.where(n == len(views) if keep_nodata else n > 0, got, np.nan)
 
 
 # --- water
@@ -494,7 +606,7 @@ def polygons(codes, x0, top, cx, cy):
     """Outlines of the areas of equal code (joined by sides, not by corners). Codes under 0 are NoData. Gives (codes, polygons)."""
     import shapely
     rows, cols = codes.shape
-    area_of = _regions(codes)
+    area_of = regions(codes)
     p = np.full((rows + 2, cols + 2), -1, np.intp)
     p[1:-1, 1:-1] = np.where(codes < 0, -1, area_of)
     wide = cols + 2
@@ -563,8 +675,127 @@ def polygons(codes, x0, top, cx, cy):
     return value[outs][back], list(made[back])
 
 
-def _regions(codes):
-    """A number for each area of equal code joined by its sides."""
+def boundary_clean(rank, twice=True):
+    """Classes by rank (0: none, the highest wins) with smoother edges: each spreads by a cell and draws back, and with `twice` the lowest do so after it.
+
+    What draws back keeps its class where some neighbour still has it. The second time, only cells amid one class take it.
+    """
+    around = [(a, b) for a in (-1, 0, 1) for b in (-1, 0, 1) if a or b]
+    rows, cols = rank.shape
+
+    def beside(a, edge):
+        p = np.pad(a, 1, constant_values=edge)
+        return [p[1 + r:1 + r + rows, 1 + c:1 + c + cols] for r, c in around]
+    spread, kept = rank.copy(), np.zeros(rank.shape, bool)
+    for b in beside(rank, -1):
+        spread = np.maximum(spread, b)
+    for b in beside(spread, -1):
+        kept |= b == rank
+    out = np.where(kept, rank, spread)
+    if not twice:
+        return out
+    top = out.max() + 1
+    spread, amid = out.copy(), np.ones(rank.shape, bool)
+    for b in beside(out, top):
+        spread = np.minimum(spread, b)
+    for b in beside(spread, top):
+        amid &= (b == spread) | (b == top)
+    return np.where(amid, spread, out)
+
+
+def majority(v, corners=False, half=False):
+    """The value that enough of the cells around share, side by side, in place of a cell's own. Without one a cell stays as it is.
+
+    Of four neighbours that is 3 (2 for half), of eight 5 (4). At an edge it is 2 of four and 3 of eight, and in a corner all.
+    """
+    rows, cols = v.shape
+    ring = [(-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1)][::1 if corners else 2]
+    p = np.pad(v, 1, constant_values=np.nan)
+    around = [p[1 + r:1 + r + rows, 1 + c:1 + c + cols] for r, c in ring]
+    n = len(ring)
+    beside = np.zeros((rows, cols), int)
+    for at in (np.s_[0], np.s_[-1], np.s_[:, 0], np.s_[:, -1]):
+        beside[at] += 1
+    inner = (4 if half else 5) if corners else (2 if half else 3)
+    need = np.where(beside == 0, inner, 3 if corners else 2)
+    out, keeps = np.full(v.shape, np.inf), np.isnan(v)
+    for start in range(n):
+        first, run = around[start], np.ones(v.shape, bool) & ~np.isnan(around[start])
+        for k in range(1, max(need.max(), inner) + 1):
+            if k > 1:
+                run = run & (around[(start + k - 1) % n] == first)
+            won = run & (need == k)
+            if corners:
+                # Along an edge one of them has to lie on it as well.
+                on = np.zeros(v.shape, bool)
+                for j in range(k):
+                    r, c = ring[(start + j) % n]
+                    if not r:
+                        on[[0, -1]] = True
+                    if not c:
+                        on[:, [0, -1]] = True
+                won &= (beside != 1) | on
+            keeps |= won & (first == v)
+            out = np.where(won, np.minimum(out, first), out)
+    return np.where(keeps | np.isinf(out), v, out)
+
+
+def _most(count, value):
+    """Of layers of counts, one for each value from the smallest up, the value with the most: the smallest of equals."""
+    return np.asarray(value, float)[np.argmax(count, 0)]
+
+
+def _around(on):
+    """How many of the eight cells around are on."""
+    from scipy.ndimage import convolve as sums
+    return sums(on.astype(np.int16), np.array([[1, 1, 1], [1, 0, 1], [1, 1, 1]], np.int16), mode="constant")
+
+
+def _taken(cells, values, held, reach):
+    """What `cells` become by the nearest of `values` within `reach`: of equals the one with the most cells, then the smallest."""
+    out, far, size = held.copy(), np.full(held.shape, reach + 1e-6), np.zeros(held.shape)
+    for value in values:
+        on = np.isnan(held) if np.isnan(value) else held == value
+        d, much = distance(on, 1, 1), on.sum()
+        better = cells & ((d < far - 1e-9) | ((np.abs(d - far) <= 1e-9) & (much > size)))
+        out[better], far[better], size[better] = value, d[better], much
+    return out
+
+
+def expand(v, zones, n, straight=False):
+    """The zones of these values grown by n cells: a cell at a time to all eight sides, or by straight-line distance."""
+    zones = np.unique(zones)
+    if straight:
+        return _taken(~np.isin(v, zones), zones, v, n)
+    for _ in range(n):
+        around = np.array([_around(v == z) for z in zones])
+        v = np.where(~np.isin(v, zones) & around.any(0), _most(around, zones), v)
+    return v
+
+
+def shrink(v, zones, n, straight=False):
+    """The zones of these values drawn back by n cells, where they meet others that are not among them. NoData counts as another."""
+    for _ in range(1 if straight else n):
+        own = np.isin(v, zones)
+        others = [z for z in np.unique(v) if not np.isin(z, zones)]
+        if straight:
+            return _taken(own, others, v, n)
+        edge = own & (_around(~own) > 0)
+        at = np.nonzero(edge)
+        if not len(at[0]):
+            break
+        most, new = np.zeros(len(at[0]), int), v[at]
+        for z in others:
+            much = _around(np.isnan(v) if np.isnan(z) else v == z)[at]
+            new = np.where(much > most, z, new)
+            most = np.maximum(most, much)
+        v = v.copy()
+        v[at] = new
+    return v
+
+
+def regions(codes, corners=False):
+    """A number for each area of equal code joined by its sides, or by its corners as well."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     rows, cols = codes.shape
@@ -572,7 +803,13 @@ def _regions(codes):
     start[:, 1:] = codes[:, 1:] != codes[:, :-1]
     run = np.cumsum(start.ravel()).reshape(codes.shape) - 1
     same = codes[1:] == codes[:-1]
-    a, b = run[:-1][same], run[1:][same]
+    a, b = [run[:-1][same]], [run[1:][same]]
+    if corners:
+        for up, down in ((np.s_[:-1, :-1], np.s_[1:, 1:]), (np.s_[:-1, 1:], np.s_[1:, :-1])):
+            same = codes[up] == codes[down]
+            a.append(run[up][same])
+            b.append(run[down][same])
+    a, b = np.concatenate(a), np.concatenate(b)
     n = int(run[-1, -1]) + 1
     _, label = connected_components(coo_matrix((np.ones(len(a), np.int8), (a, b)), shape=(n, n)), directed=False)
     return label[run]
@@ -646,8 +883,47 @@ def distance(source, cx, cy):
     return distance_transform_edt(~source, sampling=(cy, cx))
 
 
-def accumulate(source, cost, cx, cy):
-    """Least accumulated cost over an even surface, and the compass bearing back (0 at a source).
+def nearest(source, cx, cy):
+    """The same with the row and the column of that source cell."""
+    from scipy.ndimage import distance_transform_edt
+    far, (row, col) = distance_transform_edt(~source, sampling=(cy, cx), return_indices=True)
+    return far, row, col
+
+
+def bearing(row, col, cx, cy):
+    """The compass bearing from each cell to one at a row and a column of its own: 90 is east, 360 north, and 0 the cell itself."""
+    r, c = np.indices(row.shape)
+    east, north = (col - c) * cx, (r - row) * cy
+    way = np.degrees(np.arctan2(east, north)) % 360
+    return np.where((east == 0) & (north == 0), 0.0, np.where(way == 0, 360.0, way))
+
+
+def cost_steps(source, cost, cx, cy, most=math.inf):
+    """Least cost from cell to neighbouring cell, a step costing its length times the mean of its two cells, as the older cost tools have it.
+
+    Gives the cost, the source cell each cell belongs to and the next cell on the way there, as flat indices (-1: none).
+    """
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
+    known = ~np.isnan(cost)
+    at = np.arange(cost.size).reshape(cost.shape)
+    i, j, w = [], [], []
+    rows, cols = cost.shape
+    for dr, dc in STEPS[:4]:
+        a = np.s_[:rows - dr, max(0, -dc):cols - max(0, dc)]
+        b = np.s_[dr:, max(0, dc):cols - max(0, -dc)]
+        both = known[a] & known[b]
+        i.append(at[a][both])
+        j.append(at[b][both])
+        w.append((cost[a][both] + cost[b][both]) / 2 * math.hypot(dr * cy, dc * cx))
+    graph = coo_matrix((np.concatenate(w), (np.concatenate(i), np.concatenate(j))), shape=(cost.size,) * 2).tocsr()
+    far, before, root = dijkstra(graph, directed=False, indices=np.flatnonzero(source & known), min_only=True, return_predecessors=True, limit=most)
+    far[np.isinf(far)] = np.nan
+    return tuple(np.where(v < 0, -1, v).reshape(cost.shape) if v is not far else v.reshape(cost.shape) for v in (far, root, before))
+
+
+def accumulate(source, cost, cx, cy, roots=False):
+    """Least accumulated cost over an even surface, and the compass bearing back (0 at a source); with `roots`, the source cell each belongs to as well.
 
     Esri's published scheme: a cell takes the least of eight straight steps (neighbour + distance x its own cost) and four
     planes through two side neighbours whose steepness is its cost; repeated for cells beside a change until nothing moves.
@@ -659,6 +935,7 @@ def accumulate(source, cost, cx, cy):
     known = ~np.isnan(s)
     far = np.full(s.size, np.inf)
     back = np.zeros(s.size, np.float32)
+    next_ = np.arange(s.size) if roots else None
     src = np.zeros((rows + 2, w), bool)
     src[1:-1, 1:-1] = source
     src = src.ravel() & known
@@ -687,12 +964,15 @@ def accumulate(source, cost, cx, cy):
         waiting = beside(front)
         S = s[waiting]
         best, way = far[waiting].copy(), back[waiting].copy()
+        to = next_[waiting] if roots else None
         z = [far[waiting + o] for o in offs]
         for k in range(8):
             got = z[k] + step[k] * S
             less = got < best
             best[less] = got[less]
             way[less] = bearing[k]
+            if roots:
+                to[less] = waiting[less] + offs[k]
         for ew in (0, 4):
             for ns in (2, 6):
                 a, b = z[ew], z[ns]
@@ -709,10 +989,14 @@ def accumulate(source, cost, cx, cy):
                     east = (u - a)[less] / cx * (1 if ew == 0 else -1)
                     south = (u - b)[less] / cy * (1 if ns == 2 else -1)
                     way[less] = np.degrees(np.arctan2(east, -south)) % 360
+                    if roots:  # the way back passes between the two side neighbours, closer to one
+                        to[less] = waiting[less] + np.where(np.abs(east) >= np.abs(south), offs[ew], offs[ns])
         better = best < far[waiting] * (1 - 1e-12) - 1e-12
         better |= np.isinf(far[waiting]) & np.isfinite(best)
         moved = waiting[better]
         far[moved], back[moved] = best[better], way[better]
+        if roots:
+            next_[moved] = to[better]
         moved = moved[~queued[moved]]
         queued[moved] = True
         queue = np.concatenate([queue, moved])
@@ -720,7 +1004,13 @@ def accumulate(source, cost, cx, cy):
     pick = lambda a: a.reshape(rows + 2, w)[1:-1, 1:-1]
     f = pick(far)
     gone = np.isinf(f)
-    return np.where(gone, np.nan, f), np.where(gone, np.nan, pick(back))
+    far, back = np.where(gone, np.nan, f), np.where(gone, np.nan, pick(back))
+    if not roots:
+        return far, back
+    while (next_[next_] != next_).any():
+        next_ = next_[next_]
+    r, c = np.divmod(pick(next_), w)
+    return far, back, np.where(gone, -1, (r - 1) * cols + c - 1)
 
 
 def trace_back(back, far, source, row, col, cx, cy):
@@ -830,8 +1120,9 @@ def sight(z, cx, cy, ox, oy, oz, target=0.0, radius=(0.0, math.inf), flat_radius
 # --- density
 
 
-def line_density(lines, weights, x0, top, cx, cy, rows, cols, radius):
-    """Length of the lines within a circle round each cell centre, times their weight, over the circle's area (map units)."""
+def line_density(lines, weights, x0, top, cx, cy, rows, cols, radius, kernel=False):
+    """Length of the lines within a circle round each cell centre, times their weight, over the circle's area (map units). With
+    `kernel` each bit of a line counts by its distance, as a point does in Silverman's quartic kernel."""
     import shapely
     parts, own = shapely.get_parts(lines, return_index=True)
     xy, who = shapely.get_coordinates(parts, return_index=True)
@@ -860,7 +1151,10 @@ def line_density(lines, weights, x0, top, cx, cy, rows, cols, radius):
             t = (px * dx + py * dy) / L
             off = np.abs(px * dy - py * dx) / L
         half = np.sqrt(np.maximum(radius ** 2 - off ** 2, 0))
-        got = np.where(off < radius, np.clip(t + half, 0, L) - np.clip(t - half, 0, L), 0)
+        ends_at = np.clip(t - half, 0, L) - t, np.clip(t + half, 0, L) - t
+        if kernel:  # the integral of 3 (h² - s²)² / r⁴ along the line, s from the foot of the cell centre
+            ends_at = [3 * (half ** 4 * s - 2 * half ** 2 * s ** 3 / 3 + s ** 5 / 5) / radius ** 4 for s in ends_at]
+        got = np.where(off < radius, ends_at[1] - ends_at[0], 0)
         cell = r * cols + c
         good = got > 0
         np.add.at(total, cell[good], got[good] * k[i[good]])

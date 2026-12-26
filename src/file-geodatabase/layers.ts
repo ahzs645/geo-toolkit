@@ -6,6 +6,7 @@ import type { Feature, FeatureCollection, Position } from 'geojson'
 import { writeGeoTiff } from '../grids/writeGeoTiff.js'
 import type { DetectedDataset, LayerInfo, ReadOptions } from '../vector-files.js'
 import { unzipEntry, zipEntries } from '../zip-entries.js'
+import type { AnnotationElement } from './annotation.js'
 import { nameOf, type Project, projectBox, projection, touches } from './project.js'
 import { blobSource, type ByteSource, type FieldType, FileGeodatabase, type GeodatabaseRaster, type RasterRead, type ReadRasterOptions, UnsupportedGeodatabase } from './index.js' // prettier-ignore
 
@@ -54,30 +55,57 @@ export function listGeodatabase(dataset: DetectedDataset): Promise<LayerInfo[] |
     const names = await source.layerNames()
     // An empty list is more likely something this reader missed than an empty geodatabase.
     if (!names.length) return (await source.rasterNames()).length ? [] : null
+    const domains = await source.domains()
+    const unread = await unreadIn(source, names)
+    if (unread.length === names.length) throw new UnsupportedGeodatabase(unread[0].why)
     return Promise.all(
-      names.map(async (name) => {
-        const layer = await source.layer(name)
-        return {
-          name,
-          featureCount: layer.featureCount,
-          geometryType: layer.geometry && SHAPES[layer.geometry],
-          fields: layer.fields.map(({ name, alias, type, length, domain }) => ({
+      names
+        .filter((name) => !unread.some((layer) => layer.name === name))
+        .map(async (name) => {
+          const layer = await source.layer(name)
+          const { alias, subtypes, tracking, rules, annotation } = layer
+          return {
             name,
-            type: TYPES[type] ?? 'String',
-            stored: type,
-            ...(alias !== name && { alias }),
-            ...(length && { length }),
-            ...(domain && { domain }),
-          })),
-          crs: layer.geometry && nameOf(layer.wkid, layer.wkt),
-          epsg: layer.wkid,
-          wkt: layer.wkt,
-          ...(layer.extent && { extent: layer.extent }),
-        }
-      }),
+            ...(alias && { alias }),
+            featureCount: layer.featureCount,
+            geometryType: layer.geometry && SHAPES[layer.geometry],
+            ...(layer.hasZ && { hasZ: true }),
+            fields: layer.fields.map(({ alias, type, ...field }) => ({
+              ...field,
+              type: TYPES[type] ?? 'String',
+              stored: type,
+              ...(alias !== field.name && { alias }),
+            })),
+            crs: layer.geometry && nameOf(layer.wkid, layer.wkt),
+            epsg: layer.wkid,
+            wkt: layer.wkt,
+            ...(layer.extent && { extent: layer.extent }),
+            ...(subtypes && { subtypes }),
+            ...(tracking && { tracking }),
+            ...(rules && { rules }),
+            ...(annotation && { annotation }),
+            ...(domains.length && { domains }),
+          }
+        }),
     )
   })
 }
+
+/** Layers that neither this reader nor GDAL can open, such as compressed ones, beside others that can be. */
+export type UnreadLayer = { name: string; why: string }
+async function unreadIn(source: FileGeodatabase, names: string[]): Promise<UnreadLayer[]> {
+  const found: UnreadLayer[] = []
+  for (const name of names)
+    await source.layer(name).catch((error: unknown) => {
+      if (error instanceof UnsupportedGeodatabase) found.push({ name, why: error.message })
+    })
+  return found
+}
+export const unreadLayers = async (dataset: DetectedDataset): Promise<UnreadLayer[]> =>
+  (await orGdal(async () => {
+    const source = await geodatabase(dataset)
+    return unreadIn(source, await source.layerNames())
+  })) ?? []
 
 export const listGeodatabaseRasters = (dataset: DetectedDataset): Promise<string[] | null> =>
   orGdal(async () => (await geodatabase(dataset)).rasterNames())
@@ -117,6 +145,7 @@ function place(coordinates: unknown[], project: Project | null, unit: number) {
   const [x, y] = project ? project(at[0], at[1]) : at
   at[0] = Math.round(x * unit) / unit
   at[1] = Math.round(y * unit) / unit
+  if (at.length > 2) at[2] = Math.round(at[2] * unit) / unit
 }
 
 /** Every vertex, in order. */
@@ -153,15 +182,27 @@ export function readGeodatabase(
     const wanted = new Set(options.fields.map((f) => f.toLowerCase()))
     const read = await source.read(name, {
       ...(wanted.size && { fields: layer.fields.map((f) => f.name).filter((f) => wanted.has(f.toLowerCase())) }),
+      ...(options.heights && { heights: true }),
+      ...(layer.annotation && { annotation: true }),
       ...(options.boxes && back && { boxes: options.boxes.map((box) => projectBox(box, back)) }),
     })
     if (read.unreadable.length) return null
     const project = from === target ? null : there || null
+    const elements = new Map<Feature, AnnotationElement>()
+    for (const feature of layer.annotation ? read.features : []) {
+      const element = feature.properties?.Element
+      if (typeof element === 'string' && element.includes('"path"')) elements.set(feature, JSON.parse(element))
+    }
     if (layer.geometry && !there) {
       const all: Position[] = []
       for (const { geometry } of read.features)
         if (geometry) vertices((geometry as GeoJSON.MultiPolygon).coordinates, all)
+      for (const { path } of elements.values()) vertices(path!, all)
       if (!(await shift!({ wkid: from ?? null, wkt: options.assumeEpsg ? null : layer.wkt }, all))) return null
+    }
+    for (const [feature, element] of elements) {
+      place(element.path!, project, 10 ** precision)
+      feature.properties!.Element = JSON.stringify(element)
     }
     const features: Feature[] = []
     for (const feature of read.features) {

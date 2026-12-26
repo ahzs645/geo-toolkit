@@ -3,6 +3,9 @@ import { loadPyodide } from 'pyodide'
 import { describe, expect, it } from 'vitest'
 import python from '../python-files.mjs'
 import { supportedBy } from '../supported.js'
+import type { Geometry } from 'geojson'
+import { mapPositions } from '../../editing/shapes.js'
+import { topologyRules } from '../../editing/topology-rules.js'
 import { packJob, unpackOutcome } from '../shapes.js'
 import { installTools, shapesOf, type ToolPyodide } from '../worker.js'
 import type { Job, JobLayer } from '../engine.js'
@@ -11,6 +14,7 @@ import {
   calculatorParts,
   fieldMapFor,
   fieldMapText,
+  filesOf,
   layersIn,
   rastersIn,
   readTopoInputs,
@@ -42,7 +46,7 @@ function taken(call: string) {
 
 describe('systemTools', () => {
   const supported = supportedBy(python)
-  it.each(systemTools.map((tool) => [tool.call, tool] as const))(
+  it.each(systemTools.filter((tool) => !tool.host).map((tool) => [tool.call, tool] as const))(
     '%s is declared as the stand-in runs it',
     (call, tool) => {
       expect(supported.tools).toContain(call.toLowerCase())
@@ -63,6 +67,23 @@ describe('systemTools', () => {
       }
     },
   )
+  it('leaves topologies and attribute rules to the host, and has every rule that can be checked', () => {
+    const host = systemTools.filter((tool) => tool.host)
+    expect(host.map((tool) => tool.title)).toEqual([
+      'Add Feature Class To Topology',
+      'Add Rule To Topology',
+      'Create Topology',
+      'Evaluate Rules',
+      'Validate Topology',
+    ])
+    expect(host.filter((tool) => supported.tools.has(tool.call.toLowerCase()))).toEqual([])
+    const [, add] = host
+    const [, type, , , other] = add.params
+    expect(type.choices!.map((c) => c.value)).toEqual(Object.values(topologyRules).map((rule) => rule.label))
+    // Only a rule of two feature classes asks for the second.
+    expect(applies(other, { rule_type: 'Must Not Overlap (Area)' })).toBe(false)
+    expect(applies(other, { rule_type: 'Must Be Properly Inside (Point-Area)' })).toBe(true)
+  })
   it('writes Python that ArcGIS runs as well', () => {
     const select = systemTool('Analysis.Select')!
     expect(
@@ -106,6 +127,12 @@ describe('systemTools', () => {
     expect(toolPython(systemTool('sa.ZonalStatisticsAsTable')!, { out_table: 'sums' })).toMatch(
       /^arcpy\.sa\.ZonalStatisticsAsTable\(/,
     )
+  })
+  it('names the files a tool reads', () => {
+    const classify = systemTool('sa.ClassifyRaster')!
+    expect(filesOf(classify, { in_raster: 'photo', in_classifier_definition: 'land.ecd' })).toEqual(['land.ecd'])
+    expect(filesOf(classify, {})).toEqual([])
+    expect(filesOf(systemTool('sa.IsoCluster')!, { out_signature_file: 'new.gsg' })).toEqual([])
   })
   it('finds the rasters of an expression', () => {
     expect(rastersIn(`Con("slope" <= 10, "my dem", "slope") + Con("dem", 1, 0, 'VALUE > 5')`)).toEqual([
@@ -155,6 +182,19 @@ describe('systemTools', () => {
     const of = (call: string) => systemTool(call)!.params[0]
     expect(layersIn(of('sa.WeightedOverlay'), text)).toEqual(['my slope', 'land'])
     expect(layersIn(of('sa.TopoToRaster'), inputs)).toEqual(['spot heights', 'rivers'])
+  })
+  it('declares each tool once', () => {
+    expect(new Set(systemTools.map((tool) => tool.call.toLowerCase())).size).toBe(systemTools.length)
+    expect(new Set(systemTools.map((tool) => tool.title)).size).toBe(systemTools.length)
+  })
+  it('says which runs need SciPy, though they read no raster', () => {
+    const needs = (call: string) => !!toolJob(systemTool(call)!, {}).grids
+    expect(['stats.DensityBasedClustering', 'sa.KernelDensity', 'conversion.PolygonToRaster'].map(needs)).toEqual([
+      true,
+      true,
+      true,
+    ])
+    expect(needs('analysis.Buffer')).toBe(false)
   })
   it('leaves out what does not count', () => {
     const near = systemTool('analysis.SpatialJoin')!
@@ -287,6 +327,23 @@ const points = layer('Points', 'Point', [
   { type: 'Point', coordinates: [x + 160, y + 60] },
 ])
 const rows = layer('Rows', undefined, [null, null])
+const withFields = (of: ReturnType<typeof layer>, name: string, values: (i: number) => Record<string, unknown>) => ({
+  ...of,
+  name,
+  fields: Object.entries(values(0)).map(([name, v]) => ({ name, type: typeof v === 'number' ? 'Long' : 'Text' })),
+  features: of.features.map((f, i) => ({ ...f, properties: values(i) })),
+})
+/** The same layer on a slope: each corner as high as it lies east. */
+const raised = (of: JobLayer): JobLayer => ({
+  ...of,
+  hasZ: true,
+  features: of.features.map((f) => ({
+    ...f,
+    geometry: f.geometry && mapPositions(f.geometry as Geometry, ([px, py]) => [px, py, (px - x) / 10] as never),
+  })),
+})
+const known = withFields(areas, 'Known', (i) => ({ Classname: 'AB'[i], Classvalue: 10 * (i + 1) }))
+const checked = withFields(points, 'Checked', (i) => ({ Classified: i + 1, GrndTruth: 1 }))
 /** The properties of a shape that the tool takes from points or lines only. */
 const layersFor = (tool: SystemTool, choice = '') =>
   /Near/.test(tool.call) && choice === 'GEODESIC'
@@ -295,11 +352,35 @@ const layersFor = (tool: SystemTool, choice = '') =>
       ? 'Lines'
       : ofShape(tool, choice)
 const ofShape = (tool: SystemTool, choice: string) =>
-  /^LINE|^LENGTH/.test(choice) && tool.call.endsWith('Attributes')
+  (/^LINE|^LENGTH/.test(choice) && tool.call.endsWith('Attributes')) ||
+  /^(PER_ENCLOSED_LINE|DANGLE)$/.test(choice) ||
+  tool.params.find((p) => p.type === 'Feature Layer')?.geometry?.[0] === 'Polyline'
     ? 'Lines'
     : /^POINT_[XY]$/.test(choice)
       ? 'Points'
       : 'Areas'
+/** What a tool needs beside what it asks for. */
+const train = { in_training_features: 'Known', out_classifier_definition: 'made.ecd' }
+const wanted: Record<string, ToolValues> = {
+  'sa.TrainMaximumLikelihoodClassifier': train,
+  'sa.TrainRandomTreesClassifier': train,
+  'sa.TrainSupportVectorMachineClassifier': train,
+  'sa.TrainKNearestNeighborClassifier': train,
+  'sa.TrainIsoClusterClassifier': { ...train, skip_factor: '1' },
+  'sa.ClassifyRaster': { in_classifier_definition: 'made.ecd' },
+  'sa.CreateAccuracyAssessmentPoints': { in_class_data: 'Known' },
+  'sa.UpdateAccuracyAssessmentPoints': { in_class_data: 'Known', in_points: 'Checked' },
+  'sa.ComputeConfusionMatrix': { in_accuracy_assessment_points: 'Checked' },
+  'sa.IsoCluster': { out_signature_file: 'made.gsg', sample_interval: '1' },
+  'sa.IsoClusterUnsupervisedClassification': { Sample_interval: '1' },
+  'sa.CreateSignatures': { in_samples: 'Classes', out_signature_file: 'made.gsg' },
+  'sa.MLClassify': { in_signature_file: 'made.gsg' },
+  'management.CreateRandomPoints': { constraining_feature_class: 'Zones' },
+  'management.TransposeFields': { in_value_field_name: 'VALUE' },
+  'management.CreateFishnet': { template: 'Zones', cell_width: '10', cell_height: '10' },
+  'management.ConvertTimeField': { input_time_format: 'yyyy', output_time_format: 'yyyy' },
+  'management.ReclassifyField': { field: 'VOL', interval: '2', reclass_table: [['100', '1']] },
+}
 function filled(tool: SystemTool, first: string): ToolValues {
   const values = toolDefaults(tool)
   for (const p of tool.params)
@@ -315,15 +396,29 @@ function filled(tool: SystemTool, first: string): ToolValues {
         : [name]
       : name
   })
+  for (const [name, value] of Object.entries(wanted[tool.call] ?? {})) values[name] = value
   for (const p of tool.params) {
     if (p.name === 'in_template_dataset') values[p.name] = 'Zones'
     if (p.name in values || (p.optional && p.type !== 'Value Table')) continue
     const field = p.numbers || p.type === 'Calculator Expression' ? 'VOL' : 'KIND'
     if (p.output) values[p.name] = 'made'
     else if (p.columns)
-      values[p.name] = [p.columns.map((c) => (c.type === 'Field' ? (c.open ? 'NEW' : 'VOL') : c.choices![0].value))]
+      values[p.name] = [
+        p.columns.map((c) =>
+          c.type === 'Raster'
+            ? 'Classes'
+            : c.type === 'Text'
+              ? ''
+              : c.type === 'Field'
+                ? c.open
+                  ? 'NEW'
+                  : 'VOL'
+                : c.choices![0].value,
+        ),
+      ]
     else if (p.type === 'Field') values[p.name] = p.multiple ? [field] : field
     else if (p.type === 'Linear Unit') values[p.name] = '20 Meters'
+    else if (p.type === 'Extent') values[p.name] = 'Zones'
     else if (p.type === 'Coordinate System') values[p.name] = '3005'
     else if (p.type === 'Workspace') values[p.name] = 'project.gdb'
     else if (p.type === 'Long') values[p.name] = '2'
@@ -386,9 +481,15 @@ it.skipIf(!online)(
 import base64
 from arcpy import raster
 base64.b64encode(raster.geotiff(raster.load("Classes", ([[1] * 20 + [2] * 20] * 30, ${x}, ${y}, 5), 3005))).decode()`) as string
-    for (const tool of systemTools) {
-      const onCells = tool.params.some((p) => /Raster/.test(p.type))
-      for (const [name, pick] of [['as it opens', {}] as [string, ToolValues], ...picks(tool)]) {
+    const trained: Record<string, string> = {}
+    const first = ['sa.TrainRandomTreesClassifier', 'sa.CreateSignatures']
+    for (const tool of [...first.map((call) => systemTool(call)!), ...systemTools.filter((one) => !one.host)]) {
+      const onCells = tool.params.some((p) => /Raster/.test(p.type + p.columns?.map((c) => c.type)))
+      const opens: [string, ToolValues][] = [
+        ['as it opens', {}],
+        ['with heights', {}],
+      ]
+      for (const [name, pick] of [...opens, ...picks(tool)]) {
         if (other(tool, name)) continue
         const values = {
           ...filled(tool, name.startsWith('unsplit') ? 'Lines' : layersFor(tool, name)),
@@ -397,9 +498,11 @@ base64.b64encode(raster.geotiff(raster.load("Classes", ([[1] * 20 + [2] * 20] * 
         }
         for (const key of Object.keys(values)) if (!tool.params.some((p) => p.name === key)) delete values[key]
         const job: Job = {
-          files: {},
+          files: Object.fromEntries(filesOf(tool, values).map((name) => [name, trained[name]])),
           epsg: 3005,
-          layers: [areas, zones, lines, paths, points, rows],
+          layers: [areas, zones, lines, paths, points, rows, known, checked].map((layer) =>
+            name === 'with heights' && layer !== rows ? raised(layer) : layer,
+          ),
           ...(onCells ? { rasters: [{ name: 'Classes', data }], grids: true } : {}),
           ...toolJob(tool, values),
         }
@@ -409,6 +512,7 @@ base64.b64encode(raster.geotiff(raster.load("Classes", ([[1] * 20 + [2] * 20] * 
           run.start(text, () => {}, [shapes.ends, shapes.bytes]),
           shapesOf(run),
         )
+        for (const file of outcome.files) trained[file.name] ??= atob(file.data)
         count++
         if (!outcome.ok) failed.push(`${tool.call} ${name}: ${outcome.messages.at(-1)?.[1].split('\n')[0]}`)
       }

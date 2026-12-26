@@ -59,6 +59,8 @@ class Env:
         known = {k.lower(): k for k in self.__dict__}.get(name.lower())
         if not known:
             raise Unsupported("the setting arcpy.env." + name)
+        if known == "cellSize" and isinstance(value, (int, float)):
+            value = "%.15g" % value  # reads back as text, which scripts for ArcGIS Pro put into their messages
         self.__dict__[known] = value
 
     def __getattr__(self, name):
@@ -72,6 +74,18 @@ class Env:
     def check(self):
         for name, fine in FIXED.items():
             value = self.__dict__[name]
+            if name == "XYTolerance" and value is not None and re.fullmatch(r"\s*\d*\.?\d+(e-?\d+)?\s*([a-z][a-z ]*)?", str(value), re.I):
+                # Nothing here snaps together, so it is said once. The overlays weigh it as their own cluster tolerance.
+                if float(re.match(r"[\s\d.]+(?:[eE]-?\d+)?", str(value))[0]):
+                    text = "arcpy.env.XYTolerance = %s was not applied: points and edges closer than that are not snapped together here." % value
+                    if (1, text) not in state.messages:
+                        state.say(1, text)
+                continue
+            if name in ("outputZFlag", "outputMFlag") and str(value).upper() == "ENABLED":
+                text = "arcpy.env.%s = %s was not applied: an output has %s here only where its input has." % (name, value, "heights" if name == "outputZFlag" else "measures")
+                if (1, text) not in state.messages:
+                    state.say(1, text)
+                continue
             if value is not None and str(value).upper() not in fine:
                 raise Unsupported("the setting arcpy.env.%s = %s" % (name, value))
 

@@ -71,21 +71,27 @@ def PolygonToRaster(in_features, value_field, out_rasterdataset, cell_assignment
 
 @tool("conversion.PolylineToRaster")
 def PolylineToRaster(in_features, value_field, out_rasterdataset, cell_assignment="MAXIMUM_LENGTH", priority_field="NONE", cellsize=None, build_rat="BUILD"):
-    if blank(priority_field) and str(priority_field).upper() != "NONE" or chosen(cell_assignment, "MAXIMUM_LENGTH") != "MAXIMUM_LENGTH":
-        cannot("PolylineToRaster with a priority field or combined lengths")
-    return _lines(in_features, value_field, out_rasterdataset, cellsize)
-
-
-def _lines(in_features, value_field, out_raster, cellsize):
+    how = chosen(cell_assignment, "MAXIMUM_LENGTH")
+    if how not in ("MAXIMUM_LENGTH", "MAXIMUM_COMBINED_LENGTH"):
+        raise ExecuteError("Unknown cell assignment type: %s" % cell_assignment)
     d, g, sr = features(in_features)
     f = plan(g, cellsize, sr)
     value, whole, names, field = valued(d, list(g), value_field)
-    out, best = np.full((f.rows, f.cols), np.nan), np.zeros((f.rows, f.cols))
+    rank = {} if blank(priority_field) is None or str(priority_field).upper() == "NONE" else valued(d, list(g), priority_field)[0]
+    # The highest priority above 0 counts first, then the length in the cell. Lines counted together share both.
+    lines = {}
     for i in sorted(value):
-        r, c, n = grids.lengths(g[i], f.x, f.top, f.cx, f.cy, f.rows, f.cols)
-        more = n > best[r, c] + 1e-9 * f.cx
-        best[r[more], c[more]], out[r[more], c[more]] = n[more], value[i]
-    return kept(out, f, whole, names, field, out_raster)
+        key = max(0, rank.get(i, 0)), value[i], i if how == "MAXIMUM_LENGTH" else 0
+        lines.setdefault(key, []).append(grids.lengths(g[i], f.x, f.top, f.cx, f.cy, f.rows, f.cols))
+    out, best, first = np.full((f.rows, f.cols), np.nan), np.zeros((f.rows, f.cols)), np.zeros((f.rows, f.cols))
+    for (over, v, _), parts in lines.items():
+        at, where = np.unique(np.concatenate([r * f.cols + c for r, c, _ in parts]), return_inverse=True)
+        n = np.bincount(where, np.concatenate([n for *_, n in parts]), len(at)) if len(at) else np.empty(0)
+        r, c = np.divmod(at, f.cols)
+        more = (n > 0) & ((over > first[r, c]) | (over == first[r, c]) & (n > best[r, c] + 1e-9 * f.cx))
+        r, c, n = r[more], c[more], n[more]
+        best[r, c], out[r, c], first[r, c] = n, v, over
+    return kept(out, f, whole, names, field, out_rasterdataset)
 
 
 @tool("conversion.PointToRaster")
@@ -335,6 +341,18 @@ def Resample(in_raster, out_raster, cell_size=None, resampling_type="NEAREST"):
     return put(made(v, f, whole, r.pixelType), out_raster)
 
 
+@tool("management.Shift")
+@on_bands
+def Shift(in_raster, out_raster, x_value, y_value, in_snap_raster=None):
+    r = ras(in_raster)
+    f = r.frame
+    x, y = f.x + float(x_value), f.y + float(y_value)
+    if blank(in_snap_raster) is not None:
+        to = ras(in_snap_raster).frame
+        x, y = to.x + round((x - to.x) / f.cx) * f.cx, to.y + round((y - to.y) / f.cy) * f.cy
+    return put(made(r.nan(), f._replace(x=x, y=y), r.isInteger, r.pixelType), out_raster)
+
+
 @tool("management.ProjectRaster")
 @on_bands
 def ProjectRaster(in_raster, out_raster, out_coor_system, resampling_type="NEAREST", cell_size=None, geographic_transform=None, Registration_Point=None, in_coor_system=None, vertical=None):
@@ -415,26 +433,16 @@ def Clip(in_raster, rectangle=None, out_raster=None, in_template_dataset=None, n
     return put(made(v, f, r.isInteger, r.pixelType), out_raster)
 
 
-@tool("management.MosaicToNewRaster")
-def MosaicToNewRaster(input_rasters, output_location, raster_dataset_name_with_extension, coordinate_system_for_the_raster=None, pixel_type="8_BIT_UNSIGNED", cellsize=None, number_of_bands=1, mosaic_method="LAST", mosaic_colormap_mode="FIRST"):
-    items = [ras(i) for i in (input_rasters if isinstance(input_rasters, (list, tuple)) else T.listed(input_rasters))]
-    if int(number_of_bands) != 1:
-        cannot("MosaicToNewRaster with %s bands" % number_of_bands)
-    sr = SpatialReference(coordinate_system_for_the_raster) if blank(coordinate_system_for_the_raster) else items[0].sr
-    cell = cell_of(cellsize) or (items[0].frame.cx, items[0].frame.cy)
-    boxes = [moved_box(r.frame.box, r.sr, sr) for r in items]
-    e = set_extent(sr)
-    box = e if isinstance(e, tuple) else (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
-    first = items[0].frame
-    f = framed(box, cell, sr, first if one_sr(first.sr, sr) and abs(first.cx - cell[0]) < 1e-9 * cell[0] else None)
-    how = chosen(mosaic_method, "LAST")
+def _merged(rasters, f, how):
+    """Rasters of one band put together on a grid, by what counts where they overlap."""
+    boxes = [moved_box(r.frame.box, r.sr, f.sr) for r in rasters]
     out, n = np.full((f.rows, f.cols), np.nan), np.zeros((f.rows, f.cols), np.int32)
-    for r, b in zip(items, boxes):
+    for r, b in zip(rasters, boxes):
         c0, c1 = max(0, math.floor((b[0] - f.x) / f.cx)), min(f.cols, math.ceil((b[2] - f.x) / f.cx) + 1)
         r0, r1 = max(0, math.floor((f.top - b[3]) / f.cy)), min(f.rows, math.ceil((f.top - b[1]) / f.cy) + 1)
         if c1 <= c0 or r1 <= r0:
             continue
-        v = sample(r, Frame(f.x + c0 * f.cx, f.top - r1 * f.cy, f.cx, f.cy, r1 - r0, c1 - c0, sr))
+        v = sample(r, Frame(f.x + c0 * f.cx, f.top - r1 * f.cy, f.cx, f.cy, r1 - r0, c1 - c0, f.sr))
         s = np.s_[r0:r1, c0:c1]
         old, known = out[s], ~np.isnan(v)
         fresh = np.isnan(old)
@@ -450,11 +458,58 @@ def MosaicToNewRaster(input_rasters, output_location, raster_dataset_name_with_e
         elif how == "SUM":
             out[s] = np.where(known, np.nan_to_num(old) + v, old)
         else:
-            cannot("MosaicToNewRaster with the %s method" % how)
+            cannot("mosaics with the %s method" % how)
     if how == "MEAN":
         out = np.where(n > 0, out / np.maximum(n, 1), np.nan)
-    v, whole, kind = typed(out, all(r.isInteger for r in items) and how != "MEAN", pixel_type or "8_BIT_UNSIGNED")
-    return put(made(v, f, whole, kind), str(output_location) + "/" + str(raster_dataset_name_with_extension))
+    return out
+
+
+def _mosaic(items, f, how, bands, pixel, path):
+    if any(len(r.bands()) != bands for r in items):
+        raise ExecuteError("ERROR 000463: Every raster has to have the number of bands asked for, %d." % bands)
+    out = []
+    for each in zip(*(r.bands() for r in items)):
+        v, whole, kind = typed(_merged(each, f, how), all(r.isInteger for r in each) and how != "MEAN", pixel)
+        out.append(made(v, f, whole, kind))
+    r = stacked(out, items[0].named)
+    if path:
+        return put(r, path)
+    # Onto a raster that was never saved: the object itself takes the cells.
+    to = items[0]
+    to.v, to.known_, to.frame, to.pixelType, to.more, to.table = r.v, r.known_, r.frame, r.pixelType, list(r.more), None
+    to.edits += 1
+    return T.Result(to)
+
+
+@tool("management.MosaicToNewRaster")
+def MosaicToNewRaster(input_rasters, output_location, raster_dataset_name_with_extension, coordinate_system_for_the_raster=None, pixel_type="8_BIT_UNSIGNED", cellsize=None, number_of_bands=1, mosaic_method="LAST", mosaic_colormap_mode="FIRST"):
+    items = [ras(i) for i in (input_rasters if isinstance(input_rasters, (list, tuple)) else T.listed(input_rasters))]
+    sr = SpatialReference(coordinate_system_for_the_raster) if blank(coordinate_system_for_the_raster) else items[0].sr
+    cell = cell_of(cellsize) or (items[0].frame.cx, items[0].frame.cy)
+    boxes = [moved_box(r.frame.box, r.sr, sr) for r in items]
+    e = set_extent(sr)
+    box = e if isinstance(e, tuple) else (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+    first = items[0].frame
+    f = framed(box, cell, sr, first if one_sr(first.sr, sr) and abs(first.cx - cell[0]) < 1e-9 * cell[0] else None)
+    how = chosen(mosaic_method, "LAST")
+    return _mosaic(items, f, how, int(number_of_bands), pixel_type or "8_BIT_UNSIGNED", str(output_location) + "/" + str(raster_dataset_name_with_extension))
+
+
+@tool("management.Mosaic", fixed={"colormap": (), "onebit_to_eightbit": (), "mosaicking_tolerance": (), "MatchingMethod": ("NONE",)})
+def Mosaic(inputs, target, mosaic_type="LAST", colormap="FIRST", background_value=None, nodata_value=None, onebit_to_eightbit=None, mosaicking_tolerance=None, MatchingMethod="NONE"):
+    """Adds rasters to one that is there, which grows to hold them."""
+    if blank(background_value) is not None or blank(nodata_value) is not None:
+        cannot("Mosaic with a background or NoData value")
+    to = ras(target)
+    items = [to] + [ras(i) for i in (inputs if isinstance(inputs, (list, tuple)) else T.listed(inputs))]
+    boxes = [moved_box(r.frame.box, r.sr, to.sr) for r in items]
+    box = min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)
+    f, path = framed(box, (to.frame.cx, to.frame.cy), to.sr, to.frame), None if to.temporary else to.path
+    before, env.overwriteOutput = env.overwriteOutput, True
+    try:
+        return _mosaic(items, f, chosen(mosaic_type, "LAST"), len(to.bands()), next(k for k, v in PIXELS.items() if v[0] == to.pixelType), path)
+    finally:
+        env.overwriteOutput = before
 
 
 @tool("management.GetRasterProperties")
@@ -503,6 +558,43 @@ def MakeRasterLayer(in_raster, out_rasterlayer, where_clause=None, envelope=None
         put(r, r.path)
         r = state.data[r.path.lower()]
     return T.Result(state.layer(Layer(str(out_rasterlayer), r, where_clause)))
+
+
+@tool("conversion.RasterToASCII")
+def RasterToASCII(in_raster, out_ascii_file):
+    r = ras(in_raster)
+    f, v = r.frame, r.nan()
+    if abs(f.cx - f.cy) > 1e-6 * f.cx:
+        cannot("RasterToASCII of cells that are not square")
+    path = str(out_ascii_file) + ("" if re.search(r"\.(asc|txt)$", str(out_ascii_file), re.I) else ".asc")
+    text = (lambda x: "%d" % x) if r.isInteger else (lambda x: "%.9g" % x)
+    with open(state.file(path), "w", encoding="ascii") as file:
+        file.write("ncols %d\nnrows %d\nxllcorner %.15g\nyllcorner %.15g\ncellsize %.15g\nNODATA_value -9999\n" % (f.cols, f.rows, f.x, f.y, f.cx))
+        for row in v:
+            file.write(" ".join("-9999" if math.isnan(x) else text(x) for x in row) + "\n")
+    return T.Result(path)
+
+
+@tool("conversion.ASCIIToRaster")
+def ASCIIToRaster(in_ascii_file, out_raster, data_type="INTEGER"):
+    from .imagery import written
+    head, words = {}, []
+    with open(written(in_ascii_file), encoding="utf-8-sig") as file:
+        for line in file:
+            some = line.split()
+            if not words and len(some) == 2 and some[0][0].isalpha():
+                head[some[0].lower()] = float(some[1])
+            else:
+                words += some
+    try:
+        rows, cols, size = int(head["nrows"]), int(head["ncols"]), head["cellsize"]
+        v = np.array(words, float).reshape(rows, cols)
+        x, y = (head[k + "corner"] if k + "corner" in head else head[k + "center"] - size / 2 for k in ("xll", "yll"))
+    except (KeyError, ValueError, TypeError):
+        raise ExecuteError("%s is not an ASCII raster: it has to start with ncols, nrows, xllcorner, yllcorner and cellsize, and to hold a number for each cell." % in_ascii_file) from None
+    v[v == head.get("nodata_value", -9999)] = np.nan
+    whole = chosen(data_type, "INTEGER") == "INTEGER"
+    return put(made(np.trunc(v) if whole else v, Frame(x, y, size, size, rows, cols, SpatialReference(env.outputCoordinateSystem) if env.outputCoordinateSystem else SpatialReference()), whole), out_raster)
 
 
 @tool("conversion.RasterToOtherFormat", "conversion.RasterToGeodatabase")

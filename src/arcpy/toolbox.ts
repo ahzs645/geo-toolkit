@@ -5,7 +5,10 @@ import { linkText } from './sources.js'
 import { readModel, type ReadModel } from './tool-model.js'
 
 /** What a toolbox says about how a tool runs. `script` is where it is: in the toolbox itself, or a path from it. */
-export type FoundCode = Omit<ToolCode, 'main'> & { script?: { text: string; name: string } | { link: string } }
+export type FoundCode = Omit<ToolCode, 'main' | 'validation'> & {
+  script?: { text: string; name: string } | { link: string }
+  validation?: { text: string; name: string }
+}
 /** A geoprocessing form. `params` is absent when the file does not say what the form contains. */
 export type ToolForm = { name: string; title: string; tip: string; params?: Parameter[]; code?: FoundCode }
 export type Toolbox = {
@@ -45,7 +48,6 @@ const typeNames: Record<string, string> = {
   GPMultiValue: 'Multiple Value',
   GPRasterDataLayer: 'Raster Data Layer',
   GPRecordSet: 'Record Set',
-  GPSAExtractValues: 'Extract Values',
   GPSQLExpression: 'SQL Expression',
   GPStringHidden: 'String Hidden',
   GPType: 'Any Value',
@@ -53,8 +55,10 @@ const typeNames: Record<string, string> = {
 function typeName(type: string) {
   const name = type.trim()
   if (Object.prototype.hasOwnProperty.call(typeNames, name)) return typeNames[name]
-  // GPFeatureLayer, DEFeatureClass. Toolboxes may also use the display name directly.
-  return /^(GP|DE)[A-Z]/.test(name) ? name.slice(2).replace(/([a-z])([A-Z])/g, '$1 $2') : name || 'String'
+  // GPFeatureLayer, DEFeatureClass, GPSARemap. Toolboxes may also use the display name directly.
+  return /^(GP|DE)[A-Z]/.test(name)
+    ? name.replace(/^(GPSA(?=[A-Z][a-z])|GP|DE)/, '').replace(/([a-z])([A-Z])/g, '$1 $2')
+    : name || 'String'
 }
 type Definition = {
   name: string
@@ -67,6 +71,8 @@ type Definition = {
   value: unknown
   choices: unknown[]
   geometry: unknown[]
+  /** Names of the parameters it goes by. */
+  depends?: string[]
   /** Set by the tool itself: it has no field, but the script counts it. */
   derived?: boolean
 }
@@ -89,11 +95,18 @@ function formOf(definitions: Definition[]): { params: Parameter[]; signature: Co
 }
 function fields(definitions: Definition[]): Parameter[] {
   const used = new Set<string>()
-  return definitions.map((d) => {
+  const ids = definitions.map((d) => {
     const key = stable(d.name)
     let id = key
     for (let n = 2; used.has(id); n++) id = key + '-' + n
     used.add(id)
+    return id
+  })
+  return definitions.map((d, at) => {
+    const id = ids[at]
+    // Names go in any case here, as arcpy takes them.
+    const by = d.depends?.map((name) => definitions.findIndex((o) => o.name.toLowerCase() === name.toLowerCase())) ?? []
+    const depends = by.find((n) => n >= 0 && n !== at)
     const types = [...new Set(d.types.map(typeName))]
     const type = d.multiple ? 'Multiple Value' : types.join(' | ') || 'String'
     const value = Array.isArray(d.value) ? d.value.filter(isScalar).join(';') : d.value
@@ -110,6 +123,7 @@ function fields(definitions: Definition[]): Parameter[] {
       ...(isScalar(value) && value !== '' && !types.includes('String Hidden') ? { default: value } : {}),
       ...(choices.length ? { choices } : {}),
       ...(geometry.length ? { geometry } : {}),
+      ...(depends === undefined ? {} : { depends: ids[depends] }),
     }
   })
 }
@@ -159,6 +173,13 @@ export function sourceText(bytes: Uint8Array) {
     return new TextDecoder('windows-1252').decode(bytes)
   }
 }
+/** Whether validation code does something. The code every new tool starts with does not. */
+const validates = (source: string) =>
+  source
+    .replace(/^\s*#.*$/gm, '')
+    .replace(/"{3}[^]*?"{3}|'{3}[^]*?'{3}/g, '')
+    .split('\n')
+    .some((line) => line.trim() && !/^\s*(class |def |return\s*$|pass\s*$|import |self\.params = )/.test(line))
 /** `.atbx`: a ZIP with JSON definitions for the toolbox and each of its tools. */
 async function readAtbx(bytes: Uint8Array, path: string): Promise<Toolbox> {
   const zip = await JSZip.loadAsync(bytes).catch(() => {
@@ -204,7 +225,12 @@ async function readAtbx(bytes: Uint8Array, path: string): Promise<Toolbox> {
     label: (v: unknown) => string,
   ): Promise<{ params: Parameter[]; code: FoundCode }> {
     const { params, signature } = formOf(definitions)
-    const known = (more: Omit<FoundCode, 'params'>) => ({ params, code: { params: signature, ...more } })
+    const checks = await zip.file(folder + 'tool.script.validate.py')?.async('uint8array')
+    const validation = checks && { text: sourceText(checks), name: folder + 'tool.script.validate.py' }
+    const known = (more: Omit<FoundCode, 'params'>) => ({
+      params,
+      code: { params: signature, ...more, ...(validation && validates(validation.text) ? { validation } : {}) },
+    })
     const inside = (await zip.file(folder + 'tool.script.execute.py')?.async('uint8array')) ?? null
     if (inside) return known({ script: { text: sourceText(inside), name: folder + 'tool.script.execute.py' } })
     const link = await zip.file(folder + 'tool.script.execute.link')?.async('string')
@@ -234,6 +260,7 @@ async function readAtbx(bytes: Uint8Array, path: string): Promise<Toolbox> {
             value: p.value,
             choices: domain.type === 'GPCodedValueDomain' ? array(domain.items).map((item) => object(item).value) : [],
             geometry: array(domain.geometrytype),
+            depends: array(p.depends).map(text),
             derived: p.type === 'derived',
           }
         })
@@ -302,6 +329,7 @@ async function readPyt(source: string, path: string): Promise<Toolbox> {
             value: p.value,
             choices: values && !p.range ? p.choices : [],
             geometry: values ? [] : p.choices,
+            depends: p.depends,
             derived: p.parameterType === 'Derived',
           }
         }),
