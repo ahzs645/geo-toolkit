@@ -148,7 +148,7 @@ describe('readArcgisProject', () => {
     const [{ kind, scene, layers, view }] = read.maps
     expect([kind, view]).toEqual(['scene', { x: 1, y: 2, rotation: 10, pitch: -40 }])
     expect(scene).toMatchObject({ global: true, sun: { azimuth: 200, altitude: 30 }, ground: { id: 'Hills/ground.json', visible: true, exaggeration: 2, shaded: true } }) // prettier-ignore
-    expect(scene!.ground!.sources).toMatchObject([{ name: 'dem', source: { kind: 'file', dataset: 'dem', holds: 'raster' } }]) // prettier-ignore
+    expect(scene!.ground!.sources).toMatchObject([{ name: 'dem', visible: true, source: { kind: 'file', dataset: 'dem', holds: 'raster' } }]) // prettier-ignore
     expect(layers.map(({ heights, extrusion }) => [heights, extrusion])).toEqual([
       [{ surface: 'Hills/ground.json', unit: 9003, exaggeration: 1 }, { type: 'max', expression: '[HGT]', arcade: false, unit: 9002 }],
       [{ surface: 'Hills/ground.json', by: { expression: '$feature.UP * 2', arcade: true }, offset: 2, unit: 9003, exaggeration: 1 }, undefined],

@@ -29,7 +29,7 @@ export type ProjectScene = {
     /** Shaded by where the light comes from. */
     shaded: boolean
     /** Where its heights come from, the first on top. */
-    sources: (ProjectTable & { unit?: Unit })[]
+    sources: (ProjectTable & { visible: boolean; unit?: Unit })[]
   }
   /** The light, in degrees from north and over the horizon, where it was set by hand. */
   sun?: { azimuth: number; altitude: number }
@@ -97,6 +97,7 @@ export function sceneOf(cim: Cim, find: Lookup, rows: (id: string, cim: Cim) => 
         sources: from.map((source, i) =>
           given({
             ...rows(text(source.uRI) ?? `${i}`, source),
+            visible: flag(source.visibility, true),
             unit: unitOf(source.verticalUnit) ?? unitOf(one(source.layer3DProperties)?.verticalUnit),
           }),
         ),
