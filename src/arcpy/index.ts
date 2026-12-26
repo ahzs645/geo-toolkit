@@ -33,6 +33,7 @@ export {
   rastersIn,
   readTopoInputs,
   readTransformation,
+  readInterpolation,
   readWeightedTable,
   systemSettings,
   systemTool,
@@ -44,10 +45,12 @@ export {
   transformations,
   transformationText,
   writeTopoInputs,
+  writeInterpolation,
   writeWeightedTable,
 } from './system-tools/index.js'
 export type {
   CalculatorPart,
+  LasInterpolation,
   LayerField,
   MappedField,
   SystemTool,

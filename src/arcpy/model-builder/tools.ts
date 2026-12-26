@@ -135,7 +135,7 @@ const kinds: Partial<Record<ToolType, string>> = {
   'Raster Layer; Constant': 'GPRasterLayer', 'Raster Layer; Feature Layer': 'GPRasterLayer', 'Data Element': 'GPTableView', 'Feature Class': 'DEFeatureClass',
   Table: 'DETable', 'Raster Dataset': 'DERasterDataset', Workspace: 'DEWorkspace', Field: 'Field', 'SQL Expression': 'GPSQLExpression',
   Remap: 'GPSARemap', Neighborhood: 'GPSANeighborhood', 'Linear Unit': 'GPLinearUnit', 'Areal Unit': 'GPArealUnit', 'Coordinate System': 'GPCoordinateSystem',
-  Extent: 'GPExtent', File: 'DEFile', Boolean: 'GPBoolean', Double: 'GPDouble', Long: 'GPLong',
+  'LAS Dataset Layer': 'GPLasDatasetLayer', 'LAS Dataset': 'DELasDataset', Extent: 'GPExtent', File: 'DEFile', Boolean: 'GPBoolean', Double: 'GPDouble', Long: 'GPLong',
 } // prettier-ignore
 /** ArcGIS's name of the data type a parameter has: that of the variable that stands for it. */
 export const variableType = (p: ToolParameter) => kinds[p.type] ?? 'GPString'

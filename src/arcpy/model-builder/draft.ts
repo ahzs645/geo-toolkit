@@ -76,7 +76,7 @@ function need(good: unknown, message: string): asserts good {
 
 /** Whether a parameter reads data of the project. */
 export const readsData = (p: ToolParameter) =>
-  !p.output && /^(Feature|Table View|Raster Layer|Data Element)/.test(p.type)
+  !p.output && /^(Feature|Table View|Raster Layer|Data Element|LAS Dataset Layer)/.test(p.type)
 const inText = (p: ToolParameter) =>
   ['Raster Calculator Expression', 'Weighted Overlay Table', 'Topo Features'].includes(p.type) ||
   !!p.columns?.some((c) => c.type === 'Raster')

@@ -18,6 +18,7 @@ import { densityTools } from './density.js'
 import { generalizeTools } from './generalize.js'
 import { imageTools } from './images.js'
 import { patternTools } from './patterns.js'
+import { lidarTools } from './lidar.js'
 import { waterTools } from './water.js'
 import type { Job } from '../engine.js'
 import type { MappedField, SystemTool, ToolParameter, ToolValue } from './types.js'
@@ -51,6 +52,7 @@ export const systemTools: readonly SystemTool[] = [
   ...waterTools,
   ...imageTools,
   ...generalizeTools,
+  ...lidarTools,
 ].sort(byTitle)
 const calls = new Map(systemTools.map((tool) => [tool.call.toLowerCase(), tool]))
 /** By the name Python has for it: "analysis.SpatialJoin". 3D Analyst and Spatial Analyst have many tools in common. */
@@ -92,7 +94,7 @@ export function sentValue(p: ToolParameter, values: ToolValues): string | string
 }
 /** The layers a parameter names inside its text: those of an expression, or of a table kept as text. */
 export function layersIn(p: ToolParameter, value: ToolValue | undefined): string[] {
-  const column = p.columns?.findIndex((c) => c.type === 'Raster') ?? -1
+  const column = p.columns?.findIndex((c) => c.type === 'Raster' || c.type === 'Layer') ?? -1
   if (column >= 0 && value && isRows(value)) return [...new Set(value.map((row) => row[column]).filter(Boolean))]
   if (typeof value !== 'string') return []
   if (p.type === 'Raster Calculator Expression') return rastersIn(value)

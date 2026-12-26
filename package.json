@@ -39,6 +39,10 @@
       "types": "./dist/calculations/index.d.ts",
       "default": "./dist/calculations/index.js"
     },
+    "./point-clouds": {
+      "types": "./dist/point-clouds/index.d.ts",
+      "default": "./dist/point-clouds/index.js"
+    },
     "./index-lab": {
       "types": "./dist/index-lab/index.d.ts",
       "default": "./dist/index-lab/index.js"
@@ -314,6 +318,7 @@
     "three": "0.186.1",
     "@types/three": "0.186.0",
     "jsdom": "^31.3.0",
+    "laz-perf": "0.0.7",
     "pyodide": "314.0.8"
   },
   "license": "MIT",
