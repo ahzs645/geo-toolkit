@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { auxiliaryValues, dbfValues, hillshadeGrid, rasterValueTable, tiffColorMap } from './index'
+import { auxiliaryBands, auxiliaryValues, dbfValues, hillshadeGrid, rasterValueTable, tiffColorMap } from './index'
 
 describe('tiffColorMap', () => {
   it('takes 16-bit channels, and 8-bit ones written in their place', () => {
@@ -22,6 +22,13 @@ describe('rasterValueTable', () => {
       { value: 1, color: '#0080ff', names: { ClassName: 'Low' } },
       { value: 2, names: { ClassName: '' } },
     ])
+  })
+})
+describe('auxiliaryBands', () => {
+  it('names the bands that have a description', () => {
+    const band = (at: number, text: string) => `<PAMRasterBand band="${at}">${text}</PAMRasterBand>`
+    expect(auxiliaryBands(`<PAMDataset>${band(1, '<Description>Red</Description>')}${band(2, '<Metadata/>')}${band(3, '<Description>Near &amp; far</Description>')}</PAMDataset>`)).toEqual(['Red', undefined, 'Near & far']) // prettier-ignore
+    expect(auxiliaryBands('<PAMDataset/>')).toEqual([])
   })
 })
 describe('auxiliaryValues', () => {

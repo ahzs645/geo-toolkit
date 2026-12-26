@@ -18,6 +18,8 @@ export type ToolColumn = {
 export type ToolType =
   | 'Feature Layer'
   | 'Table View'
+  /** A raster stands for its attribute table. */
+  | 'Table View; Raster Layer'
   | 'Raster Layer'
   /** A raster, or one number for every cell. */
   | 'Raster Layer; Constant'

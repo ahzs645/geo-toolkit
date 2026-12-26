@@ -62,6 +62,9 @@ def values_on_points():
     ok("points in another system", rows("p84", "again", "v") == [(3, 1.5), (None, 4), (5, None), (None, None)], rows("p84", "again", "v"))
     ExtractValuesToPoints("p", RegionGroup("k"), "out3", "NONE", "ALL")
     ok("the table of the raster", rows("out3", "RASTERVALU", "LINK") == [(1, 3), (None, None), (3, 5), (None, None)], rows("out3", "RASTERVALU", "LINK"))
+    RegionGroup("k").save("regions")
+    arcpy.conversion.ExportTable("regions", "listed", "Value > 1")
+    ok("exported", rows("listed", "Value", "Count", "LINK") == [(2, 1, 4), (3, 1, 5)], rows("listed", "Value", "Count", "LINK"))
 
 
 @check

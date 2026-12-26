@@ -45,7 +45,12 @@ export const conversionTools: SystemTool[] = [
     'To Geodatabase',
     'Copies a table, or the attributes of a layer, to a new table.',
     [
-      param('in_table', 'Input Table', 'Table View', 'The table to export. Only its selected rows, if it has any.'),
+      param(
+        'in_table',
+        'Input Table',
+        'Table View; Raster Layer',
+        'The table to export. Only its selected rows, if it has any.',
+      ),
       outTable(),
       ...rest('in_table'),
     ],

@@ -81,6 +81,15 @@ const inside = (text: string, tag: string) =>
   [...text.matchAll(new RegExp(`<${tag}(?:\\s[^>]*)?(?:/>|>([\\s\\S]*?)</${tag}>)`, 'g'))].map((m) => m[1] ?? '')
 const USES: Record<string, string> = { 1: 'count', 2: 'name', 5: 'value', 6: 'red', 7: 'green', 8: 'blue' }
 
+/** What a `.aux.xml` calls the bands, from the first on; undefined for one it does not name. */
+export function auxiliaryBands(xml: string): (string | undefined)[] {
+  const names: (string | undefined)[] = []
+  for (const [, at, band] of xml.matchAll(/<PAMRasterBand\s[^>]*?band="(\d+)"[^>]*>([\s\S]*?)<\/PAMRasterBand>/g)) {
+    const name = unescaped(inside(band, 'Description')[0] ?? '').trim()
+    if (name && Number(at) >= 1) names[Number(at) - 1] = name
+  }
+  return Array.from(names)
+}
 /** The first band's table in a `.aux.xml`: its attribute table, or its list of category names with its colours. */
 export function auxiliaryValues(xml: string): RasterValueTable | null {
   const band = inside(xml, 'PAMRasterBand')[0] ?? xml

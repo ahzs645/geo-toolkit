@@ -17,6 +17,15 @@ export const SCALE_UNITS = {
 } as const
 export type ScaleUnit = keyof typeof SCALE_UNITS
 export type ScaleBarStyle = 'line' | 'alternating'
+/** Which marks of a scale bar have their number, as ArcGIS Pro names it. */
+export const SCALE_NUMBERS = {
+  none: 'No numbers',
+  ends: 'Ends',
+  divisions: 'Divisions',
+  midpoint: 'Divisions and first midpoint',
+  subdivisions: 'Divisions and first subdivisions',
+} as const
+export type ScaleNumbers = keyof typeof SCALE_NUMBERS
 
 /** The largest 1, 2, 2.5 or 5 × 10ⁿ that is not over a value. */
 export function roundDown(value: number): number {
@@ -32,6 +41,9 @@ export interface ScaleBarOptions {
   division?: number
   subdivisions?: number
   style?: ScaleBarStyle
+  /** What stands after the last number, in place of the unit's short name. */
+  label?: string
+  numbers?: ScaleNumbers
   size?: number
   color?: string
   /** The rest of how it is written, and its colour where that is not the bar's. */
@@ -47,6 +59,8 @@ export function scaleBarMarks(
     division: asked,
     subdivisions = 4,
     style = 'line',
+    label: name = SCALE_UNITS[units].short,
+    numbers = 'divisions',
     size = 10,
     color = '#000000',
     text,
@@ -59,8 +73,7 @@ export function scaleBarMarks(
   /** Points on the page for one unit on the ground. */
   const perUnit = ((unit.metres / scale) * 72) / 0.0254
   // The labels at the ends stand half outside the bar, and the unit after the last one.
-  const room = (value: number) =>
-    box.width - wide('0') / 2 - wide(label(value * divisions)) / 2 - wide(' ' + unit.short)
+  const room = (value: number) => box.width - wide('0') / 2 - wide(label(value * divisions)) / 2 - wide(' ' + name)
   if (!(scale > 0) || (!asked && room(1) <= 0)) return { marks: [] as Mark[], division: 0, width: 0 }
   let division = asked || roundDown(room(1) / perUnit / divisions)
   while (!asked && division * divisions * perUnit > room(division)) division = roundDown(division * 0.999)
@@ -118,11 +131,18 @@ export function scaleBarMarks(
       }),
     )
   }
-  for (let i = 0; i <= divisions; i++)
+  const whole = Array.from({ length: divisions + 1 }, (_, i) => i)
+  const inFirst = Array.from({ length: subdivisions - 1 }, (_, i) => (i + 1) / subdivisions)
+  const numbered = {
+    none: [],
+    ends: [0, divisions],
+    divisions: whole,
+    midpoint: subdivisions % 2 ? whole : [...whole, 0.5],
+    subdivisions: [...whole, ...inFirst],
+  }[numbers]
+  for (const i of numbered)
     marks.push(...lineMarks(label(i * division), { x: at(i), y: size, align: 'center' }, letters))
-  marks.push(
-    ...lineMarks(' ' + unit.short, { x: at(divisions) + wide(label(divisions * division)) / 2, y: size }, letters),
-  )
+  marks.push(...lineMarks(' ' + name, { x: at(divisions) + wide(label(divisions * division)) / 2, y: size }, letters))
   // Its width goes from the box's left side to the end of the unit.
   return { marks, division, width: box.width - room(division) + divisions * width }
 }

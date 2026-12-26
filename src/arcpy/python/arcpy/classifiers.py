@@ -273,40 +273,72 @@ def settled(v, known, away, near, rounds=6):
 
 
 def segments(v, known, near, least):
-    """Patches of like cells, none smaller than `least` where it has a neighbour: a number for each cell, and -1 for none."""
+    """Patches of like cells, none smaller than `least` where it has a neighbour: a number for each cell, and -1 for none.
+    Two patches become one where their means differ by `near` at most, the most alike first. Were cells joined by their own
+    difference, a row of small steps would lead from a dark roof to a bright one."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     rows, cols, bands = v.shape
-    at = np.arange(rows * cols).reshape(rows, cols)
-    sides = [(at[:, :-1], at[:, 1:]), (at[:-1], at[1:])]
-    a, b = (np.concatenate([s[i].ravel() for s in sides]) for i in (0, 1))
-    ok = known.ravel()[a] & known.ravel()[b]
+    at = np.full(rows * cols, -1)
+    inside = np.flatnonzero(known.ravel())
+    at[inside] = np.arange(len(inside))
+    at = at.reshape(rows, cols)
+    a, b = (np.concatenate(s) for s in zip((at[:, :-1].ravel(), at[:, 1:].ravel()), (at[:-1].ravel(), at[1:].ravel())))
+    ok = (a >= 0) & (b >= 0)
     a, b = a[ok], b[ok]
-    flat = v.reshape(-1, bands)
-    like = ((flat[a] - flat[b]) ** 2).sum(1) <= near * near
+    flat = v.reshape(-1, bands)[inside]
 
     def joined(i, j, n):
         return connected_components(coo_matrix((np.ones(len(i), np.int8), (i, j)), (n, n)), directed=False)[1]
-    label = joined(a[like], b[like], rows * cols)
-    inside = np.flatnonzero(known.ravel())
-    for _ in range(50):
-        label[inside] = np.unique(label[inside], return_inverse=True)[1].ravel()
-        n = int(label[inside].max()) + 1 if len(inside) else 0
-        size = np.bincount(label[inside], minlength=n)
-        if not n or size.min() >= least:
-            break
-        mean = np.stack([np.bincount(label[inside], flat[inside, k], n) for k in range(bands)], 1) / size[:, None]
-        p, q = np.concatenate([label[a], label[b]]), np.concatenate([label[b], label[a]])
-        ok = (p != q) & (size[p] < least)
-        if not ok.any():
-            break
-        # Each small patch goes with the neighbour whose colour is nearest.
-        p, q = p[ok], q[ok]
-        d = ((mean[p] - mean[q]) ** 2).sum(1)
-        order = np.lexsort((q, d, p))
-        p, q = p[order], q[order]
-        one = np.unique(p, return_index=True)[1]
-        label[inside] = joined(p[one], q[one], n)[label[inside]]
+    same = ((flat[a] - flat[b]) ** 2).sum(1) <= min(near, 1e-6) ** 2
+    label = joined(a[same], b[same], len(inside))
+
+    rounds = 0
+
+    def merge(limit, below):
+        """Joins patches with the neighbour whose mean is nearest, or only those that are smaller. False where none is left to join."""
+        nonlocal label, a, b, rounds
+        n = int(label.max()) + 1 if len(label) else 0
+        size = np.bincount(label, minlength=n)
+        if below and (not n or size.min() >= below):
+            return False
+        mean = [np.bincount(label, flat[:, k], n) / size for k in range(bands)]
+        p, q = label[a], label[b]
+        ok = p != q
+        a, b, p, q = a[ok], b[ok], p[ok], q[ok]
+        rounds += 1
+        if rounds % 4 == 0:  # one of the many places where two patches meet is enough
+            one = np.unique(np.minimum(p, q).astype(np.int64) * n + np.maximum(p, q), return_index=True)[1]
+            a, b, p, q = a[one], b[one], p[one], q[one]
+        d = sum((m[p] - m[q]) ** 2 for m in mean)
+        ok = d <= limit * limit
+        if below:
+            ok &= (size[p] < below) | (size[q] < below)
+        p, q, d = p[ok], q[ok], d[ok]
+        if not len(p):
+            return False
+        # Which of several that are equally near comes first is shuffled, else they would all look the same way.
+        d = d + (np.minimum(p, q).astype(np.int64) * 2654435761 % 1000003 + np.maximum(p, q).astype(np.int64) * 40503 % 1000033) * 1e-10
+        best = np.full(n, np.inf)
+        np.minimum.at(best, p, d)
+        np.minimum.at(best, q, d)
+        ours, theirs = d == best[p], d == best[q]
+        # The smaller of two goes to the larger, which stays as it is: rows of three would again join what is far apart.
+        less = (size[p] < size[q]) | (size[p] == size[q]) & (p < q)
+        goes = np.zeros(n, bool)
+        goes[p[ours & less]] = True
+        goes[q[theirs & ~less]] = True
+        if below:
+            goes &= size < below
+        ok = ours & less & goes[p] & ~goes[q] | theirs & ~less & goes[q] & ~goes[p]
+        label = joined(p[ok], q[ok], n)[label]
+        return True
+    if near > 1e-3:
+        for share in (0.25, 0.5, 0.75, 1):
+            while merge(near * share, 0):
+                pass
+    while merge(np.inf, least):
+        pass
     out = np.full(rows * cols, -1)
-    out[inside] = label[inside]
+    out[inside] = label
     return out.reshape(rows, cols)

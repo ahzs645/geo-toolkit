@@ -17,6 +17,7 @@ import {
   wrapText,
   type Box,
   type Mark,
+  type ScaleNumbers,
 } from './index'
 
 const read = (bytes: Uint8Array) => String.fromCharCode(...bytes)
@@ -103,6 +104,12 @@ describe('scale bar', () => {
     expect(bars.reduce((sum, m) => sum + m.width, 0)).toBeCloseTo((2000 / 36_000 / 0.0254) * 72, 6)
     expect(marks.flatMap((m) => (m.type === 'text' ? [m.text] : []))).toEqual(['0', '0.5', '1', '1.5', '2', ' km'])
     expect(width).toBeGreaterThan((2000 / 36_000 / 0.0254) * 72)
+    const words = (numbers: ScaleNumbers) =>
+      scaleBarMarks({ width: 200, height: 30 }, { scale: 36_000, divisions: 2, subdivisions: 4, division: 1, label: 'Kilometers', numbers }).marks.flatMap((m) => (m.type === 'text' ? [m.text] : [])) // prettier-ignore
+    expect(words('none')).toEqual([' Kilometers'])
+    expect(words('ends')).toEqual(['0', '2', ' Kilometers'])
+    expect(words('midpoint')).toEqual(['0', '1', '2', '0.5', ' Kilometers'])
+    expect(words('subdivisions')).toEqual(['0', '1', '2', '0.25', '0.5', '0.75', ' Kilometers'])
   })
   it('is empty where nothing fits', () => {
     expect(scaleBarMarks({ width: 10, height: 10 }, { scale: 1000 }).marks).toEqual([])

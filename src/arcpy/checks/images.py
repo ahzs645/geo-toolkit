@@ -122,6 +122,16 @@ def segments_of_an_image():
 
 
 @check
+def small_steps_do_not_join_what_is_far_apart():
+    from arcpy import classifiers
+    ramp = np.repeat(np.repeat(np.arange(0, 250, 5.0)[None, :, None], 12, 0), 3, 2)
+    got = classifiers.segments(ramp, np.ones(ramp.shape[:2], bool), 22, 20)
+    spread = [np.ptp(ramp[got == k][:, 0]) for k in np.unique(got)]
+    ok("no patch from dark to light", 4 <= len(spread) <= 25 and max(spread) <= 45, spread)
+    ok("one patch where all is alike", len(np.unique(classifiers.segments(np.ones((9, 9, 3)), np.ones((9, 9), bool), 22, 20))) == 1)
+
+
+@check
 def how_right_it_is():
     own = image()
     put("classes", own * 10.0), put("truth", np.where(np.indices(own.shape)[1] < 10, 20, own * 10.0))

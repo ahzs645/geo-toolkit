@@ -149,6 +149,12 @@ function wkidOf(definition: string | null, wkt: string | null): number | null {
   return code ? (SAME[Number(code[1])] ?? (Number(code[1]) || null)) : null
 }
 
+/** The coordinate system in the description of an item, spelled out. */
+function systemIn(definition: string | null): string | null {
+  const found = definition && /<SpatialReference\b[\s\S]*?<WKT>([^<]+)<\/WKT>/.exec(definition)?.[1]
+  return found ? found.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').trim() : null // prettier-ignore
+}
+
 /** UTM zones, which Esri's descriptions name without a code. */
 function zoneOf(wkt: string | null): number | null {
   const found = wkt && /^PROJCS\["(NAD_1983|WGS_1984)_UTM_Zone_(\d+)([NS])"/.exec(wkt)
@@ -171,6 +177,8 @@ export class FileGeodatabase {
   private listed: Promise<Listed[]> | null = null
   /** By name: null, or why one is not read. */
   private rasters = new Map<string, string | null>()
+  /** What the list of items says of each raster. */
+  private definitions = new Map<string, string>()
   /** The number of every table by its name in small letters, the system's own included. */
   private numbers = new Map<string, number>()
   private bands = new Map<string, Promise<RasterBands>>()
@@ -227,7 +235,10 @@ export class FileGeodatabase {
         for (const { row } of rows) {
           const item = table.values(row, (f) => ['Type', 'Name', 'Definition', 'Documentation'].includes(f.name))
           const kind = RASTERS[String(item?.Type)]
-          if (kind !== undefined) this.rasters.set(String(item!.Name), kind)
+          if (kind !== undefined) {
+            this.rasters.set(String(item!.Name), kind)
+            this.definitions.set(String(item!.Name), String(item!.Definition ?? ''))
+          }
           if (DOMAINS.includes(String(item?.Type))) {
             const domain = domainIn(String(item!.Definition ?? ''))
             if (domain) this.known.set(domain.name, domain)
@@ -292,8 +303,9 @@ export class FileGeodatabase {
     const { layout } = await this.rasterBands(name)
     // Its cells are in tables of their own, and can be read where this one can't.
     const table = await this.rasterTable(name, '').catch(() => null)
-    const wkt = table?.fields.find((f) => f.type === 'raster')?.wkt ?? null
-    return { name, ...layout, wkid: wkidOf(null, wkt) ?? zoneOf(wkt), wkt, values: await this.rasterValues(name) }
+    const definition = this.definitions.get(name) ?? null
+    const wkt = table?.fields.find((f) => f.type === 'raster')?.wkt || systemIn(definition)
+    return { name, ...layout, wkid: wkidOf(definition, wkt) ?? zoneOf(wkt), wkt, values: await this.rasterValues(name) }
   }
   private async rasterValues(name: string): Promise<RasterValueTable | null> {
     const number = this.numbers.get(`vat_${name}`.toLowerCase())
