@@ -1,5 +1,6 @@
 """Runs one tool of a toolbox, or the steps of a model, on the project's layers and gives back what it made."""
 import base64
+import contextlib
 import importlib.abc
 import importlib.machinery
 import inspect
@@ -22,9 +23,9 @@ import arcpy
 import direct
 from arcpy import database, legacy, raster
 from arcpy.app import APP
-from arcpy.core import TOOLS, find, key, known, listed, pieces, table_of
+from arcpy.core import TOOLS, find, key, known, layer_of, pieces, table_of
 from arcpy.data import Dataset, Field, Layer, SpatialReference, _to
-from arcpy.modeltools import PATH_PARTS, Untold
+from arcpy.modeltools import ITERATORS, PATH_PARTS, Untold
 from arcpy.state import Unsupported, env, state
 from arcpy.winpaths import accept
 from fixed import geodatabases
@@ -491,7 +492,18 @@ class Held:
     def __init__(self, variables):
         self.about = {v["id"]: v for v in variables}
         self.named = {str(name).lower(): v["id"] for v in variables for name in (v.get("param"), v.get("label")) if name}
-        self.made = {}
+        self.made, self.n = {}, 0
+
+    def tell(self, told):
+        """Adds what the variables are now, by their ids: names of data, or values as text."""
+        for i, v in self.made.items():
+            if v is None or isinstance(v, Untold):
+                continue
+            data = isinstance(v, (Layer, Dataset, arcpy.Result)) or isinstance(v, str) and known(v)
+            layer = layer_of(v) if data else None
+            v = layer.name if layer else find(v)[0].name if data and known(v) else ("true" if v else "false") if isinstance(v, bool) else str(v)
+            if v not in told.setdefault(i, []):
+                told[i].append(v)
 
     def text(self, value, seen=()):
         if isinstance(value, list):
@@ -509,6 +521,8 @@ class Held:
                 if inner is None:
                     raise arcpy.ExecuteError("The model variable %s has no value." % m[1])
                 return ";".join(map(str, inner)) if isinstance(inner, list) else ("true" if inner else "false") if isinstance(inner, bool) else str(inner)
+            if name == "n":
+                return str(self.n)
             if name not in INLINE and name != "workspace":
                 raise Unsupported("the model variable %%%s%% inside another value" % m[1])
             return INLINE.get(name, GDB)
@@ -532,20 +546,27 @@ class Held:
 
 def model(job):
     """The steps of a ModelBuilder model, in the order the page worked out from what feeds what. With an iterator, which
-    the page puts first, all the others run once for each of its values."""
-    held, steps, shown = Held(job["model"]["variables"]), job["model"]["steps"], []
-    if not steps or steps[0]["call"].lower() != "model.iteratemultivalue":
+    the page puts first, all the others run once for each of its values. Gives the data to show, and what each variable was."""
+    held, steps, shown, told = Held(job["model"]["variables"]), job["model"]["steps"], [], {}
+    each = ITERATORS.get(steps[0]["call"].lower()) if steps else None
+    if not each:
         run_steps(held, steps)
-        return shown_of(held, job)
-    values = next(p for p in steps[0]["ports"] if not p.get("out"))
-    values = [held[i] for i in values["ids"]] if values.get("ids") else [held.text(values.get("value"))]
-    for value in [v for some in values for v in listed(some) if v not in (None, "")]:
-        held.made = {i: value for p in steps[0]["ports"] if p.get("out") for i in p["ids"]}
+        held.tell(told)
+        return shown_of(held, job), told
+    first = steps[0]
+    outs = [p for p in first["ports"] if p.get("out")]
+    state.progress(first["label"])
+    with settings_of(held, first):
+        values = list(each(**arguments(held, first, outs)))
+    for n, value in enumerate(values):
+        # A list of values has one result, whatever a model calls it.
+        held.n, held.made = n, {i: value.get(p["name"].lower(), value.get("value")) for p in outs for i in p["ids"]}
         run_steps(held, steps[1:])
+        held.tell(told)
         shown += shown_of(held, job)
-    if not shown and job["model"]["show"]:
+    if not values:
         state.say(1, "The model has no values to go through, so it did nothing.")
-    return shown
+    return shown, told
 
 
 def shown_of(held, job):
@@ -560,6 +581,48 @@ def unused(held, label):
     return "%s/%s" % (GDB, next(own for n in itertools.count(1) for own in [name if n == 1 else "%s_%d" % (name, n)] if own.lower() not in used))
 
 
+def typed(port, value):
+    """A value as the tool takes it, by the type its form gives the parameter. What a step made is that already."""
+    if isinstance(value, list):
+        return [typed(port, v) for v in value]
+    if port.get("keywords") and (isinstance(value, bool) or str(value).lower() in ("true", "false")):
+        return port["keywords"][0 if str(value).lower() == "true" else 1]
+    if not port.get("type") or not isinstance(value, str) or value == "":
+        return value
+    try:
+        return direct.given({"value": value, "type": port["type"], "direction": "Output" if port.get("out") else "Input"}, value_of)
+    except ValueError:
+        raise arcpy.ExecuteError("ERROR 000800: %s is not a number for %s" % (value, port["name"])) from None
+
+
+def arguments(held, step, derived):
+    args = {}
+    for p in step["ports"]:
+        if p in derived:
+            continue
+        value = (held[p["ids"][0]] if len(p["ids"]) == 1 else [held[i] for i in p["ids"]]) if p.get("ids") else held.text(p.get("value"))
+        args[p["name"]] = typed(p, value)
+        if p.get("out") and p.get("type") and value:
+            held.made[p["ids"][0]] = args[p["name"]]
+    return args
+
+
+@contextlib.contextmanager
+def settings_of(held, step):
+    """The step's own environment settings, for as long as it runs."""
+    was = {name: getattr(env, name) for name in step.get("settings") or {}}
+    try:
+        for name, value in (step.get("settings") or {}).items():
+            setattr(env, name, held.text(value))
+        yield
+    except Exception:
+        state.say(2, 'In the step "%s"' % step["label"])
+        raise
+    finally:
+        for name, value in was.items():
+            setattr(env, name, value)
+
+
 def run_steps(held, steps):
     for step in steps:
         state.progress(step["label"])
@@ -569,24 +632,15 @@ def run_steps(held, steps):
         names = {n.lower(): p for n, p in inspect.signature(run).parameters.items()}
         # What a step gives back besides the outputs it is told a name for, such as the layer it changed or a count.
         derived = [p for p in step["ports"] if p.get("out") and p["name"].lower() not in names]
-        args = {p["name"]: (held[p["ids"][0]] if len(p["ids"]) == 1 else [held[i] for i in p["ids"]]) if p.get("ids") else held.text(p.get("value")) for p in step["ports"] if p not in derived}
+        args = arguments(held, step, derived)
         # An output the step has to have, which its author gave no path, gets the name it has in the model.
         # Of a tool's outputs the first is that one, but for a report that Delete Identical can write besides.
         main = next((n for n in names if n.startswith("out")), None) if call != "management.deleteidentical" else None
         for p in step["ports"]:
             if p.get("out") and args.get(p["name"], "") is None and (p["name"].lower() == main or names[p["name"].lower()].default is inspect.Parameter.empty):
                 args[p["name"]] = held.made[p["ids"][0]] = unused(held, held.about[p["ids"][0]]["label"])
-        was = {name: getattr(env, name) for name in step.get("settings") or {}}
-        try:
-            for name, value in (step.get("settings") or {}).items():
-                setattr(env, name, held.text(value))
+        with settings_of(held, step):
             result = run(**args)
-        except Exception as e:
-            state.say(2, 'In the step "%s"' % step["label"])
-            raise e
-        finally:
-            for name, value in was.items():
-                setattr(env, name, value)
         for p in derived:
             low = p["name"].lower()
             if call == "model.parsepathext":
@@ -646,7 +700,7 @@ def start(job, listen=None, shapes=None):
     modules, paths, argv, stdout = set(sys.modules), list(sys.path), sys.argv, sys.stdout
     before = {(path := os.path.join(at, f)): (os.stat(path).st_mtime_ns, os.stat(path).st_size) for at, _, names in os.walk(folder) for f in names}
     elsewhere = Elsewhere(folder)
-    ok, shown, inputs, outputs, files, values, before_run = True, [], [], [], [], [], None
+    ok, shown, inputs, outputs, files, values, variables, before_run = True, [], [], [], [], [], {}, None
     try:
         if wrong:
             raise wrong
@@ -681,7 +735,8 @@ def start(job, listen=None, shapes=None):
         elif session:
             ok = direct.lines(job["lines"])
         elif job.get("model"):
-            shown = [find(v)[0] for v in model(job)]
+            shown, variables = model(job)
+            shown = [find(v)[0] for v in shown]
         else:
             script(job, folder)
             shown = [find(p.value)[0] for p in state.params if p.direction == "Output" and p.value is not None and not isinstance(p.value, (bool, int, float)) and known(p.value if not isinstance(p.value, arcpy.Result) else p.value[0])]
@@ -749,4 +804,6 @@ def start(job, listen=None, shapes=None):
             ok = False
             state.say(2, str(e) if isinstance(e, arcpy.ExecuteError) else "%s could not be passed on: %s" % (d.name, e))
     told = {"values": values, "changes": before_run.told(dump, crossing.tell) if ok or session else []} if before_run else {}
+    if variables:
+        told["variables"] = variables
     return json.dumps({**told, "ok": ok, "messages": state.messages, "calls": state.calls, "missing": state.missing, "outputs": given, "files": files}, allow_nan=False, default=str)

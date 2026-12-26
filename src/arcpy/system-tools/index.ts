@@ -80,7 +80,7 @@ export const fieldMapText = (fields: readonly MappedField[]) =>
     })
     .join(';')
 /** The value as the tool takes it, or nothing. A check box is its keyword. */
-function sent(p: ToolParameter, values: ToolValues): string | string[] | string[][] | null {
+export function sentValue(p: ToolParameter, values: ToolValues): string | string[] | string[][] | null {
   const value = values[p.name]
   if (value === undefined || isEmpty(value) || p.missing || !applies(p, values)) return null
   if (p.keywords) return p.keywords[value === 'true' ? 0 : 1]
@@ -111,7 +111,7 @@ export function toolJob(tool: SystemTool, values: ToolValues, settings: ToolSett
     type: p.type,
     direction: p.output ? ('Output' as const) : ('Input' as const),
     ...(p.multiple ? { multiple: true } : {}),
-    value: sent(p, values),
+    value: sentValue(p, values),
   }))
   const grids = tool.grids || tool.params.some((p) => p.output && p.type === 'Raster Dataset')
   return {
@@ -142,9 +142,9 @@ export function toolPython(tool: SystemTool, values: ToolValues, settings: ToolS
     : undefined
   const lines = tool.params
     .filter((p) => !p.missing && p !== saved)
-    .map((p) => `    ${p.name}=${literal(p, sent(p, values))}`)
+    .map((p) => `    ${p.name}=${literal(p, sentValue(p, values))}`)
   const run = `arcpy.${tool.call}(\n${lines.join(',\n')}\n)`
-  const call = saved ? `${saved.name} = ${run}\n${saved.name}.save(${literal(saved, sent(saved, values))})` : run
+  const call = saved ? `${saved.name} = ${run}\n${saved.name}.save(${literal(saved, sentValue(saved, values))})` : run
   const set = Object.entries(settings).filter(([, value]) => value)
   if (!set.length) return call
   const written = ([name, value]: [string, string]) => {

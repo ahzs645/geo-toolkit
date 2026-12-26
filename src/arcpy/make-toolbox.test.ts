@@ -1,6 +1,7 @@
 import JSZip from 'jszip'
 import { expect, test } from 'vitest'
-import { madeToolProblem, newScript, newValidation, parameterName, writeToolbox, type MadeTool } from './make-toolbox'
+import { madeToolProblem, newScript, newValidation, writeToolbox, type MadeTool } from './make-toolbox'
+import { parameterName } from './parameter-types'
 import { sourceCollector } from './sources'
 import { readToolbox } from './toolbox'
 

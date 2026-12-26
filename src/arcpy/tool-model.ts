@@ -18,7 +18,7 @@ const processKeys = new Set(
 )
 const portKeys = new Set(['altered', 'direction', 'element_id', 'value'])
 /** Names between percent signs that ArcGIS fills in itself; any other is another variable of the model. */
-const places = /^(scratchgdb|scratchfolder|scratchworkspace|workspace)$/i
+const places = /^(scratchgdb|scratchfolder|scratchworkspace|workspace|n)$/i
 const inline = (value: unknown): string[] =>
   Array.isArray(value)
     ? value.flatMap(inline)
@@ -31,6 +31,7 @@ export function dotted(tool: string) {
 }
 type Port = ToolModel['steps'][number]['ports'][number]
 export type Process = {
+  id?: string
   label: string
   call: string
   ports: Port[]
@@ -51,7 +52,14 @@ export type ReadModel = {
   model: ToolModel
   problems: string[]
   /** Data the model reads from its author's computer. The person chooses a layer of theirs in its place. */
-  asks: { name: string; label: string; type: string; help: string }[]
+  asks: {
+    name: string
+    label: string
+    type: string
+    help: string
+    /** What it is called there, where the model names a layer or data of its project and no folder. */
+    value?: string
+  }[]
 }
 
 /**
@@ -88,6 +96,8 @@ export function arrange(
   problems: Set<string>,
 ): ReadModel {
   const short = shortener()
+  // A name without a folder is that of a layer or of data in the project.
+  const bare = new Set(variables.filter((v) => !/[\\/;%]/.test(text(v.value))).map((v) => v.id))
   for (const v of variables) if (v.value !== undefined) v.value = short(v.value)
   for (const port of processes.flatMap((p) => p.ports)) if (port.value !== undefined) port.value = short(port.value)
   const byId = new Map(variables.map((v) => [v.id, v]))
@@ -167,6 +177,7 @@ export function arrange(
             'The model reads this from its author’s computer' +
             (was && was !== v.label ? ' (' + was + ')' : '') +
             '. Choose the layer of yours that takes its place.',
+          ...(was && bare.has(v.id) ? { value: was } : {}),
         })
       v.param = name
       delete v.value
@@ -225,7 +236,11 @@ export function readModel(
   const processes = array(root.processes).map((raw): Process => {
     const p = object(raw)
     const name = label(p.title) || text(p.system_tool) || text(p.path) || 'step ' + text(p.id)
-    for (const key of Object.keys(p)) if (!processKeys.has(key)) problems.add('“' + key + '” of the step ' + name)
+    // Settings of a step are known only in the form that ModelBuilder here gives them.
+    const settings = Object.entries(object(p.environments)).map(([key, v]) => [key, object(v).value])
+    const plain = settings.length > 0 && settings.every(([, value]) => typeof value === 'string')
+    for (const key of Object.keys(p))
+      if (!processKeys.has(key) && !(plain && key === 'environments')) problems.add('“' + key + '” of the step ' + name)
     const after = (Array.isArray(p.precondition_id) ? p.precondition_id : [p.precondition_id ?? ''])
       .map(text)
       .filter(Boolean)
@@ -253,7 +268,13 @@ export function readModel(
         ...(from ? { ids: from } : { value: b.value }),
       }
     })
-    return { label: name, call: call || name, ports, ...(after.length ? { after } : {}) }
+    return {
+      label: name,
+      call: call || name,
+      ports,
+      ...(after.length ? { after } : {}),
+      ...(plain ? { settings: Object.fromEntries(settings) as Record<string, string> } : {}),
+    }
   })
   return arrange(variables, processes, new Set(params.filter((p) => p.output).map((p) => p.name)), problems)
 }

@@ -9,7 +9,16 @@ export type CodeParam = {
   field?: string
 }
 /** Where a step's parameter gets its value from: variables of the model, or a value kept in the step. */
-export type ModelPort = { name: string; out?: boolean; ids?: string[]; value?: unknown }
+export type ModelPort = {
+  name: string
+  out?: boolean
+  ids?: string[]
+  value?: unknown
+  /** What a form calls its type, where one filled it in: numbers and layers are then taken as such. */
+  type?: string
+  /** What the tool takes for true and false. */
+  keywords?: [on: string, off: string]
+}
 export type ModelVariable = {
   id: string
   label: string
@@ -21,7 +30,13 @@ export type ModelVariable = {
 export type ToolModel = {
   variables: ModelVariable[]
   /** In the order they run. `settings` are those of arcpy.env for this step only. */
-  steps: { label: string; call: string; ports: ModelPort[]; settings?: Record<string, string> }[]
+  steps: {
+    /** The box it is in ModelBuilder. */ id?: string
+    label: string
+    call: string
+    ports: ModelPort[]
+    settings?: Record<string, string>
+  }[]
   /** Variables whose data goes on the map. */
   show: string[]
 }

@@ -21,6 +21,7 @@ import directs  # noqa: E402
 import habits  # noqa: E402
 import heights3d  # noqa: E402
 import large  # noqa: E402
+import models  # noqa: E402
 import published  # noqa: E402
 import run  # noqa: E402
 
@@ -557,7 +558,7 @@ arcpy.management.DeleteRows("TREES.NOTES")
 
 
 bad = 0
-CHECKS += calls.CHECKS + directs.CHECKS + habits.CHECKS + heights3d.CHECKS + large.CHECKS + published.CHECKS
+CHECKS += calls.CHECKS + directs.CHECKS + habits.CHECKS + heights3d.CHECKS + large.CHECKS + models.CHECKS + published.CHECKS
 if importlib.util.find_spec("scipy") and importlib.util.find_spec("rasterio"):
     import functions
     import grids

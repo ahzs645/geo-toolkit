@@ -31,3 +31,13 @@ export const parameterTypes: readonly { type: string; label: string }[] = [
   ['DETextfile', 'Text File'],
   ['DEWorkspace', 'Workspace'],
 ].map(([type, label]) => ({ type, label }))
+
+/** A parameter's name from its label, as ArcGIS Pro makes it: "Clip Polygons" is Clip_Polygons. */
+export function parameterName(label: string, taken: string[] = []) {
+  const plain = label.trim().replace(/[^\p{L}\p{N}_]+/gu, '_')
+  const name = /^\p{N}/u.test(plain) ? '_' + plain : plain || 'param'
+  const used = new Set(taken.map((n) => n.toLowerCase()))
+  let own = name
+  for (let n = 2; used.has(own.toLowerCase()); n++) own = name + '_' + n
+  return own
+}

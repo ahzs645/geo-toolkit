@@ -130,6 +130,8 @@ export type Outcome = {
   values?: string[]
   /** After a live run. */
   changes?: Change[]
+  /** After a model: what its variables became, by their ids. Names of data, or values as text; several after an iterator. */
+  variables?: Record<string, string[]>
   /** Files it wrote, in base64. */ files: { name: string; data: string; working?: true }[]
 }
 export type Watch = { step: (text: string) => void; message: (level: 0 | 1 | 2, text: string) => void }

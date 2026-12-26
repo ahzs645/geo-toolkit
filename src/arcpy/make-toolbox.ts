@@ -1,4 +1,6 @@
 import JSZip from 'jszip'
+import type { ModelDraft } from './model-builder/draft.js'
+import { modelFile } from './model-builder/file.js'
 import { parameterTypes } from './parameter-types.js'
 
 /*
@@ -36,6 +38,8 @@ export type MadeTool = {
   params: MadeParameter[]
   script: string
   validation: string
+  /** The steps of a tool that is a model. It has no script then, and `modelParameters` gives its parameters. */
+  model?: ModelDraft
 }
 export type MadeToolbox = { name: string; alias: string; tools: MadeTool[] }
 
@@ -84,15 +88,6 @@ export const newValidation = `class ToolValidator:
 
 export const toolNameProblem = (name: string) =>
   /^[A-Za-z][A-Za-z0-9]*$/.test(name) ? undefined : 'A name starts with a letter and has only letters and numbers.'
-/** A parameter's name from its label, as ArcGIS Pro makes it: "Clip Polygons" is Clip_Polygons. */
-export function parameterName(label: string, taken: string[] = []) {
-  const plain = label.trim().replace(/[^\p{L}\p{N}_]+/gu, '_')
-  const name = /^\p{N}/u.test(plain) ? '_' + plain : plain || 'param'
-  const used = new Set(taken.map((n) => n.toLowerCase()))
-  let own = name
-  for (let n = 2; used.has(own.toLowerCase()); n++) own = name + '_' + n
-  return own
-}
 /** Why a tool cannot be kept as it is, or nothing. */
 export function madeToolProblem(tool: MadeTool): string | undefined {
   const wrong = toolNameProblem(tool.name)
@@ -184,7 +179,7 @@ export async function writeToolbox({ name, alias, tools }: MadeToolbox, made = n
     zip.file(
       folder + 'tool.content',
       json({
-        type: 'ScriptTool',
+        type: tool.model ? 'ModelTool' : 'ScriptTool',
         displayname: '$rc:title',
         ...(tool.description ? { description: '$rc:descr' } : {}),
         app_ver: '13.4',
@@ -193,9 +188,15 @@ export async function writeToolbox({ name, alias, tools }: MadeToolbox, made = n
         params,
       }),
     )
+    if (tool.model) {
+      const { model, words: labels } = modelFile(tool.model, made)
+      Object.assign(words, labels)
+      zip.file(folder + 'tool.model', json(model))
+    } else {
+      zip.file(folder + 'tool.script.execute.py', tool.script)
+      zip.file(folder + 'tool.script.validate.py', tool.validation)
+    }
     zip.file(folder + 'tool.content.rc', json({ map: words }))
-    zip.file(folder + 'tool.script.execute.py', tool.script)
-    zip.file(folder + 'tool.script.validate.py', tool.validation)
   }
   return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
 }

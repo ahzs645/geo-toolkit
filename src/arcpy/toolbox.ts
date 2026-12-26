@@ -142,7 +142,7 @@ function modelOf(
         multiple: false,
         required: true,
         output: false,
-        value: undefined,
+        value: ask.value,
         choices: [],
         geometry: [],
       }),
