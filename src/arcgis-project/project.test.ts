@@ -123,6 +123,43 @@ const aprx = {
 }
 
 describe('readArcgisProject', () => {
+  it('describes a scene with its ground, its light and the heights of its layers, as each version writes them', async () => {
+    const ground = { type: 'CIMLayerElevationSurface', elevationSurfaceLayerURI: 'CIMPATH=Hills/ground.json' }
+    const layer = (name: string, more: object) => ({ type: 'CIMFeatureLayer', name, uRI: `CIMPATH=Hills/${name}.json`, layer3DProperties: { verticalExaggeration: 1, verticalUnit: { uwkid: 9003 } }, ...more }) // prettier-ignore
+    const now = {
+      type: 'CIMMapDocument',
+      mapDefinition: {
+        type: 'CIMMap', name: 'Hills', uRI: 'CIMPATH=Hills/Hills.json', mapType: 'Scene', defaultViewingMode: 'SceneGlobal', groundElevationSurfaceLayer: 'CIMPATH=Hills/ground.json',
+        layers: ['houses', 'wires', 'planes'].map((name) => `CIMPATH=Hills/${name}.json`),
+        illumination: { illuminationSource: 'AbsoluteSunPosition', sunAzimuth: 200, sunAltitude: 30 },
+        defaultCamera: { x: 1, y: 2, z: 300, heading: 10, pitch: -40 },
+      },
+      layerDefinitions: [
+        layer('houses', { layerElevation: ground, featureElevationExpression: '0', extrusion: { extrusionType: 'MaxZ', extrusionExpression: '[HGT]', extrusionUnit: { uwkid: 9002 } } }),
+        layer('wires', { layerElevation: { ...ground, offsetZ: 2 }, featureElevationExpression: '0', featureElevationExpressionInfo: { expression: '$feature.UP * 2' } }),
+        layer('planes', { featureElevationExpression: 'Shape.Z' }),
+      ],
+      elevationSurfaceLayerDefinitions: [
+        { type: 'CIMElevationSurfaceLayer', name: 'Ground', uRI: 'CIMPATH=Hills/ground.json', elevationMode: 'BaseGlobeSurface', verticalExaggeration: 2, enableSurfaceShading: true, elevationSourceLayers: ['CIMPATH=Hills/dem.json'] },
+        { type: 'CIMRasterLayer', name: 'dem', uRI: 'CIMPATH=Hills/dem.json', dataConnection: gdb('dem', { datasetType: 'esriDTRasterDataset' }) },
+      ],
+    } // prettier-ignore
+    const read = await readArcgisProject('Hills.mapx', new Blob([JSON.stringify(now)]))
+    const [{ kind, scene, layers, view }] = read.maps
+    expect([kind, view]).toEqual(['scene', { x: 1, y: 2, rotation: 10, pitch: -40 }])
+    expect(scene).toMatchObject({ global: true, sun: { azimuth: 200, altitude: 30 }, ground: { id: 'Hills/ground.json', visible: true, exaggeration: 2, shaded: true } }) // prettier-ignore
+    expect(scene!.ground!.sources).toMatchObject([{ name: 'dem', source: { kind: 'file', dataset: 'dem', holds: 'raster' } }]) // prettier-ignore
+    expect(layers.map(({ heights, extrusion }) => [heights, extrusion])).toEqual([
+      [{ surface: 'Hills/ground.json', unit: 9003, exaggeration: 1 }, { type: 'max', expression: '[HGT]', arcade: false, unit: 9002 }],
+      [{ surface: 'Hills/ground.json', by: { expression: '$feature.UP * 2', arcade: true }, offset: 2, unit: 9003, exaggeration: 1 }, undefined],
+      [{ by: 'z', unit: 9003, exaggeration: 1 }, undefined],
+    ]) // prettier-ignore
+    // ArcGIS Pro 2 kept the surfaces in the map.
+    const before = { type: 'CIMMapDocument', mapDefinition: { type: 'CIMMap', name: 'Hills', mapType: 'Scene', defaultViewingMode: 'SceneLocal', elevationSurfaces: [{ elevationMode: 'BaseGlobeSurface', mapElevationID: '{8}', baseSources: [{ dataConnection: gdb('dem', { datasetType: 'esriDTRasterDataset' }), verticalUnit: { uwkid: 9002 } }] }] } } // prettier-ignore
+    const old = (await readArcgisProject('Hills.mapx', new Blob([JSON.stringify(before)]))).maps[0].scene
+    expect(old).toMatchObject({ global: false, ground: { id: '{8}', sources: [{ unit: 9002, source: { dataset: 'dem' } }] } }) // prettier-ignore
+  })
+
   it('describes the maps of a project, their layers in order and where the data lies', async () => {
     const read = await readArcgisProject('Town.aprx', new Blob([zip(aprx)]))
     expect(read).toMatchObject({ kind: 'project', name: 'Town', version: '3.4.0', damaged: [], files: [] })

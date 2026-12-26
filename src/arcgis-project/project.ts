@@ -110,7 +110,7 @@ async function readProject(file: Blob, folder: string, options: ReadOptions): Pr
     tables: [],
     items,
     version: text(about.version) ?? text(about.documentVersion),
-    activeMap: open.find((map) => map?.kind === 'map')?.id,
+    activeMap: open.find((map) => map?.kind === 'map' || map?.kind === 'scene')?.id,
     damaged,
   })
 }

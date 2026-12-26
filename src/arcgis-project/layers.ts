@@ -3,6 +3,7 @@ import { transparencyOf } from './colors.js'
 import { labelsOf, type ProjectLabelClass } from './labels.js'
 import { bookmarksOf, crsOf, extentOf, viewOf, type ProjectBookmark, type ProjectCrs, type ProjectExtent, type ProjectView } from './places.js' // prettier-ignore
 import { plainField, rendererOf, scalesOf, type ProjectRenderer } from './renderers.js'
+import { extrusionOf, heightsOf, sceneOf, type ProjectExtrusion, type ProjectHeights, type ProjectScene } from './scenes.js' // prettier-ignore
 import { sourcesOf, type ProjectJoin, type ProjectSource } from './sources.js'
 
 export type ProjectField = {
@@ -52,6 +53,9 @@ export type ProjectLayer = Rows & {
   editable: boolean
   renderer?: ProjectRenderer
   labels?: { on: boolean; classes: ProjectLabelClass[] }
+  /** How its features stand in a scene, and what they are made into solids by. */
+  heights?: ProjectHeights
+  extrusion?: ProjectExtrusion
   /** The layers in a group, from the top. */
   layers?: ProjectLayer[]
 }
@@ -70,6 +74,8 @@ export type ProjectMap = {
   layers: ProjectLayer[]
   tables: ProjectTable[]
   bookmarks: ProjectBookmark[]
+  /** For one of the kind `scene`. */
+  scene?: ProjectScene
 }
 
 /** Finds another document by the address one has for it. */
@@ -140,6 +146,8 @@ export function layerOf(id: string, cim: Cim, find: Lookup, folder: string, dept
     editable: flag(table?.editable),
     renderer: rendererOf(one(cim.renderer) ?? one(cim.colorizer)),
     labels: labels.length ? { on: flag(cim.labelVisibility), classes: labels } : undefined,
+    heights: heightsOf(cim),
+    extrusion: extrusionOf(cim.extrusion),
     layers: inner,
   })
 }
@@ -176,5 +184,7 @@ export function mapOf(id: string, cim: Cim, find: Lookup, folder: string, view?:
     layers: layersOf(cim.layers, find, folder),
     tables: tablesOf(cim.standaloneTables, find, folder),
     bookmarks: bookmarksOf(cim.bookmarks),
+    // The data of a source lies on the source itself.
+    scene: scene ? sceneOf(cim, find, (part, source) => rowsOf(source, given({ dataConnection: source.dataConnection ?? source.serviceConnection }), part, folder)) : undefined, // prettier-ignore
   })
 }

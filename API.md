@@ -242,6 +242,8 @@ for (const source of sourcesNeeded([...map.layers, ...map.tables])) {
 - **A map** has its coordinate system, view, bookmarks, tables and layers. Layers come from the top down with groups
   as `layers` inside a layer; each has its `source`, `joins`, `fields` (alias, hidden), `queries` and `activeQuery`,
   scale range, `transparency` (0 to 100), `blend`, `featureBlend`, `labels` and `renderer`. Basemap layers have `basemap: true`.
+- **A scene** (`kind: 'scene'`) has `scene` with its `ground` (sources, exaggeration), `sun` and whether it is `global`. Its
+  layers have `heights` (surface, field or expression, offset, unit) and `extrusion`. Units are numbers: 9001 is the metre.
 - **A renderer** is `simple`, `unique`, `breaks` (by colour or size), `unclassed` or `heat`, and for rasters `stretch`,
   `rasterBreaks`, `rasterUnique`, `rgb` or `relief`. Others are `{ type: 'other', name }`.
 - **A symbol** lists its strokes, fills, hatches, pictures and markers from the top down, in points and with sRGB
