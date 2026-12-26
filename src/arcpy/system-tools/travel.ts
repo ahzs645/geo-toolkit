@@ -1,13 +1,11 @@
 import { check, choices, forRasters, forShapes, outFeatures, param, tool } from './shared.js'
-import { outRaster, planarOnly, raster } from './shared-raster.js'
+import { extra, outRaster, planarOnly, raster } from './shared-raster.js'
 import type { SystemTool, ToolParameter } from './types.js'
 
 const either = (name: string, label: string, help: string, more: Partial<ToolParameter> = {}) =>
   param(name, label, 'Raster Layer; Feature Layer', help, more)
 const from = 'What to measure from: features, or the cells of a raster that have a value.'
 const source = either('in_source_data', 'Input raster or feature source data', from)
-const extra = (name: string, label: string, help: string, more: Partial<ToolParameter> = {}) =>
-  param(name, label, 'Raster Dataset', help, { output: true, optional: true, ...more })
 const most = param('maximum_distance', 'Maximum distance', 'Double', 'Cells further away get no value.', {
   optional: true,
 })
@@ -179,6 +177,14 @@ const outLink = extra(
 )
 const legacy = 'Distance/Legacy'
 
+const regions = (label: string) =>
+  either('in_regions', label, 'What to connect: features, or the zones of a raster of whole numbers.')
+const outConnections = outFeatures('out_feature_class', 'Output Optimal Connection Lines', 'The least costly network.')
+const outNeighbors = (label: string): ToolParameter => ({
+  ...outFeatures('out_neighbor_paths', label, 'The cheapest way between every two regions that are neighbours.'),
+  optional: true,
+})
+
 export const travelTools: SystemTool[] = [
   tool(
     'sa.DistanceAccumulation',
@@ -255,6 +261,32 @@ export const travelTools: SystemTool[] = [
       pathType('Path Type', 'EACH_ZONE'),
     ],
     forRasters,
+  ),
+  tool(
+    'sa.OptimalRegionConnections',
+    'Optimal Region Connections',
+    'Distance',
+    'Finds the least costly network of paths that joins all regions, such as patches of habitat.',
+    [
+      regions('Input Raster or Feature Regions'),
+      outConnections,
+      barriers,
+      cost,
+      outNeighbors('Output Neighboring Connection Lines'),
+      planarOnly('Distances', 'distance_method', 'Distance Method'),
+      param(
+        'connections_within_regions',
+        'Connections Within Regions',
+        'String',
+        'Whether paths go on inside a region to where the others enter it, or stop at its edge.',
+        {
+          optional: true,
+          default: 'GENERATE_CONNECTIONS',
+          choices: choices('GENERATE_CONNECTIONS: Generate connections', 'NO_CONNECTIONS: No connections'),
+        },
+      ),
+    ],
+    forShapes,
   ),
   euclidean('Distance', 'Finds how far each cell is from the nearest source.', [
     source,
@@ -349,5 +381,18 @@ export const travelTools: SystemTool[] = [
       ),
     ],
     forRasters,
+  ),
+  tool(
+    'sa.CostConnectivity',
+    'Cost Connectivity',
+    legacy,
+    'Finds the least costly network of paths that joins all regions. Optimal Region Connections does more.',
+    [
+      regions('Input raster or feature region data'),
+      costRaster,
+      { ...outConnections, label: 'Output feature class' },
+      outNeighbors('Output feature class of neighboring connections'),
+    ],
+    forShapes,
   ),
 ]

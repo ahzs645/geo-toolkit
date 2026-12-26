@@ -216,6 +216,23 @@ def radius_of(item):
     return kind(*(d if v is None else v for v, d in zip(given, (12, None) if kind is RadiusVariable else (None, 0))))
 
 
+def heights_of(d, g, field):
+    """The places and values of points. Those without a value are left out."""
+    xy, own = dots(g)
+    ids = list(g)
+    if str(field).upper().startswith("SHAPE"):
+        z = shapely.get_coordinates(np.array(list(g.values()), object), include_z=True)[:, 2]
+    else:
+        value = valued(d, ids, field)
+        if value[2]:
+            raise ExecuteError("ERROR 000728: The Z value field %s has to hold numbers." % field)
+        z = np.array([float(value[0].get(i, math.nan)) for i in ids])[own]
+    known = ~np.isnan(z)
+    if not known.any():
+        raise ExecuteError("ERROR 010151: The points have no values.")
+    return xy[known], z[known]
+
+
 @gives(2)
 def Idw(in_point_features, z_field, cell_size=None, power=2, search_radius=None, in_barrier_polyline_features=None):
     from scipy.spatial import cKDTree
@@ -226,18 +243,7 @@ def Idw(in_point_features, z_field, cell_size=None, power=2, search_radius=None,
         raise ExecuteError("The power has to be more than 0.")
     d, g, sr = features(in_point_features)
     f = plan(g, cell_size, sr)
-    xy, own = dots(g)
-    ids = list(g)
-    if str(z_field).upper().startswith("SHAPE"):
-        z = shapely.get_coordinates(np.array(list(g.values()), object), include_z=True)[:, 2]
-    else:
-        value = valued(d, ids, z_field)
-        if value[2]:
-            raise ExecuteError("ERROR 000728: The Z value field %s has to hold numbers." % z_field)
-        z = np.array([float(value[0].get(i, math.nan)) for i in ids])[own]
-    xy, z = xy[~np.isnan(z)], z[~np.isnan(z)]
-    if not len(z):
-        raise ExecuteError("ERROR 010151: The points have no values.")
+    xy, z = heights_of(d, g, z_field)
     r = radius_of(search_radius)
     fixed = isinstance(r, RadiusFixed)
     if fixed:

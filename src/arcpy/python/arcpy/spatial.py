@@ -23,12 +23,12 @@ SPATIAL = """
 Abs ACos ACosH Aggregate ASin ASinH Aspect ATan ATan2 ATanH Basin BooleanAnd BooleanNot BooleanOr BooleanXOr BoundaryClean CellStatistics ClassifyRaster Combine Con Cos CosH CostAllocation
 CostBackLink CostDistance CostPath CreateConstantRaster Curvature DistanceAccumulation DistanceAllocation Divide EqualTo EucAllocation EucDirection EucDistance EuclideanAllocation EuclideanDirection
 EuclideanDistance Exp Exp10 Exp2 Expand ExtractByAttributes ExtractByMask Fill Float FlowAccumulation FlowDirection FlowDistance FlowLength FocalStatistics GreaterThan GreaterThanEqual Hillshade HillShade
-Idw Int IsNull IsoClusterUnsupervisedClassification KernelDensity LessThan LessThanEqual LineDensity Ln Log10 Log2 MajorityFilter MaximumLikelihoodClassification Minus MLClassify Mod Negate Nibble NotEqual
+Idw Int IsNull IsoClusterUnsupervisedClassification KernelDensity Kriging LessThan LessThanEqual LineDensity Ln Log10 Log2 MajorityFilter MaximumLikelihoodClassification Minus MLClassify Mod Negate Nibble NotEqual
 OptimalPathAsRaster Pick Plus PointDensity Power RasterCalculator ReclassByTable Reclassify RegionGroup RescaleByFunction RoundDown RoundUp SegmentMeanShift SetNull Shrink Sin SingleOutputMapAlgebra SinH Slice Slope
 SnapPourPoint Square SquareRoot StreamLink StreamOrder Tan TanH Times TopoToRaster Viewshed Visibility Watershed WeightedOverlay WeightedSum ZonalStatistics
 """.split()
 # Of these, in arcpy.ddd too.
-THREE_D = "Aspect Divide Float Hillshade HillShade Idw Int Minus Plus ReclassByTable Reclassify Slice Slope Times TopoToRaster Viewshed Visibility ZonalStatistics".split()
+THREE_D = "Aspect Divide Float Hillshade HillShade Idw Int Kriging Minus Plus ReclassByTable Reclassify Slice Slope Times TopoToRaster Viewshed Visibility ZonalStatistics".split()
 
 
 def gives(at, *names, out="out_raster"):

@@ -1,14 +1,16 @@
 """Checks of the distance tools against straight lines, small grids worked out by hand and another way to the same number."""
+import itertools
 import math
 
 import arcpy
 import numpy as np
+import shapely
 from arcpy import grids, raster as R
 from arcpy.data import SpatialReference
 from arcpy.sa import *  # noqa: F403
 from calls import load, stops
 from rasters import CHECKS as ALREADY, check as fresh, ok, rows, same
-from shapely.geometry import LineString, Point
+from shapely.geometry import LineString, Point, box
 
 CHECKS = []
 N = np.nan
@@ -118,3 +120,68 @@ def marks(rows_, cols):
     v = np.full((rows_, cols), N)
     v[34, 5], v[14, 33], v[4, 8] = 8, 9, 4
     return v
+
+
+@check
+def regions_are_joined_by_the_least_costly_network():
+    """Against the cost from each region alone to all others, and the least network of those by trying every one of them."""
+    rng = np.random.default_rng(6)
+    cost = 1 + 4 * rng.random((60, 60)) ** 2
+    cost[30, 8:50] = N
+    zone = np.full((60, 60), N)
+    for k, (r, c) in {3: (5, 5), 7: (8, 45), 9: (22, 22), 12: (45, 10), 15: (50, 48)}.items():
+        zone[r:r + 6, c:c + 5] = k
+    zone[50:52, 48:58] = 15
+    put("cost", cost)
+    put("zone", zone)
+    OptimalRegionConnections("zone", "net", None, "cost", "every")
+    net, every = (rows(p, "PATHID", "PATHCOST", "REGION1", "REGION2", "SHAPE@") for p in ("net", "every"))
+    ids = [3, 7, 9, 12, 15]
+    apart = {}
+    for k in ids:
+        far = DistanceAccumulation(R.made(np.where(zone == k, 1.0, N), R.ras("cost").frame, True), None, None, "cost").nan()
+        apart.update({(k, q): np.nanmin(far[zone == q]) for q in ids})
+    near = {(a, b): min(apart[a, b], apart[b, a]) for a, b in itertools.combinations(ids, 2)}
+    joins = lambda ways: len({frozenset(g) for g in _groups(ids, ways)}) == 1
+    best = min(sum(near[w] for w in ways) for ways in itertools.combinations(near, 4) if joins(ways))
+    ok("four paths", len(net) == 4 and [r[0] for r in net] == [1, 2, 3, 4] and joins([(r[2], r[3]) for r in net]))
+    ok("the least cost", abs(sum(r[1] for r in net) / best - 1) < 0.03, (sum(r[1] for r in net), best))
+    ok("neighbours too", len(every) > 4 and {(r[2], r[3]) for r in net} <= {(r[2], r[3]) for r in every})
+    for _, much, a, b, line in net:
+        ok("%d to %d" % (a, b), abs(much / near[a, b] - 1) < 0.05, (much, near[a, b]))
+        ends = [zone[int((R.ras("cost").frame.top - p.Y) / 10), int((p.X - X) / 10)] for p in (line.firstPoint, line.lastPoint)]
+        ok("from the one to the other", ends == [a, b], ends)
+    # Inside a region its paths meet in one place, so the lines are one piece; without that they stop at its edge.
+    whole = shapely.union_all([shapely.from_wkt(r[4].WKT) for r in net])
+    ok("one network", shapely.line_merge(whole).geom_type and len(shapely.get_parts(shapely.buffer(whole, 0.01))) == 1)
+    OptimalRegionConnections("zone", "short", None, "cost", None, "PLANAR", "NO_CONNECTIONS")
+    short = rows("short", "PATHCOST", "SHAPE@LENGTH")
+    ok("at the edge", same([r[0] for r in short], [r[1] for r in net]) and sum(r[1] for r in short) < sum(r[4].length for r in net))
+
+
+def _groups(ids, ways):
+    group = {k: {k} for k in ids}
+    for a, b in ways:
+        group[a] |= group[b]
+        for k in group[a]:
+            group[k] = group[a]
+    return group.values()
+
+
+@check
+def regions_on_even_ground():
+    load("project.gdb/parks", [(box(X + x, Y + y, X + x + 100, Y + y + 100), {"name": "p", "no": 5}) for x, y in ((0, 0), (300, 0), (300, 500), (0, 500))])
+    with arcpy.EnvManager(cellSize=10):
+        OptimalRegionConnections("parks", "net")
+        got = rows("net", "REGION1", "REGION2", "PATHCOST", "SHAPE@LENGTH")
+        # From the middle of one edge cell to that of the other: a cell more than the gap.
+        ok("straight", [tuple(r[:2]) for r in got] in ([(1, 2), (1, 4), (3, 4)], [(1, 2), (2, 3), (3, 4)]) and same(sorted(r[2] for r in got), [210, 210, 410]), got)
+        load("project.gdb/river", [(box(X + 190, Y - 1000, X + 220, Y + 300), {"no": 1})])
+        with arcpy.EnvManager(extent=arcpy.Extent(X, Y, X + 400, Y + 600)):
+            OptimalRegionConnections("parks", "round", "river")
+            ok("round a barrier", [tuple(r) for r in rows("round", "REGION1", "REGION2")] == [(1, 4), (2, 3), (3, 4)], rows("round", "REGION1", "REGION2", "PATHCOST"))
+        load("project.gdb/wall", [(box(X + 150, Y - 100, X + 180, Y + 700), {"no": 1})])
+        OptimalRegionConnections("parks", "apart", "wall")
+        ok("two networks", len(rows("apart", "REGION1")) == 2 and "2 networks" in arcpy.GetMessages(1), arcpy.GetMessages(1))
+    put("free", np.zeros((60, 40)))
+    stops(lambda: CostConnectivity("parks", "free", "older"), arcpy.ExecuteError, "cells of 0")

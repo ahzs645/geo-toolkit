@@ -594,12 +594,19 @@ serveTools({
   `src/arcpy/system-tools`; the tests run every tool with every choice its form offers. A tool with `host` is not in the
   stand-in: the app runs it, as Validate Topology with `checkTopology` of `/editing`, or Evaluate Rules.
   Two parameters keep their settings as text, too: `readTransformation` and `transformationText` for the function of
-  Rescale by Function (`transformations` lists them), and "VARIABLE 12 500" or "FIXED 500 3" for a search radius.
-- **What the raster and shape tools leave out.** Hydrology, distance, density, IDW, zonal, local, cluster and sampling tools have
+  Rescale by Function (`transformations` lists them), "VARIABLE 12 500" or "FIXED 500 3" for a search radius, and
+  "Spherical 100 2500 40 3" for a semivariogram (lag size, range, partial sill, nugget; `#` where it is worked out).
+- **What the raster and shape tools leave out.** Hydrology, distance, density, IDW, Kriging, zonal, local, cluster and sampling tools have
   ArcGIS Pro's names, parameters and output fields. Where they do less, the choice says why: Distance Accumulation has no
   surface, vertical, horizontal or source characteristics; Kernel Density and IDW have no barriers; Density-based Clustering
   has DBSCAN and HDBSCAN, not OPTICS; Generate Tessellation has no H3. Esri doesn't publish the default search radius of
   Kernel Density for lines, so that one is the package's own.
+- **Kriging** solves the usual equations for each cell, checked against PyKrige. Esri doesn't say how it fits the curve: here
+  it is least squares on the semivariances up to half the way across the points, each lag counting by its pairs, and for
+  universal kriging on what a plane or a second-degree surface leaves over. The messages give the numbers it found.
+- **Optimal Region Connections** (and Cost Connectivity) goes by Distance Allocation: the cheapest crossing between every two
+  regions whose allocations touch, then the least costly network of them. Inside a region the paths meet where the one
+  nearest to their middle enters, along the shortest way; Esri doesn't say where its do.
 - **Image classification.** Segment Mean Shift, the five Train tools, Classify Raster, Iso Cluster, Create Signatures, Maximum
   Likelihood Classification and the accuracy tools. Training samples have Esri's fields Classvalue and Classname, with Red,
   Green and Blue where they have colours. A classifier definition (`.ecd`) is a file of this package: it holds the
