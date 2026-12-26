@@ -323,6 +323,8 @@ describe('symbols layer by layer', () => {
       ],
       lost: ['Wave effect'],
     })
+    const sizes = [{ scale: 5000, size: 3 }, { scale: 100000, size: 1 }] // prettier-ignore
+    expect(symbolOf({ type: 'CIMSymbolReference', symbol: { type: 'CIMLineSymbol', symbolLayers: [] }, scaleDependentSizeVariation: sizes })?.sizes).toEqual(sizes) // prettier-ignore
     const area = symbolOf(polygon(fill(rgb(9, 9, 9, 100), { effects: [{ type: 'CIMGeometricEffectDonut', width: 6 }] }), fill(rgb(1, 1, 1, 0))))! // prettier-ignore
     expect(layeredLook(area)).toEqual({ layers: [{ kind: 'fill', color: '#090909', effects: [{ type: 'donut', width: 6 }] }], lost: [] }) // prettier-ignore
   })

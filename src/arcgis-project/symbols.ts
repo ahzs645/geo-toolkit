@@ -60,6 +60,8 @@ export type ProjectSymbol = {
   other: string[]
   /** Effects on every layer. */
   effects?: SymbolEffect[]
+  /** Sizes by scale: of a point, a line or an outline, in points and evenly between the scales. */
+  sizes?: { scale: number; size: number }[]
 }
 
 const bare = (type: unknown, ...affixes: string[]) =>
@@ -195,6 +197,10 @@ export function symbolOf(cim: Cim | undefined): ProjectSymbol | undefined {
   if (many(cim?.primitiveOverrides).length) other.push('Attribute-driven symbology')
   if (many(symbol.effects).length)
     other.push(...many(symbol.effects).map((e) => `Effect ${bare(e.type, 'GeometricEffect')}`))
+  const sizes = many(cim?.scaleDependentSizeVariation).flatMap((each) => {
+    const [scale, size] = [number(each.scale), number(each.size)]
+    return scale !== undefined && scale > 0 && size !== undefined ? [{ scale, size }] : []
+  })
   const layers = many(symbol.symbolLayers).flatMap((layer): SymbolPart[] => {
     if (!flag(layer.enable, true)) return []
     switch (layer.type) {
@@ -236,6 +242,7 @@ export function symbolOf(cim: Cim | undefined): ProjectSymbol | undefined {
     layers,
     other: [...new Set(other)],
     effects: effectsOf(many(symbol.effects)).shaped,
+    sizes: sizes.length > 1 ? sizes : undefined,
   })
 }
 
