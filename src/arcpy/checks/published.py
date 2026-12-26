@@ -308,3 +308,9 @@ def smoothing_keeps_to_the_processing_extent():
     way = layer("Way", (line((0, 0), (50, 20), (100, 0)), {"N": 1}), (line((500, 0), (550, 20), (600, 0)), {"N": 2}))
     code = "arcpy.env.extent = arcpy.Extent(%d, %d, %d, %d)\narcpy.cartography.SmoothLine('Way', 'out', 'PAEK', '20 Meters')\nprint([r[0] for r in arcpy.da.SearchCursor('out', ['N'])])" % (X - 10, Y - 10, X + 200, Y + 50)
     assert says(code, way)[-1] == "[1]"
+
+
+@check
+def raster_calculator_takes_its_expression_by_name():
+    code = "import numpy\narcpy.NumPyArrayToRaster(numpy.array([[1, 2], [3, 6]]), arcpy.Point(%d, %d), 10, 10).save('dem')\n" % (X, Y)
+    assert last(code + "print(arcpy.sa.RasterCalculator(expression='\"dem\" * 2').maximum)") == "12.0"
