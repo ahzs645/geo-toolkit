@@ -1,6 +1,7 @@
 import {
   applies,
   isEmpty,
+  isRows,
   layersIn,
   readTopoInputs,
   readWeightedTable,
@@ -77,7 +78,8 @@ function need(good: unknown, message: string): asserts good {
 export const readsData = (p: ToolParameter) =>
   !p.output && /^(Feature|Table View|Raster Layer|Data Element)/.test(p.type)
 const inText = (p: ToolParameter) =>
-  ['Raster Calculator Expression', 'Weighted Overlay Table', 'Topo Features'].includes(p.type)
+  ['Raster Calculator Expression', 'Weighted Overlay Table', 'Topo Features'].includes(p.type) ||
+  !!p.columns?.some((c) => c.type === 'Raster')
 /** The step a variable comes out of. */
 export const makerOf = (m: ModelDraft, id: string) => m.tools.find((t) => Object.values(t.outs).includes(id))
 /** Names between percent signs, anywhere in a value. */
@@ -230,6 +232,9 @@ const unlike = (all: { id: string; label: string }[], label: string, id?: string
 /** A value in which one layer is called something else, in quotes, in a table kept as text or between percent signs. */
 function renamedIn(p: ToolParameter | undefined, value: ToolValue, before: string, after: string): ToolValue {
   const swap = (text: string) => text.split(`%${before}%`).join(`%${after}%`)
+  const rasters = p?.columns?.findIndex((c) => c.type === 'Raster') ?? -1
+  if (rasters >= 0 && isRows(value))
+    return value.map((row) => row.map((cell, i) => (i === rasters && cell === before ? after : swap(cell))))
   const all = (v: unknown): unknown => (typeof v === 'string' ? swap(v) : Array.isArray(v) ? v.map(all) : v)
   if (typeof value !== 'string' || !p) return all(value) as ToolValue
   if (p.type === 'Raster Calculator Expression') return swap(value).split(`"${before}"`).join(`"${after}"`)
@@ -462,7 +467,7 @@ function filled(
     const constant = p.type === 'Raster Layer; Constant' && names.length === 1 && names[0].trim() !== '' && Number.isFinite(Number(names[0]))
     if (readsData(p) && !constant) {
       if (names.length) t.links[p.name] = [...new Set(names.map((name) => source(name, variableType(p)).id))]
-    } else if (box.links[p.name]?.length && valueText(p, value) === box.links[p.name].map((id) => m.variables.find((v) => v.id === id)?.label).join(';')) t.links[p.name] = box.links[p.name]
+    } else if (box.links[p.name]?.length && names.join(';') === box.links[p.name].map((id) => m.variables.find((v) => v.id === id)?.label).join(';')) t.links[p.name] = box.links[p.name]
     else if (value !== undefined) t.values[p.name] = value
     if (inText(p)) for (const name of layersIn(p, value)) if (data.includes(name) || byLabel({ ...m, variables }, name)) source(name, variableType(p) === 'GPString' ? 'GPRasterLayer' : variableType(p))
   } // prettier-ignore

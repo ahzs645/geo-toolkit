@@ -138,10 +138,12 @@ export function arrange(
       }
     }
     for (const id of found) read.add(id)
+    // A step waits for its preconditions. The run looks at their values: it leaves the step out when one is false.
     for (const id of p.after ?? []) {
-      // What an earlier step makes is there once that step is done. Of anything else the value decides, and it is not looked at.
-      if (maker.has(id) && isData(byId.get(id)?.type ?? 'DE')) found.add(id)
+      const v = byId.get(id)
+      if (v && (maker.has(id) || !v.unread || v.value !== undefined)) found.add(id)
       else problems.add('the precondition of the step ' + p.label)
+      if (!maker.has(id)) named(v?.value, v?.label ?? id, found)
     }
     return found
   })

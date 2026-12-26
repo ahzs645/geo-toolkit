@@ -66,7 +66,7 @@ export function applies(p: ToolParameter, values: ToolValues) {
   return !p.when || (typeof value === 'string' && p.when.is.includes(value))
 }
 export const isEmpty = (value: ToolValue | undefined) => value === undefined || value === '' || value.length === 0
-const isRows = (value: ToolValue): value is string[][] => Array.isArray(value) && Array.isArray(value[0])
+export const isRows = (value: ToolValue): value is string[][] => Array.isArray(value) && Array.isArray(value[0])
 const isMap = (value: ToolValue): value is MappedField[] =>
   Array.isArray(value) && typeof value[0] === 'object' && !Array.isArray(value[0])
 const quoted = (text: string) => (/[;, '"]/.test(text) ? '"' + text.replace(/"/g, "'") + '"' : text)

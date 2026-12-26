@@ -19,7 +19,7 @@ def out(name, type, i): return {"name": name, "type": type, "out": True, "ids": 
 def go(steps, layers=(BLOCKS, PLOTS), show=(), **variables):
     """Runs steps of (label, call, ports). A variable is its value, or its label and value."""
     about = [{"id": i, **(dict(zip(("label", "value"), v)) if isinstance(v, tuple) else {"label": i, "value": v})} for i, v in variables.items()]
-    model = {"variables": about, "steps": [{"label": l, "call": c, "ports": p} for l, c, p in steps], "show": list(show)}
+    model = {"variables": about, "steps": [{"label": l, "call": c, "ports": p, **({"after": a[0]} if a else {})} for l, c, p, *a in steps], "show": list(show)}
     heard = []
     r = json.loads(run.start(json.dumps({"files": {}, "epsg": 3005, "layers": list(layers), "params": [], "live": True, "model": model}), lambda level, text: heard.append(text) if level < 0 else None))
     return {**r, "heard": heard}
@@ -114,3 +114,19 @@ def it_goes_through_the_data_of_the_project():
 def a_value_of_a_field():
     get = lambda layer: good([("Get", "model.GetFieldValue", [of("in_table", "Table View", "Blocks"), of("field", "Field", "VOL"), of("null_value", "String", "0"), {"name": "value", "out": True, "ids": ["v"]}])], [layer], v=("Value", None))["variables"]["v"]
     assert get(BLOCKS) == ["10"] and get({**BLOCKS, "selected": [1]}) == ["30"]
+
+
+@check
+def a_precondition_decides_whether_a_step_runs():
+    near = lambda *after: ("Buffer", "analysis.Buffer", [of("in_features", "Feature Layer", "Plots"), out("out_feature_class", "Feature Class", "near"), of("buffer_distance_or_field", "Linear Unit; Field", "5 Meters")], *after)
+    count = ("Get Count", "management.GetCount", [of("in_rows", "Table View", ids=["near"]), {"name": "row_count", "out": True, "ids": ["count"]}])
+    ask = lambda text: ("Ask", "model.CalculateValue", [of("expression", "String", text), {"name": "value", "out": True, "ids": ["yes"]}])
+    names = dict(near=("Near", "Near"), count=("Row Count", None), yes=("Yes", None), given=("Given", "true"), none=("None", None), no=("No", "0"))
+    for steps in ([ask("1 < 2"), near(["yes"]), count], [near(["given"]), count], [ask("'a'"), near(["yes", "given"]), count]):
+        r = good(steps, show=["near"], **names)
+        assert [o["name"] for o in r["outputs"]] == ["Near"] and r["variables"]["count"], r["messages"]
+    for steps, why in (([ask("1 > 2"), near(["yes"]), count], "Yes"), ([near(["given", "no"]), count], "No"), ([near(["none"]), count], "None")):
+        r = good(steps, show=["near"], **names)
+        said = [m[1] for m in r["messages"]]
+        assert not r["outputs"] and "count" not in r.get("variables", {})
+        assert "Buffer did not run: %s is false, 0 or empty." % why in said and "Get Count did not run: Near was not made." in said, said

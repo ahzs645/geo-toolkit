@@ -493,6 +493,8 @@ class Held:
         self.about = {v["id"]: v for v in variables}
         self.named = {str(name).lower(): v["id"] for v in variables for name in (v.get("param"), v.get("label")) if name}
         self.made, self.n = {}, 0
+        # What steps that did not run would have made.
+        self.left = set()
 
     def tell(self, told):
         """Adds what the variables are now, by their ids: names of data, or values as text."""
@@ -528,6 +530,18 @@ class Held:
             return INLINE.get(name, GDB)
         return re.sub(r"%([^%\s][^%]*)%", filled, value)
 
+    def names_in(self, value):
+        return [self.named[n.lower()] for n in re.findall(r"%([^%\s][^%]*)%", json.dumps(value)) if n.lower() in self.named]
+
+    def says_no(self, i):
+        """Whether a step that has this variable as its precondition stays out: ModelBuilder runs it unless this is false, 0 or empty."""
+        if i in self.left:
+            return True
+        value = self.made[i] if i in self.made else self.text(self.about[i].get("value"))
+        if isinstance(value, arcpy.Result):
+            value = value[0]
+        return value is None or value is False or (isinstance(value, (int, float)) and not value) or str(value).strip().lower() in ("", "false", "0", "0.0")
+
     def ready(self, i):
         """What a step made."""
         if isinstance(self.made[i], Untold):
@@ -560,6 +574,7 @@ def model(job):
         values = list(each(**arguments(held, first, outs)))
     for n, value in enumerate(values):
         # A list of values has one result, whatever a model calls it.
+        held.left.clear()
         held.n, held.made = n, {i: value.get(p["name"].lower(), value.get("value")) for p in outs for i in p["ids"]}
         run_steps(held, steps[1:])
         held.tell(told)
@@ -570,7 +585,7 @@ def model(job):
 
 
 def shown_of(held, job):
-    ready = [held[i] for i in job["model"]["show"] if not isinstance(held.made.get(i), Untold)]
+    ready = [held[i] for i in job["model"]["show"] if i not in held.left and not isinstance(held.made.get(i), Untold)]
     return [v for v in ready if v is not None and known(v)]
 
 
@@ -625,6 +640,15 @@ def settings_of(held, step):
 
 def run_steps(held, steps):
     for step in steps:
+        no = next((i for i in step.get("after") or [] if held.says_no(i)), None)
+        # A step that needs what another did not make does not run either.
+        lacks = next((i for p in step["ports"] for i in [*([] if p.get("out") else p.get("ids") or []), *held.names_in(p.get("value"))] if i in held.left), None)
+        if no is not None or lacks is not None:
+            held.left.update(i for p in step["ports"] if p.get("out") for i in p["ids"])
+            why = lacks if no is None or no in held.left else no
+            label = held.about[why].get("label") or why
+            state.say(0, "%s did not run: %s %s." % (step["label"], label, "was not made" if why in held.left else "is false, 0 or empty"))
+            continue
         state.progress(step["label"])
         # In a model a Spatial Analyst tool writes to a path, as its form does in `arcpy.gp`.
         call = step["call"].lower()

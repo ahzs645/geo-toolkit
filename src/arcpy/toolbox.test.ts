@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import JSZip from 'jszip'
 import { expect, it } from 'vitest'
-import { compound, hex, parameter, step, text, u32 } from './ole.test.helper.js'
-import { isToolbox, readToolbox, sourceCollector } from './index.js'
+import { compound, hex, modelSteps, parameter, step, text, u32 } from './ole.test.helper.js'
+import { isToolbox, modelFromCode, modelLines, readToolbox, sourceCollector } from './index.js'
 
 const script =
   'import arcpy\nimport spacing\narcpy.analysis.Buffer(arcpy.GetParameterAsText(0), "rows", spacing.of(4))\n'
@@ -168,9 +168,9 @@ it('reads the forms and model steps of an ArcGIS Desktop .tbx, and names what it
       text('Row Edges'),
       text(''),
       text('Edges'),
-      step('Buffer', 'Buffer'),
-      step('Clip', 'Clip'),
-      step('Clip', 'Clip'),
+      step(1, 'Buffer', 'Buffer'),
+      step(2, 'Clip', 'Clip'),
+      step(2),
     ]),
     // A script with the style sheet of its own form before it.
     Tool3: Buffer.concat([
@@ -199,3 +199,50 @@ it('reads the forms and model steps of an ArcGIS Desktop .tbx, and names what it
   ])
   expect(box.sections[1].tools[0].tip).toBe('Model steps: Buffer, Clip (2 times).')
 })
+
+it('reads the tables and functions of a raster model, and a tool that it runs twice', async () => {
+  const sa = 'Spatial Analyst Tools.tbx'
+  const model = modelSteps(
+    [['Land cover'], ['Roads', 'Roads'], ['Far', 'C:\\a\\x.gdb\\Far'], ['Far cost'], ['Cover cost'], ['Owner'], ['Owner cost'], ['Total']],
+    [
+      { label: 'Distance Accumulation', tool: 'DistanceAccumulation', box: sa, ports: [
+        ['in_source_data', 'Sources', { variable: 'Roads' }], ['out_distance_accumulation_raster', 'Out', { variable: 'Far' }, true],
+        ['vertical_factor', 'Vertical factor', { value: { factor: [1, -30, 30] } }], ['horizontal_factor', 'Horizontal factor', { value: { factor: [1, 45] } }],
+      ] },
+      { label: 'Rescale by Function', tool: 'RescaleByFunction', box: sa, ports: [
+        ['in_raster', 'Input raster', { variable: 'Far' }], ['out_raster', 'Output raster', { variable: 'Far cost' }, true],
+        ['transformation_function', 'Transformation function', { value: { large: [0, 223.5] } }],
+      ] },
+      { label: 'Reclassify', tool: 'Reclassify', box: sa, ports: [
+        ['in_raster', 'Input raster', { variable: 'Land cover' }], ['remap', 'Reclassification', { value: { remap: [['Open Water', 10], ['Shrub/Scrub', 3]] } }],
+        ['out_raster', 'Output raster', { variable: 'Cover cost' }, true],
+      ] },
+      { label: 'Reclassify (2)', tool: 'Reclassify', box: sa, after: ['Cover cost'], ports: [
+        ['in_raster', 'Input raster', { variable: 'Owner' }], ['remap', 'Reclassification', { value: { remap: [['1 - High', 1]], empty: 10 } }],
+        ['out_raster', 'Output raster', { variable: 'Owner cost' }, true],
+      ] },
+      { label: 'Weighted Sum', tool: 'WeightedSum', box: sa, ports: [
+        ['in_rasters', 'Input rasters', { value: { weights: [['Far cost', 1.25], ['Cover cost', 1], ['Owner cost', 2]] } }],
+        ['out_raster', 'Output raster', { variable: 'Total' }, true],
+      ] },
+    ],
+  )
+  const bytes = compound({
+    Contents: Buffer.from('<metadata><toolbox name="Cats" alias=""/></metadata>'),
+    Tool0: Buffer.concat([u32(2, 0), text('Cost'), text('Cost'), text(''), text(''), model]),
+  })
+  const { code } = (await readToolbox(new Uint8Array(bytes), 'Cats.tbx')).sections[0].tools[0]
+  expect(code!.missing).toBeUndefined()
+  const value = (step: number, port: string) => code!.model!.steps[step].ports.find((p) => p.name === port)!.value
+  expect(code!.model!.steps.map((s) => s.call)).toEqual(['sa.DistanceAccumulation', 'sa.RescaleByFunction', 'sa.Reclassify', 'sa.Reclassify', 'sa.WeightedSum'])
+  expect([value(0, 'vertical_factor'), value(0, 'horizontal_factor')]).toEqual(['BINARY 1 -30 30', 'BINARY 1 45'])
+  expect(value(1, 'transformation_function')).toBe('MSLARGE 1 1 0 # 223.5 #')
+  expect([value(2, 'remap'), value(3, 'remap')]).toEqual(["'Open Water' 10;Shrub/Scrub 3", "'1 - High' 1;NODATA 10"])
+  expect(value(4, 'in_rasters')).toBe("'%Far cost%' VALUE 1.25;'%Cover cost%' VALUE 1;'%Owner cost%' VALUE 2")
+  // ModelBuilder shows the rasters of the table as boxes that go into the tool, and what a step waits for.
+  const drawn = modelFromCode(code!.model!, code!.params, {})
+  const label = (id: string) => [...drawn.variables, ...drawn.tools].find((b) => b.id === id)!.label
+  const into = (tool: string) => modelLines(drawn).filter((l) => label(l.to) === tool).map((l) => [label(l.from), l.kind])
+  expect(into('Weighted Sum')).toEqual([['Far cost', 'data'], ['Cover cost', 'data'], ['Owner cost', 'data']])
+  expect(into('Reclassify (2)')).toEqual([['Owner', 'data'], ['Cover cost', 'precondition']])
+}) // prettier-ignore
