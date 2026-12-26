@@ -1,6 +1,7 @@
 """What scripts from before ArcGIS 10.1 use: the geoprocessor object with names in any case, its cursors, and Python 2."""
 import ast
 import copy
+import ctypes
 import functools
 import math
 import re
@@ -9,7 +10,7 @@ import types
 
 from .app import APP
 from . import core as T
-from .data import Layer, SpatialReference, raw, wrap
+from .data import Layer, SpatialReference, _to, raw, wrap
 from .state import ExecuteError, Unsupported, env, state
 
 
@@ -81,8 +82,8 @@ class ValueTable(list):
 
 class Row:
     """A row whose fields are its attributes. What is set reaches the table when the cursor is given the row."""
-    def __init__(self, d, i=None):
-        self.__dict__.update(_d=d, _i=i, _new={})
+    def __init__(self, d, i=None, to=None):
+        self.__dict__.update(_d=d, _i=i, _new={}, _to=to)
 
     def getValue(self, name):
         low = name.lower()
@@ -90,7 +91,10 @@ class Row:
             return self._new[low]
         if self._i is None:
             return None
-        return wrap(self._d.rows[self._i]["SHAPE"], self._d.sr) if low == "shape" else self._d.get(self._i, name)
+        if low != "shape":
+            return self._d.get(self._i, name)
+        g, to = self._d.rows[self._i]["SHAPE"], self._to
+        return wrap(_to(g, self._d.sr, to.crs), to) if to and to.crs and g is not None else wrap(g, self._d.sr)
 
     def setValue(self, name, value): self._new[name.lower()] = value
     def isNull(self, name): return self.getValue(name) is None
@@ -117,8 +121,9 @@ class SearchCursor:
     changes = False
 
     def __init__(self, dataset, where_clause="", spatial_reference=None, fields="", sort_fields=""):
-        if spatial_reference not in (None, "", "#"):
-            raise Unsupported("a cursor that projects its shapes")
+        self.sr = None if spatial_reference in (None, "", "#") else SpatialReference(spatial_reference)
+        if self.sr and self.changes:
+            raise Unsupported("a cursor that projects the shapes it changes")
         state.calls.append(type(self).__name__)
         self.d, ids = T.edit(dataset) if self.changes else T.find(dataset)
         if where_clause:
@@ -133,15 +138,11 @@ class SearchCursor:
 
     def next(self):
         i = next(self.left, None)
-        return None if i is None else Row(self.d, i)
+        return None if i is None else Row(self.d, i, self.sr)
 
-    def __iter__(self): return self
-
-    def __next__(self):
-        row = self.next()
-        if row is None:
-            raise StopIteration
-        return row
+    # Published scripts for ArcGIS Pro write `row = next(rows)` and `while row:`, so that gives None after the last too.
+    def __iter__(self): return iter(self.next, None)
+    def __next__(self): return self.next()
 
     def __getattr__(self, name):
         own = {n.lower(): n for n in dir(type(self)) if not n.startswith("_")}.get(name.lower())
@@ -216,3 +217,32 @@ window, dialog = types.ModuleType("tkinter"), types.ModuleType("tkinter.filedial
 dialog.askdirectory, dialog.__getattr__ = _folder, _dialog
 window.Tk, window.filedialog, window.__path__ = lambda *_, **__: _Window(), dialog, []
 sys.modules.update({"tkinter": window, "tkinter.filedialog": dialog})
+
+
+class _Windows:
+    """ctypes.windll, of which scripts ask how much memory there is before they start on something large."""
+    MOST = 4 << 30  # bytes a page can give Python
+
+    @property
+    def kernel32(self): return self
+
+    def GlobalMemoryStatusEx(self, status):
+        status = getattr(status, "_obj", status)
+        try:
+            from pyodide_js import _module
+            used = int(_module.HEAP8.length)
+        except ImportError:
+            used = 0
+        status.dwMemoryLoad = used * 100 // self.MOST
+        status.ullTotalPhys = status.ullTotalPageFile = status.ullTotalVirtual = self.MOST
+        status.ullAvailPhys = status.ullAvailPageFile = status.ullAvailVirtual = self.MOST - used
+        return 1
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        raise Unsupported("ctypes.windll with " + name)
+
+
+if not hasattr(ctypes, "windll"):
+    ctypes.windll = _Windows()

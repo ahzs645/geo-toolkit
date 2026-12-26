@@ -221,11 +221,13 @@ function readTool(data: Uint8Array): TbxTool {
   const starts = findAll(data, PARAMETER)
   // 1 is a shortcut, 2 a model and 3 a script.
   const shortcut = data[0] === 1
-  // A script tool's file: 18 bytes on from the toolset, or that place holds something else.
+  // A script tool's file: a number, the style sheet of its form (mostly empty) and ten bytes on from the toolset.
   let script = ''
   if (data[0] === 3)
     try {
-      reader.at += 18
+      reader.at += 4
+      reader.text()
+      reader.at += 10
       script = reader.text()
     } catch {
       /* No script outside the toolbox. */

@@ -60,6 +60,9 @@ def _smooth(in_features, out_feature_class, algorithm, tolerance, error_option, 
         cannot("SmoothLine with barriers")
     if d.shape != shape:
         raise ExecuteError("ERROR 000366: Invalid geometry type.")
+    if T.extent_set():
+        lets = T.inside(d, ids)
+        ids = [i for i in ids if i in lets]
     far = length_of(tolerance, d.sr)
     if far <= 0:
         raise ExecuteError("The smoothing tolerance has to be above 0.")

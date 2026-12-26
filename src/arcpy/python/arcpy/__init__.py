@@ -4,12 +4,16 @@ Written from the published reference and built on Shapely and PROJ. It holds no 
 script with a message that names the call, instead of a result that looks right.
 """
 import contextlib as _contextlib
-import sys as _sys
+import glob  # noqa: F401  (scripts use arcpy.glob and arcpy.sys, which ArcGIS's arcpy imports for itself)
+import math as _math
+import os as _os
+import sys
+import sys as _sys  # noqa: F811
 import types as _types
 
 import shapely as _shapely
 
-from . import analysis as _a, core as _c, database as _b, formats as _f, functions as _fn, heights as _h, legacy as _l, management as _m, modeltools as _mt, more as _mo, openproject as _o, proximity as _p, raster as _r, rasterdata as _d, smooth as _s, spatial as _sa, topo as _tp, views as _v, weighted as _w  # noqa: F401  (each registers its tools)
+from . import analysis as _a, arrays as _ar, core as _c, database as _b, formats as _f, functions as _fn, heights as _h, legacy as _l, management as _m, modeltools as _mt, more as _mo, openproject as _o, proximity as _p, raster as _r, rasterdata as _d, smooth as _s, spatial as _sa, topo as _tp, views as _v, weighted as _w, workspace as _ws  # noqa: F401  (each registers its tools)
 from .app import APP as _APP
 from .core import FieldInfo, FieldMap, FieldMappings, Result
 from .data import (Array, Dataset as _Dataset, Extent, Field, Geometry, KIND as _KIND, Layer as _Layer, Multipoint, Point, PointGeometry, Polygon, Polyline, SpatialReference, lacking as _lacking,
@@ -25,11 +29,11 @@ __all__ = """
 AddError AddFieldDelimiters AddIDMessage AddMessage AddReturnMessage AddWarning Array AsShape CheckExtension CheckInExtension CheckOutExtension CheckProduct ClearEnvironment
 CreateScratchName CreateUniqueName Describe EnvManager ExecuteError ExecuteWarning Exists Extent Field FieldInfo FieldMap FieldMappings FromWKT Geometry GetArgumentCount GetInstallInfo GetMaxSeverity
 GetMessage GetMessageCount GetMessages GetParameter GetParameterAsText GetParameterInfo GetSeverity InsertCursor ListDatasets ListEnvironments ListFeatureClasses ListFields ListIndexes ListRasters
-ListTables ListTransformations Multipoint NumPyArrayToRaster Parameter ParseFieldName ParseTableName Point PointGeometry Polygon Polyline ProductInfo Raster RasterToNumPyArray RefreshActiveView RefreshCatalog RefreshTOC ResetEnvironments
-ResetProgressor SearchCursor SetParameter SetParameterAsText SetParameterSymbology SetProgressor SetProgressorLabel SetProgressorPosition SpatialReference UpdateCursor ValidateFieldName ValidateTableName ValueTable env da
-analysis management conversion cartography edit ddd sa lr stats mp mapping metadata ia gp
+ListTables ListTransformations ListWorkspaces Multipoint NumPyArrayToRaster Parameter ParseFieldName ParseTableName Point PointGeometry Polygon Polyline ProductInfo Raster RasterToNumPyArray RefreshActiveView RefreshCatalog RefreshTOC ResetEnvironments
+ResetProgressor SearchCursor SetParameter SetParameterAsText SetParameterSymbology SetProgressor SetProgressorLabel SetProgressorPosition SpatialReference TestSchemaLock UpdateCursor ValidateFieldName ValidateTableName ValueTable env da glob sys
+analysis management conversion cartography edit ddd sa lr stats mp metadata ia gp
 """.split()
-_DA = "Describe Editor InsertCursor ListDatabaseSequences ListDomains SearchCursor UpdateCursor Walk".split()
+_DA = "Describe Editor ExtendTable FeatureClassToNumPyArray InsertCursor ListDatabaseSequences ListDomains NumPyArrayToFeatureClass NumPyArrayToTable SearchCursor TableToNumPyArray UpdateCursor Walk".split()
 _EXTENSIONS = {"spatial": "sa", "3d": "ddd", "imageanalyst": "ia"}
 _SUFFIX = {"3d": "ddd", **{n: n for n in "analysis management conversion cartography edit ddd sa lr stats ia server da".split()}}
 
@@ -41,10 +45,12 @@ def _missing(name):
 
 
 class _Toolbox(_types.ModuleType):
+    besides = ()  # what `from arcpy.sa import *` brings that is no tool
+
     @property
     def __all__(self):
         head = self.__name__.partition(".")[2] + "."
-        return [n[len(head):] for n in _c.NAMES if n.startswith(head)]
+        return [*self.besides, *(n[len(head):] for n in _c.NAMES if n.startswith(head))]
 
     def __getattr__(self, name):
         if name.startswith("__"):
@@ -53,8 +59,11 @@ class _Toolbox(_types.ModuleType):
         return _c.TOOLS.get("%s.%s" % (box, name.lower())) or _missing("%s.%s" % (box, name))
 
 
-for _n in ("analysis", "management", "conversion", "cartography", "edit", "ddd", "sa", "lr", "stats", "mp", "mapping", "metadata", "ia"):
+for _n in ("analysis", "management", "conversion", "cartography", "edit", "ddd", "sa", "lr", "stats", "mp", "metadata", "ia"):
     globals()[_n] = _sys.modules["arcpy." + _n] = _Toolbox("arcpy." + _n)
+# Published scripts have only `from arcpy.sa import *` and go on to use arcpy, sys and math, so that brings these too.
+for _n in (sa, ia):  # noqa: F821
+    _n.arcpy, _n.sys, _n.math, _n.besides = _sys.modules[__name__], _sys, _math, ("arcpy", "sys", "math")
 
 
 def _tool(name):
@@ -66,6 +75,8 @@ def _tool(name):
 def __getattr__(name):
     if name.startswith("__"):
         raise AttributeError(name)
+    if name == "mapping":  # ArcGIS Pro lacks it as well, and scripts for both find out which they are in by that
+        raise AttributeError("module 'arcpy' has no attribute 'mapping'. Only ArcMap has arcpy.mapping; ArcGIS Pro has arcpy.mp.")
     return _tool(name)
 
 
@@ -131,6 +142,8 @@ class _Cursor:
                     if v is not None and v != d.get(i, k, self.sr):
                         raise _Unsupported("moving a %s by its middle" % d.shape.lower())
                     continue
+                if k == "SHAPE@" and isinstance(v, list) and d.shape in ("Polygon", "Polyline"):
+                    v = (Polygon if d.shape == "Polygon" else Polyline)(v, self.sr or d.sr)  # its corners, as numbers or points
                 g = None if v is None else _shapely.from_wkt(v) if k == "SHAPE@WKT" else _shapely.from_wkb(bytes(v)) if k == "SHAPE@WKB" else _raw(v)
                 sr = getattr(v, "sr", None) or self.sr
                 if g is not None and not g.is_empty:
@@ -207,6 +220,9 @@ def Walk(top, topdown=True, onerror=None, followlinks=False, datatype=None, type
     yield from out if topdown else reversed(out)
 
 
+from .arrays import ExtendTable, FeatureClassToNumPyArray, NumPyArrayToFeatureClass, NumPyArrayToTable, TableToNumPyArray  # noqa: E402,F401
+
+
 def ListDomains(workspace=None): return []  # layers here carry no domains
 def ListDatabaseSequences(workspace=None): return []
 
@@ -215,7 +231,7 @@ def _told(d):
     """What `da.Describe` gives: a dictionary of the same properties, with the fields and anything inside it as they are."""
     out = {}
     for name in {*dir(d), *(d.OF_RASTER if isinstance(d, _RasterDescription) else ())}:
-        if name.startswith("_") or name in ("OF_RASTER", "layer", "dataElement", "featureClass", "table"):
+        if name.startswith("_") or name in ("MORE", "OF_RASTER", "layer", "dataElement", "featureClass", "table"):
             continue
         value = getattr(d, name)
         if not callable(value):
@@ -259,7 +275,16 @@ def ListTransformations(from_sr, to_sr, extent=None, vertical=None):
 # --- describing
 
 
-class _Description:
+class _Described:
+    """Scripts write the properties of Describe in any case: `Describe(x).SpatialReference`."""
+
+    def __getattr__(self, name):
+        same = None if name.startswith("_") else next((n for n in (*vars(self), *dir(type(self)), *self.MORE) if n.lower() == name.lower() and n != name), None)
+        return getattr(self, same) if same else _lacking("Describe", name)
+    MORE = ()
+
+
+class _Description(_Described):
     def __init__(self, item):
         d, ids = _c.find(item)
         layer = _c.layer_of(item)
@@ -287,11 +312,8 @@ class _Description:
             shapes = [d.rows[i]["SHAPE"] for i in d.rows if d.rows[i]["SHAPE"] is not None]
             self.extent = Extent(*(map(float, _shapely.total_bounds(shapes)) if shapes else (float("nan"),) * 4), d.sr)
 
-    def __getattr__(self, name):
-        return _lacking("Describe", name)
 
-
-class _Place:
+class _Place(_Described):
     def __init__(self, path):
         text = str(path).replace("\\", "/").rstrip("/")
         self.path, _, self.name = text.rpartition("/")
@@ -299,13 +321,11 @@ class _Place:
         sr = _state.places.get(_c.key(path).lower())
         self.dataType = "FeatureDataset" if sr else "Workspace" if self.name.lower().endswith((".gdb", ".sde")) or self.name.lower() in ("memory", "in_memory") else "Folder"
         self.workspaceType, self.workspaceFactoryProgID = "LocalDatabase" if self.dataType == "Workspace" else "FileSystem", ""
+        self.extension = self.name.rpartition(".")[2] if "." in self.name and self.dataType != "FeatureDataset" else ""
         if sr:
             head = _inside(path)
             self.spatialReference, self.datasetType = sr, "FeatureDataset"
             self.children = [_Description(d) for k, d in _state.data.items() if k.startswith(head)]
-
-    def __getattr__(self, name):
-        return _lacking("Describe", name)
 
 
 def _is_place(item):
@@ -315,11 +335,12 @@ def _is_place(item):
     return k in _state.places or str(item).replace("\\", "/").rstrip("/").lower() in _state.places
 
 
-class _RasterDescription:
+class _RasterDescription(_Described):
     """A raster and its one band."""
     dataType = property(lambda s: "RasterLayer" if s._layer else "RasterDataset")
     datasetType, extension, sensorType, permanent = "RasterDataset", "", "", True
     OF_RASTER = ("extent", "spatialReference", "meanCellWidth", "meanCellHeight", "height", "width", "pixelType", "isInteger", "noDataValue", "bandCount", "format", "compressionType")
+    MORE = ("fields", "hasOID", "OIDFieldName", *OF_RASTER)
 
     def __init__(self, item):
         self._r, self._layer = _r.ras(item), _c.layer_of(item)
@@ -333,7 +354,7 @@ class _RasterDescription:
             return self._r.all_fields() if name == "fields" else whole if name == "hasOID" else "OBJECTID" if whole else ""
         if name in self.OF_RASTER:
             return getattr(self._r, name)
-        return _lacking("Describe", name)
+        return super().__getattr__(name)
 
 
 def Describe(value, datatype=None):
@@ -369,6 +390,23 @@ def ListFeatureClasses(wild_card=None, feature_type=None, feature_dataset=None):
 
 def ListTables(wild_card=None, table_type=None): return [d.name for d in _listed(False, wild_card)]
 def ListIndexes(dataset, wild_card=None): return []
+
+
+def ListWorkspaces(wild_card=None, workspace_type="All"):
+    """The geodatabases and folders in the workspace, by their paths."""
+    kind = str(workspace_type or "All").upper()
+    if kind not in ("ALL", "FILEGDB", "FOLDER"):
+        return []
+    head = str(env.workspace or "").replace("\\", "/").rstrip("/") + "/"
+    found = [k for k, sr in _state.places.items() if sr is None and k.startswith(head.lower()) and "/" not in k[len(head):]]
+    return [head + k[len(head):] for k in found if kind in ("ALL", "FILEGDB" if k.endswith(".gdb") else "FOLDER") and _matches(k[len(head):], wild_card)]
+
+
+def TestSchemaLock(dataset):
+    """Nobody else has a run's data open."""
+    return Exists(dataset)
+
+
 def ListEnvironments(wild_card=None): return [k for k in env.__dict__ if _matches(k, wild_card)]
 
 
@@ -451,7 +489,7 @@ def CheckOutExtension(extension_code):
 def CheckInExtension(extension_code): return "CheckedIn"
 def CheckProduct(product_code): return "AlreadyInitialized" if str(product_code).lower() == "arcinfo" else "Available"
 def ProductInfo(): return "ArcInfo"
-def GetInstallInfo(install_name=None): return {"Version": "3.4", "ProductName": "ArcGISPro", "LicenseLevel": "Advanced", "Installer": _APP}
+def GetInstallInfo(install_name=None): return {**dict.fromkeys(("BuildNumber", "InstallDate", "InstallTime", "InstallType", "SPBuild", "SPNumber", "SourceDir"), "N/A"), "InstallDir": _os.getcwd(), "Version": "3.4", "ProductName": "ArcGISPro", "LicenseLevel": "Advanced", "LicenseType": "Single Use", "Installer": _APP}
 def ClearEnvironment(environment_name): setattr(env, environment_name, None)
 def ResetEnvironments(): env.reset()
 def RefreshActiveView(*_): return None
@@ -470,7 +508,7 @@ class Parameter:
         self.name, self.displayName, self.direction, self.datatype, self.parameterType = name, displayName, direction, datatype, parameterType
         self.enabled, self.category, self.symbology, self.multiValue = enabled, category, symbology, multiValue
         self.value, self.filter, self.filters, self.altered, self.hasBeenValidated = None, _Filter(), [_Filter() for _ in range(9)], False, True
-        self.parameterDependencies, self.schema, self.message, self.columns, self.controlCLSID = [], _types.SimpleNamespace(clone=False), "", None, None
+        self.parameterDependencies, self.schema, self.message, self.columns, self.controlCLSID, self._severity = [], _types.SimpleNamespace(clone=False), "", None, None, 0
 
     @property
     def valueAsText(self):
@@ -482,12 +520,17 @@ class Parameter:
         return str(v)
 
     values = property(lambda s: list(s.value) if isinstance(s.value, list) else s.value if s.value is None else [s.value], lambda s, v: setattr(s, "value", v))
-    def hasError(self): return False
-    def hasWarning(self): return False
-    def setErrorMessage(self, message): self.message = message
-    setWarningMessage = setErrorMessage
-    def clearMessage(self): self.message = ""
-    def setIDMessage(self, *_): return None
+    def hasError(self): return self._severity == 2
+    def hasWarning(self): return self._severity == 1
+    def isInputValueDerived(self): return False
+    def setErrorMessage(self, message): self.message, self._severity = str(message), 2
+    def setWarningMessage(self, message): self.message, self._severity = str(message), 1
+    def clearMessage(self): self.message, self._severity = "", 0
+
+    def setIDMessage(self, message_type, message_ID, add_argument1=None, add_argument2=None):
+        kind = str(message_type).upper()
+        text = " ".join(str(v) for v in (kind, "%06d" % int(message_ID), add_argument1, add_argument2) if v is not None)
+        self.setErrorMessage(text) if kind == "ERROR" else self.setWarningMessage(text)
 
 
 def GetParameterInfo(tool_name=None):
@@ -496,8 +539,16 @@ def GetParameterInfo(tool_name=None):
     return _state.params
 
 
-def GetParameter(index): return _state.params[index].value if index < len(_state.params) else None
-def GetParameterAsText(index): return (_state.params[index].valueAsText or "") if index < len(_state.params) else ""
+def _parameter(index, how):
+    if index < len(_state.params):
+        return _state.params[index]
+    # As in ArcGIS Pro. A script without any parameters is one that runs by itself, where nothing is no error.
+    if _state.params:
+        raise RuntimeError("Object: Error in getting parameter%s. The script asks for parameter %d, and the tool has %d, counted from 0." % (how, index, len(_state.params)))
+
+
+def GetParameter(index): return getattr(_parameter(index, ""), "value", None)
+def GetParameterAsText(index): return getattr(_parameter(index, " as text"), "valueAsText", None) or ""
 def GetArgumentCount(): return len(_state.params)
 def SetParameter(index, value):
     if index < len(_state.params):

@@ -1,8 +1,10 @@
 """arcpy.mp.ArcGISProject("CURRENT") for scripts that only show their results in the open project. A run has no map, so
-what adds to one or colours it is left out, and said to be. Whatever is asked of the map or the project, its layers, their
-data, its folder or its geodatabase, can decide what the script works on, so that stops the script by name."""
+what adds to one or colours it is left out, and said to be. The project's folder and geodatabase are where the page puts
+results anyway. Whatever else is asked of the map or the project, its layers or their data, can decide what the script
+works on, so that stops the script by name."""
 import ast
 import linecache
+import os
 import sys
 
 from .core import TOOLS
@@ -60,11 +62,20 @@ class _Shown:
     __bool__ = __str__ = __repr__ = __iter__ = __len__ = __getitem__ = __eq__ = __hash__ = __fspath__ = _asked
 
 
+class _Project(_Shown):
+    defaultGeodatabase = "project.gdb"
+
+    @property
+    def homeFolder(self):
+        os.makedirs("out", exist_ok=True)
+        return "out"
+
+
 def ArcGISProject(aprx_path, *_):
     if str(aprx_path).upper() != "CURRENT" or _own_way(sys._getframe(1)):
         raise Unsupported(NAME)
     lack(NAME)
-    return _Shown(NAME)
+    return _Project(NAME)
 
 
 # Not among what the page counts as here: it says beforehand that a script runs without it.

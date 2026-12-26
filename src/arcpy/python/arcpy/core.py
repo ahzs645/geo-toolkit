@@ -40,6 +40,9 @@ def tool(*names, fixed=None):
                 except TypeError as e:
                     raise ExecuteError("%s: %s" % (name, e)) from None
                 for k, v in list(given.arguments.items()):
+                    # What a tool gave stands for its first output. A number, such as a raster's mean, comes as one.
+                    if isinstance(v, Result) and re.fullmatch(r"-?[\d.]+(e[+-]?\d+)?", str(v), re.I):
+                        v = given.arguments[k] = str(v)
                     default = signature.parameters[k].default
                     # None, "" and "#" all mean: leave this at its default.
                     if v is None or isinstance(v, str) and v in ("", "#"):

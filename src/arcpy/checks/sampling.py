@@ -265,6 +265,9 @@ def rasters_put_together():
         ok(how, same(arcpy.Raster("m_" + how).nan(), v), arcpy.Raster("m_" + how).nan())
     arcpy.management.Mosaic("c", "b", "FIRST")
     ok("the target grows", same(arcpy.Raster("b").nan(), want["FIRST"]) and arcpy.Raster("b").pixelType == arcpy.Raster("a").pixelType)
+    loose = arcpy.Raster("a") * 1
+    arcpy.management.Mosaic(right, loose, "SUM")
+    ok("onto one that was never saved", same(loose.nan(), want["SUM"]) and same(arcpy.Raster("a").nan(), [[1, 2], [3, 4]]), loose.nan())
     load("project.gdb/roads", [(LineString([(X, Y + 15), (X + 20, Y + 15)]), {"kind": 1, "rank": 0}), (LineString([(X, Y + 12), (X + 14, Y + 12)]), {"kind": 2, "rank": 0}), (LineString([(X, Y + 11), (X + 19, Y + 11)]), {"kind": 2, "rank": 0}), (LineString([(X + 12, Y + 18), (X + 15, Y + 18)]), {"kind": 7, "rank": 3})])
     with arcpy.EnvManager(extent=arcpy.Extent(X, Y, X + 20, Y + 20)):
         for how, rank, v in (("MAXIMUM_LENGTH", None, [1, 1]), ("MAXIMUM_COMBINED_LENGTH", None, [2, 2]), ("MAXIMUM_LENGTH", "rank", [1, 7])):

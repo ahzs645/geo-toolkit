@@ -5,7 +5,19 @@
 export type { CodeParam, ModelPort, ModelVariable, Parameter, Sources, ToolCode, ToolModel } from './code.js'
 export { readToolbox, isToolbox, toolboxName, plainText, sourceText, stable, metadataHelp } from './toolbox.js'
 export type { FoundCode, Toolbox, ToolForm } from './toolbox.js'
-export { linkedScript, linkText, repairedToolboxes, sourceCollector } from './sources.js'
+export {
+  madeToolProblem,
+  newScript,
+  newValidation,
+  parameterName,
+  toolNameProblem,
+  writeToolbox,
+} from './make-toolbox.js'
+export type { MadeFilter, MadeParameter, MadeTool, MadeToolbox } from './make-toolbox.js'
+export { parameterTypes } from './parameter-types.js'
+export { complete, pythonCalls } from './complete.js'
+export type { Completion, Completions, PythonCall } from './complete.js'
+export { linkedScript, linkText, readsFile, repairedToolboxes, sourceCollector } from './sources.js'
 export type { Linked, ToolFiles } from './sources.js'
 export { databaseTables, scan } from './scan.js'
 export type { Scan, Use } from './scan.js'

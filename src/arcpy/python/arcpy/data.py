@@ -44,15 +44,31 @@ def lacking(kind, name):
     raise AttributeError("%s.%s: %s does not have this yet." % (kind, name, APP))
 
 
+def system_of(name):
+    """The coordinate system of a dataset, by its name."""
+    from . import Describe, ExecuteError as Failed
+    try:
+        return Describe(name).spatialReference
+    except (Failed, AttributeError):
+        return None
+
+
 class SpatialReference:
     def __init__(self, item=None):
         if not isinstance(item, (SpatialReference, pyproj.CRS, str, int, type(None))):
-            item = item.spatialReference  # what Describe gives, or a geometry
+            item = getattr(item, "spatialReference", None) or str(item)  # what Describe gives, a geometry, or what a tool gave
         if isinstance(item, SpatialReference):
             item = item.crs
         if isinstance(item, str) and re.fullmatch(r"\s*\d+\s*", item):
             item = int(item)
-        self.crs = item if isinstance(item, pyproj.CRS) or item is None else pyproj.CRS.from_user_input(item)
+        try:
+            self.crs = item if isinstance(item, pyproj.CRS) or item is None else pyproj.CRS.from_user_input(item)
+        except pyproj.exceptions.CRSError:
+            # Tools take a layer's name for its coordinate system.
+            sr = system_of(item)
+            if sr is None:
+                raise
+            self.crs = sr.crs
 
     @property
     def factoryCode(self):
@@ -106,6 +122,10 @@ class Point:
         self.X, self.Y, self.Z, self.M, self.ID = float(X), float(Y), Z, M, ID
 
 
+for _n in ("contains", "crosses", "disjoint", "equals", "overlaps", "touches", "within"):
+    setattr(Point, _n, lambda self, second_geometry, _n=_n: getattr(PointGeometry(self), _n)(second_geometry))
+
+
 class Array(list):
     def __init__(self, items=()):
         super().__init__(items if isinstance(items, (list, tuple)) else [items])
@@ -139,6 +159,24 @@ class Extent:
     @property
     def polygon(self):
         return wrap(shapely.box(self.XMin, self.YMin, self.XMax, self.YMax), self.spatialReference)
+
+    def projectAs(self, spatial_reference, transformation_name=None):
+        """The box round this one in another system. Its sides bend there, so points along them are projected too."""
+        if transformation_name:
+            raise Unsupported("projectAs with the transformation " + str(transformation_name))
+        sr = SpatialReference(spatial_reference)
+        side = max(self.width, self.height) / 50
+        box = shapely.box(self.XMin, self.YMin, self.XMax, self.YMax)
+        return Extent(*map(float, _to(shapely.segmentize(box, side) if side else box, self.spatialReference, sr.crs).bounds), sr)
+
+    def _of(self, other): return other.polygon if isinstance(other, Extent) else other
+    def contains(self, other): return self.polygon.contains(self._of(other))
+    def within(self, other): return self.polygon.within(self._of(other))
+    def disjoint(self, other): return self.polygon.disjoint(self._of(other))
+    def overlaps(self, other): return self.polygon.overlaps(self._of(other))
+    def touches(self, other): return self.polygon.touches(self._of(other))
+    def crosses(self, other): return self.polygon.crosses(self._of(other))
+    def equals(self, other): return self.polygon.equals(self._of(other))
 
     def __str__(self):
         return "%s %s %s %s" % (self.XMin, self.YMin, self.XMax, self.YMax)
@@ -398,8 +436,10 @@ class Multipoint(Geometry):
 
 
 def _paths(value):
-    parts = value if value and isinstance(value[0], (list, tuple)) and not isinstance(value[0], Point) else [value]
-    return [[None if p is None else (p.X, p.Y) for p in part] for part in parts]
+    """The parts of a shape, each a list of corners: Points, or lists of numbers."""
+    corner = lambda p: isinstance(p, Point) or isinstance(p, (list, tuple)) and len(p) > 1 and isinstance(p[0], (int, float))
+    parts = value if value and isinstance(value[0], (list, tuple)) and not corner(value[0]) else [value]
+    return [[None if p is None else (p.X, p.Y) if isinstance(p, Point) else tuple(p[:2]) for p in part] for part in parts]
 
 
 class Polyline(Geometry):

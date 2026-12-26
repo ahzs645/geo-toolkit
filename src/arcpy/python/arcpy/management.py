@@ -62,7 +62,7 @@ def SelectLayerByLocation(in_layer, overlap_type="INTERSECT", select_features=No
         a = shapes(layer.data, layer.within_query())
         d, ids = find(select_features if select_features is not None else layer)
         relation = _relation(overlap_type, length_of(search_distance, layer.data.sr) if search_distance else None)
-        found = {i for i, _ in related(a, shapes(d, ids, layer.data.sr), relation)}
+        found = {i for i, _ in related(a, shapes(d, ids, layer.data.sr), relation, layer.data.sr)}
         if flag(invert_spatial_relationship, "INVERT", "NOT_INVERT"):
             found = set(layer.within_query()) - found
         count += select(layer, found, selection_type)
@@ -325,7 +325,7 @@ def schema(template):
     return [f.copy() for t in listed(template) for f in find(t)[0].fields] if template else []
 
 
-@tool("management.CreateFeatureclass", fixed={**GRIDS, "has_m": ("FALSE",), "has_z": ("FALSE",), "oid_type": ("32_BIT", "SAME_AS_TEMPLATE")})
+@tool("management.CreateFeatureclass", fixed={**GRIDS, "has_m": ("FALSE", "SAME_AS_TEMPLATE"), "has_z": ("FALSE", "SAME_AS_TEMPLATE"), "oid_type": ("32_BIT", "SAME_AS_TEMPLATE")})
 def CreateFeatureclass(out_path, out_name, geometry_type="POLYGON", template=None, has_m="DISABLED", has_z="DISABLED", spatial_reference=None, config_keyword=None, spatial_grid_1=None, spatial_grid_2=None, spatial_grid_3=None, out_alias=None, oid_type=None):
     if str(geometry_type).upper() not in KINDS:
         raise Unsupported("feature classes of type " + str(geometry_type))
@@ -367,7 +367,10 @@ def CreateFileGDB(out_folder_path, out_name, out_version=None):
 
 @tool("management.CreateFolder")
 def CreateFolder(out_folder_path, out_name):
-    return place(out_folder_path, out_name)
+    made = place(out_folder_path, out_name)
+    # Scripts write their own files there too.
+    os.makedirs(str(made), exist_ok=True)
+    return made
 
 
 @tool("management.CreateFeatureDataset")
@@ -644,17 +647,41 @@ def PairwiseDissolve(in_features, out_feature_class, dissolve_field=None, statis
     return dissolved(in_features, out_feature_class, dissolve_field, statistics_fields, multi_part, "DISSOLVE_LINES", concatenation_separator)
 
 
+def chains(d, ids):
+    """Lines grouped by those that become one: they meet end to end, with no third line there."""
+    ends, leads = {}, {i: i for i in ids}
+
+    def lead(i):
+        while leads[i] != i:
+            i = leads[i]
+        return i
+    for i in ids:
+        g = d.rows[i]["SHAPE"]
+        merged = None if g is None else shapely.line_merge(g)
+        for part in shapely.get_parts(merged) if merged is not None else ():
+            for at in (part.coords[0], part.coords[-1]):
+                ends.setdefault(at[:2], []).append(i)
+    for here in ends.values():
+        if len(here) == 2:
+            leads[lead(here[0])] = lead(here[1])
+    groups = {}
+    for i in ids:
+        groups.setdefault(lead(i), []).append(i)
+    return list(groups.values())
+
+
 def dissolved(in_features, out_feature_class, dissolve_field, statistics, multi_part, unsplit, separator):
     d, ids = find(in_features)
     multi = flag(multi_part, "MULTI_PART", "SINGLE_PART")
     unsplit = flag(unsplit, "UNSPLIT_LINES", "DISSOLVE_LINES") and d.shape == "Polyline"
-    if unsplit and statistics:
-        raise Unsupported("Dissolve with unsplit lines and statistics")
     lets = inside(d, ids)
     ids = [i for i in ids if i in lets or not extent_set()]
     fields, rows = summarise(d, ids, names_of(dissolve_field), statistics, separator)
     kind = d.shape if DIMENSION[d.shape] else "Multipoint" if multi else "Point"
     out = new(out_feature_class, kind, d.sr, fields)
+    if unsplit and statistics:
+        # Each line that comes out has the statistics of the lines it is made of.
+        rows = [each for _, members in rows for chain in chains(d, members) for each in summarise(d, chain, names_of(dissolve_field), statistics, separator)[1]]
     for row, members in rows:
         g = [d.rows[i]["SHAPE"] for i in members if d.rows[i]["SHAPE"] is not None]
         if unsplit:
@@ -803,7 +830,8 @@ def JoinField(in_data, in_field, join_table, join_field, fields=None, fm_option=
 
 @tool("management.SplitLineAtPoint")
 def SplitLineAtPoint(in_features, point_features, out_feature_class, search_radius=None):
-    ((d, _, a), (e, _, b)), sr = overlay_inputs([in_features, point_features])
+    # The search radius says which points count, so arcpy.env.XYTolerance has no say in that.
+    ((d, _, a), (e, _, b)), sr = overlay_inputs([in_features, point_features], 0)
     if d.shape != "Polyline" or DIMENSION[e.shape]:
         raise ExecuteError("Split Line At Point takes lines and points.")
     r = length_of(search_radius, sr) if search_radius else None

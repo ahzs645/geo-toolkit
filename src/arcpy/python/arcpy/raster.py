@@ -162,6 +162,15 @@ class Raster(Dataset):
     mean = property(lambda s: s._stat(np.mean))
     standardDeviation = property(lambda s: s._stat(np.std))
 
+    def getStatistics(self, variable_name=None):
+        """One dictionary for each band, as ArcGIS Pro gives them."""
+        return [{"min": b.minimum, "max": b.maximum, "mean": b.mean, "standardDeviation": b.standardDeviation, "skipX": 1, "skipY": 1, "count": float(b.known.sum())} for b in self.bands()]
+
+    def computeStatistics(self, variable=None, aoi=None, cellsize=None):
+        if variable or aoi or cellsize:
+            cannot("Raster.computeStatistics with a variable, an area or a cell size")
+        return self.getStatistics()
+
     # The attribute table of whole numbers: one row for each value, made when something asks for it.
     def _made(self):
         if self.table is None:
@@ -607,7 +616,12 @@ def local(f, *inputs, whole=None):
     got = [operand(x) for x in inputs]
     rasters = [r for _, _, r in got if r is not None]
     if not rasters:
-        raise ExecuteError("Map algebra needs at least one raster.")
+        # A number stands for a raster of that value everywhere, and goes with whatever raster it meets next.
+        with np.errstate(all="ignore"):
+            n = float(f(*[np.float64(v) for v, _, _ in got]))
+        if not np.isfinite(n):
+            raise ExecuteError("Map algebra on numbers alone gave no number.")
+        return int(n) if (all(w for _, w, _ in got) if whole is None else whole) and n.is_integer() else n
     fr = analysis(rasters)
     arrays = [v if r is None else sample(r, fr) for v, _, r in got]
     if whole is None:

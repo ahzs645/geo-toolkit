@@ -459,7 +459,14 @@ def _mosaic(items, f, how, bands, pixel, path):
     for each in zip(*(r.bands() for r in items)):
         v, whole, kind = typed(_merged(each, f, how), all(r.isInteger for r in each) and how != "MEAN", pixel)
         out.append(made(v, f, whole, kind))
-    return put(stacked(out, items[0].named), path)
+    r = stacked(out, items[0].named)
+    if path:
+        return put(r, path)
+    # Onto a raster that was never saved: the object itself takes the cells.
+    to = items[0]
+    to.v, to.known_, to.frame, to.pixelType, to.more, to.table = r.v, r.known_, r.frame, r.pixelType, list(r.more), None
+    to.edits += 1
+    return T.Result(to)
 
 
 @tool("management.MosaicToNewRaster")
@@ -485,7 +492,7 @@ def Mosaic(inputs, target, mosaic_type="LAST", colormap="FIRST", background_valu
     items = [to] + [ras(i) for i in (inputs if isinstance(inputs, (list, tuple)) else T.listed(inputs))]
     boxes = [moved_box(r.frame.box, r.sr, to.sr) for r in items]
     box = min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)
-    f, path = framed(box, (to.frame.cx, to.frame.cy), to.sr, to.frame), to.path
+    f, path = framed(box, (to.frame.cx, to.frame.cy), to.sr, to.frame), None if to.temporary else to.path
     before, env.overwriteOutput = env.overwriteOutput, True
     try:
         return _mosaic(items, f, chosen(mosaic_type, "LAST"), len(to.bands()), next(k for k, v in PIXELS.items() if v[0] == to.pixelType), path)

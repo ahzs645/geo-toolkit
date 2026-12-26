@@ -1,4 +1,5 @@
 """The Analysis toolbox and Snap. Parameters and output fields follow the published ArcGIS tool reference."""
+import numpy as np
 import pyproj
 import shapely
 from shapely.geometry import Point as SPoint
@@ -6,24 +7,41 @@ from shapely.geometry import Point as SPoint
 from .core import Result, choice, edit, find, flag, inside, kept, layers_of, listed, mapped, mappings, merged, names_of, new, pairs, shapes, summarise, table_of, tool, values, windowed, working
 from .data import AREAS, DIMENSION, UNITS, Field, SpatialReference, _to, length_of, only, outline, unit
 from .parts import Beside, common, showing, without
-from .state import ExecuteError, Unsupported, state
+from .state import ExecuteError, Unsupported, env, state
 
 SMALL = 0.01  # the share of its areas or lengths that a cluster tolerance may move to count as small (tolerated)
 MULTI = {0: "Multipoint", 1: "Polyline", 2: "Polygon"}
 SEGMENTS = 64  # per quarter circle
 
 
+def _undecided(a, b, t):
+    """Whether some lines or points of a and b lie within t of each other without meeting there."""
+    tree, a, b = shapely.STRtree(b), np.array(a, object), np.array(b, object)
+    i, j = tree.query(a, predicate="intersects")
+    if t < 0 or len(tree.query(a, predicate="dwithin", distance=t)[0]) > len(i):
+        return True
+    # Those that cross are near each other just beside the crossing too; those that run side by side are for longer.
+    common = shapely.intersection(a[i], b[j])
+    near = shapely.length(shapely.intersection(a[i], shapely.buffer(b[j], t)))
+    return bool(np.any(near - shapely.length(common) > 20 * t * shapely.get_num_geometries(common)))
+
+
 def tolerated(tolerance, inputs, sr):
     """Lets a cluster tolerance pass that is small against the data, and says that nothing was snapped together; the tools
     here snap nothing. Within a tolerance t an edge moves by t at most, so areas change by less than perimeter x t, and a
     line by less than t at each end. It is small when that stays under SMALL, 1 %, of the areas and of the lengths of every
-    input. Between two layers of lines or points it decides which of them meet at all, however small it is: none passes."""
+    input. Between two layers of lines or points it decides which of them meet at all: it passes where none that are apart
+    lie that near.
+    arcpy.env.XYTolerance takes its place where a tool is given none."""
+    if tolerance is None and env.XYTolerance not in (None, ""):
+        tolerance = env.XYTolerance
     if tolerance is None or not length_of(tolerance if isinstance(tolerance, (int, float)) else str(tolerance).split()[0], sr):
         return
     t = length_of(tolerance, sr)
     parts = [(DIMENSION[d.shape], list(g.values())) for d, _, g in inputs if g]
     shares = [(shapely.length(g).sum() * t) / shapely.area(g).sum() if n == 2 else 2 * t * len(g) / shapely.length(g).sum() for n, g in parts if n]
-    if t < 0 or sum(n < 2 for n, _ in parts) > 1 or any(s > SMALL for s in shares):
+    flat = [g for n, g in parts if n < 2]
+    if t < 0 or any(s > SMALL for s in shares) or any(_undecided(a, b, t) for k, a in enumerate(flat) for b in flat[:k]):
         raise Unsupported("%s with cluster_tolerance = %s, which is not small against these layers" % (state.calls[-1] if state.calls else "an overlay", tolerance))
     if shares:
         state.say(1, "The cluster tolerance %s was not applied: nothing was snapped together, so slivers thinner than that can be left. It could have moved %.2g %% of the areas or lengths at most." % (tolerance, max(shares) * 100))
@@ -453,12 +471,23 @@ def Statistics(in_table, out_table, statistics_fields, case_field=None, concaten
     return Result(out.path)
 
 
+def _meets(a, b):
+    return a.intersects(b)
+
+
+def snapping(sr):
+    """How near two places count as one: arcpy.env.XYTolerance, or the millimetre ArcGIS gives a feature class by default."""
+    if env.XYTolerance not in (None, ""):
+        return length_of(env.XYTolerance, sr)
+    return 0.001 / 111_319.49 if sr and sr.type == "Geographic" else 0.001 / (sr.metersPerUnit if sr else 1)
+
+
 def _relation(name, radius=None):
     """(test, search distance) of a published overlap type."""
     name = str(name).upper()
     crossing = lambda a, b: a.crosses(b) or a.overlaps(b) and shapely.get_dimensions(a) == 2 or shapely.get_dimensions(a) == 2 and b.crosses(a)
     table = {
-        "INTERSECT": lambda a, b: a.intersects(b), "WITHIN": lambda a, b: b.covers(a), "COMPLETELY_WITHIN": lambda a, b: b.contains_properly(a), "WITHIN_CLEMENTINI": lambda a, b: a.within(b),
+        "INTERSECT": _meets, "WITHIN": lambda a, b: b.covers(a), "COMPLETELY_WITHIN": lambda a, b: b.contains_properly(a), "WITHIN_CLEMENTINI": lambda a, b: a.within(b),
         "CONTAINS": lambda a, b: a.covers(b), "COMPLETELY_CONTAINS": lambda a, b: a.contains_properly(b), "CONTAINS_CLEMENTINI": lambda a, b: a.contains(b),
         "HAVE_THEIR_CENTER_IN": lambda a, b: b.intersects(a.centroid), "ARE_IDENTICAL_TO": lambda a, b: a.equals(b), "BOUNDARY_TOUCHES": lambda a, b: a.touches(b),
         "SHARE_A_LINE_SEGMENT_WITH": lambda a, b: only(outline(a).intersection(outline(b)), 1) is not None, "CROSSED_BY_THE_OUTLINE_OF": crossing,
@@ -473,8 +502,13 @@ def _relation(name, radius=None):
     return table[name], 0
 
 
-def related(a, b, relation):
+def related(a, b, relation, sr):
     test, radius = relation
+    if test is _meets and a and b and all(shapely.get_dimensions(g).max() < 2 for g in (list(a.values()), list(b.values()))):
+        # A point computed on a line is hardly ever on it to the last digit, so nearness decides, as in ArcGIS.
+        ka, kb = list(a), list(b)
+        i, j = shapely.STRtree(list(b.values())).query(list(a.values()), predicate="dwithin", distance=snapping(sr))
+        return sorted((ka[m], kb[n]) for m, n in zip(i, j))
     around = {k: shapely.box(*g.bounds).buffer(radius * 1.01) if radius else g for k, g in a.items()}
     return [(i, j) for i, j in pairs(around, b) if test(a[i], b[j])]
 
@@ -499,14 +533,16 @@ def matched(a, b, sr, match_option, search_radius):
             if i not in best or share > best[i]:
                 best[i], hit[i] = share, [j]
     else:
-        for i, j in related(a, b, _relation(match_option, radius)):
+        for i, j in related(a, b, _relation(match_option, radius), sr):
             hit.setdefault(i, []).append(j)
     return hit, away
 
 
 @tool("analysis.SpatialJoin", fixed={"match_fields": ()})
 def SpatialJoin(target_features, join_features, out_feature_class, join_operation="JOIN_ONE_TO_ONE", join_type="KEEP_ALL", field_mapping=None, match_option="INTERSECT", search_radius=None, distance_field_name=None, match_fields=None):
-    ((d, _, a), (e, _, b)), sr = overlay_inputs([target_features, join_features])
+    # A search radius says what meets, and between lines and points `related` goes by arcpy.env.XYTolerance itself.
+    flat = str(match_option).upper() == "INTERSECT" and all(DIMENSION[find(i)[0].shape] < 2 for i in (target_features, join_features) if find(i)[0].shape)
+    ((d, _, a), (e, _, b)), sr = overlay_inputs([target_features, join_features], 0 if search_radius or flat else None)
     maps = mappings(field_mapping, [d, e])
     names, (m, n) = merged([d, e])
     fields = [x.outputField.copy() for x in maps.maps] if maps else names

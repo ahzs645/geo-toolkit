@@ -538,7 +538,7 @@ import {
 const box = await readToolbox(await files.get(path)!(), path) // title, sections of tools with their fields, problems
 const tool = box.sections[0].tools[0]
 
-// The script it runs with the modules that imports, found again by name where the toolbox points to an office drive.
+// The script it runs with the modules that imports and the small text files they name, found again by name where the toolbox points to an office drive.
 const python = sourceCollector(files)
 const code = await python.resolve(path, tool.code!)
 
@@ -618,12 +618,23 @@ serveTools({
 - **Databases.** A script's own connection (`.sde`) is never made and its login is not used. `databaseTables(code)` lists the
   tables it names, as `SCHEMA.TABLE`. What the application reads of them goes in the job's `tables`, and the script finds it
   through any connection file. A layer of the project with a table's name takes its place otherwise.
+- **A toolbox made here.** `writeToolbox({ name, alias, tools })` gives the `.atbx` file of tools a person made (`MadeTool`: name,
+  label, description, parameters, script and validation code), with the parts that ArcGIS Pro 3 writes, and `readToolbox` reads
+  it back. `parameterTypes` lists the data types, `newScript` and `newValidation` are code to start from, `parameterName(label)`
+  makes a name from a label, and `madeToolProblem(tool)` says what is wrong with one. A range as a filter isn't written.
+- **Code completion.** `complete(textBeforeTheCaret, pythonCalls(await pythonFiles(), systemTools), { layers, settings })` gives
+  what can follow in a script (modules, tools, functions, names used before; layer names in quotes), where the word starts,
+  and the function whose brackets the caret is in with its parameters.
+- **Validation.** A script tool's `ToolValidator` (`code.validation`) and a Python toolbox's `updateParameters` and
+  `updateMessages` run once, before the script. A parameter with an error stops the run, a warning is a message, and a value
+  they set is said. Validation code that fails is left out with a warning.
+- **What a box goes by.** A field's `depends` is the id of the parameter whose layer has the fields.
 - **Problems.** A file that is no toolbox throws an error with the reason; tools that can't be read are named in `problems` while the others still open. What a hidden field holds, such as a password, is not returned; a script's own text is.
 - **Repair.** `repairedToolboxes` gives back `.atbx` files whose links to scripts were made relative again, so they open in
   ArcGIS Pro without "ERROR 000576".
 
 **What it can't do.** A call that isn't here ends the run with its exact name, unless the script can do without it; then
-the result says what was left out. SQL sent to a database (`ArcSDESQLExecute`), map documents (`arcpy.mapping`), windows of the script's own
+the result says what was left out. SQL sent to a database (`ArcSDESQLExecute`), windows of the script's own
 (tkinter) and compiled extensions don't work. Where ArcGIS doesn't publish its method, such as PAEK smoothing, the run
 says that the numbers can differ a little.
 
