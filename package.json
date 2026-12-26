@@ -245,6 +245,7 @@
     "class-variance-authority": "^0.7.1",
     "@radix-ui/react-slot": "^1.2.4",
     "@lezer/python": "^1.1.22",
+    "earcut": "^2.2.4 || ^3.0.0",
     "jsts": "^2.12.1",
     "jszip": "^3.10.2",
     "polyclip-ts": "^0.16.8",

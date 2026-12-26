@@ -243,6 +243,8 @@ for (const source of sourcesNeeded([...map.layers, ...map.tables])) {
 - **A map** has its coordinate system, view, bookmarks, tables and layers. Layers come from the top down with groups
   as `layers` inside a layer; each has its `source`, `joins`, `fields` (alias, hidden), `queries` and `activeQuery`,
   scale range, `transparency` (0 to 100), `blend`, `featureBlend`, `labels` and `renderer`. Basemap layers have `basemap: true`.
+- **A scene** (`kind: 'scene'`) has `scene` with its `ground` (sources, exaggeration), `sun` and whether it is `global`. Its
+  layers have `heights` (surface, field or expression, offset, unit) and `extrusion`. Units are numbers: 9001 is the metre.
 - **A renderer** is `simple`, `unique`, `breaks` (by colour or size), `unclassed` or `heat`, and for rasters `stretch`,
   `rasterBreaks`, `rasterUnique`, `rgb` or `relief`. Others are `{ type: 'other', name }`.
 - **A symbol** lists its strokes, fills, hatches, pictures and markers from the top down, in points and with sRGB
@@ -651,6 +653,11 @@ serveTools({
 - **Optimal Region Connections** (and Cost Connectivity) goes by Distance Allocation: the cheapest crossing between every two
   regions whose allocations touch, then the least costly network of them. Inside a region the paths meet where the one
   nearest to their middle enters, along the shortest way; Esri doesn't say where its do.
+- **3D Analyst.** Interpolate Shape, Feature To 3D By Attribute, Surface Volume, Cut Fill, Stack Profile, Add Surface
+  Information, Add Z Information, Construct Sight Lines and Line Of Sight work on rasters. The ground is flat triangles
+  between the centres of four cells, as ArcGIS makes them; which way it cuts a square is not published, so figures over
+  rough ground can differ a little. Tools that measure stop at a raster in degrees. There are no TINs, terrain datasets or
+  multipatches here, and LAS datasets are for the lidar tools only.
 - **Image classification.** Segment Mean Shift, the five Train tools, Classify Raster, Iso Cluster, Create Signatures, Maximum
   Likelihood Classification and the accuracy tools. Training samples have Esri's fields Classvalue and Classname, with Red,
   Green and Blue where they have colours. A classifier definition (`.ecd`) is a file of this package: it holds the
@@ -2251,6 +2258,35 @@ a function resolving to copies of canvases drawn separately from the map. Take e
 that renderer's after-render callback, because a WebGL canvas reads back blank later.
 `terrainOnly` is the reverse: 3D terrain with no hillshade, leaving the sky alone, which a
 globe view relies on.
+
+`MapGroundSurface` is the ground of a 3D map from height grids of the host's own
+(`SurfaceGrid` of `/terrain`: values, bounds, the grid's coordinates and what turns its
+heights into metres), the first on top, with public elevation tiles (`world`) where they have
+no height. `exaggeration`, a `shade` by an azimuth and altitude, and `onStatus` with `failed`
+when the tiles cannot be reached: the ground is flat there, and nothing is thrown.
+`surfaceHeight(grids, lng, lat)` reads the same heights for analysis.
+
+`MapSolidLayer` draws features that stand up from the ground: raised points, lines and areas,
+and upright walls and blocks, which `fill-extrusion` cannot (it has no lines, no heights by
+corner and one base for a feature):
+
+```tsx
+<MapSolidLayer
+  solids={[{ id: 'a', geometry, lift: 0, extrude: 12, fill: '#c2701f', outline: '#5a3410' }]}
+  base="ground"
+  extrusion="max"
+  layerOrder={8}
+/>
+```
+
+`lift` is metres over the ground, or over the sea with `base="sea"`, one for the feature or one
+for each corner. `extrusion` says where the top is: `base` keeps the slope of the ground,
+`min` and `max` are level at the lowest or highest corner plus `extrude`, and `absolute` is at
+that height. Heights over the sea are not multiplied by the terrain's exaggeration; multiply them where
+they should be. The layer follows the terrain as its tiles load, a slice of features
+at a time, works on a globe, and gives clicks before layers on the ground. A solid behind a hill
+is hidden, but can still be clicked. Points are discs, or upright lines when extruded.
+A layer that draws itself can do the same: `registerHoverLayer` takes `hit(point)`.
 
 `WORKSPACE_MAP_CONTROLS` is `DEFAULT_MAP_CONTROLS` plus fullscreen, for a workspace whose
 map is the main surface.

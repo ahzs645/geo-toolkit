@@ -13,7 +13,7 @@ import types as _types
 
 import shapely as _shapely
 
-from . import analysis as _a, arrays as _ar, core as _c, database as _b, formats as _f, functions as _fn, heights as _h, legacy as _l, lidar as _li, management as _m, modeltools as _mt, more as _mo, openproject as _o, proximity as _p, raster as _r, rasterdata as _d, smooth as _s, spatial as _sa, topo as _tp, views as _v, weighted as _w, workspace as _ws  # noqa: F401  (each registers its tools)
+from . import analysis as _a, arrays as _ar, core as _c, database as _b, formats as _f, functions as _fn, heights as _h, legacy as _l, lidar as _li, management as _m, modeltools as _mt, more as _mo, openproject as _o, proximity as _p, raster as _r, rasterdata as _d, smooth as _s, spatial as _sa, surfaces as _su, topo as _tp, views as _v, weighted as _w, workspace as _ws  # noqa: F401  (each registers its tools)
 from .app import APP as _APP
 from .core import FieldInfo, FieldMap, FieldMappings, Result
 from .data import (Array, Dataset as _Dataset, Extent, Field, Geometry, KIND as _KIND, Layer as _Layer, Multipoint, Point, PointGeometry, Polygon, Polyline, SpatialReference, lacking as _lacking,
