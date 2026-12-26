@@ -63,7 +63,6 @@ def checked(tool, params, *given, value_of=None):
         if now != text and value_of and p.direction == "Output" and isinstance(p.value, str):
             kind = p.datatype[0] if isinstance(p.datatype, (list, tuple)) else p.datatype
             p.value = value_of(p.value, kind, p.direction)
-            now = text_of(p)
         if now != text:
             state.say(0, "The tool\u2019s validation code set %s to %s." % (p.displayName or p.name, now if now is not None else "nothing"))
     for p in params:
