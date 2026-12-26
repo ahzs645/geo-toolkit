@@ -3817,3 +3817,29 @@ neighbours and the sketch. They throw an `Error` whose message can be shown when
 - `rectangleSketch(a, b, through)` and `circleSketch(centre, edge, sides?)` give the corners for `finishSketch`.
 - `findSnap(point, geometries, project, { pixels, kinds })` finds the nearest point, endpoint, vertex, intersection or
   edge in reach on the screen, and prefers a corner to the edge beside it. It returns the exact coordinate, its kind and which geometry it is on.
+
+### Map topology
+
+What features share, and edits that keep it shared. Give features by a name each, in one coordinate system, and a
+tolerance in its units (ArcGIS starts with 0.001 m). Each edit returns only the features it changed, keeps heights, and
+throws an `Error` to show where an area would no longer be valid.
+
+- `topologyGraph(shapes, tolerance)` gives `nodes` and `edges`, each with the names of the features that have it. Lines
+  that cross or pass a corner within the tolerance have a node there without a vertex of their own.
+- `moveShared(shapes, [{ from, to }], tolerance)`, `addShared(shapes, at, tolerance)` and
+  `removeShared(shapes, at, tolerance)` move, add and delete a corner in every feature that has it.
+- `reshapeShared(shapes, edge.path, sketch, tolerance)` gives an edge a new course in all of them.
+
+### Topology rules
+
+`checkTopology(geometries, rules, tolerance)` checks the 31 rules of a geodatabase topology. A rule is
+`{ type, from, to? }`, where `from` and `to` are places in the list of geometries, so one list serves rules between
+layers and subtypes. `topologyRules` has each type's name in ArcGIS Pro and the dimensions it is for. An error has the
+rule's place in the list, a geometry of its own (a polygon, line or point, as ArcGIS makes it) and the features `from`
+and `to`. Rule -1 is Must Be Larger Than Cluster Tolerance, which is always checked. The geometries are not moved,
+where ArcGIS snaps vertices within the tolerance together. Work in the projected system the data came in: a corner on
+the middle of a neighbour's long edge is no longer on it after a change of projection.
+
+`fixesFor(type, error)` lists ArcGIS Pro's predefined fixes for an error, `asksWhich` and `asksDistance` say what a fix
+has to be told, and `fixTopology(fix, { rule, error, from, to, keep, others, distance }, tolerance)` gives the new
+shapes, null for a feature that goes, and the features to add.
