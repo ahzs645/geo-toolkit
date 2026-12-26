@@ -9,6 +9,7 @@ import { readTopoInputs, readWeightedTable } from './tables-in-text.js'
 import { systemSettings } from './settings.js'
 import { shapeTools } from './shapes.js'
 import { tableTools } from './tables.js'
+import { topologyTools } from './topology.js'
 import { travelTools } from './travel.js'
 import { cellTools } from './cells.js'
 import { columnTools } from './columns.js'
@@ -39,6 +40,7 @@ export const systemTools: readonly SystemTool[] = [
   ...rasterDataTools,
   ...shapeTools,
   ...tableTools,
+  ...topologyTools,
   ...travelTools,
   ...cellTools,
   ...densityTools,

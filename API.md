@@ -577,7 +577,8 @@ serveTools({
   and `calculatorParts` lists the operators and tools to put in. Weighted Overlay and Topo to Raster keep a table of layers as
   text: `readWeightedTable`, `writeWeightedTable`, `readTopoInputs` and `writeTopoInputs` turn it into rows and back, and
   `layersIn(parameter, value)` names the layers in any such text. A new tool is one more declaration in
-  `src/arcpy/system-tools`; the tests run every tool with every choice its form offers.
+  `src/arcpy/system-tools`; the tests run every tool with every choice its form offers. A tool with `host` is not in the
+  stand-in: the app runs it, as Validate Topology with `checkTopology` of `/editing`.
   Two parameters keep their settings as text, too: `readTransformation` and `transformationText` for the function of
   Rescale by Function (`transformations` lists them), and "VARIABLE 12 500" or "FIXED 500 3" for a search radius.
 - **What the raster and shape tools leave out.** Hydrology, distance, density, IDW, zonal, local, cluster and sampling tools have

@@ -3,6 +3,7 @@ import { loadPyodide } from 'pyodide'
 import { describe, expect, it } from 'vitest'
 import python from '../python-files.mjs'
 import { supportedBy } from '../supported.js'
+import { topologyRules } from '../../editing/topology-rules.js'
 import { packJob, unpackOutcome } from '../shapes.js'
 import { installTools, shapesOf, type ToolPyodide } from '../worker.js'
 import type { Job, JobLayer } from '../engine.js'
@@ -43,7 +44,7 @@ function taken(call: string) {
 
 describe('systemTools', () => {
   const supported = supportedBy(python)
-  it.each(systemTools.map((tool) => [tool.call, tool] as const))(
+  it.each(systemTools.filter((tool) => !tool.host).map((tool) => [tool.call, tool] as const))(
     '%s is declared as the stand-in runs it',
     (call, tool) => {
       expect(supported.tools).toContain(call.toLowerCase())
@@ -64,6 +65,22 @@ describe('systemTools', () => {
       }
     },
   )
+  it('leaves topologies to the host, and has every rule that can be checked', () => {
+    const host = systemTools.filter((tool) => tool.host)
+    expect(host.map((tool) => tool.title)).toEqual([
+      'Add Feature Class To Topology',
+      'Add Rule To Topology',
+      'Create Topology',
+      'Validate Topology',
+    ])
+    expect(host.filter((tool) => supported.tools.has(tool.call.toLowerCase()))).toEqual([])
+    const [, add] = host
+    const [, type, , , other] = add.params
+    expect(type.choices!.map((c) => c.value)).toEqual(Object.values(topologyRules).map((rule) => rule.label))
+    // Only a rule of two feature classes asks for the second.
+    expect(applies(other, { rule_type: 'Must Not Overlap (Area)' })).toBe(false)
+    expect(applies(other, { rule_type: 'Must Be Properly Inside (Point-Area)' })).toBe(true)
+  })
   it('writes Python that ArcGIS runs as well', () => {
     const select = systemTool('Analysis.Select')!
     expect(
@@ -454,7 +471,7 @@ from arcpy import raster
 base64.b64encode(raster.geotiff(raster.load("Classes", ([[1] * 20 + [2] * 20] * 30, ${x}, ${y}, 5), 3005))).decode()`) as string
     const trained: Record<string, string> = {}
     const first = ['sa.TrainRandomTreesClassifier', 'sa.CreateSignatures']
-    for (const tool of [...first.map((call) => systemTool(call)!), ...systemTools]) {
+    for (const tool of [...first.map((call) => systemTool(call)!), ...systemTools.filter((one) => !one.host)]) {
       const onCells = tool.params.some((p) => /Raster/.test(p.type + p.columns?.map((c) => c.type)))
       for (const [name, pick] of [['as it opens', {}] as [string, ToolValues], ...picks(tool)]) {
         if (other(tool, name)) continue

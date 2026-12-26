@@ -56,6 +56,10 @@ export type ToolType =
   | 'Extent'
   /** A file of text by its name, with the ending that `ending` says: `filesOf` lists them for a job. */
   | 'File'
+  /** A topology of the geodatabase, by its name. */
+  | 'Topology Layer'
+  /** A subtype, by its name, of the feature class in the parameter `from`. */
+  | 'Subtype'
   | 'Boolean'
   | 'String'
   | 'Double'
@@ -130,4 +134,6 @@ export type SystemTool = {
   effect?: ToolEffect
   /** Works with SciPy, though none of its layers may be a raster: `grids` of a job. */
   grids?: true
+  /** The stand-in has no function for it: the host runs it, with the module it names. */
+  host?: 'editing'
 }
