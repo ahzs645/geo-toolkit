@@ -10,11 +10,11 @@ from arcpy.state import state
 
 
 def validator(path):
-    """What makes the ToolValidator of a script tool. ArcGIS runs its code with arcpy at hand."""
+    """What makes the ToolValidator of a script tool. ArcGIS runs its code with arcpy at hand; Esri's own lessons use os there without importing it."""
     def made():
         module = types.ModuleType("tool_validation")
         module.__file__ = path
-        module.arcpy = arcpy
+        module.arcpy, module.os = arcpy, os
         with open(path, encoding="utf-8-sig", errors="replace") as f:
             exec(compile(f.read(), path, "exec"), module.__dict__)
         return module.ToolValidator()
@@ -28,8 +28,9 @@ def text_of(p):
         return None
 
 
-def checked(tool, params, *given):
-    """Runs the checks. An error on a parameter stops the tool, as in ArcGIS; code that itself fails is left out."""
+def checked(tool, params, *given, value_of=None):
+    """Runs the checks. An error on a parameter stops the tool, as in ArcGIS; code that itself fails is left out.
+    `value_of` makes of a typed value what the tool gets, for the names of results that the code fills in."""
     was = [(p.value, p.altered, text_of(p)) for p in params]
     lacking = list(state.missing), list(state.skipped)
     said = len(state.messages)
@@ -59,6 +60,10 @@ def checked(tool, params, *given):
         state.missing[:], state.skipped[:] = lacking
     for p, (_, _, text) in zip(params, was):
         now = text_of(p)
+        if now != text and value_of and p.direction == "Output" and isinstance(p.value, str):
+            kind = p.datatype[0] if isinstance(p.datatype, (list, tuple)) else p.datatype
+            p.value = value_of(p.value, kind, p.direction)
+            now = text_of(p)
         if now != text:
             state.say(0, "The tool\u2019s validation code set %s to %s." % (p.displayName or p.name, now if now is not None else "nothing"))
     for p in params:

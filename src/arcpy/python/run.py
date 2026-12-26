@@ -449,7 +449,7 @@ def script(job, folder):
                 p.value = [value_of(v, kind, p.direction) for v in given["value"]] if isinstance(given["value"], list) else value_of(given["value"], kind, p.direction, p.columns)
                 p.altered = True
         state.params = params
-        checked(t, params, params)
+        checked(t, params, params, value_of=value_of)
         t.execute(params, arcpy.Messages())
         return
     for given, v in zip(job["params"], values):
@@ -458,7 +458,7 @@ def script(job, folder):
         p.altered = v is not None
         state.params.append(p)
     if job.get("validation"):
-        checked(validator(os.path.join(folder, job["validation"])), state.params)
+        checked(validator(os.path.join(folder, job["validation"])), state.params, value_of=value_of)
     filled(state.params)
     sys.argv = [path] + [p.valueAsText or "#" for p in state.params]
     sys.modules["__main__"], before = module, sys.modules.get("__main__")

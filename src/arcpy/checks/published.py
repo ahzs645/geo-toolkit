@@ -213,6 +213,15 @@ def numbers_alone_in_map_algebra_stay_numbers():
 
 
 @check
+def what_the_validation_code_names_goes_where_a_typed_name_goes():
+    code = "class ToolValidator:\n    def __init__(self): self.params = arcpy.GetParameterInfo()\n    def updateParameters(self):\n        self.params[0].value = os.path.basename('C:/x/Clip.gdb')\n"
+    job = {"files": {"t.py": "import arcpy\nprint(arcpy.GetParameterAsText(0))", "v.py": code}, "main": "t.py", "validation": "v.py", "epsg": 3005, "layers": []}
+    job["params"] = [{"name": "Out", "type": "DEWorkspace", "direction": "Output", "required": True, "value": None}]
+    r = json.loads(run.start(json.dumps(job)))
+    assert r["ok"] and [t for _, t in r["messages"]][-1] == "out/Clip.gdb", r["messages"]
+
+
+@check
 def a_required_box_may_be_left_to_the_validation_code():
     code = "class ToolValidator:\n    def __init__(self): self.params = arcpy.GetParameterInfo()\n    def updateParameters(self):\n        self.params[1].enabled = False\n        %s\n"
     box = lambda name: {"name": name, "label": name.title(), "type": "GPString", "direction": "Input", "required": True, "value": None}
