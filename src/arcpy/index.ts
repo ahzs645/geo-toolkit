@@ -79,6 +79,9 @@ export {
   rasterFunctionList,
   rasterFunctions,
   readFunctionTemplate,
+  renameInput,
+  withoutLayers,
+  writeFunctionTemplate,
 } from './raster-functions/index.js'
 export type {
   FunctionEntry,

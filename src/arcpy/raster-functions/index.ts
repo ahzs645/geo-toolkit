@@ -6,7 +6,13 @@ import { fn, type RasterFunction } from './shared.js'
 import { surface } from './surface.js'
 
 export { bandOrder } from './bands.js'
-export { readFunctionTemplate, type FunctionTemplate } from './template.js'
+export {
+  readFunctionTemplate,
+  renameInput,
+  withoutLayers,
+  writeFunctionTemplate,
+  type FunctionTemplate,
+} from './template.js'
 export type { RasterFunction } from './shared.js'
 
 const constant = (name: string, label = 'Raster'): ToolParameter => ({
