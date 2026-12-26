@@ -8,6 +8,7 @@
  */
 import type { Feature } from 'geojson'
 import { type ItemMetadata, readItemMetadata } from './metadata.js'
+import { type AnnotationDesign, type AnnotationElement, annotationIn, readElement } from './annotation.js'
 import { type AttributeRule, designOf, type EditorTracking, type Subtypes } from './design.js'
 import { type CodedDomain, domainIn, type GeodatabaseDomain, type RangeDomain } from './domains.js'
 import { type ByteSource, DamagedGeodatabase } from './bytes.js'
@@ -16,6 +17,7 @@ import { rasterValueTable, type RasterValueTable } from '../grids/rasterValues.j
 import { type RasterBands, type RasterLayout, type RasterRead, readBands, readCells, UnsupportedRaster } from './raster.js' // prettier-ignore
 import { type Field, type FieldType, Table, type TableGeometry } from './table.js'
 
+export { type AnnotationDesign, type AnnotationElement, type AnnotationSymbol } from './annotation.js'
 export { blobSource, type ByteSource, DamagedGeodatabase } from './bytes.js'
 export { UnsupportedShape } from './geometry.js'
 export { type ItemMetadata, readItemMetadata } from './metadata.js'
@@ -65,6 +67,8 @@ export type GeodatabaseLayer = {
   rules?: AttributeRule[]
   /** Its item description, where it has one. */
   metadata?: ItemMetadata
+  /** For annotation: the scale its texts are sized for, and their symbols. */
+  annotation?: AnnotationDesign
 }
 export type ReadLayerOptions = {
   /** Attributes to return; all but binary ones when left out. */
@@ -75,6 +79,11 @@ export type ReadLayerOptions = {
   heights?: boolean
   /** The farthest a straight segment may be from a true curve, in map units; the layer's tolerance by default. */
   deviation?: number
+  /**
+   * Gives the `Element` of each annotation as the JSON of an `AnnotationElement`, in place of its bytes. It is left out
+   * where it can't be read.
+   */
+  annotation?: boolean
   /** Stop with an error past this many features. */
   most?: number
   signal?: AbortSignal
@@ -319,6 +328,7 @@ export class FileGeodatabase {
     const design = designOf(definition ?? '')
     const { alias: shown, subtypes, tracking, rules } = design
     const metadata = documentation ? readItemMetadata(documentation) : null
+    const annotation = annotationIn(definition ?? '')
     return {
       name,
       ...(shown && shown !== name && { alias: shown }),
@@ -339,11 +349,12 @@ export class FileGeodatabase {
       ...(tracking && { tracking }),
       ...(rules.length && { rules }),
       ...(metadata && { metadata }),
+      ...(annotation && { annotation }),
     }
   }
 
   async read(name: string, options: ReadLayerOptions = {}): Promise<LayerRead> {
-    const { boxes, heights = false, most = Infinity, signal, onProgress } = options
+    const { boxes, heights = false, annotation = false, most = Infinity, signal, onProgress } = options
     const table = await this.table((await this.find(name)).number)
     const unknown = options.fields?.find((f) => !table.fields.some((field) => field.name === f))
     if (unknown) throw new Error(`${name} has no field named ${unknown}.`)
@@ -357,26 +368,36 @@ export class FileGeodatabase {
     for await (const rows of table.rows(signal)) {
       for (const { id, row } of rows) {
         let geometry: Feature['geometry'] | null = null
-        const properties = table.values(row, want, (bytes) => {
-          const start = bytes.at
-          try {
-            // Several boxes: the first one the shape touches keeps it.
-            for (const each of boxes ?? [undefined]) {
-              bytes.at = start
-              const shape = readShape(bytes, { grid: grid!, heights, deviation, box: each })
-              if (shape === 'outside') continue
-              geometry = shape.geometry
-              if (shape.curved) out.curved++
-              if (shape.surface) out.surfaces++
-              return !boxes || geometry !== null
+        let element: AnnotationElement | null = null
+        const keep = (bytes: Uint8Array, { name }: Field) => {
+          if (name.toLowerCase() === 'element') element = readElement(bytes)
+        }
+        const properties = table.values(
+          row,
+          want,
+          (bytes) => {
+            const start = bytes.at
+            try {
+              // Several boxes: the first one the shape touches keeps it.
+              for (const each of boxes ?? [undefined]) {
+                bytes.at = start
+                const shape = readShape(bytes, { grid: grid!, heights, deviation, box: each })
+                if (shape === 'outside') continue
+                geometry = shape.geometry
+                if (shape.curved) out.curved++
+                if (shape.surface) out.surfaces++
+                return !boxes || geometry !== null
+              }
+              return false
+            } catch (error) {
+              out.unreadable.push({ id, reason: error instanceof Error ? error.message : String(error) })
+              return true
             }
-            return false
-          } catch (error) {
-            out.unreadable.push({ id, reason: error instanceof Error ? error.message : String(error) })
-            return true
-          }
-        })
+          },
+          annotation ? keep : undefined,
+        )
         if (!properties || (boxes && !geometry && table.geometry)) continue
+        if (element) properties.Element = JSON.stringify(element)
         if (out.features.length >= most) throw new RangeError(`${name} has more than ${most} features to read.`)
         out.features.push({ type: 'Feature', id, properties, geometry: geometry as unknown as Feature['geometry'] })
       }

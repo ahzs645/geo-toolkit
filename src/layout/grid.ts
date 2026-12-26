@@ -1,7 +1,7 @@
 import type { CoordinateSystem } from '../coordinate-systems.js'
 import { frameRing, frameView, type FrameShape, type PageCamera } from './camera.js'
 import type { Mark, Point } from './marks.js'
-import { textWidth } from './text.js'
+import { lineMarks, lineLength, type LinePlace, type TextStyle } from './text-marks.js'
 
 /* Graticules and measured grids over a map frame. */
 
@@ -19,6 +19,8 @@ export interface GridOptions {
   /** Letters of corner and interior labels, when they have their own size. */
   cornerSize?: number
   interiorSize?: number
+  /** The rest of how labels are written: their font, and their colour where it is not that of the lines. */
+  text?: TextStyle
   /** The labels at the sides are turned to read upwards. */
   vertical?: boolean
 }
@@ -57,6 +59,7 @@ export function gridMarks(
     size = 7,
     cornerSize = size,
     interiorSize = size,
+    text: written,
     vertical = false,
   }: GridOptions = {},
 ): { marks: Mark[]; interval: [x: number, y: number] } {
@@ -106,16 +109,17 @@ export function gridMarks(
     const [dx, dy] = [(x - width / 2) / width ** 2, (y - height / 2) / height ** 2]
     return Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'top' : 'bottom'
   }
+  const lettersOf = (size: number): TextStyle => ({ color, ...written, size })
   const marks: Mark[] = []
   const ink = { stroke: color, strokeWidth: lineWidth }
   const tick = has('ticks') ? 4 : 0
   const write = (text: string, [x, y]: Point, at: Side, letters: number, away: number) => {
     const up = vertical && (at === 'left' || at === 'right')
-    const base = { type: 'text' as const, text, size: letters, color }
-    if (up) marks.push({ ...base, x: at === 'left' ? x - away : x + away + letters * 0.75, y, align: 'center', turn: -90 }) // prettier-ignore
-    else if (at === 'top') marks.push({ ...base, x, y: y - away, align: 'center' })
-    else if (at === 'bottom') marks.push({ ...base, x, y: y + away + letters * 0.75, align: 'center' })
-    else marks.push({ ...base, x: at === 'left' ? x - away : x + away, y: y + letters * 0.36, align: at === 'left' ? 'right' : 'left' }) // prettier-ignore
+    const put = (place: LinePlace) => marks.push(...lineMarks(text, place, lettersOf(letters)))
+    if (up) put({ x: at === 'left' ? x - away : x + away + letters * 0.75, y, align: 'center', turn: -90 })
+    else if (at === 'top') put({ x, y: y - away, align: 'center' })
+    else if (at === 'bottom') put({ x, y: y + away + letters * 0.75, align: 'center' })
+    else put({ x: at === 'left' ? x - away : x + away, y: y + letters * 0.36, align: at === 'left' ? 'right' : 'left' })
   }
   // Corner labels run inwards from their corner. The label of a line beside one is left out rather than written over it.
   const corners = (has('corners') ? (shape === 'rectangle' ? frameRing(frame, shape) : frameRing(frame, shape).slice(0, 1)) : []).flatMap((p) => {
@@ -125,7 +129,7 @@ export function gridMarks(
     if (shape === 'rectangle') sides.push([1, p[0] < width / 2 ? 'left' : 'right'])
     return sides.map(([axis, side]) => {
       const text = system ? Math.round(at[axis]).toLocaleString('en-US') : degreesText(at[axis], axis ? 'y' : 'x')
-      const long = axis === 0 || vertical ? textWidth(text, cornerSize) : 0
+      const long = axis === 0 || vertical ? lineLength(text, lettersOf(cornerSize)) : 0
       const inwards = shape !== 'rectangle' ? 0 : p[axis] < (axis ? height : width) / 2 ? 1 : -1
       const middle: Point = axis ? [p[0], p[1] + (inwards * long) / 2] : [p[0] + (inwards * long) / 2, p[1]]
       return { text, side, middle, axis, half: Math.max(long, cornerSize) / 2 }
@@ -133,7 +137,7 @@ export function gridMarks(
   }) // prettier-ignore
   const free = (text: string, p: Point, at: Side) =>
     corners.every(({ side, middle, axis, half }) => {
-      const own = axis === 0 || vertical ? textWidth(text, size) / 2 : size / 2
+      const own = axis === 0 || vertical ? lineLength(text, lettersOf(size)) / 2 : size / 2
       return side !== at || Math.abs(middle[axis] - p[axis]) > half + own + 2
     })
   for (const axis of [0, 1] as const) {
@@ -209,11 +213,11 @@ export function gridMarks(
         for (const t of new Set(places)) {
           const p = at(t)
           const text = label(value, axis)
-          const wide = textWidth(text, interiorSize) + 3
+          const wide = lineLength(text, lettersOf(interiorSize)) + 3
           if (!inside([p[0] - wide / 2, p[1]]) || !inside([p[0] + wide / 2, p[1]])) continue
           marks.push(
             { type: 'rect', x: p[0] - wide / 2, y: p[1] - interiorSize * 0.6, width: wide, height: interiorSize * 1.2, fill: '#ffffff', opacity: 0.8 },
-            { type: 'text', x: p[0], y: p[1] + interiorSize * 0.36, text, size: interiorSize, color, align: 'center' },
+            ...lineMarks(text, { x: p[0], y: p[1] + interiorSize * 0.36, align: 'center' }, lettersOf(interiorSize)),
           ) // prettier-ignore
         }
       }

@@ -6,6 +6,7 @@ import type { Feature, FeatureCollection, Position } from 'geojson'
 import { writeGeoTiff } from '../grids/writeGeoTiff.js'
 import type { DetectedDataset, LayerInfo, ReadOptions } from '../vector-files.js'
 import { unzipEntry, zipEntries } from '../zip-entries.js'
+import type { AnnotationElement } from './annotation.js'
 import { nameOf, type Project, projectBox, projection, touches } from './project.js'
 import { blobSource, type ByteSource, type FieldType, FileGeodatabase, type GeodatabaseRaster, type RasterRead, type ReadRasterOptions, UnsupportedGeodatabase } from './index.js' // prettier-ignore
 
@@ -62,7 +63,7 @@ export function listGeodatabase(dataset: DetectedDataset): Promise<LayerInfo[] |
         .filter((name) => !unread.some((layer) => layer.name === name))
         .map(async (name) => {
           const layer = await source.layer(name)
-          const { alias, subtypes, tracking, rules } = layer
+          const { alias, subtypes, tracking, rules, annotation } = layer
           return {
             name,
             ...(alias && { alias }),
@@ -82,6 +83,7 @@ export function listGeodatabase(dataset: DetectedDataset): Promise<LayerInfo[] |
             ...(subtypes && { subtypes }),
             ...(tracking && { tracking }),
             ...(rules && { rules }),
+            ...(annotation && { annotation }),
             ...(domains.length && { domains }),
           }
         }),
@@ -181,15 +183,26 @@ export function readGeodatabase(
     const read = await source.read(name, {
       ...(wanted.size && { fields: layer.fields.map((f) => f.name).filter((f) => wanted.has(f.toLowerCase())) }),
       ...(options.heights && { heights: true }),
+      ...(layer.annotation && { annotation: true }),
       ...(options.boxes && back && { boxes: options.boxes.map((box) => projectBox(box, back)) }),
     })
     if (read.unreadable.length) return null
     const project = from === target ? null : there || null
+    const elements = new Map<Feature, AnnotationElement>()
+    for (const feature of layer.annotation ? read.features : []) {
+      const element = feature.properties?.Element
+      if (typeof element === 'string' && element.includes('"path"')) elements.set(feature, JSON.parse(element))
+    }
     if (layer.geometry && !there) {
       const all: Position[] = []
       for (const { geometry } of read.features)
         if (geometry) vertices((geometry as GeoJSON.MultiPolygon).coordinates, all)
+      for (const { path } of elements.values()) vertices(path!, all)
       if (!(await shift!({ wkid: from ?? null, wkt: options.assumeEpsg ? null : layer.wkt }, all))) return null
+    }
+    for (const [feature, element] of elements) {
+      place(element.path!, project, 10 ** precision)
+      feature.properties!.Element = JSON.stringify(element)
     }
     const features: Feature[] = []
     for (const feature of read.features) {

@@ -3,6 +3,10 @@ import inside from '@turf/boolean-point-in-polygon'
 import { buildFaces, dissolve, explode, planarArea, type Path, type Surface } from './geometry.js'
 import type { Coordinate } from './vertices.js'
 
+/** The corners and sides of a box that it is stretched by. */
+export const boxHandles = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const
+export type BoxHandle = (typeof boxHandles)[number]
+
 const isSurface = (g: Geometry): g is Surface => g.type === 'Polygon' || g.type === 'MultiPolygon'
 const isPath = (g: Geometry): g is Path => g.type === 'LineString' || g.type === 'MultiLineString'
 const partsOf = (g: Path) => (g.type === 'LineString' ? [g.coordinates] : g.coordinates)
@@ -34,9 +38,14 @@ export function scaleGeometry<T extends Geometry>(geometry: T, factor: number, [
   if (!(factor > 0) || !Number.isFinite(factor)) throw Error('Enter a scale factor above 0.')
   return mapPositions(geometry, ([x, y]) => [cx + (x - cx) * factor, cy + (y - cy) * factor])
 }
-/** The middle of the box round some geometries, which they turn and grow about. */
-export function centreOf(geometries: Geometry[]): Coordinate {
-  const box = [Infinity, Infinity, -Infinity, -Infinity]
+/** Grows each way by a factor of its own from a point that stays. A factor under 0 also mirrors. */
+export function stretchGeometry<T extends Geometry>(geometry: T, [fx, fy]: Coordinate, [cx, cy]: Coordinate): T {
+  if (![fx, fy].every((f) => f && Number.isFinite(f))) throw Error('Enter scale factors other than 0.')
+  return mapPositions(geometry, ([x, y]) => [cx + (x - cx) * fx, cy + (y - cy) * fy])
+}
+/** The upright box round some geometries: west, south, east, north. */
+export function boxOfGeometries(geometries: Geometry[]): [number, number, number, number] {
+  const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity]
   for (const geometry of geometries)
     mapPositions(geometry, (p) => {
       box[0] = Math.min(box[0], p[0])
@@ -45,8 +54,33 @@ export function centreOf(geometries: Geometry[]): Coordinate {
       box[3] = Math.max(box[3], p[1])
       return p
     })
+  return box
+}
+/** The middle of the box round some geometries, which they turn and grow about. */
+export function centreOf(geometries: Geometry[]): Coordinate {
+  const box = boxOfGeometries(geometries)
   if (!Number.isFinite(box[0])) throw Error('Select a feature first.')
   return [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]
+}
+/** What moves when one of the eight handles of a box is dragged: the factors each way and the point that stays. */
+export function stretchBy(
+  [west, south, east, north]: readonly [number, number, number, number],
+  handle: BoxHandle,
+  to: Coordinate,
+  keepShape = false,
+): { factors: Coordinate; about: Coordinate } {
+  const left = handle.includes('w')
+  const low = handle.includes('s')
+  const about: Coordinate = [left ? east : west, low ? north : south]
+  const share = (at: number, from: number, was: number) => (was === from ? 1 : (at - from) / (was - from) || 1e-6)
+  let fx = /[ew]/.test(handle) ? share(to[0], about[0], left ? west : east) : 1
+  let fy = /[ns]/.test(handle) ? share(to[1], about[1], low ? south : north) : 1
+  if (keepShape) {
+    const most =
+      handle.length > 1 ? Math.max(Math.abs(fx), Math.abs(fy)) : /[ew]/.test(handle) ? Math.abs(fx) : Math.abs(fy)
+    ;[fx, fy] = [most * Math.sign(fx), most * Math.sign(fy)]
+  }
+  return { factors: [fx, fy], about }
 }
 
 /** A rectangle from one side, `a` to `b`, and a point the opposite side goes through. */
@@ -67,6 +101,16 @@ export function circleSketch(centre: Coordinate, edge: Coordinate, sides = 72): 
   return Array.from({ length: sides }, (_, i) => {
     const angle = start + (i / sides) * 2 * Math.PI
     return [centre[0] + radius * Math.cos(angle), centre[1] + radius * Math.sin(angle)]
+  })
+}
+
+/** The corners that stand for an ellipse in the box between two places, `sides` of them. */
+export function ellipseSketch(a: Coordinate, b: Coordinate, sides = 72): Coordinate[] {
+  const [rx, ry] = [Math.abs(b[0] - a[0]) / 2, Math.abs(b[1] - a[1]) / 2]
+  if (!rx || !ry) throw Error('Choose two corners of a box.')
+  return Array.from({ length: sides }, (_, i) => {
+    const angle = (i / sides) * 2 * Math.PI
+    return [(a[0] + b[0]) / 2 + rx * Math.cos(angle), (a[1] + b[1]) / 2 + ry * Math.sin(angle)]
   })
 }
 

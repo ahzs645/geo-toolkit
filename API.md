@@ -247,6 +247,8 @@ for (const source of sourcesNeeded([...map.layers, ...map.tables])) {
 - **A symbol** lists its strokes, fills, hatches, pictures and markers from the top down, in points and with sRGB
   colours. `plainLook(symbol)` gives one fill, line, dash, casing, size and shape for maps that draw simple symbols, the
   marker's outlines for those that are no simple shape, and in `lost` the names of what it leaves out.
+- `layeredLook(symbol)` gives the same symbol layer by layer for `MapSymbolLayers` of `/map` and `symbolLayerMarks` of
+  `/layout`, with the sizes of its effects, line ends, corners, dashes and marker placements, and again what is `lost`.
 - **A layout** is measured in points from the page's upper left corner, its elements from the lowest up and its guides as lines at an `x` or `y`.
 - **Paths**: `source.workspace` starts at the package's root, or at the folder of a file that came alone. `filesOfSource`
   looks there first and then for the same geodatabase or file name anywhere.
@@ -304,6 +306,12 @@ File Geodatabases are read by the toolkit's own reader, so `load` is not called 
 something it leaves to GDAL: a change of datum (it knows NAD83 and WGS84 in degrees, UTM, BC Albers and web
 Mercator), a 3D surface, or a shape it cannot decode. Other formats and `writeGeodatabase` always use GDAL.
 Binary and raster attributes of a layer are left out.
+
+Annotation (ArcGIS Pro's, not ArcMap's) is a layer of polygons, one round each text, with `annotation` in its
+`LayerInfo`: the `referenceScale` at which `FontSize` is the size in points, and the `symbols` that `SymbolID` names. Its
+features' `Element` is the JSON of an `AnnotationElement`: the angle, colour, halo and leading that no attribute has and,
+for text along a curve, the `path` it stands on, in the same coordinates as the polygons. `gdb.read(name, { annotation:
+true })` gives the same.
 
 `/file-geodatabase` is that reader on its own, for heights, progress, a finer or coarser curve deviation, or
 coordinates exactly as stored:
@@ -1615,12 +1623,24 @@ const file = pagePdf(page, marks, { title: 'Study area' })
 
 - `pageSvg` and `pagePdf` take the same marks, so what is on the screen is what is printed. Text is measured with
   Helvetica's own widths (`textWidth`), without a browser.
-- `textMarks` takes a text, or parts of one with a `size`, `bold` or `color` of their own; `align: 'justify'` fills every
-  line but the last of a paragraph.
-- A PDF has real lines and letters, and a map frame as the JPEG it is given. Its built-in fonts cover Western European
-  languages; `pdfCanWrite` says when a page has other letters, and then the host draws the SVG into one picture.
-- `scaleBarMarks` takes the widest round division that fits. `legendMarks` goes on in the next column when one is full
-  and makes the letters smaller until everything fits; `size` in its answer is what it came to.
+- `textMarks` takes a text, or parts of one with a style of their own; `align: 'justify'` fills every line but the last
+  of a paragraph, and `vertical` puts the text at the top, the middle or the bottom of its box. `textExtent` says how much
+  room a text takes and `fittedText` how small it has to be for its box.
+- A text style is `size`, `color`, `font`, `bold`, `italic`, `underline`, `strike` and `textCase` (`upper`, `lower` or
+  `small` for small capitals). Tables, grids and scale bars take one as `text`, a legend one for each of its kinds of
+  text. The widths of Helvetica, Times and Courier are built in, with those of Arial, Times New Roman, Courier New and
+  Liberation's fonts, which are the same; for others give `measureTextWith` a function that measures, such as with a
+  canvas.
+- A PDF has real lines and letters, and a map frame as the JPEG it is given. Its built-in fonts, the three
+  above, cover Western European languages; `pdfCanWrite` says when a page has other letters or fonts, and then the host
+  draws the SVG into one picture.
+- `scaleBarMarks` takes the widest round division that fits.
+- `legendMarks` lays out items of a name, a heading and classes. What does not fit its box goes as `fitting` says:
+  `columns-size` (the default) goes on in the next column when one is full and then makes the letters smaller, down to
+  `least`; `size` only does the second and `columns` only the first; `frame` keeps the letters and tells in `box` how
+  large the box has to be; with `manual` a column starts at the items with `newColumn`. Its answer has the `size` the
+  letters came to and whether everything `fits`. `wrap` breaks labels at a width, `texts` styles the title, names,
+  headings and labels, and an item can have `texts`, a `patch` size, `labelFirst` and `together` of its own.
 - `printHtml(page, marks, { paper, tiling, title })` is a document that prints the page in a browser with nothing cut
   off, scaled or spilt onto a blank sheet: on paper of its own size, or of another at its own size (`actual`), made to
   fit (`fit`) or over several sheets (`tile`); `printSheets` has the sums. `printDocument(html)` opens the browser's
@@ -2015,6 +2035,52 @@ the direction the polygon lies in, for text along it (`textRotate` is clockwise,
 negate it). `roomAround(geometry, point, angle)` says how long a label can be there, along
 and across. All are planar: pass projected or locally scaled coordinates where the angle
 matters.
+
+### Symbols of several layers
+
+`MapTextLayer` from `/map` draws texts that belong to the ground, as annotation does: they keep their size in metres and
+turn with the map, and none is left out for another. `text-box` geometry goes with it, in the map's own plane (`toPlane`,
+`fromPlane`): `boxAt` puts a text's box at a point it is lined up with, `boxRing` and `boxOf` go between a box and its
+polygon, and `lettersAlong` sets letters along a curve, for a text whose letters each go in as a `MapText`. `placeTexts` finds room for labels at one scale, each clear of
+those before it: beside points, inside polygons and along lines, with the bent line under the letters where one bends.
+
+```tsx
+<MapTextLayer
+  texts={[
+    {
+      at: [-123.1, 49.3],
+      text: 'Howe Sound',
+      size: 80,
+      angle: 20,
+      color: '#004da8',
+      font: ['Georgia Italic', 'Georgia'],
+    },
+  ]}
+/>
+```
+
+`MapSymbolLayers` from `/map` draws points, lines or areas with a list of symbol layers, the first on top: `stroke`
+(width, dash, ends, corners), `fill`, `hatch` (angle, separation) and `marker` (at each point, along a line, at its ends,
+corners or middle, in rows or at random in an area, or at its centre). Sizes are points of 1/72 inch. Strokes and fills
+take the effects `offset`, `donut` (a band inside the edge), `buffer` and `move`.
+
+```tsx
+<MapSymbolLayers
+  data={parks}
+  geometry="polygon"
+  layers={[
+    { kind: 'stroke', color: '#6e6e6e', width: 0.7, join: 'round' },
+    { kind: 'fill', color: '#828282', opacity: 0.6, effects: [{ type: 'donut', width: 6 }] },
+  ]}
+/>
+```
+
+`stops` (`[zoom, times][]`) grows it with the zoom, and `orderOf` puts one layer of the symbol among those of others, so
+that crossing roads join. `symbolPlan` is the same as plain MapLibre layers. `symbolLayerMarks(box, geometry, layers)`
+from `/layout` draws the patch for a legend from the same list, `symbolTile` a seamless piece of a hatching or of rows of
+markers; `DrawMarker` lets the host draw shapes beyond `MARKER_SHAPES`. MapLibre draws one layer of all features before
+the next, so each feature's own stack (ArcGIS Pro's No Join) is not possible, and a line cut into tiles may show the
+ends of dashes.
 
 `heatPeak(points, radius)` from `/map` is the highest density a `MapHeatmapLayer` of these
 points reaches, from their places in pixels: an intensity of `1 / heatPeak(…)` gives the
@@ -3823,8 +3889,9 @@ neighbours and the sketch. They throw an `Error` whose message can be shown when
 - `completePolygon(sketch, neighbours)` makes the polygon between a sketch and the areas it starts and ends on, with
   their exact edges.
 - `mergeGeometries(geometries)` makes one geometry of several of a kind.
-- `moveGeometry`, `rotateGeometry` (counter-clockwise), `scaleGeometry`, `mapPositions`, `centreOf` and `containsPoint(area, point)`.
-- `rectangleSketch(a, b, through)` and `circleSketch(centre, edge, sides?)` give the corners for `finishSketch`.
+- `moveGeometry`, `rotateGeometry` (counter-clockwise), `scaleGeometry`, `mapPositions`, `centreOf`, `boxOfGeometries` and `containsPoint(area, point)`.
+- `stretchGeometry(geometry, [fx, fy], about)` grows each way by its own factor, and mirrors with one under 0. `stretchBy(box, handle, to, keepShape?)` gives those factors, and the point that stays, for one of the eight `boxHandles` dragged to a place.
+- `rectangleSketch(a, b, through)`, `circleSketch(centre, edge, sides?)` and `ellipseSketch(a, b, sides?)` give the corners for `finishSketch`.
 - `findSnap(point, geometries, project, { pixels, kinds })` finds the nearest point, endpoint, vertex, intersection or
   edge in reach on the screen, and prefers a corner to the edge beside it. It returns the exact coordinate, its kind and which geometry it is on.
 - Overlays, cuts and sketches leave corners without a height. `withHeights(geometry, sources, otherwise?)` gives each the
