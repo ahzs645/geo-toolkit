@@ -39,7 +39,8 @@ const sources = Object.entries(python)
 function taken(call: string) {
   const [box, name] = call.split('.')
   const known = `"${call}"`
-  const at = box === 'sa' && !sources.includes(known) ? sources.indexOf(`def ${name}(`) : sources.indexOf(known)
+  const at =
+    /^(sa|ddd)$/.test(box) && !sources.includes(known) ? sources.indexOf(`def ${name}(`) : sources.indexOf(known)
   const args = new RegExp(`def \\w+\\(([^)]*)\\)`).exec(sources.slice(at))![1]
   return args.split(/,\s+/).map((arg) => arg.split('=')[0])
 }
@@ -54,7 +55,7 @@ describe('systemTools', () => {
       expect(new Set(names).size).toBe(names.length)
       // A raster tool of map algebra has no output in Python, but one in its form.
       const args = taken(call)
-      const own = (p: ToolParameter) => call.startsWith('sa.') && p.output && !p.optional
+      const own = (p: ToolParameter) => /^(sa\.|ddd\.CutFill)/.test(call) && p.output && !p.optional
       expect(tool.params.filter((p) => !p.missing && !own(p) && !args.includes(p.name)).map((p) => p.name)).toEqual([])
       for (const p of tool.params) {
         for (const from of [...(p.from ?? []), ...(p.when ? [p.when.name] : [])]) expect(names).toContain(from)
@@ -353,10 +354,11 @@ const layersFor = (tool: SystemTool, choice = '') =>
       : ofShape(tool, choice)
 const ofShape = (tool: SystemTool, choice: string) =>
   (/^LINE|^LENGTH/.test(choice) && tool.call.endsWith('Attributes')) ||
+  choice === 'SURFACE_LENGTH' ||
   /^(PER_ENCLOSED_LINE|DANGLE)$/.test(choice) ||
   tool.params.find((p) => p.type === 'Feature Layer')?.geometry?.[0] === 'Polyline'
     ? 'Lines'
-    : /^POINT_[XY]$/.test(choice)
+    : /^POINT_[XY]$/.test(choice) || (choice === 'Z' && tool.call.startsWith('ddd.'))
       ? 'Points'
       : 'Areas'
 /** What a tool needs beside what it asks for. */
@@ -375,6 +377,8 @@ const wanted: Record<string, ToolValues> = {
   'sa.IsoClusterUnsupervisedClassification': { Sample_interval: '1' },
   'sa.CreateSignatures': { in_samples: 'Classes', out_signature_file: 'made.gsg' },
   'sa.MLClassify': { in_signature_file: 'made.gsg' },
+  'ddd.AddSurfaceInformation': { out_property: ['Z_MIN'] },
+  'ddd.AddZInformation': { out_property: ['Z_MIN'] },
   'management.CreateRandomPoints': { constraining_feature_class: 'Zones' },
   'management.TransposeFields': { in_value_field_name: 'VALUE' },
   'management.CreateFishnet': { template: 'Zones', cell_width: '10', cell_height: '10' },
@@ -455,9 +459,11 @@ const picks = (tool: SystemTool) =>
     ])
     return [...each, ...cells]
   })
-/** A distance in degrees needs data in degrees, and a unit of length needs lines. */
+/** A distance in degrees needs data in degrees, a unit of length lines, and a count of points features of several. */
 const other = (tool: SystemTool, name: string) =>
-  name === 'DecimalDegrees' || (tool.call.endsWith('TabulateIntersection') && /^(KILO|MET|MILES_|FEET_)/.test(name))
+  name === 'DecimalDegrees' ||
+  name === 'POINT_COUNT' ||
+  (tool.call.endsWith('TabulateIntersection') && /^(KILO|MET|MILES_|FEET_)/.test(name))
 /** What a choice needs of the other parameters. */
 const needs: Record<string, ToolValues> = {
   LIST: { dissolve_field: ['KIND'], group_field: ['KIND'] },
@@ -501,7 +507,7 @@ base64.b64encode(raster.geotiff(raster.load("Classes", ([[1] * 20 + [2] * 20] * 
           files: Object.fromEntries(filesOf(tool, values).map((name) => [name, trained[name]])),
           epsg: 3005,
           layers: [areas, zones, lines, paths, points, rows, known, checked].map((layer) =>
-            name === 'with heights' && layer !== rows ? raised(layer) : layer,
+            (name === 'with heights' || tool.call === 'ddd.AddZInformation') && layer !== rows ? raised(layer) : layer,
           ),
           ...(onCells ? { rasters: [{ name: 'Classes', data }], grids: true } : {}),
           ...toolJob(tool, values),
