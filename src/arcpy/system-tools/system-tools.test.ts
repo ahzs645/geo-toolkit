@@ -65,12 +65,13 @@ describe('systemTools', () => {
       }
     },
   )
-  it('leaves topologies to the host, and has every rule that can be checked', () => {
+  it('leaves topologies and attribute rules to the host, and has every rule that can be checked', () => {
     const host = systemTools.filter((tool) => tool.host)
     expect(host.map((tool) => tool.title)).toEqual([
       'Add Feature Class To Topology',
       'Add Rule To Topology',
       'Create Topology',
+      'Evaluate Rules',
       'Validate Topology',
     ])
     expect(host.filter((tool) => supported.tools.has(tool.call.toLowerCase()))).toEqual([])

@@ -50,7 +50,9 @@ const SUBTYPES_XML = `<AliasName>City blocks</AliasName><SubtypeFieldName>Kind</
   <SubtypeFieldInfo xsi:type='x'><FieldName>Rate</FieldName><DomainName>Rates</DomainName><DefaultValue xsi:type='xs:float'>1.5</DefaultValue></SubtypeFieldInfo></FieldInfos></Subtype></Subtypes>
   <EditorTrackingEnabled>true</EditorTrackingEnabled><CreatorFieldName>Made_By</CreatorFieldName><CreatedAtFieldName>Made</CreatedAtFieldName><EditorFieldName></EditorFieldName><IsTimeInUTC>true</IsTimeInUTC>
   <AttributeRules xsi:type='x'><AttributeRule xsi:type='x'><Id>1</Id><Name>Fill in</Name><Type>esriARTCalculation</Type><FieldName>Ha</FieldName><SubtypeCode>-1</SubtypeCode><Description></Description>
-  <ErrorNumber>-1</ErrorNumber><IsEnabled>true</IsEnabled><ScriptExpression>$feature.Rate &lt; 2</ScriptExpression><TriggeringEvents>esriARTEInsert|esriARTEUpdate</TriggeringEvents><Batch>false</Batch></AttributeRule></AttributeRules>`
+  <ErrorNumber>-1</ErrorNumber><IsEnabled>true</IsEnabled><ScriptExpression>$feature.Rate &lt; 2</ScriptExpression><TriggeringEvents>esriARTEInsert|esriARTEUpdate</TriggeringEvents><Batch>false</Batch></AttributeRule>
+  <AttributeRule xsi:type='x'><Id>2</Id><Name>Low</Name><Type>esriARTValidation</Type><SubtypeCode>-1</SubtypeCode><ErrorNumber>7</ErrorNumber><ErrorMessage>Too high</ErrorMessage><IsEnabled>true</IsEnabled>
+  <ScriptExpression>$feature.Rate &lt; 9</ScriptExpression><Batch>true</Batch><Severity>2</Severity></AttributeRule></AttributeRules>`
 const LAYER_XML = `<DEFeatureClassInfo><GPFieldInfoExs xsi:type='x'><GPFieldInfoEx xsi:type='x'><Name>Name</Name><FieldType>esriFieldTypeString</FieldType></GPFieldInfoEx>
   <GPFieldInfoEx xsi:type='x'><Name>Ha</Name><DomainName>Sizes</DomainName><DefaultValueNumeric>0.96</DefaultValueNumeric><IsNullable>false</IsNullable></GPFieldInfoEx>
   <GPFieldInfoEx xsi:type='x'><Name>Rate</Name><DomainName>Rates</DomainName></GPFieldInfoEx></GPFieldInfoExs>${SUBTYPES_XML}<SpatialReference><WKID>102190</WKID></SpatialReference></DEFeatureClassInfo>`
@@ -155,6 +157,7 @@ describe('reading a File Geodatabase', () => {
     expect(layer.tracking).toEqual({ creator: 'Made_By', created: 'Made', utc: true })
     expect(layer.rules).toEqual([
       { name: 'Fill in', type: 'calculation', field: 'Ha', expression: '$feature.Rate < 2', triggers: ['insert', 'update'], enabled: true, batch: false },
+      { name: 'Low', type: 'validation', expression: '$feature.Rate < 9', triggers: [], errorNumber: 7, errorMessage: 'Too high', severity: 2, enabled: true, batch: true },
     ]) // prettier-ignore
     expect((await gdb.domains()).map(({ name, description, fieldType }) => [name, description, fieldType])).toEqual([
       ['Sizes', undefined, 'float64'],

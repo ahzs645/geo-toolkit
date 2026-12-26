@@ -25,6 +25,8 @@ export type AttributeRule = {
   triggers: ('insert' | 'update' | 'delete')[]
   errorNumber?: number
   errorMessage?: string
+  /** Of a validation rule: 1 is the most severe, 5 the least. */
+  severity?: number
   enabled: boolean
   /** Evaluated when it is asked for, not while editing. */
   batch: boolean
@@ -74,7 +76,7 @@ function rulesIn(xml: string): AttributeRule[] {
     const type = /^esriART(Calculation|Constraint|Validation)$/.exec(inside(rule, 'Type') ?? '')?.[1].toLowerCase()
     const expression = inside(rule, 'ScriptExpression')
     if (!type || !expression) return []
-    const [events, subtype, number] = ['TriggeringEvents', 'SubtypeCode', 'ErrorNumber'].map((tag) => inside(rule, tag))
+    const [events, subtype, number, severity] = ['TriggeringEvents', 'SubtypeCode', 'ErrorNumber', 'Severity'].map((tag) => inside(rule, tag)) // prettier-ignore
     const optional = { field: inside(rule, 'FieldName'), description: inside(rule, 'Description'), errorMessage: inside(rule, 'ErrorMessage') } // prettier-ignore
     return [
       {
@@ -86,6 +88,7 @@ function rulesIn(xml: string): AttributeRule[] {
         expression,
         triggers: (['insert', 'update', 'delete'] as const).filter((event) => events?.toLowerCase().includes(event)),
         ...(number && Number(number) >= 0 && { errorNumber: Number(number) }),
+        ...(severity && Number(severity) > 0 && { severity: Number(severity) }),
         enabled: inside(rule, 'IsEnabled') !== 'false',
         batch: yes(rule, 'Batch') || type === 'validation',
       },

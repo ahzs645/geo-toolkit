@@ -17,7 +17,10 @@ Must Be Inside (Line-Area)|Contains One Point (Area-Point)`.split(/[|\n]/)
 const ofTwo = rules.filter((rule) => rule.includes('-') && /\(\w+-\w+\)$/.test(rule))
 const topology = () => param('in_topology', 'Input Topology', 'Topology Layer', 'The topology to work on.')
 
-/** Data Management tools for topologies of a geodatabase. `checkTopology` of the editing module does their work. */
+/**
+ * Data Management tools for the rules of a geodatabase. `checkTopology` of the editing module does the work of a
+ * topology; attribute rules are the host's own.
+ */
 export const topologyTools: SystemTool[] = [
   tool(
     'management.CreateTopology',
@@ -90,6 +93,33 @@ export const topologyTools: SystemTool[] = [
         false,
         'Looks only at the part of the map that is in view.',
       ),
+    ],
+    [],
+  ),
+  tool(
+    'management.EvaluateRules',
+    'Evaluate Rules',
+    'Attribute Rules',
+    'Finds the features that break the validation rules of their layers.',
+    [
+      param('in_workspace', 'Input Workspace', 'Workspace', 'The geodatabase whose rules are evaluated.'),
+      param('evaluation_types', 'Evaluation Types', 'String', 'Which rules to evaluate.', {
+        multiple: true,
+        choices: [
+          {
+            value: 'CALCULATION_RULES',
+            label: 'Calculation rules',
+            missing: 'Batch calculation rules are not evaluated here',
+          },
+          { value: 'VALIDATION_RULES', label: 'Validation rules' },
+        ],
+      }),
+      param('extent', 'Extent', 'Extent', 'Only features that touch this rectangle. Left empty, all of them.', {
+        optional: true,
+      }),
+      check('run_async', 'Async', ['ASYNC', 'SYNC'], true, 'Lets a server work on while you do.', {
+        missing: 'Only for the rules of a feature service',
+      }),
     ],
     [],
   ),
