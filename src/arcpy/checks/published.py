@@ -301,3 +301,10 @@ def a_cursor_takes_corners_as_a_list():
     code = "arcpy.management.CreateFeatureclass('memory', 'made', 'POLYGON', spatial_reference=3005)\nwith arcpy.da.InsertCursor('memory/made', ['SHAPE@']) as rows:\n"
     code += "    rows.insertRow([[[0, 0], [0, 10], [10, 10], [10, 0]]])\n    rows.insertRow([arcpy.Array([arcpy.Point(0, 0), arcpy.Point(0, 5), arcpy.Point(5, 0)])])\nprint([r[0] for r in arcpy.da.SearchCursor('memory/made', ['SHAPE@AREA'])])"
     assert last(code) == "[100.0, 12.5]"
+
+
+@check
+def smoothing_keeps_to_the_processing_extent():
+    way = layer("Way", (line((0, 0), (50, 20), (100, 0)), {"N": 1}), (line((500, 0), (550, 20), (600, 0)), {"N": 2}))
+    code = "arcpy.env.extent = arcpy.Extent(%d, %d, %d, %d)\narcpy.cartography.SmoothLine('Way', 'out', 'PAEK', '20 Meters')\nprint([r[0] for r in arcpy.da.SearchCursor('out', ['N'])])" % (X - 10, Y - 10, X + 200, Y + 50)
+    assert says(code, way)[-1] == "[1]"
