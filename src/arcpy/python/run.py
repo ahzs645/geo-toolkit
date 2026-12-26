@@ -91,7 +91,8 @@ def load(layer, epsg, path=None):
     fields = [Field(f["name"], KINDS.get(f["type"], "TEXT"), f.get("length") or (4000 if f["type"] not in KINDS else None)) for f in layer["fields"] if f["name"].upper() not in SYSTEM]
     shapes = np.empty(len(layer["features"]), object)
     shapes[:] = [crossing.given[g] if isinstance(g, int) else shape(g) if g else None for g in (f.get("geometry") for f in layer["features"])]
-    shapes = shapely.force_2d(shapes)
+    if not layer.get("hasZ"):
+        shapes = shapely.force_2d(shapes)
     # A line or polygon as a multipart shape of one part is that part.
     alone = np.isin(shapely.get_type_id(shapes), (5, 6)) & (shapely.get_num_geometries(shapes) == 1)
     shapes[alone] = shapely.get_geometry(shapes[alone], 0)
@@ -114,10 +115,13 @@ def load(layer, epsg, path=None):
         shapes[lone] = [shapely.multipoints([g]) for g in shapes[lone]]
     if kinds:
         shapes = _to(shapes, source, to.crs)
+    if layer.get("hasZ"):
+        shapes = shapely.force_3d(shapes)
     for number, f, g in zip(own, layer["features"], shapes):
         d.next = number
         d.add({k: (json.dumps(v) if isinstance(v, (dict, list)) else str(v)) if k in text and v is not None else v for k, v in (f.get("properties") or {}).items() if k in names}, g)
     d.next = max(own, default=0) + 1
+    d.high = bool(layer.get("hasZ"))
     state.data[d.path.lower()] = d
     if path:
         return d
@@ -334,15 +338,17 @@ def dump(d, edited=False, shapes=True):
     if getattr(d, "raster", False):
         return dump_raster(d, edited)
     own = d.sr and d.sr.factoryCode == 3005
-    rows, placed = [], np.empty(len(d.rows), object)
+    rows, placed, high = [], np.empty(len(d.rows), object), bool(d.shape) and d.hasZ
     placed[:] = [row["SHAPE"] if shapes else None for row in d.rows.values()]
+    # One feature class has heights for all of its features or for none.
+    placed = shapely.force_3d(placed) if high else shapely.force_2d(placed)
     if not own and any(g is not None for g in placed):
         if not d.sr or not d.sr.crs:
             raise arcpy.ExecuteError("%s has no coordinate system, so it cannot be placed on the map." % d.name)
         placed = _to(placed, d.sr, SpatialReference(4326).crs)
     for i, values, g in zip(d.rows, passed_on(d), placed):
         rows.append({"type": "Feature", "id": i, "properties": values, "geometry": crossing.tell(g) if g is not None else None})
-    return {"name": re.sub(r"(?i)\.(shp|dbf)$", "", d.name), "shape": d.shape, "epsg": 3005 if own else 4326, "crs": d.sr.crs.name if d.sr and d.sr.crs else "", **wkt_of(d, own), "edited": edited,
+    return {"name": re.sub(r"(?i)\.(shp|dbf)$", "", d.name), "shape": d.shape, "epsg": 3005 if own else 4326, "crs": d.sr.crs.name if d.sr and d.sr.crs else "", **wkt_of(d, own), **({"hasZ": True} if high else {}), "edited": edited,
             "fields": [{"name": f.name, "type": f.type, "length": f.length} for f in d.fields], "features": rows}
 
 

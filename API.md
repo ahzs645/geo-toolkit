@@ -286,8 +286,10 @@ const layers = await gis.listLayers(datasets, datasets[0])
 const blocks = await gis.readLayer(datasets, datasets[0], layers[0].name, { fields: [] })
 ```
 
-Layers come back in BC Albers metres (`targetEpsg` for another system), ready for the overlays above, without
-their heights; true curves become short straight segments.
+Layers come back in BC Albers metres (`targetEpsg` for another system), ready for the overlays above; true curves
+become short straight segments. `LayerInfo.hasZ` says that a layer's shapes can have heights: they are left out unless
+`heights: true` asks for them. `writeGeodatabase` writes the heights that are there, or an empty feature class for them
+with `heights: true`.
 
 A GeoJSON or KML layer can mix points, lines and polygons. `LayerInfo.kinds` then says how many of each it holds;
 polygons and multipolygons together are one kind, and `geometryType` says so. Read a truly mixed layer one kind at a
@@ -568,6 +570,7 @@ serveTools({
   use (GeoJSON features with their EPSG number) or files. Layers a script would change or delete are kept; what it made
   or changed comes back as new layers (`outputs`). Stopping a run ends its worker. The run works in the system `epsg`, or
   in `wkt` for one without a number; an output in longitude and latitude says in its own `wkt` what it was made in.
+  A layer with `hasZ` keeps the heights of its corners, and an output with them says `hasZ`; other layers are flat.
 - **A tool by its name.** `systemTools` declares the common tools of ArcGIS Pro (`SystemTool`): toolbox and toolset, and for
   each parameter its name in Python, its label, type, default, choices, the parameters its fields come from, when it counts,
   and why a choice is not here (`missing`). One form can draw them all. `toolDefaults(tool)` is what it holds at first;
@@ -3818,6 +3821,9 @@ neighbours and the sketch. They throw an `Error` whose message can be shown when
 - `rectangleSketch(a, b, through)` and `circleSketch(centre, edge, sides?)` give the corners for `finishSketch`.
 - `findSnap(point, geometries, project, { pixels, kinds })` finds the nearest point, endpoint, vertex, intersection or
   edge in reach on the screen, and prefers a corner to the edge beside it. It returns the exact coordinate, its kind and which geometry it is on.
+- Overlays, cuts and sketches leave corners without a height. `withHeights(geometry, sources, otherwise?)` gives each the
+  height of the source corner it lies on, the one between the two ends of the edge it lies on, or `otherwise`.
+  `setHeight(geometry, z, address?)` sets one corner or all; `hasHeights` and `withoutHeights` tell and take away.
 
 ### Map topology
 

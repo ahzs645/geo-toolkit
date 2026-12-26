@@ -143,7 +143,7 @@ class Before:
                 to = SpatialReference(whole["epsg"] if moved else self.epsg[title])
                 place = lambda g: tell(g if d.sr.factoryCode == to.factoryCode else _to(g, d.sr, to.crs)) if g is not None else None
                 said.update(fields=whole["fields"], rows=[
-                    {"properties": f["properties"], **({"from": at[i]} if i in at else {}), **({} if i in at and not moved and d.rows[i]["SHAPE"] is shapes[i] else {"geometry": place(d.rows[i]["SHAPE"])})}
+                    {"properties": f["properties"], **({"from": at[i]} if i in at else {}), **({} if i in at and not moved and d.rows[i]["SHAPE"] is shapes[i] else {"geometry": place(d.level(d.rows[i]["SHAPE"], shapes.get(i)))})}
                     for i, f in zip(d.rows, whole["features"])])
             if joins:
                 said["joins"] = [{"field": j.on[0], "table": self.named(j.other), "tableField": j.on[1], "keep": j.keep, "many": j.many, **({} if any(d is j.other for _, d, *_ in self.layers.values()) else {"made": dump(j.other)})} for j in joins]

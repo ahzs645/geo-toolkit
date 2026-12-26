@@ -3,6 +3,8 @@ import { loadPyodide } from 'pyodide'
 import { describe, expect, it } from 'vitest'
 import python from '../python-files.mjs'
 import { supportedBy } from '../supported.js'
+import type { Geometry } from 'geojson'
+import { mapPositions } from '../../editing/shapes.js'
 import { topologyRules } from '../../editing/topology-rules.js'
 import { packJob, unpackOutcome } from '../shapes.js'
 import { installTools, shapesOf, type ToolPyodide } from '../worker.js'
@@ -331,6 +333,15 @@ const withFields = (of: ReturnType<typeof layer>, name: string, values: (i: numb
   fields: Object.entries(values(0)).map(([name, v]) => ({ name, type: typeof v === 'number' ? 'Long' : 'Text' })),
   features: of.features.map((f, i) => ({ ...f, properties: values(i) })),
 })
+/** The same layer on a slope: each corner as high as it lies east. */
+const raised = (of: JobLayer): JobLayer => ({
+  ...of,
+  hasZ: true,
+  features: of.features.map((f) => ({
+    ...f,
+    geometry: f.geometry && mapPositions(f.geometry as Geometry, ([px, py]) => [px, py, (px - x) / 10] as never),
+  })),
+})
 const known = withFields(areas, 'Known', (i) => ({ Classname: 'AB'[i], Classvalue: 10 * (i + 1) }))
 const checked = withFields(points, 'Checked', (i) => ({ Classified: i + 1, GrndTruth: 1 }))
 /** The properties of a shape that the tool takes from points or lines only. */
@@ -474,7 +485,11 @@ base64.b64encode(raster.geotiff(raster.load("Classes", ([[1] * 20 + [2] * 20] * 
     const first = ['sa.TrainRandomTreesClassifier', 'sa.CreateSignatures']
     for (const tool of [...first.map((call) => systemTool(call)!), ...systemTools.filter((one) => !one.host)]) {
       const onCells = tool.params.some((p) => /Raster/.test(p.type + p.columns?.map((c) => c.type)))
-      for (const [name, pick] of [['as it opens', {}] as [string, ToolValues], ...picks(tool)]) {
+      const opens: [string, ToolValues][] = [
+        ['as it opens', {}],
+        ['with heights', {}],
+      ]
+      for (const [name, pick] of [...opens, ...picks(tool)]) {
         if (other(tool, name)) continue
         const values = {
           ...filled(tool, name.startsWith('unsplit') ? 'Lines' : layersFor(tool, name)),
@@ -485,7 +500,9 @@ base64.b64encode(raster.geotiff(raster.load("Classes", ([[1] * 20 + [2] * 20] * 
         const job: Job = {
           files: Object.fromEntries(filesOf(tool, values).map((name) => [name, trained[name]])),
           epsg: 3005,
-          layers: [areas, zones, lines, paths, points, rows, known, checked],
+          layers: [areas, zones, lines, paths, points, rows, known, checked].map((layer) =>
+            name === 'with heights' && layer !== rows ? raised(layer) : layer,
+          ),
           ...(onCells ? { rasters: [{ name: 'Classes', data }], grids: true } : {}),
           ...toolJob(tool, values),
         }

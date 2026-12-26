@@ -221,6 +221,18 @@ def along(shape, start, end):
     return MultiLineString(pieces) if len(pieces) > 1 else pieces[0] if pieces else LineString()
 
 
+def raised(shape, old):
+    """A shape with the heights of another: at each corner that of the nearest place on it."""
+    lines = shapely.get_parts(outline(old))
+
+    def high(c):
+        at = shapely.points(c)
+        near = lines[np.argmin([shapely.distance(line, at) for line in lines], axis=0)]
+        on = near if shapely.get_dimensions(old) == 0 else shapely.line_interpolate_point(near, shapely.line_locate_point(near, at))
+        return np.column_stack([c, shapely.get_z(on)])
+    return shapely.transform(shapely.force_3d(shape), lambda c: high(c[:, :2]), include_z=True)
+
+
 def wrap(shape, sr):
     if shape is None or shape.is_empty:
         return None
@@ -293,13 +305,13 @@ class Geometry:
     def _rings(self):
         for part in shapely.get_parts(self.shape):
             if part.geom_type == "Polygon":
-                out = Array([Point(x, y) for x, y in reversed(part.exterior.coords[:])] if part.exterior.is_ccw else [Point(*c[:2]) for c in part.exterior.coords])
+                out = Array([Point(*c) for c in (part.exterior.coords[::-1] if part.exterior.is_ccw else part.exterior.coords)])
                 for hole in part.interiors:
                     out.append(None)
-                    out.extend(Point(*c[:2]) for c in (hole.coords if hole.is_ccw else hole.coords[::-1]))
+                    out.extend(Point(*c) for c in (hole.coords if hole.is_ccw else hole.coords[::-1]))
                 yield out
             else:
-                yield Array([Point(*c) for c in shapely.get_coordinates(part, include_z=part.has_z)])
+                yield Array([Point(*c) for c in shapely.get_coordinates(part, include_z=part.has_z).tolist()])
 
     def getPart(self, i=None):
         parts = Array(list(self._rings()))
@@ -320,7 +332,7 @@ class Geometry:
     def difference(self, other): return self._made(self.shape.difference(self._same(other)))
     def symmetricDifference(self, other): return self._made(self.shape.symmetric_difference(self._same(other)))
     def intersect(self, other, dimension=4): return self._made(self.shape.intersection(self._same(other)), dimension // 2)
-    def move(self, dx=0, dy=0): return wrap(shapely.transform(self.shape, lambda c: c + [dx, dy]), self.sr)
+    def move(self, dx=0, dy=0): return wrap(shapely.transform(self.shape, lambda c: c + [dx, dy, 0][:c.shape[1]], include_z=self.shape.has_z), self.sr)
 
     def densify(self, type, distance, deviation=None):
         if str(type).upper() != "DISTANCE":
@@ -532,6 +544,7 @@ def short(names):
 class Dataset:
     """A feature class or table. A row is a dict of field values, with its geometry under SHAPE."""
     view = ""  # what a layer changes about it (see views.py)
+    high = None  # whether its shapes have heights, where that was said; else its shapes tell
 
     def __init__(self, path, shape=None, sr=None, fields=()):
         self.path, self.shape, self.sr, self.fields, self.rows, self.next = path, shape, sr, list(fields), {}, 1
@@ -548,6 +561,16 @@ class Dataset:
 
     name = property(lambda s: re.split(r"[\\/]", s.path)[-1])
 
+    @property
+    def hasZ(self):
+        return self.high if self.high is not None else any(r["SHAPE"] is not None and r["SHAPE"].has_z for r in self.rows.values())
+
+    def level(self, shape, old=None):
+        """A shape as this feature class keeps it: without heights, or with one for every corner. A shape that lost them to a tool gets those of the old one, else 0."""
+        if shape is None or self.high is None or shape.has_z == self.high:
+            return shape
+        return shapely.force_2d(shape) if not self.high else raised(shape, old) if old is not None and old.has_z and not old.is_empty else shapely.force_3d(shape)
+
     def add(self, values, shape=None):
         oid = self.next
         self.next += 1
@@ -557,7 +580,7 @@ class Dataset:
             row[f.name] = f.check(v[:f.length] if self.flat and isinstance(v, str) else v)
         if self.flat:
             row.update({f.name: " " if f.type == "String" else 0 for f in self.fields if row[f.name] is None and f.type in ("String", "SmallInteger", "Integer", "BigInteger", "Single", "Double")})
-        row["SHAPE"] = shape
+        row["SHAPE"] = self.level(shape)
         self.rows[oid] = row
         return oid
 
@@ -631,7 +654,7 @@ class Dataset:
         if key == "SHAPE@Z" and shape is not None and shape.has_z:
             return float(shapely.get_coordinates(shape, include_z=True)[:, 2].mean())
         if key in ("SHAPE@Z", "SHAPE@M") or key.startswith("SHAPE@") and shape is None:
-            return None  # the data is two-dimensional
+            return None  # the shape has none
         if key.startswith("SHAPE@"):
             raise Unsupported("the cursor field " + str(name))
         raise ExecuteError("Field %s is not in %s." % (name, self.name))

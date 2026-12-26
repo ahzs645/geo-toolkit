@@ -117,24 +117,23 @@ def copied(item, out, clause=None, table=False, field_mapping=None, order=None):
 
 @tool("management.XYTableToPoint")
 def XYTableToPoint(in_table, out_feature_class, x_field, y_field, z_field=None, coordinate_system=None):
-    if z_field:
-        raise Unsupported("XYTableToPoint with a Z field")
     d, ids = find(in_table)
     sr = SpatialReference(coordinate_system or 4326)
-    for name in (x_field, y_field):
+    for name in (x_field, y_field, *([z_field] if z_field else [])):
         kind = next((f.type for f in d.all_fields() if f.name.upper() == str(name).upper()), None) if not d.found(str(name)) else d.found(str(name)).type
         if kind in ("String", "Date", "Geometry"):
-            raise ExecuteError("ERROR 000308: %s does not hold numbers. X and Y have to be number fields." % name)
+            raise ExecuteError("ERROR 000308: %s does not hold numbers. %s to be number fields." % (name, "X, Y and Z have" if z_field else "X and Y have"))
     rows, wrong = [], []
     for i in ids:
         x, y = d.get(i, str(x_field)), d.get(i, str(y_field))
         if x is not None and y is not None and sr.type == "Geographic" and max(abs(x), abs(y)) > 400:
             wrong.append(i)
             continue
-        rows.append((i, shapely.Point(x, y) if x is not None and y is not None else None))
+        rows.append((i, shapely.Point(x, y, *([d.get(i, str(z_field)) or 0] if z_field else [])) if x is not None and y is not None else None))
     if wrong:
         state.say(1, "WARNING 002642: %d rows have coordinates that are not degrees, and were left out: %s" % (len(wrong), ", ".join(map(str, wrong[:10]))))
     out = new(out_feature_class, "Point", sr, kept(d))
+    out.high = bool(z_field)
     lets = windowed([{i: g for i, g in rows if g is not None}], sr, [out])[0]
     for i, g in rows:
         if i in lets or g is None and not extent_set():
@@ -325,7 +324,7 @@ def schema(template):
     return [f.copy() for t in listed(template) for f in find(t)[0].fields] if template else []
 
 
-@tool("management.CreateFeatureclass", fixed={**GRIDS, "has_m": ("FALSE", "SAME_AS_TEMPLATE"), "has_z": ("FALSE", "SAME_AS_TEMPLATE"), "oid_type": ("32_BIT", "SAME_AS_TEMPLATE")})
+@tool("management.CreateFeatureclass", fixed={**GRIDS, "has_m": ("FALSE", "SAME_AS_TEMPLATE"), "oid_type": ("32_BIT", "SAME_AS_TEMPLATE")})
 def CreateFeatureclass(out_path, out_name, geometry_type="POLYGON", template=None, has_m="DISABLED", has_z="DISABLED", spatial_reference=None, config_keyword=None, spatial_grid_1=None, spatial_grid_2=None, spatial_grid_3=None, out_alias=None, oid_type=None):
     if str(geometry_type).upper() not in KINDS:
         raise Unsupported("feature classes of type " + str(geometry_type))
@@ -334,6 +333,10 @@ def CreateFeatureclass(out_path, out_name, geometry_type="POLYGON", template=Non
     sr = dataset or (SpatialReference(spatial_reference) if spatial_reference else SpatialReference(env.outputCoordinateSystem) if env.outputCoordinateSystem else None)
     d = new("%s/%s" % (out_path, out_name), KINDS[str(geometry_type).upper()], sr, schema(template))
     d.fixed = bool(sr)
+    if str(has_z).upper() == "SAME_AS_TEMPLATE":
+        d.high = any(find(t)[0].hasZ for t in listed(template)) if template else False
+    else:
+        d.high = flag(has_z, "ENABLED", "DISABLED")
     return Result(d.path)
 
 
@@ -536,7 +539,7 @@ def ends(line):
 
 
 def bearing(line):
-    (ax, ay), (bx, by) = ends(line)
+    (ax, ay, *_), (bx, by, *_) = ends(line)
     return math.degrees(math.atan2(bx - ax, by - ay)) % 360
 
 

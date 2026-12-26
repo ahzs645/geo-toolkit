@@ -67,7 +67,7 @@ export const shapeTools: SystemTool[] = [
       param('has_z', 'Has Z', 'String', 'Whether corners have a height.', {
         optional: true,
         default: 'DISABLED',
-        choices: choices('DISABLED: No', 'ENABLED: Yes !Shapes here have no heights.'),
+        choices: choices('DISABLED: No', 'ENABLED: Yes'),
       }),
       param('spatial_reference', 'Coordinate System', 'Coordinate System', 'What its coordinates mean.', {
         optional: true,
@@ -279,7 +279,7 @@ export const shapeTools: SystemTool[] = [
       param('z_field', 'Z Field', 'Field', 'The field with heights.', {
         optional: true,
         from: ['in_table'],
-        missing: 'Points here have no heights.',
+        numbers: true,
       }),
       param('coordinate_system', 'Coordinate System', 'Coordinate System', 'What the coordinates mean.', {
         optional: true,

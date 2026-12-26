@@ -1,5 +1,6 @@
 import type { Geometry, LineString, Position } from 'geojson'
-import { alongSegment, arrange, placesWithin } from './arrangement.js'
+import { arrange, placesWithin } from './arrangement.js'
+import { alongSegment } from './segment.js'
 import { invalidSurface, type Path, type Surface } from './geometry.js'
 import { reshapeGeometry } from './shapes.js'
 import type { Coordinate } from './vertices.js'

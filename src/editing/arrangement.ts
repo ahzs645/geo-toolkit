@@ -1,6 +1,7 @@
 import type { Geometry, Position } from 'geojson'
 import Envelope from 'jsts/org/locationtech/jts/geom/Envelope.js'
 import STRtree from 'jsts/org/locationtech/jts/index/strtree/STRtree.js'
+import { alongSegment } from './segment.js'
 import type { Coordinate } from './vertices.js'
 
 /** A line or a ring as the places it goes through, those where others touch or cross it included. */
@@ -74,13 +75,6 @@ export function placesWithin(tolerance: number) {
     return places.length - 1
   }
   return { places, near, add }
-}
-
-/** How far along a segment, from 0 to 1, the place nearest to a point is, and how far the point is from it. */
-export function alongSegment(p: Coordinate, a: Position, b: Position): { t: number; away: number } {
-  const [dx, dy] = [b[0] - a[0], b[1] - a[1]]
-  const t = Math.min(1, Math.max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)))
-  return { t, away: Math.hypot(a[0] + dx * t - p[0], a[1] + dy * t - p[1]) }
 }
 
 /** Boxes with a number each, found by a box that meets them. */

@@ -68,6 +68,7 @@ export function listGeodatabase(dataset: DetectedDataset): Promise<LayerInfo[] |
             ...(alias && { alias }),
             featureCount: layer.featureCount,
             geometryType: layer.geometry && SHAPES[layer.geometry],
+            ...(layer.hasZ && { hasZ: true }),
             fields: layer.fields.map(({ alias, type, ...field }) => ({
               ...field,
               type: TYPES[type] ?? 'String',
@@ -142,6 +143,7 @@ function place(coordinates: unknown[], project: Project | null, unit: number) {
   const [x, y] = project ? project(at[0], at[1]) : at
   at[0] = Math.round(x * unit) / unit
   at[1] = Math.round(y * unit) / unit
+  if (at.length > 2) at[2] = Math.round(at[2] * unit) / unit
 }
 
 /** Every vertex, in order. */
@@ -178,6 +180,7 @@ export function readGeodatabase(
     const wanted = new Set(options.fields.map((f) => f.toLowerCase()))
     const read = await source.read(name, {
       ...(wanted.size && { fields: layer.fields.map((f) => f.name).filter((f) => wanted.has(f.toLowerCase())) }),
+      ...(options.heights && { heights: true }),
       ...(options.boxes && back && { boxes: options.boxes.map((box) => projectBox(box, back)) }),
     })
     if (read.unreadable.length) return null

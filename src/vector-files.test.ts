@@ -70,6 +70,49 @@ describe('reading and writing', () => {
     expect(calls[1]).toEqual(expect.arrayContaining(['EPSG:4326', 'COORDINATE_PRECISION=9', '-select', 'ID']))
   })
 
+  it('leaves heights out of what it reads unless they are asked for, and writes those that are there', async () => {
+    const calls: string[][] = []
+    const files = createVectorFiles(async () => ({
+      open: async (input) => ({
+        datasets: Array.from(input as ArrayLike<{ name: string }>, ({ name }) => ({ path: name })),
+        errors: [],
+      }),
+      close: async () => undefined,
+      ogrinfo: async () => ({
+        layers: ['3D Point', 'Point'].map((type) => ({
+          name: type,
+          featureCount: 1,
+          fields: [],
+          geometryFields: [{ type }],
+        })),
+      }),
+      ogr2ogr: async (_: GdalDataset, options: string[] = []) => {
+        calls.push(options)
+        return { local: '', real: '' }
+      },
+      getFileBytes: async () => new TextEncoder().encode('{"type":"FeatureCollection","features":[]}'),
+      getOutputFiles: async () => [],
+    }))
+    const all = detectDatasets([picked('a.geojson')], 't')
+    expect((await files.listLayers(all, all[0])).map(({ hasZ }) => hasZ)).toEqual([true, undefined])
+    await files.readLayer(all, all[0], 'a', { fields: [] })
+    await files.readLayer(all, all[0], 'a', { fields: [], heights: true })
+    expect(calls.map((options) => options.includes('-dim'))).toEqual([true, false])
+    const point = (...coordinates: number[]): GeoJSON.Feature => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates } }) // prettier-ignore
+    calls.length = 0
+    await files.writeGeodatabase('g', [
+      { name: 'High', geometry: 'MULTIPOINT', features: [point(1, 2), point(1, 2, 3)] },
+      { name: 'Flat', geometry: 'MULTIPOINT', features: [point(1, 2)] },
+      { name: 'Empty', geometry: 'MULTILINESTRING', features: [], heights: true },
+    ])
+    const after = (options: string[], flag: string) => (options.includes(flag) ? options[options.indexOf(flag) + 1] : null) // prettier-ignore
+    expect(calls.map((options) => [after(options, '-nlt'), after(options, '-dim')])).toEqual([
+      ['MULTIPOINTZ', 'XYZ'],
+      ['MULTIPOINT', null],
+      ['MULTILINESTRINGZ', 'XYZ'],
+    ])
+  })
+
   it('reads an empty date of a shapefile as no value', async () => {
     const row = { SURVEYED: '0000/00/00', SEEN: '0000-00-00', MADE: '2020-05-01', NOTE: '0000-00-00 or later' }
     const read = JSON.stringify({

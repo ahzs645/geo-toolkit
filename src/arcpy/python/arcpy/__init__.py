@@ -151,7 +151,7 @@ class _Cursor:
                         raise ExecuteError("A %s does not fit the %s features of %s." % (_KIND[g.geom_type].lower(), d.shape.lower(), d.name))
                     if sr and sr.crs and d.sr and d.sr.crs and sr.crs != d.sr.crs:
                         g = _raw(_wrap(g, sr).projectAs(d.sr))
-                d.rows[i]["SHAPE"] = None if g is None or g.is_empty else g
+                d.rows[i]["SHAPE"] = None if g is None or g.is_empty else d.level(g, d.rows[i]["SHAPE"])
             elif "@" in k:
                 raise _Unsupported("writing the cursor field " + n)
             else:
@@ -306,7 +306,7 @@ class _Description(_Described):
             self.layer = layer
             self.fieldInfo = FieldInfo.of(self.fields)
         if d.shape:
-            self.featureType, self.shapeType, self.shapeFieldName, self.hasZ, self.hasM, self.hasSpatialIndex = "Simple", d.shape, "Shape", False, False, True
+            self.featureType, self.shapeType, self.shapeFieldName, self.hasZ, self.hasM, self.hasSpatialIndex = "Simple", d.shape, "Shape", d.hasZ, False, True
             self.lengthFieldName, self.areaFieldName = "Shape_Length" if d.shape in ("Polyline", "Polygon") else "", "Shape_Area" if d.shape == "Polygon" else ""
             self.spatialReference = d.sr or SpatialReference()
             shapes = [d.rows[i]["SHAPE"] for i in d.rows if d.rows[i]["SHAPE"] is not None]

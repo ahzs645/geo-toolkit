@@ -8,6 +8,8 @@ export type JobLayer = {
   table?: boolean
   /** What it would hold, for a layer that may be empty. */
   shape?: 'Point' | 'Polyline' | 'Polygon'
+  /** Its shapes have heights, as the third number of each position. Without it they are left out. */
+  hasZ?: boolean
   fields: { name: string; type: string; length?: number }[]
   /** The places of the selected features. A tool reads only these when it is given the layer. */
   selected?: number[]
@@ -73,6 +75,8 @@ export type Made = {
   crs: string
   /** The system the shapes were made in, unless that is BC Albers: `features` are then in longitude and latitude. That of any raster. */
   wkt?: string
+  /** Its shapes have heights. */
+  hasZ?: true
   edited: boolean
   /** The geodatabase or folder it lies in. */
   place?: string
