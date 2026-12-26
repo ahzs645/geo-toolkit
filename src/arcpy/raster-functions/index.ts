@@ -91,7 +91,10 @@ export const rasterFunctions: readonly RasterFunction[] = [
   }), // prettier-ignore
   ...tools.map(([call, category, title]) => {
     const tool = systemTool(call)!
-    const params = tool.params.filter((p) => !p.output)
+    // The pane fills in a raster's own field of values, which the tool leaves empty.
+    const params = tool.params
+      .filter((p) => !p.output)
+      .map((p) => (call === 'sa.ZonalStatistics' && p.name === 'zone_field' ? { ...p, default: 'Value' } : p))
     return fn(call, title ?? tool.title, category, tool.about, params)
   }),
 ]

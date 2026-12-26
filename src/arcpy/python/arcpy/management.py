@@ -640,6 +640,13 @@ def Dissolve(in_features, out_feature_class, dissolve_field=None, statistics_fie
     return dissolved(in_features, out_feature_class, dissolve_field, statistics_fields, multi_part, unsplit_lines, concatenation_separator)
 
 
+@tool("management.UnsplitLine")
+def UnsplitLine(in_features, out_feature_class, dissolve_field=None, statistics_fields=None, concatenation_separator=""):
+    if find(in_features)[0].shape != "Polyline":
+        raise ExecuteError("ERROR 000366: Unsplit Line takes lines")
+    return dissolved(in_features, out_feature_class, dissolve_field, statistics_fields, "SINGLE_PART", "UNSPLIT_LINES", concatenation_separator)
+
+
 @tool("analysis.PairwiseDissolve", fixed={"out_lineage_table": (), "precision": ()})
 def PairwiseDissolve(in_features, out_feature_class, dissolve_field=None, statistics_fields=None, multi_part="MULTI_PART", concatenation_separator="", out_lineage_table=None, precision=None):
     if statistics_fields and not flag(multi_part, "MULTI_PART", "SINGLE_PART"):

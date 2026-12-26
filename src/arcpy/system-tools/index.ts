@@ -14,6 +14,7 @@ import { cellTools } from './cells.js'
 import { columnTools } from './columns.js'
 import { constructTools } from './construct.js'
 import { densityTools } from './density.js'
+import { generalizeTools } from './generalize.js'
 import { imageTools } from './images.js'
 import { patternTools } from './patterns.js'
 import { waterTools } from './water.js'
@@ -47,6 +48,7 @@ export const systemTools: readonly SystemTool[] = [
   ...columnTools,
   ...waterTools,
   ...imageTools,
+  ...generalizeTools,
 ].sort(byTitle)
 const calls = new Map(systemTools.map((tool) => [tool.call.toLowerCase(), tool]))
 /** By the name Python has for it: "analysis.SpatialJoin". */

@@ -59,6 +59,7 @@ export const tool = (
   }
 }
 const boxes: Record<string, [folder: string, toolbox: string]> = {
+  cartography: ['cartography', 'Cartography Tools'],
   analysis: ['analysis', 'Analysis Tools'],
   management: ['data-management', 'Data Management Tools'],
   conversion: ['conversion', 'Conversion Tools'],

@@ -341,6 +341,18 @@ def Resample(in_raster, out_raster, cell_size=None, resampling_type="NEAREST"):
     return put(made(v, f, whole, r.pixelType), out_raster)
 
 
+@tool("management.Shift")
+@on_bands
+def Shift(in_raster, out_raster, x_value, y_value, in_snap_raster=None):
+    r = ras(in_raster)
+    f = r.frame
+    x, y = f.x + float(x_value), f.y + float(y_value)
+    if blank(in_snap_raster) is not None:
+        to = ras(in_snap_raster).frame
+        x, y = to.x + round((x - to.x) / f.cx) * f.cx, to.y + round((y - to.y) / f.cy) * f.cy
+    return put(made(r.nan(), f._replace(x=x, y=y), r.isInteger, r.pixelType), out_raster)
+
+
 @tool("management.ProjectRaster")
 @on_bands
 def ProjectRaster(in_raster, out_raster, out_coor_system, resampling_type="NEAREST", cell_size=None, geographic_transform=None, Registration_Point=None, in_coor_system=None, vertical=None):
@@ -546,6 +558,43 @@ def MakeRasterLayer(in_raster, out_rasterlayer, where_clause=None, envelope=None
         put(r, r.path)
         r = state.data[r.path.lower()]
     return T.Result(state.layer(Layer(str(out_rasterlayer), r, where_clause)))
+
+
+@tool("conversion.RasterToASCII")
+def RasterToASCII(in_raster, out_ascii_file):
+    r = ras(in_raster)
+    f, v = r.frame, r.nan()
+    if abs(f.cx - f.cy) > 1e-6 * f.cx:
+        cannot("RasterToASCII of cells that are not square")
+    path = str(out_ascii_file) + ("" if re.search(r"\.(asc|txt)$", str(out_ascii_file), re.I) else ".asc")
+    text = (lambda x: "%d" % x) if r.isInteger else (lambda x: "%.9g" % x)
+    with open(state.file(path), "w", encoding="ascii") as file:
+        file.write("ncols %d\nnrows %d\nxllcorner %.15g\nyllcorner %.15g\ncellsize %.15g\nNODATA_value -9999\n" % (f.cols, f.rows, f.x, f.y, f.cx))
+        for row in v:
+            file.write(" ".join("-9999" if math.isnan(x) else text(x) for x in row) + "\n")
+    return T.Result(path)
+
+
+@tool("conversion.ASCIIToRaster")
+def ASCIIToRaster(in_ascii_file, out_raster, data_type="INTEGER"):
+    from .imagery import written
+    head, words = {}, []
+    with open(written(in_ascii_file), encoding="utf-8-sig") as file:
+        for line in file:
+            some = line.split()
+            if not words and len(some) == 2 and some[0][0].isalpha():
+                head[some[0].lower()] = float(some[1])
+            else:
+                words += some
+    try:
+        rows, cols, size = int(head["nrows"]), int(head["ncols"]), head["cellsize"]
+        v = np.array(words, float).reshape(rows, cols)
+        x, y = (head[k + "corner"] if k + "corner" in head else head[k + "center"] - size / 2 for k in ("xll", "yll"))
+    except (KeyError, ValueError, TypeError):
+        raise ExecuteError("%s is not an ASCII raster: it has to start with ncols, nrows, xllcorner, yllcorner and cellsize, and to hold a number for each cell." % in_ascii_file) from None
+    v[v == head.get("nodata_value", -9999)] = np.nan
+    whole = chosen(data_type, "INTEGER") == "INTEGER"
+    return put(made(np.trunc(v) if whole else v, Frame(x, y, size, size, rows, cols, SpatialReference(env.outputCoordinateSystem) if env.outputCoordinateSystem else SpatialReference()), whole), out_raster)
 
 
 @tool("conversion.RasterToOtherFormat", "conversion.RasterToGeodatabase")
