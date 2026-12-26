@@ -247,6 +247,8 @@ for (const source of sourcesNeeded([...map.layers, ...map.tables])) {
 - **A symbol** lists its strokes, fills, hatches, pictures and markers from the top down, in points and with sRGB
   colours. `plainLook(symbol)` gives one fill, line, dash, casing, size and shape for maps that draw simple symbols, the
   marker's outlines for those that are no simple shape, and in `lost` the names of what it leaves out.
+- `layeredLook(symbol)` gives the same symbol layer by layer for `MapSymbolLayers` of `/map` and `symbolLayerMarks` of
+  `/layout`, with the sizes of its effects, line ends, corners, dashes and marker placements, and again what is `lost`.
 - **A layout** is measured in points from the page's upper left corner, its elements from the lowest up and its guides as lines at an `x` or `y`.
 - **Paths**: `source.workspace` starts at the package's root, or at the folder of a file that came alone. `filesOfSource`
   looks there first and then for the same geodatabase or file name anywhere.
@@ -2005,6 +2007,31 @@ the direction the polygon lies in, for text along it (`textRotate` is clockwise,
 negate it). `roomAround(geometry, point, angle)` says how long a label can be there, along
 and across. All are planar: pass projected or locally scaled coordinates where the angle
 matters.
+
+### Symbols of several layers
+
+`MapSymbolLayers` from `/map` draws points, lines or areas with a list of symbol layers, the first on top: `stroke`
+(width, dash, ends, corners), `fill`, `hatch` (angle, separation) and `marker` (at each point, along a line, at its ends,
+corners or middle, in rows or at random in an area, or at its centre). Sizes are points of 1/72 inch. Strokes and fills
+take the effects `offset`, `donut` (a band inside the edge), `buffer` and `move`.
+
+```tsx
+<MapSymbolLayers
+  data={parks}
+  geometry="polygon"
+  layers={[
+    { kind: 'stroke', color: '#6e6e6e', width: 0.7, join: 'round' },
+    { kind: 'fill', color: '#828282', opacity: 0.6, effects: [{ type: 'donut', width: 6 }] },
+  ]}
+/>
+```
+
+`stops` (`[zoom, times][]`) grows it with the zoom, and `orderOf` puts one layer of the symbol among those of others, so
+that crossing roads join. `symbolPlan` is the same as plain MapLibre layers. `symbolLayerMarks(box, geometry, layers)`
+from `/layout` draws the patch for a legend from the same list, `symbolTile` a seamless piece of a hatching or of rows of
+markers; `DrawMarker` lets the host draw shapes beyond `MARKER_SHAPES`. MapLibre draws one layer of all features before
+the next, so each feature's own stack (ArcGIS Pro's No Join) is not possible, and a line cut into tiles may show the
+ends of dashes.
 
 `heatPeak(points, radius)` from `/map` is the highest density a `MapHeatmapLayer` of these
 points reaches, from their places in pixels: an intensity of `1 / heatPeak(…)` gives the

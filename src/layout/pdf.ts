@@ -75,9 +75,10 @@ function pageContent(
   const content: string[] = []
   const y = (value: number) => height - value
 
-  const alpha = (value: number) => {
-    const key = n(value)
-    if (!alphas.has(key)) alphas.set(key, add(`<< /Type /ExtGState /ca ${key} >>`))
+  /** `ca` is how strong a fill is, `CA` a line. */
+  const alpha = (value: number, of: 'ca' | 'CA' = 'ca') => {
+    const key = `/${of} ${n(value)}`
+    if (!alphas.has(key)) alphas.set(key, add(`<< /Type /ExtGState ${key} >>`))
     return `/A${alphas.get(key)} gs`
   }
   const clip = (ring?: Ring) => (ring ? [line(ring, true) + ' W n'] : [])
@@ -95,6 +96,9 @@ function pageContent(
             rgb(mark.stroke!) + ' RG',
             n(mark.strokeWidth ?? 1) + ' w',
             ...(mark.dash?.length ? [`[${mark.dash.map(n).join(' ')}] 0 d`] : []),
+            ...(mark.cap && mark.cap !== 'butt' ? [(mark.cap === 'round' ? 1 : 2) + ' J'] : []),
+            ...(mark.join && mark.join !== 'miter' ? [(mark.join === 'round' ? 1 : 2) + ' j'] : []),
+            ...(mark.strokeOpacity !== undefined && mark.strokeOpacity < 1 ? [alpha(mark.strokeOpacity, 'CA')] : []),
           ]
         : []),
       path,

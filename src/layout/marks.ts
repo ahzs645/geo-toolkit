@@ -9,7 +9,12 @@ interface Paint {
   opacity?: number
   stroke?: string
   strokeWidth?: number
+  /** Of the stroke, 0 to 1. */
+  strokeOpacity?: number
   dash?: readonly number[]
+  /** How a line ends and turns. Left out, it stops at its end and has pointed corners. */
+  cap?: 'butt' | 'round' | 'square'
+  join?: 'bevel' | 'round' | 'miter'
 }
 /** What a page is drawn with: few enough kinds to write as SVG and as PDF alike. Colours are #rrggbb. */
 export type Mark =
@@ -55,12 +60,15 @@ export interface Page {
 const escape = (text: string) =>
   text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 const n = (value: number) => String(Math.round(value * 1000) / 1000)
-function paint({ fill, opacity, stroke, strokeWidth = 1, dash }: Paint) {
+function paint({ fill, opacity, stroke, strokeWidth = 1, strokeOpacity = 1, dash, cap, join }: Paint) {
   return (
     ` fill="${fill ? escape(fill) : 'none'}"` +
     (fill && opacity !== undefined && opacity < 1 ? ` fill-opacity="${n(opacity)}"` : '') +
     (stroke && strokeWidth > 0 ? ` stroke="${escape(stroke)}" stroke-width="${n(strokeWidth)}"` : '') +
-    (stroke && dash?.length ? ` stroke-dasharray="${dash.map(n).join(' ')}"` : '')
+    (stroke && strokeOpacity < 1 ? ` stroke-opacity="${n(strokeOpacity)}"` : '') +
+    (stroke && dash?.length ? ` stroke-dasharray="${dash.map(n).join(' ')}"` : '') +
+    (stroke && cap && cap !== 'butt' ? ` stroke-linecap="${cap}"` : '') +
+    (stroke && join && join !== 'miter' ? ` stroke-linejoin="${join}"` : '')
   )
 }
 export function base64(bytes: Uint8Array) {

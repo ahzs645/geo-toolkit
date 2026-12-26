@@ -4,6 +4,7 @@ import { createZip } from '../export/zip'
 import {
   filesOfSource,
   isArcgisFile,
+  layeredLook,
   plainLook,
   rampColors,
   readArcgisProject,
@@ -16,6 +17,7 @@ import { parseCim } from './cim'
 import { colorOf, rampOf } from './colors'
 import { rendererOf } from './renderers'
 import { sourcesOf } from './sources'
+import type { MarkerLayer } from '../layout/symbol-layers'
 import { symbolOf } from './symbols'
 
 const encode = (text: string) => new TextEncoder().encode(text)
@@ -304,6 +306,36 @@ describe('symbols', () => {
     const picture = area({ type: 'CIMPictureFill', enable: true, url: 'data:x', height: 72, colorSubstitutions: [{ oldColor: rgb(0, 0, 0, 100), newColor: rgb(255, 0, 0, 100) }] }) // prettier-ignore
     expect(picture.picture).toEqual({ kind: 'picture', url: 'data:x', height: 72, swaps: [['#000000', { hex: '#ff0000', alpha: 1 }]] }) // prettier-ignore
     expect(area(fill(rgb(1, 1, 1, 100), { enable: false }), { type: 'CIMWaterFill', enable: true }).lost).toEqual(['WaterFill']) // prettier-ignore
+  })
+})
+
+describe('symbols layer by layer', () => {
+  it('keeps the sizes of effects, ends, corners and dashes', () => {
+    const line = symbolOf({ type: 'CIMLineSymbol', effects: [{ type: 'CIMGeometricEffectOffset', offset: 2 }], symbolLayers: [
+      stroke(rgb(255, 255, 255, 100), 1, { capStyle: 'Round', joinStyle: 'Miter' }),
+      stroke(rgb(0, 0, 0, 50), 3, { capStyle: 'Butt', effects: [{ type: 'CIMGeometricEffectDashes', dashTemplate: [6, 2] }, { type: 'CIMGeometricEffectWave' }] }),
+    ] })! // prettier-ignore
+    const effects = [{ type: 'offset', offset: 2 }]
+    expect(layeredLook(line)).toEqual({
+      layers: [
+        { kind: 'stroke', color: '#ffffff', width: 1, cap: 'round', join: 'miter', effects },
+        { kind: 'stroke', color: '#000000', opacity: 0.5, width: 3, cap: 'butt', dash: [6, 2], effects },
+      ],
+      lost: ['Wave effect'],
+    })
+    const area = symbolOf(polygon(fill(rgb(9, 9, 9, 100), { effects: [{ type: 'CIMGeometricEffectDonut', width: 6 }] }), fill(rgb(1, 1, 1, 0))))! // prettier-ignore
+    expect(layeredLook(area)).toEqual({ layers: [{ kind: 'fill', color: '#090909', effects: [{ type: 'donut', width: 6 }] }], lost: [] }) // prettier-ignore
+  })
+  it('places markers along lines and in areas, their shapes in shares of the size', () => {
+    const place = (markerPlacement: object, type = 'CIMLineSymbol') => layeredLook(symbolOf({ type, symbolLayers: [vector(8, circle, [fill(rgb(255, 0, 0, 100)), stroke(rgb(0, 0, 0, 100), 1)], { markerPlacement })] })!) // prettier-ignore
+    const { layers, lost } = place({ type: 'CIMMarkerPlacementAlongLineSameSize', placementTemplate: [10, 20], angleToLine: true }) // prettier-ignore
+    expect(lost).toEqual([])
+    expect(layers[0]).toMatchObject({ kind: 'marker', shape: 'circle', size: 8, fill: '#ff0000', outline: '#000000', width: 1, placement: { at: 'along', spacing: 15, angled: true } }) // prettier-ignore
+    const [piece] = (layers[0] as MarkerLayer).parts!
+    expect(piece).toMatchObject({ closed: true, fill: 'fill', stroke: 'outline' })
+    expect(Math.max(...piece.rings[0].map(([, y]) => y))).toBeCloseTo(0.5)
+    expect(place({ type: 'CIMMarkerPlacementInsidePolygon', gridType: 'Fixed', stepX: 12, stepY: 9, shiftOddRows: true }, 'CIMPolygonSymbol').layers[0]).toMatchObject({ placement: { at: 'fill', stepX: 12, stepY: 9, shifted: true } }) // prettier-ignore
+    expect(place({ type: 'CIMMarkerPlacementAtRatioPositions' }).lost).toEqual(['AtRatioPositions markers'])
   })
 })
 
