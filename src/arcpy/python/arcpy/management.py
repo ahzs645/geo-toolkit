@@ -333,13 +333,15 @@ def CreateFeatureclass(out_path, out_name, geometry_type="POLYGON", template=Non
     dataset = state.places.get(key(out_path).lower())
     sr = dataset or (SpatialReference(spatial_reference) if spatial_reference else SpatialReference(env.outputCoordinateSystem) if env.outputCoordinateSystem else None)
     d = new("%s/%s" % (out_path, out_name), KINDS[str(geometry_type).upper()], sr, schema(template))
-    d.fixed = bool(sr)
+    d.fixed, d.alias = bool(sr), out_alias
     return Result(d.path)
 
 
 @tool("management.CreateTable", fixed={**STORAGE, "oid_type": ("32_BIT", "SAME_AS_TEMPLATE")})
 def CreateTable(out_path, out_name, template=None, config_keyword=None, out_alias=None, oid_type=None):
-    return Result(new("%s/%s" % (out_path, out_name), None, None, schema(template)).path)
+    d = new("%s/%s" % (out_path, out_name), None, None, schema(template))
+    d.alias = out_alias
+    return Result(d.path)
 
 
 def place(folder, name, sr=None):

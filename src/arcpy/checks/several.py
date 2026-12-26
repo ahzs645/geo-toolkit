@@ -1,6 +1,7 @@
 """Checks of small tools that published toolboxes call: weighted neighbourhoods, moved rasters, simpler lines, counted values."""
 import arcpy
 import numpy as np
+import run
 from arcpy.sa import *  # noqa: F403
 from calls import CHECKS as ALREADY, check as fresh, stops
 from rasters import A, N, cells, grid, ok, rows, same, shapes
@@ -97,3 +98,14 @@ def counted():
     shapes("bits", (LineString([(0, 0), (1, 0)]), {"n": 1}), (LineString([(1, 0), (2, 0)]), {"n": 1}), (LineString([(5, 0), (6, 0)]), {"n": 1}))
     arcpy.management.UnsplitLine("bits", "whole", "n")
     ok("lines that meet become one", sorted(g.length for g, in rows("whole", "SHAPE@")) == [1, 2])
+
+
+@check
+def called():
+    """What fields and new feature classes are called goes back to the page with them."""
+    shapes("trees", (box(0, 0, 1, 1), {"kind": "fir"}))
+    out = arcpy.conversion.ExportFeatures("trees", "copied", field_mapping='tree_kind "Kind of tree" true true false 20 Text 0 0,First,#,trees,kind,0,20')[0]
+    data = run.arcpy.core.state.data[out.lower()]
+    ok("a field map's alias", [(f["name"], f.get("alias")) for f in run.dump(data)["fields"]] == [("tree_kind", "Kind of tree")], run.dump(data)["fields"])
+    made = arcpy.management.CreateFeatureclass("memory", "roads", "POLYLINE", out_alias="Roads of the park")[0]
+    ok("a feature class's own", run.dump(run.arcpy.core.state.data[made.lower()]).get("alias") == "Roads of the park")

@@ -88,7 +88,7 @@ packed = crossing.close
 def load(layer, epsg, path=None):
     """A project layer as a feature class of the project's geodatabase, with a layer of the same name on it; or only the feature class, at a path of its own."""
     source, to = SpatialReference(layer["epsg"]), SpatialReference(epsg)
-    fields = [Field(f["name"], KINDS.get(f["type"], "TEXT"), f.get("length") or (4000 if f["type"] not in KINDS else None)) for f in layer["fields"] if f["name"].upper() not in SYSTEM]
+    fields = [Field(f["name"], KINDS.get(f["type"], "TEXT"), f.get("length") or (4000 if f["type"] not in KINDS else None), f.get("alias")) for f in layer["fields"] if f["name"].upper() not in SYSTEM]
     shapes = np.empty(len(layer["features"]), object)
     shapes[:] = [crossing.given[g] if isinstance(g, int) else shape(g) if g else None for g in (f.get("geometry") for f in layer["features"])]
     shapes = shapely.force_2d(shapes)
@@ -168,7 +168,7 @@ def load_raster(given, path=None):
     # A GeoTIFF holds no attribute table, so the page gives it back.
     own = {f["name"].lower(): f["name"] for f in (given.get("table") or {}).get("fields", [])}
     if r.isInteger and "value" in own:
-        fields = [Field(f["name"], KINDS.get(f["type"], "TEXT"), f.get("length")) for f in given["table"]["fields"] if f["name"].upper() not in SYSTEM]
+        fields = [Field(f["name"], KINDS.get(f["type"], "TEXT"), f.get("length"), f.get("alias")) for f in given["table"]["fields"] if f["name"].upper() not in SYSTEM]
         rows = [row for row in given["table"]["rows"] if row.get(own["value"]) is not None]
         r.table = fields, {i: {**{f.name: row.get(f.name) for f in fields}, "SHAPE": None} for i, row in enumerate(rows, 1)}
     if path:
@@ -329,6 +329,12 @@ def passed_on(d):
     return out
 
 
+def told(d):
+    """The fields for the page. An alias that is another field's name would mix the two up, and a shapefile keeps none."""
+    names = {f.name.upper() for f in d.fields}
+    return [{"name": f.name, "type": f.type, "length": f.length, **({"alias": f.aliasName} if not d.flat and f.aliasName and f.aliasName.upper() not in names else {})} for f in d.fields]
+
+
 def dump(d, edited=False, shapes=True):
     """A dataset for the page: BC Albers stays as it is, everything else goes to longitude and latitude."""
     if getattr(d, "raster", False):
@@ -343,7 +349,7 @@ def dump(d, edited=False, shapes=True):
     for i, values, g in zip(d.rows, passed_on(d), placed):
         rows.append({"type": "Feature", "id": i, "properties": values, "geometry": crossing.tell(g) if g is not None else None})
     return {"name": re.sub(r"(?i)\.(shp|dbf)$", "", d.name), "shape": d.shape, "epsg": 3005 if own else 4326, "crs": d.sr.crs.name if d.sr and d.sr.crs else "", **wkt_of(d, own), "edited": edited,
-            "fields": [{"name": f.name, "type": f.type, "length": f.length} for f in d.fields], "features": rows}
+            "fields": told(d), "features": rows, **({"alias": d.alias} if getattr(d, "alias", None) else {})}
 
 
 uploads = {}  # files the person chose and folders they filled: the value of the parameter, and where the content lies

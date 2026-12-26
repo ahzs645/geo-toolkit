@@ -345,7 +345,8 @@ export function withoutLayers(step: FunctionStep): FunctionStep {
   let next = step
   for (const [name, input] of Object.entries(step.inputs ?? {})) {
     if ('function' in input) continue
-    const { [name]: _, ...inputs } = next.inputs ?? {}
+    const inputs = { ...next.inputs }
+    delete inputs[name]
     // A step of the layer's name makes way.
     if (name !== input.layer && input.layer in inputs) {
       let free = input.layer
@@ -357,6 +358,7 @@ export function withoutLayers(step: FunctionStep): FunctionStep {
     next = renameInput({ ...next, inputs }, name, input.layer)
   }
   const inputs = Object.entries(next.inputs ?? {}).map(([name, input]) => [name, 'function' in input ? withoutLayers(input) : input] as const) // prettier-ignore
-  const { inputs: _, ...rest } = next
-  return inputs.length ? { ...rest, inputs: Object.fromEntries(inputs) } : rest
+  const { function: called, values, ...rest } = next
+  delete rest.inputs
+  return { function: called, values, ...rest, ...(inputs.length ? { inputs: Object.fromEntries(inputs) } : {}) }
 }
