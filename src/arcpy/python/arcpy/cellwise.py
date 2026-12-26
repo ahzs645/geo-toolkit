@@ -126,6 +126,59 @@ def BoundaryClean(in_raster, sort_type="NO_SORT", number_of_runs="TWO_WAY"):
     return made(masked(np.concatenate([[np.nan], zone[order]])[rank], f), f, True)
 
 
+@gives(1)
+def MajorityFilter(in_raster, number_neighbors="FOUR", majority_definition="MAJORITY"):
+    v, f, _ = _classes(in_raster)
+    got = grids.majority(v, chosen(number_neighbors, "FOUR") == "EIGHT", chosen(majority_definition, "MAJORITY") == "HALF")
+    return made(masked(got, f), f, True)
+
+
+def _grown(how, in_raster, number_cells, zone_values, method):
+    v, f, _ = _classes(in_raster)
+    n = float(number_cells)
+    if n < 1 or n != int(n):
+        raise ExecuteError("The number of cells has to be a whole number above 0.")
+    zones = [float(z) for z in _several(zone_values) if blank(z) is not None]
+    if not zones:
+        raise ExecuteError("ERROR 000735: Zone values: Value is required")
+    if chosen(method, "MORPHOLOGICAL") not in ("MORPHOLOGICAL", "DISTANCE"):
+        raise ExecuteError("Unknown method: %s" % method)
+    return made(masked(how(v, zones, int(n), chosen(method, "MORPHOLOGICAL") == "DISTANCE"), f), f, True)
+
+
+@gives(3)
+def Expand(in_raster, number_cells, zone_values, expand_method="MORPHOLOGICAL"):
+    return _grown(grids.expand, in_raster, number_cells, zone_values, expand_method)
+
+
+@gives(3)
+def Shrink(in_raster, number_cells, zone_values, shrink_method="MORPHOLOGICAL"):
+    return _grown(grids.shrink, in_raster, number_cells, zone_values, shrink_method)
+
+
+@gives(2)
+def Nibble(in_raster, in_mask_raster, nibble_values="ALL_VALUES", nibble_nodata="PRESERVE_NODATA", in_zone_raster=None):
+    r = ras(in_raster)
+    f = analysis([r])
+    v = masked(sample(r, f), f)
+    hole = np.isnan(sample(ras(in_mask_raster), f))
+    source = ~hole if agreed(nibble_values, "ALL_VALUES", True) else ~hole & ~np.isnan(v)
+    if not agreed(nibble_nodata, "PROCESS_NODATA", False):
+        hole &= ~np.isnan(v)
+    if blank(in_zone_raster) is None:
+        parts = [np.ones(v.shape, bool)]
+    else:
+        zone = sample(ras(in_zone_raster), f)
+        parts = [zone == z for z in np.unique(zone[hole & ~np.isnan(zone)])]
+    out = v.copy()
+    for part in parts:
+        at = hole & part
+        if at.any() and (source & part).any():
+            _, row, col = grids.nearest(source & part, f.cx, f.cy)
+            out[at] = v[row[at], col[at]]
+    return made(masked(out, f), f, r.isInteger)
+
+
 @gives(2)
 def Aggregate(in_raster, cell_factor, aggregation_type="SUM", extent_handling="EXPAND", ignore_nodata="DATA"):
     r = ras(in_raster)

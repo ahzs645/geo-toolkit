@@ -123,6 +123,84 @@ def cleaner_edges():
     ok("one class", same(BoundaryClean(CreateConstantRasterLike(3)).nan(), np.full((7, 7), 3)))
 
 
+@check
+def majorities():
+    """Worked out by hand from the rule Esri gives: how many have to agree, and that they lie side by side."""
+    a = np.full((5, 5), 1.0)
+    a[2, 2] = 7
+    put("a", a)
+    ok("a lone cell goes", same(MajorityFilter("a").nan(), np.ones((5, 5))))
+    a[1, 2], a[3, 2] = 2, 2
+    put("a", a)
+    ok("two opposite do not count as half", MajorityFilter("a", "FOUR", "HALF").nan()[2, 2] == 7)
+    a[2, 1] = 2
+    put("a", a)
+    ok("three of four", MajorityFilter("a").nan()[2, 2] == 2 and MajorityFilter("a", "EIGHT").nan()[2, 2] == 7)
+    b = np.array([[9, 5, 5], [5, 4, 4], [5, 4, 4.0]])
+    put("b", b)
+    ok("a corner needs both", MajorityFilter("b").nan()[0, 0] == 5 and MajorityFilter("b", "EIGHT").nan()[0, 0] == 9)
+    half = np.array([[1, 1, 1], [1, 3, 2], [2, 2, 2.0]])
+    put("c", half)
+    ok("the smaller of two halves", MajorityFilter("c", "EIGHT", "HALF").nan()[1, 1] == 1)
+    half[1, 1] = 2
+    put("c", half)
+    ok("its own half keeps it", MajorityFilter("c", "EIGHT", "HALF").nan()[1, 1] == 2)
+    half[0, 0] = N
+    put("c", half)
+    ok("NoData stays", np.isnan(MajorityFilter("c").nan()[0, 0]))
+
+
+@check
+def grown_and_shrunk():
+    a = np.full((9, 9), 1.0)
+    a[4, 4], a[0, 0] = 5, N
+    put("a", a)
+    square = a.copy()
+    square[2:7, 2:7] = 5
+    ok("a square", same(Expand("a", 2, 5).nan(), square), Expand("a", 2, 5).nan())
+    r, c = np.indices(a.shape)
+    ok("a circle", same(Expand("a", 2, [5], "DISTANCE").nan(), np.where(np.hypot(r - 4, c - 4) <= 2, 5, a)))
+    ok("over NoData, which stays put itself", Expand("a", 1, "1;8").nan()[0, 0] == 1 and Expand("a", 1, "5").nan()[0, 1] == 1)
+    put("b", square)
+    ok("and back", same(Shrink("b", 2, 5).nan(), a) and same(Shrink("b", 1, 5).nan(), Expand("a", 1, 5).nan()))
+    far = Shrink("b", 2, 5, "DISTANCE").nan()
+    ok("by distance", (far == 5).sum() == 1 and far[4, 4] == 5, far)
+    two = np.full((6, 6), 5.0)
+    two[:, 3:] = 6
+    put("c", two)
+    ok("zones that both shrink keep their border", same(Shrink("c", 1, [5, 6]).nan(), two) and (Shrink("c", 1, [5]).nan()[:, 2] == 6).all())
+    lone = np.full((5, 5), 1.0)
+    lone[2, 0], lone[1:4, 4] = 2, 3
+    put("d", lone)
+    ok("the nearest, of equals the larger", (Expand("d", 2, "2;3", "DISTANCE").nan()[2] == [2, 2, 3, 3, 3]).all())
+    ok("a cell at a time, three against three: the smaller", Expand("d", 2, "2;3").nan()[2, 2] == 2)
+    stops(lambda: Expand("a", 0, 5), arcpy.ExecuteError, "above 0")
+    stops(lambda: Shrink("a", 1, ""), arcpy.ExecuteError, "000735")
+
+
+@check
+def nibbled():
+    """Against looking for the nearest cell one by one."""
+    rng = np.random.default_rng(8)
+    v = rng.integers(1, 6, (12, 15)).astype(float)
+    v[rng.random(v.shape) < 0.1] = N
+    m = np.where(rng.random(v.shape) < 0.4, N, 1.0)
+    z = np.where(np.arange(15) < 8, 1.0, 2.0) * np.ones((12, 1))
+    put("v", v), put("m", m), put("z", z)
+    for values, nodata, zone in ((v0, n0, z0) for v0 in ("ALL_VALUES", "DATA_ONLY") for n0 in ("PRESERVE_NODATA", "PROCESS_NODATA") for z0 in (None, "z")):
+        got = Nibble("v", "m", values, nodata, zone).nan()
+        for i, j in np.ndindex(v.shape):
+            if not np.isnan(m[i, j]) or (nodata == "PRESERVE_NODATA" and np.isnan(v[i, j])):
+                fine = same(got[i, j], v[i, j])
+            else:
+                near = {}
+                for a, b in np.ndindex(v.shape):
+                    if not np.isnan(m[a, b]) and (values == "ALL_VALUES" or not np.isnan(v[a, b])) and (not zone or z[a, b] == z[i, j]):
+                        near.setdefault((a - i) ** 2 + (b - j) ** 2, []).append(v[a, b])
+                fine = any(same(got[i, j], x) for x in near[min(near)])
+            ok("%s %s %s at %d, %d" % (values, nodata, zone, i, j), fine)
+
+
 def CreateConstantRasterLike(v):
     return Con(IsNull("a") == 0, v)
 

@@ -9,6 +9,14 @@ const table = (name: string, label: string, help: string, more: Partial<ToolPara
   param(name, label, 'Value Table', help, more)
 const cellSize = (name: string, label: string, help: string) => param(name, label, 'Double', help, { optional: true })
 const skip = (help: string) => check('ignore_nodata', 'Ignore NoData in calculations', ['DATA', 'NODATA'], true, help)
+const cellCount = (help: string) => param('number_cells', 'Number of cells', 'Long', help)
+const zones = (help: string) => param('zone_values', 'Zone values', 'Long', help, { multiple: true })
+const method = (name: string, label: string) =>
+  param(name, label, 'String', 'A cell at a time to all eight sides, or by straight-line distance.', {
+    optional: true,
+    default: 'MORPHOLOGICAL',
+    choices: choices('MORPHOLOGICAL: Morphological', 'DISTANCE: Distance'),
+  })
 
 /** Spatial Analyst tools on classes, on several rasters at once, and at points. */
 export const cellTools: SystemTool[] = [
@@ -240,6 +248,82 @@ export const cellTools: SystemTool[] = [
         true,
         'Does it again the other way round.',
       ),
+    ],
+    forRasters,
+  ),
+  tool(
+    'sa.MajorityFilter',
+    'Majority Filter',
+    'Generalization',
+    'Gives a cell the class that most of the cells around it share, where those lie side by side.',
+    [
+      classes,
+      output,
+      param('number_neighbors', 'Number of neighbors to use', 'String', 'The cells around that count.', {
+        optional: true,
+        default: 'FOUR',
+        choices: choices('FOUR: Four', 'EIGHT: Eight'),
+      }),
+      param('majority_definition', 'Replacement threshold', 'String', 'How many of them have to agree.', {
+        optional: true,
+        default: 'MAJORITY',
+        choices: choices('MAJORITY: Majority', 'HALF: Half'),
+      }),
+    ],
+    forRasters,
+  ),
+  tool(
+    'sa.Expand',
+    'Expand',
+    'Generalization',
+    'Grows chosen classes into the cells around them.',
+    [
+      classes,
+      output,
+      cellCount('How far the classes grow, in cells.'),
+      zones('The classes that grow. Others give way, and so does NoData.'),
+      method('expand_method', 'Expand method'),
+    ],
+    forRasters,
+  ),
+  tool(
+    'sa.Shrink',
+    'Shrink',
+    'Generalization',
+    'Draws chosen classes back, and gives what they leave to the classes around them.',
+    [
+      classes,
+      output,
+      cellCount('How far the classes draw back, in cells.'),
+      zones('The classes that draw back. Where two of them meet, nothing changes.'),
+      method('shrink_method', 'Shrink method'),
+    ],
+    forRasters,
+  ),
+  tool(
+    'sa.Nibble',
+    'Nibble',
+    'Generalization',
+    'Replaces the cells that are NoData in a mask with the value of the nearest cell that is not.',
+    [
+      input,
+      raster('in_mask_raster', 'Input raster mask', 'Its cells of NoData are the ones replaced.'),
+      output,
+      check(
+        'nibble_values',
+        'Use NoData values if they are the nearest neighbor',
+        ['ALL_VALUES', 'DATA_ONLY'],
+        true,
+        'A cell becomes NoData where that is nearest. Otherwise it takes the nearest value.',
+      ),
+      check(
+        'nibble_nodata',
+        'Nibble NoData cells',
+        ['PROCESS_NODATA', 'PRESERVE_NODATA'],
+        false,
+        'Replaces cells that are NoData in the input as well.',
+      ),
+      raster('in_zone_raster', 'Input zone raster', 'A cell takes only values of its own zone.', { optional: true }),
     ],
     forRasters,
   ),

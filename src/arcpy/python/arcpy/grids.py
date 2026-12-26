@@ -678,6 +678,97 @@ def boundary_clean(rank, twice=True):
     return np.where(amid, spread, out)
 
 
+def majority(v, corners=False, half=False):
+    """The value that enough of the cells around share, side by side, in place of a cell's own. Without one a cell stays as it is.
+
+    Of four neighbours that is 3 (2 for half), of eight 5 (4). At an edge it is 2 of four and 3 of eight, and in a corner all.
+    """
+    rows, cols = v.shape
+    ring = [(-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1)][::1 if corners else 2]
+    p = np.pad(v, 1, constant_values=np.nan)
+    around = [p[1 + r:1 + r + rows, 1 + c:1 + c + cols] for r, c in ring]
+    n = len(ring)
+    beside = np.zeros((rows, cols), int)
+    for at in (np.s_[0], np.s_[-1], np.s_[:, 0], np.s_[:, -1]):
+        beside[at] += 1
+    inner = (4 if half else 5) if corners else (2 if half else 3)
+    need = np.where(beside == 0, inner, 3 if corners else 2)
+    out, keeps = np.full(v.shape, np.inf), np.isnan(v)
+    for start in range(n):
+        first, run = around[start], np.ones(v.shape, bool) & ~np.isnan(around[start])
+        for k in range(1, max(need.max(), inner) + 1):
+            if k > 1:
+                run = run & (around[(start + k - 1) % n] == first)
+            won = run & (need == k)
+            if corners:
+                # Along an edge one of them has to lie on it as well.
+                on = np.zeros(v.shape, bool)
+                for j in range(k):
+                    r, c = ring[(start + j) % n]
+                    if not r:
+                        on[[0, -1]] = True
+                    if not c:
+                        on[:, [0, -1]] = True
+                won &= (beside != 1) | on
+            keeps |= won & (first == v)
+            out = np.where(won, np.minimum(out, first), out)
+    return np.where(keeps | np.isinf(out), v, out)
+
+
+def _most(count, value):
+    """Of layers of counts, one for each value from the smallest up, the value with the most: the smallest of equals."""
+    return np.asarray(value, float)[np.argmax(count, 0)]
+
+
+def _around(on):
+    """How many of the eight cells around are on."""
+    from scipy.ndimage import convolve as sums
+    return sums(on.astype(np.int16), np.array([[1, 1, 1], [1, 0, 1], [1, 1, 1]], np.int16), mode="constant")
+
+
+def _taken(cells, values, held, reach):
+    """What `cells` become by the nearest of `values` within `reach`: of equals the one with the most cells, then the smallest."""
+    out, far, size = held.copy(), np.full(held.shape, reach + 1e-6), np.zeros(held.shape)
+    for value in values:
+        on = np.isnan(held) if np.isnan(value) else held == value
+        d, much = distance(on, 1, 1), on.sum()
+        better = cells & ((d < far - 1e-9) | ((np.abs(d - far) <= 1e-9) & (much > size)))
+        out[better], far[better], size[better] = value, d[better], much
+    return out
+
+
+def expand(v, zones, n, straight=False):
+    """The zones of these values grown by n cells: a cell at a time to all eight sides, or by straight-line distance."""
+    zones = np.unique(zones)
+    if straight:
+        return _taken(~np.isin(v, zones), zones, v, n)
+    for _ in range(n):
+        around = np.array([_around(v == z) for z in zones])
+        v = np.where(~np.isin(v, zones) & around.any(0), _most(around, zones), v)
+    return v
+
+
+def shrink(v, zones, n, straight=False):
+    """The zones of these values drawn back by n cells, where they meet others that are not among them. NoData counts as another."""
+    for _ in range(1 if straight else n):
+        own = np.isin(v, zones)
+        others = [z for z in np.unique(v) if not np.isin(z, zones)]
+        if straight:
+            return _taken(own, others, v, n)
+        edge = own & (_around(~own) > 0)
+        at = np.nonzero(edge)
+        if not len(at[0]):
+            break
+        most, new = np.zeros(len(at[0]), int), v[at]
+        for z in others:
+            much = _around(np.isnan(v) if np.isnan(z) else v == z)[at]
+            new = np.where(much > most, z, new)
+            most = np.maximum(most, much)
+        v = v.copy()
+        v[at] = new
+    return v
+
+
 def regions(codes, corners=False):
     """A number for each area of equal code joined by its sides, or by its corners as well."""
     from scipy.sparse import coo_matrix
