@@ -271,6 +271,17 @@ function MarkerPopup({ children, className, closeButton = false, ...popupOptions
   )
 }
 
+const tooltipContent = new WeakMap<MapLibreGL.Marker, HTMLElement>()
+
+/**
+ * The element holding what a marker's `MarkerTooltip` shows, or null for a marker without one. It is filled before the
+ * tooltip ever opens, for a host that carries the map elsewhere (a saved page) and wants the same words there. A
+ * `MarkerPopup`'s is the marker's own `getPopup()`.
+ */
+function markerTooltipContent(marker: MapLibreGL.Marker): HTMLElement | null {
+  return tooltipContent.get(marker) ?? null
+}
+
 type MarkerTooltipProps = {
   /** Tooltip content */
   children: ReactNode
@@ -300,6 +311,7 @@ function MarkerTooltip({ children, className, ...popupOptions }: MarkerTooltipPr
     if (!map) return
 
     tooltip.setDOMContent(container)
+    tooltipContent.set(marker, container)
 
     const handleMouseEnter = () => {
       tooltip.setLngLat(marker.getLngLat()).addTo(map)
@@ -312,6 +324,7 @@ function MarkerTooltip({ children, className, ...popupOptions }: MarkerTooltipPr
     return () => {
       marker.getElement()?.removeEventListener('mouseenter', handleMouseEnter)
       marker.getElement()?.removeEventListener('mouseleave', handleMouseLeave)
+      tooltipContent.delete(marker)
       tooltip.remove()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -472,4 +485,4 @@ function MapPopup({
   )
 }
 
-export { MapMarker, MarkerContent, MarkerPopup, MarkerTooltip, MarkerLabel, MapPopup }
+export { MapMarker, MarkerContent, MarkerPopup, MarkerTooltip, markerTooltipContent, MarkerLabel, MapPopup }

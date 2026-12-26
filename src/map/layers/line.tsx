@@ -223,6 +223,8 @@ export function MapLineLayer({
       ? registerHoverLayer(map, layerId, () => !!popup && !!hoverHtmlRef.current, {
           clickable: () => !!onClickRef.current || !!clickHtmlRef.current,
           priority: () => pickPriorityRef.current,
+          hoverHtml: () => hoverHtmlRef.current,
+          clickHtml: () => clickHtmlRef.current,
         })
       : undefined
 
