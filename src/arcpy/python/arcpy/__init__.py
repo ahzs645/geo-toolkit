@@ -142,6 +142,8 @@ class _Cursor:
                     if v is not None and v != d.get(i, k, self.sr):
                         raise _Unsupported("moving a %s by its middle" % d.shape.lower())
                     continue
+                if k == "SHAPE@" and isinstance(v, list) and d.shape in ("Polygon", "Polyline"):
+                    v = (Polygon if d.shape == "Polygon" else Polyline)(v, self.sr or d.sr)  # its corners, as numbers or points
                 g = None if v is None else _shapely.from_wkt(v) if k == "SHAPE@WKT" else _shapely.from_wkb(bytes(v)) if k == "SHAPE@WKB" else _raw(v)
                 sr = getattr(v, "sr", None) or self.sr
                 if g is not None and not g.is_empty:

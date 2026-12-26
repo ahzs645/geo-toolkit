@@ -436,8 +436,10 @@ class Multipoint(Geometry):
 
 
 def _paths(value):
-    parts = value if value and isinstance(value[0], (list, tuple)) and not isinstance(value[0], Point) else [value]
-    return [[None if p is None else (p.X, p.Y) for p in part] for part in parts]
+    """The parts of a shape, each a list of corners: Points, or lists of numbers."""
+    corner = lambda p: isinstance(p, Point) or isinstance(p, (list, tuple)) and len(p) > 1 and isinstance(p[0], (int, float))
+    parts = value if value and isinstance(value[0], (list, tuple)) and not corner(value[0]) else [value]
+    return [[None if p is None else (p.X, p.Y) if isinstance(p, Point) else tuple(p[:2]) for p in part] for part in parts]
 
 
 class Polyline(Geometry):

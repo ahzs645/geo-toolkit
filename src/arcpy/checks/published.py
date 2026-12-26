@@ -294,3 +294,10 @@ def older_cursors_end_with_nothing():
 @check
 def the_cell_size_setting_reads_as_text():
     assert last("arcpy.env.cellSize = 10.0\nprint('Cells of ' + arcpy.env.cellSize)") == "Cells of 10"
+
+
+@check
+def a_cursor_takes_corners_as_a_list():
+    code = "arcpy.management.CreateFeatureclass('memory', 'made', 'POLYGON', spatial_reference=3005)\nwith arcpy.da.InsertCursor('memory/made', ['SHAPE@']) as rows:\n"
+    code += "    rows.insertRow([[[0, 0], [0, 10], [10, 10], [10, 0]]])\n    rows.insertRow([arcpy.Array([arcpy.Point(0, 0), arcpy.Point(0, 5), arcpy.Point(5, 0)])])\nprint([r[0] for r in arcpy.da.SearchCursor('memory/made', ['SHAPE@AREA'])])"
+    assert last(code) == "[100.0, 12.5]"
