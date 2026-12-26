@@ -1607,12 +1607,24 @@ const file = pagePdf(page, marks, { title: 'Study area' })
 
 - `pageSvg` and `pagePdf` take the same marks, so what is on the screen is what is printed. Text is measured with
   Helvetica's own widths (`textWidth`), without a browser.
-- `textMarks` takes a text, or parts of one with a `size`, `bold` or `color` of their own; `align: 'justify'` fills every
-  line but the last of a paragraph.
-- A PDF has real lines and letters, and a map frame as the JPEG it is given. Its built-in fonts cover Western European
-  languages; `pdfCanWrite` says when a page has other letters, and then the host draws the SVG into one picture.
-- `scaleBarMarks` takes the widest round division that fits. `legendMarks` goes on in the next column when one is full
-  and makes the letters smaller until everything fits; `size` in its answer is what it came to.
+- `textMarks` takes a text, or parts of one with a style of their own; `align: 'justify'` fills every line but the last
+  of a paragraph, and `vertical` puts the text at the top, the middle or the bottom of its box. `textExtent` says how much
+  room a text takes and `fittedText` how small it has to be for its box.
+- A text style is `size`, `color`, `font`, `bold`, `italic`, `underline`, `strike` and `textCase` (`upper`, `lower` or
+  `small` for small capitals). Tables, grids and scale bars take one as `text`, a legend one for each of its kinds of
+  text. The widths of Helvetica, Times and Courier are built in, with those of Arial, Times New Roman, Courier New and
+  Liberation's fonts, which are the same; for others give `measureTextWith` a function that measures, such as with a
+  canvas.
+- A PDF has real lines and letters, and a map frame as the JPEG it is given. Its built-in fonts, the three
+  above, cover Western European languages; `pdfCanWrite` says when a page has other letters or fonts, and then the host
+  draws the SVG into one picture.
+- `scaleBarMarks` takes the widest round division that fits.
+- `legendMarks` lays out items of a name, a heading and classes. What does not fit its box goes as `fitting` says:
+  `columns-size` (the default) goes on in the next column when one is full and then makes the letters smaller, down to
+  `least`; `size` only does the second and `columns` only the first; `frame` keeps the letters and tells in `box` how
+  large the box has to be; with `manual` a column starts at the items with `newColumn`. Its answer has the `size` the
+  letters came to and whether everything `fits`. `wrap` breaks labels at a width, `texts` styles the title, names,
+  headings and labels, and an item can have `texts`, a `patch` size, `labelFirst` and `together` of its own.
 - `printHtml(page, marks, { paper, tiling, title })` is a document that prints the page in a browser with nothing cut
   off, scaled or spilt onto a blank sheet: on paper of its own size, or of another at its own size (`actual`), made to
   fit (`fit`) or over several sheets (`tile`); `printSheets` has the sums. `printDocument(html)` opens the browser's

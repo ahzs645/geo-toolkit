@@ -1,4 +1,4 @@
-import { FONT_FAMILY } from './text.js'
+import { fontFamily } from './text.js'
 
 export type Point = readonly [x: number, y: number]
 /** The corners of an area. What is drawn with one as its `clip` shows inside it only. */
@@ -36,6 +36,11 @@ export type Mark =
       text: string
       size: number
       bold?: boolean
+      italic?: boolean
+      underline?: boolean
+      strike?: boolean
+      /** The name of a font family; Helvetica or its like when left out. */
+      font?: string
       color?: string
       align?: 'left' | 'center' | 'right'
       turn?: number
@@ -93,8 +98,12 @@ export function svgMark(mark: Mark): string {
       return clipped(`<path d="${[mark.points, ...(mark.holes ?? [])].map((line) => `M${line.map((p) => p.map(n).join(' ')).join('L')}${mark.closed ? 'Z' : ''}`).join('')}"${mark.holes ? ' fill-rule="evenodd"' : ''}${paint(mark)}/>`, mark.clip) // prettier-ignore
     case 'text':
       return (
-        `<text x="${n(mark.x)}" y="${n(mark.y)}" font-family="${escape(FONT_FAMILY)}" font-size="${n(mark.size)}"` +
+        `<text x="${n(mark.x)}" y="${n(mark.y)}" font-family="${escape(fontFamily(mark.font))}" font-size="${n(mark.size)}"` +
         (mark.bold ? ' font-weight="700"' : '') +
+        (mark.italic ? ' font-style="italic"' : '') +
+        (mark.underline || mark.strike
+          ? ` text-decoration="${[mark.underline && 'underline', mark.strike && 'line-through'].filter(Boolean).join(' ')}"`
+          : '') +
         (mark.align && mark.align !== 'left' ? ` text-anchor="${mark.align === 'center' ? 'middle' : 'end'}"` : '') +
         (mark.turn ? ` transform="rotate(${n(mark.turn)} ${n(mark.x)} ${n(mark.y)})"` : '') +
         ` fill="${escape(mark.color ?? '#000000')}" xml:space="preserve">${escape(mark.text)}</text>`

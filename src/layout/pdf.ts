@@ -1,5 +1,5 @@
 import type { Mark, Page, Point, Ring } from './marks.js'
-import { textWidth, winAnsi } from './text.js'
+import { standardFont, textWidth, winAnsi, type LetterStyle } from './text.js'
 
 const n = (value: number) => String(Math.round(value * 1000) / 1000)
 const rgb = (color: string) => {
@@ -10,9 +10,20 @@ const rgb = (color: string) => {
 /** Bézier handles of a quarter circle. */
 const curve = 0.5522847498
 
-/** Whether the built-in fonts have every letter. Where they have not, write the page as one picture. */
+const faces = {
+  Helvetica: ['Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique', 'Helvetica-BoldOblique'],
+  Times: ['Times-Roman', 'Times-Bold', 'Times-Italic', 'Times-BoldItalic'],
+  Courier: ['Courier', 'Courier-Bold', 'Courier-Oblique', 'Courier-BoldOblique'],
+}
+/** Which of the fonts built into every reader a text is in. */
+const faceOf = ({ font, bold, italic }: LetterStyle) =>
+  faces[standardFont(font) ?? 'Helvetica'][(italic ? 2 : 0) + (bold ? 1 : 0)]
+/**
+ * Whether the built-in fonts have every letter: Helvetica, Times and Courier, and those that are as wide. Where they
+ * have not, write the page as one picture.
+ */
 export const pdfCanWrite = (marks: readonly Mark[]) =>
-  marks.every((mark) => mark.type !== 'text' || winAnsi(mark.text) !== null)
+  marks.every((mark) => mark.type !== 'text' || (winAnsi(mark.text) !== null && standardFont(mark.font) !== null))
 
 export interface PdfOptions {
   title?: string
@@ -37,8 +48,14 @@ export function pagesPdf(pages: readonly PdfPage[], { title, background = '#ffff
   const pictures = new Map<Uint8Array, number>()
   add('<< /Type /Catalog /Pages 2 0 R >>')
   add('') // The list of pages, once their numbers are known.
-  add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>')
-  add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>')
+  const fonts = new Map<string, number>()
+  const face = (name: string) => {
+    if (!fonts.has(name))
+      fonts.set(name, add(`<< /Type /Font /Subtype /Type1 /BaseFont /${name} /Encoding /WinAnsiEncoding >>`))
+    return `/F${fonts.get(name)}`
+  }
+  face('Helvetica')
+  face('Helvetica-Bold')
   add(
     `<< /Producer (geo-toolkit)${
       title === undefined
@@ -50,10 +67,10 @@ export function pagesPdf(pages: readonly PdfPage[], { title, background = '#ffff
     } >>`,
   )
   const kids = pages.map(({ page, marks }) => {
-    const { content, images } = pageContent(page, marks, background, add, alphas, pictures)
+    const { content, images } = pageContent(page, marks, background, add, alphas, pictures, face)
     const stream = add(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`)
     return add(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(page.width)} ${n(page.height)}] /Contents ${stream} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >>` +
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(page.width)} ${n(page.height)}] /Contents ${stream} 0 R /Resources << /Font << ${[...fonts.values()].map((id) => `/F${id} ${id} 0 R`).join(' ')} >>` +
         (images.size ? ` /XObject << ${[...images].map((id) => `/I${id} ${id} 0 R`).join(' ')} >>` : '') +
         (alphas.size ? ` /ExtGState << ${[...alphas.values()].map((id) => `/A${id} ${id} 0 R`).join(' ')} >>` : '') +
         ' >> >>',
@@ -70,6 +87,7 @@ function pageContent(
   add: (...body: (string | Uint8Array)[]) => number,
   alphas: Map<string, number>,
   pictures: Map<Uint8Array, number>,
+  face: (name: string) => string,
 ) {
   const images = new Set<number>()
   const content: string[] = []
@@ -132,8 +150,9 @@ function pageContent(
         mark,
       )
     } else if (mark.type === 'text') {
-      const wide = mark.align && mark.align !== 'left' ? textWidth(mark.text, mark.size, mark.bold) : 0
-      const back = mark.align === 'center' ? wide / 2 : wide
+      const ruled = mark.underline || mark.strike
+      const wide = ruled || (mark.align && mark.align !== 'left') ? textWidth(mark.text, mark.size, mark) : 0
+      const back = mark.align === 'center' ? wide / 2 : mark.align === 'right' ? wide : 0
       // The turn is clockwise on the page, whose y goes down, and a PDF's goes up.
       const angle = (-(mark.turn ?? 0) * Math.PI) / 180
       const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
@@ -144,11 +163,22 @@ function pageContent(
       content.push(
         'BT',
         rgb(mark.color ?? '#000000') + ' rg',
-        `/${mark.bold ? 'F2' : 'F1'} ${n(mark.size)} Tf`,
+        `${face(faceOf(mark))} ${n(mark.size)} Tf`,
         mark.turn ? `${n(cos)} ${n(sin)} ${n(-sin)} ${n(cos)} ${start} Tm` : start + ' Td',
         `<${letters}> Tj`,
         'ET',
       )
+      // The lines go along the text, however it is turned.
+      for (const up of [...(mark.underline ? [-0.1] : []), ...(mark.strike ? [0.28] : [])]) {
+        const [px, py] = [mark.x - back * cos - up * mark.size * sin, y(mark.y) - back * sin + up * mark.size * cos]
+        content.push(
+          'q',
+          rgb(mark.color ?? '#000000') + ' RG',
+          n(mark.size * 0.05) + ' w',
+          `${n(px)} ${n(py)} m ${n(px + wide * cos)} ${n(py + wide * sin)} l S`,
+          'Q',
+        )
+      }
     } else {
       let id = pictures.get(mark.jpeg)
       if (!id) {
