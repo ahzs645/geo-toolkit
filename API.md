@@ -600,6 +600,11 @@ serveTools({
   surface, vertical, horizontal or source characteristics; Kernel Density and IDW have no barriers; Density-based Clustering
   has DBSCAN and HDBSCAN, not OPTICS; Generate Tessellation has no H3. Esri doesn't publish the default search radius of
   Kernel Density for lines, so that one is the package's own.
+- **3D Analyst.** Interpolate Shape, Feature To 3D By Attribute, Surface Volume, Cut Fill, Stack Profile, Add Surface
+  Information, Add Z Information, Construct Sight Lines and Line Of Sight work on rasters. The ground is flat triangles
+  between the centres of four cells, as ArcGIS makes them; which way it cuts a square is not published, so figures over
+  rough ground can differ a little. Tools that measure stop at a raster in degrees. There are no TINs, terrain or LAS datasets and
+  no multipatches.
 - **Image classification.** Segment Mean Shift, the five Train tools, Classify Raster, Iso Cluster, Create Signatures, Maximum
   Likelihood Classification and the accuracy tools. Training samples have Esri's fields Classvalue and Classname, with Red,
   Green and Blue where they have colours. A classifier definition (`.ecd`) is a file of this package: it holds the
@@ -2191,6 +2196,35 @@ a function resolving to copies of canvases drawn separately from the map. Take e
 that renderer's after-render callback, because a WebGL canvas reads back blank later.
 `terrainOnly` is the reverse: 3D terrain with no hillshade, leaving the sky alone, which a
 globe view relies on.
+
+`MapGroundSurface` is the ground of a 3D map from height grids of the host's own
+(`SurfaceGrid` of `/terrain`: values, bounds, the grid's coordinates and what turns its
+heights into metres), the first on top, with public elevation tiles (`world`) where they have
+no height. `exaggeration`, a `shade` by an azimuth and altitude, and `onStatus` with `failed`
+when the tiles cannot be reached: the ground is flat there, and nothing is thrown.
+`surfaceHeight(grids, lng, lat)` reads the same heights for analysis.
+
+`MapSolidLayer` draws features that stand up from the ground: raised points, lines and areas,
+and upright walls and blocks, which `fill-extrusion` cannot (it has no lines, no heights by
+corner and one base for a feature):
+
+```tsx
+<MapSolidLayer
+  solids={[{ id: 'a', geometry, lift: 0, extrude: 12, fill: '#c2701f', outline: '#5a3410' }]}
+  base="ground"
+  extrusion="max"
+  layerOrder={8}
+/>
+```
+
+`lift` is metres over the ground, or over the sea with `base="sea"`, one for the feature or one
+for each corner. `extrusion` says where the top is: `base` keeps the slope of the ground,
+`min` and `max` are level at the lowest or highest corner plus `extrude`, and `absolute` is at
+that height. Heights over the sea are not multiplied by the terrain's exaggeration; multiply them where
+they should be. The layer follows the terrain as its tiles load, a slice of features
+at a time, works on a globe, and gives clicks before layers on the ground. A solid behind a hill
+is hidden, but can still be clicked. Points are discs, or upright lines when extruded.
+A layer that draws itself can do the same: `registerHoverLayer` takes `hit(point)`.
 
 `WORKSPACE_MAP_CONTROLS` is `DEFAULT_MAP_CONTROLS` plus fullscreen, for a workspace whose
 map is the main surface.
