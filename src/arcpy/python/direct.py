@@ -116,9 +116,10 @@ class Before:
         """`epsg` has the number of each layer's own system: a run can work in another."""
         self.epsg = epsg
         self.sr = {l.name: l.data.sr for l in state.layers.values()}
-        self.layers = {l.name: (l, l.data, list(l.data.rows), {i: r["SHAPE"] for i, r in l.data.rows.items()}, l.selected) for l in state.layers.values() if l.listed and not getattr(l.data, "raster", False)}
+        self.layers = {l.name: (l, l.data, list(l.data.rows), {i: r["SHAPE"] for i, r in l.data.rows.items()}, l.selected) for l in state.layers.values() if l.listed and not getattr(l.data, "raster", False) and not getattr(l.data, "las", False)}
+        self.clouds = {l.name: l.data for l in state.layers.values() if l.listed and getattr(l.data, "las", False)}
 
-    def told(self, dump, tell):
+    def told(self, dump, tell, points):
         """What a run changed: rows, selections, joins, and layers it deleted. Rows and selections count from 0 in the
         order the run was given them; a row that was not there has none, and one that kept its shape does not repeat it."""
         out = []
@@ -154,6 +155,10 @@ class Before:
                 said["selected"] = None if ids is None else sorted(kept[i] for i in ids if i in kept)
             if len(said) > 1:
                 out.append(said)
+        # Of a LAS dataset the tools change only the classes and flags.
+        for title, c in self.clouds.items():
+            if c.edits:
+                out.append({"layer": title, "cloud": points({"classes": c.classes, "flags": c.flags})})
         return out
 
     def named(self, d):

@@ -26,7 +26,9 @@ export function makePointTiles({ count, x, y }: Pick<PointCloud, 'count' | 'x' |
   }
   if (!count) left = right = low = high = 0
   const [wide, tall] = [right - left + 1, high - low + 1]
-  const side = Math.ceil(Math.max(Math.sqrt((wide * tall) / Math.max(1, count / perTile(count))), wide / 256, tall / 256, 1))
+  const side = Math.ceil(
+    Math.max(Math.sqrt((wide * tall) / Math.max(1, count / perTile(count))), wide / 256, tall / 256, 1),
+  )
   const [columns, rows] = [Math.ceil(wide / side), Math.ceil(tall / side)]
   const starts = new Uint32Array(columns * rows + 1)
   const tile = (i: number) => Math.floor((y[i] - low) / side) * columns + Math.floor((x[i] - left) / side)

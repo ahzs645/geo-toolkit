@@ -7,7 +7,7 @@ import type { Geometry } from 'geojson'
 import { mapPositions } from '../../editing/shapes.js'
 import { topologyRules } from '../../editing/topology-rules.js'
 import { packJob, unpackOutcome } from '../shapes.js'
-import { installTools, shapesOf, type ToolPyodide } from '../worker.js'
+import { cloudsOf, installTools, shapesOf, type ToolPyodide } from '../worker.js'
 import type { Job, JobLayer } from '../engine.js'
 import {
   applies,
@@ -17,6 +17,7 @@ import {
   filesOf,
   layersIn,
   rastersIn,
+  readInterpolation,
   readTopoInputs,
   readWeightedTable,
   systemSettings,
@@ -25,6 +26,7 @@ import {
   toolDefaults,
   toolJob,
   toolPython,
+  writeInterpolation,
   writeTopoInputs,
   writeWeightedTable,
 } from './index.js'
@@ -182,6 +184,18 @@ describe('systemTools', () => {
     const of = (call: string) => systemTool(call)!.params[0]
     expect(layersIn(of('sa.WeightedOverlay'), text)).toEqual(['my slope', 'land'])
     expect(layersIn(of('sa.TopoToRaster'), inputs)).toEqual(['spot heights', 'rivers'])
+  })
+  it('has the parts of an interpolation type', () => {
+    for (const text of [
+      'BINNING MAXIMUM NONE',
+      'BINNING AVERAGE LINEAR',
+      'TRIANGULATION LINEAR NO_THINNING',
+      'TRIANGULATION LINEAR WINDOW_SIZE CLOSEST_TO_MEAN 2.5',
+    ])
+      expect(writeInterpolation(readInterpolation(text))).toBe(text)
+    expect(readInterpolation('binning')).toMatchObject({ type: 'BINNING', cells: 'AVERAGE', voids: 'LINEAR' })
+    expect(readInterpolation('TRIANGULATION NATURAL_NEIGHBOR').method).toBe('NATURAL_NEIGHBOR')
+    expect(readInterpolation('BINNING IDW NATURAL_NEIGHBOR')).toMatchObject({ cells: 'IDW', voids: 'NATURAL_NEIGHBOR' })
   })
   it('declares each tool once', () => {
     expect(new Set(systemTools.map((tool) => tool.call.toLowerCase())).size).toBe(systemTools.length)
@@ -359,9 +373,42 @@ const ofShape = (tool: SystemTool, choice: string) =>
     : /^POINT_[XY]$/.test(choice)
       ? 'Points'
       : 'Areas'
+/** Lidar on the areas: the ground every 5 m, and 8 m above it, in the west, a crown that half of each pulse stops at. */
+const cloud = ((): NonNullable<Job['clouds']>[number] => {
+  const all = Array.from({ length: 1200 }, (_, i) => [(i % 40) * 5 + 2, Math.floor(i / 40) * 5 + 2]).flatMap(([a, b]) =>
+    a < 50 ? [[a, b, 28, 5, 0x21], [a, b, 20, 2, 0x22]] : [[a, b, 20, 2, 0x11]],
+  ) // prettier-ignore
+  const column = <T>(of: { from(list: number[]): T }, c: number, by = 1) => of.from(all.map((point) => point[c] * by))
+  const scale: [number, number, number] = [0.01, 0.01, 0.01]
+  const min: [number, number, number] = [x + 2, y + 2, 20]
+  const max: [number, number, number] = [x + 197, y + 147, 28]
+  return {
+    name: 'Cloud',
+    epsg: 3005,
+    points: {
+      count: all.length, scale, offset: [x, y, 0], system: { epsg: 3005 },
+      x: column(Int32Array, 0, 100), y: column(Int32Array, 1, 100), z: column(Int32Array, 2, 100),
+      intensity: new Uint16Array(all.length).fill(7), classes: column(Uint8Array, 3), returns: column(Uint8Array, 4), flags: new Uint8Array(all.length).fill(2),
+      rgb: new Uint8Array(all.length * 3).fill(99),
+      files: [{ name: 'cloud.las', version: '1.4', format: 7, count: all.length, min, max }],
+    },
+  } // prettier-ignore
+})()
+const kept = 'NO_CHANGE'
 /** What a tool needs beside what it asks for. */
 const train = { in_training_features: 'Known', out_classifier_definition: 'made.ecd' }
 const wanted: Record<string, ToolValues> = {
+  'management.CreateLasDataset': { in_surface_constraints: [['Zones', '<None>', 'Hard_Clip']] },
+  'ddd.ClassifyLasByHeight': {
+    height_classification: [
+      ['3', '2'],
+      ['5', '30'],
+    ],
+    in_surface: 'Classes',
+  },
+  'ddd.ChangeLasClassCodes': { class_codes: [['5', '1', kept, kept, kept, kept]] },
+  'ddd.SetLasClassCodesUsingFeatures': { feature_class: [['Zones', '2 Meters', '9', kept, kept, kept, kept]] },
+  'ddd.ClassifyLasGround': { minimum_depth_below_ground: '3 Meters', minimum_height_above_ground: '20 Meters' },
   'sa.TrainMaximumLikelihoodClassifier': train,
   'sa.TrainRandomTreesClassifier': train,
   'sa.TrainSupportVectorMachineClassifier': train,
@@ -396,6 +443,7 @@ function filled(tool: SystemTool, first: string): ToolValues {
         : [name]
       : name
   })
+  for (const p of tool.params) if (p.type === 'LAS Dataset Layer') values[p.name] = p.multiple ? ['Cloud'] : 'Cloud'
   for (const [name, value] of Object.entries(wanted[tool.call] ?? {})) values[name] = value
   for (const p of tool.params) {
     if (p.name === 'in_template_dataset') values[p.name] = 'Zones'
@@ -449,10 +497,17 @@ const picks = (tool: SystemTool) =>
       ]
     const each = (p.choices ?? []).filter((c) => !c.missing).map((c): [string, ToolValues] => [c.value, of(c.value)])
     const last = p.columns?.at(-1)?.choices ?? []
-    const cells = last.map((c): [string, ToolValues] => [
-      c.value,
-      of([p.columns!.length > 1 && p.columns![0].open ? ['NEW', c.value] : ['VOL', c.value]]),
-    ])
+    const rows = wanted[tool.call]?.[p.name] as string[][] | undefined
+    const cells = last
+      .filter((c) => !c.missing)
+      .map((c): [string, ToolValues] => [
+        c.value,
+        of(
+          rows
+            ? [[...rows[0].slice(0, -1), c.value]]
+            : [p.columns!.length > 1 && p.columns![0].open ? ['NEW', c.value] : ['VOL', c.value]],
+        ),
+      ])
     return [...each, ...cells]
   })
 /** A distance in degrees needs data in degrees, and a unit of length needs lines. */
@@ -503,17 +558,28 @@ base64.b64encode(raster.geotiff(raster.load("Classes", ([[1] * 20 + [2] * 20] * 
           layers: [areas, zones, lines, paths, points, rows, known, checked].map((layer) =>
             name === 'with heights' && layer !== rows ? raised(layer) : layer,
           ),
+          ...(tool.params.some((p) => p.type === 'LAS Dataset Layer') && { clouds: [cloud] }),
           ...(onCells ? { rasters: [{ name: 'Classes', data }], grids: true } : {}),
           ...toolJob(tool, values),
         }
         // The way they go between the page and its worker.
-        const { job: text, shapes } = packJob(job)
+        const { job: text, shapes, clouds } = packJob(job)
         const outcome = unpackOutcome(
-          run.start(text, () => {}, [shapes.ends, shapes.bytes]),
+          run.start(text, () => {}, [shapes.ends, shapes.bytes], clouds ?? []),
           shapesOf(run),
+          cloudsOf(run),
         )
         for (const file of outcome.files) trained[file.name] ??= atob(file.data)
         count++
+        // Columns that changed come back in the place of the old ones, and new points with all of theirs.
+        if (tool.call === 'ddd.ChangeLasClassCodes' && name === 'as it opens')
+          expect(outcome.changes![0].cloud!.classes.slice(0, 4)).toEqual(new Uint8Array([1, 2, 1, 2]))
+        if (tool.call === 'ddd.ExtractLas' && name === 'as it opens')
+          expect(outcome.outputs[0].cloud!.points).toMatchObject({
+            count: 1500,
+            z: cloud.points.z,
+            rgb: cloud.points.rgb,
+          })
         if (!outcome.ok) failed.push(`${tool.call} ${name}: ${outcome.messages.at(-1)?.[1].split('\n')[0]}`)
       }
     }

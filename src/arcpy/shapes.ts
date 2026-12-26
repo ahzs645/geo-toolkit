@@ -1,5 +1,6 @@
 import type { Geometry, Position } from 'geojson'
 import { hasHeights } from '../editing/heights.js'
+import { columnNames, type PointColumns } from '../point-clouds/cloud.js'
 import type { Job, Outcome } from './engine.js'
 
 /**
@@ -73,8 +74,8 @@ class Writer {
   }
 }
 
-/** The job with a number for each shape of its layers, and the shapes. */
-export function packJob(job: Job): { job: string; shapes: Packed } {
+/** The job with a number for each shape of its layers and each of its LAS datasets, and the shapes and the points. */
+export function packJob(job: Job): { job: string; shapes: Packed; clouds?: PointColumns[] } {
   const out = new Writer()
   const ends: number[] = []
   const numbered = (layers: Job['layers']) =>
@@ -90,8 +91,18 @@ export function packJob(job: Job): { job: string; shapes: Packed } {
     ...job,
     layers: numbered(job.layers),
     ...(job.tables && { tables: numbered(job.tables) }),
+    ...(job.clouds && {
+      clouds: job.clouds.map(({ points, ...cloud }, columns) => {
+        const about = Object.entries(points).filter(([name]) => !(columnNames as readonly string[]).includes(name))
+        return { ...cloud, points: { ...Object.fromEntries(about), columns } }
+      }),
+    }),
   })
-  return { job: text, shapes: { ends: Float64Array.from(ends), bytes: new Uint8Array(out.view.buffer, 0, out.at) } }
+  const clouds = job.clouds?.map(({ points }) =>
+    Object.fromEntries(columnNames.flatMap((name) => (points[name] ? [[name, points[name]]] : []))),
+  ) as PointColumns[] | undefined
+  const shapes = { ends: Float64Array.from(ends), bytes: new Uint8Array(out.view.buffer, 0, out.at) }
+  return { job: text, shapes, ...(clouds && { clouds }) }
 }
 
 function reader({ ends, bytes }: Packed) {
@@ -133,9 +144,13 @@ function reader({ ends, bytes }: Packed) {
   }
 }
 
-/** The outcome with its shapes in their places. */
-export function unpackOutcome(text: string, shapes?: Packed): Outcome {
+/** The outcome with its shapes and points in their places. */
+export function unpackOutcome(text: string, shapes?: Packed, clouds: Partial<PointColumns>[] = []): Outcome {
   const outcome = JSON.parse(text) as Outcome
+  for (const { cloud } of outcome.outputs)
+    if (cloud?.points) Object.assign(cloud.points, clouds[(cloud.points as unknown as { columns: number }).columns])
+  for (const change of outcome.changes ?? [])
+    if (change.cloud !== undefined) change.cloud = clouds[change.cloud as unknown as number] as typeof change.cloud
   if (!shapes) return outcome
   const read = reader(shapes)
   const fill = (rows: { geometry?: unknown }[]) => {

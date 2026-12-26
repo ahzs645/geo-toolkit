@@ -50,6 +50,8 @@ export type PointCloud = PointColumns & {
   system: LasSystem
   /** The files it came from, whose points follow each other in this order. */
   files: LasFile[]
+  /** Where its surface is, as the coordinates of a MultiPolygon in the cloud's system: what a clip constraint leaves. */
+  clip?: number[][][][]
 }
 
 export const lasFlags = { synthetic: 1, key: 2, withheld: 4, overlap: 8 } as const

@@ -7,11 +7,13 @@ export type PointFilter = {
   classes?: number[]
   /** Return numbers, 1 to 15, and the ones counted from the end: the last return, single returns, and first and last of many. */
   returns?: (number | 'last' | 'single' | 'first-of-many' | 'last-of-many')[]
-  /** Points with one of these flags are left out. */
-  without?: LasFlag[]
+  /** Points with one of these flags are left out; `none` is for the points that have no flag. */
+  without?: (LasFlag | 'none')[]
+  /** The lowest and the highest height that count, in the units of the cloud. */
+  heights?: [low: number | null, high: number | null]
 }
 export const allPoints = (filter: PointFilter | undefined) =>
-  !filter || (!filter.classes && !filter.returns && !filter.without?.length)
+  !filter || (!filter.classes && !filter.returns && !filter.without?.length && !filter.heights)
 
 /** The four filters of ArcGIS Pro's ribbon. */
 export const presetFilters = {
@@ -23,7 +25,14 @@ export const presetFilters = {
 
 /** Tests a point by three table look-ups: points are many. */
 export function pointTest(
-  { classes, returns, flags }: Pick<PointCloud, 'classes' | 'returns' | 'flags'>,
+  {
+    classes,
+    returns,
+    flags,
+    z,
+    scale,
+    offset,
+  }: Omit<PointCloud, 'x' | 'y' | 'intensity' | 'rgb' | 'system' | 'files' | 'count'>,
   filter: PointFilter = {},
 ): (i: number) => boolean {
   const [byClass, byReturn, byFlag] = [256, 256, 16].map((n) => new Uint8Array(n).fill(1))
@@ -33,9 +42,14 @@ export function pointTest(
       const [nth, of] = [b & 15, b >> 4]
       byReturn[b] = filter.returns.some((r) => r === nth || (r === 'last' && nth === of) || (r === 'single' && of === 1) || (r === 'first-of-many' && nth === 1 && of > 1) || (r === 'last-of-many' && nth === of && of > 1)) ? 1 : 0 // prettier-ignore
     }
-  const out = (filter.without ?? []).reduce((bits, name) => bits | lasFlags[name], 0)
+  const out = (filter.without ?? []).reduce((bits, name) => (name === 'none' ? bits : bits | lasFlags[name]), 0)
   for (let b = 0; b < 16; b++) byFlag[b] = b & out ? 0 : 1
-  return (i) => (byClass[classes[i]] & byReturn[returns[i]] & byFlag[flags[i] & 15]) === 1
+  if (filter.without?.includes('none')) byFlag[0] = 0
+  const plain = (i: number) => (byClass[classes[i]] & byReturn[returns[i]] & byFlag[flags[i] & 15]) === 1
+  if (!filter.heights) return plain
+  const [low, high] = filter.heights.map((v) => (v === null ? null : (v - offset[2]) / scale[2]))
+  // Half a step more lets through the point that is as high as the limit says.
+  return (i) => plain(i) && (low === null || z[i] >= low - 0.5) && (high === null || z[i] <= high + 0.5)
 }
 /** The places of the points a filter lets through; null where it lets all of them through. */
 export function filteredPoints(cloud: PointCloud, filter?: PointFilter): Uint32Array | null {

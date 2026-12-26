@@ -64,3 +64,38 @@ export const readTopoInputs = (text: string): TopoInput[] =>
   })
 export const writeTopoInputs = (rows: readonly TopoInput[]) =>
   rows.map((r) => `${quote(r.layer)} ${r.field ? word(r.field) : '#'} ${r.type}`).join(';')
+
+/** The parts of an interpolation type of LAS Dataset To Raster. */
+export type LasInterpolation = {
+  type: 'BINNING' | 'TRIANGULATION'
+  /** Of binning: what a cell with points gets, and one without. */
+  cells: 'AVERAGE' | 'MINIMUM' | 'MAXIMUM' | 'IDW' | 'NEAREST'
+  voids: 'NONE' | 'SIMPLE' | 'LINEAR' | 'NATURAL_NEIGHBOR'
+  /** Of triangulation. */
+  method: 'LINEAR' | 'NATURAL_NEIGHBOR'
+  thinning: 'NO_THINNING' | 'WINDOW_SIZE'
+  selection: 'MAXIMUM' | 'MINIMUM' | 'CLOSEST_TO_MEAN'
+  /** The side of a window, as text. */
+  resolution: string
+}
+/** "TRIANGULATION LINEAR WINDOW_SIZE MAXIMUM 10" in parts, those it does not say at their defaults. */
+export function readInterpolation(text: string): LasInterpolation {
+  const words = text.trim().toUpperCase().split(/\s+/)
+  const pick = <T extends string>(all: readonly T[], from: string[], or: T) =>
+    all.find((one) => from.includes(one)) ?? or
+  const triangles = words[0] === 'TRIANGULATION'
+  const [bins, rest] = triangles ? [[], words.slice(1)] : [words.slice(1), []]
+  return {
+    type: triangles ? 'TRIANGULATION' : 'BINNING',
+    cells: pick(['AVERAGE', 'MINIMUM', 'MAXIMUM', 'IDW', 'NEAREST'], bins.slice(0, 1), 'AVERAGE'),
+    voids: pick(['NONE', 'SIMPLE', 'LINEAR', 'NATURAL_NEIGHBOR'], bins.slice(1), 'LINEAR'),
+    method: pick(['LINEAR', 'NATURAL_NEIGHBOR'], rest.slice(0, 1), 'LINEAR'),
+    thinning: pick(['NO_THINNING', 'WINDOW_SIZE'], rest, 'NO_THINNING'),
+    selection: pick(['MAXIMUM', 'MINIMUM', 'CLOSEST_TO_MEAN'], rest, 'MAXIMUM'),
+    resolution: rest.find((word) => /^[\d.]+$/.test(word)) ?? '',
+  }
+}
+export const writeInterpolation = (i: LasInterpolation) =>
+  i.type === 'BINNING'
+    ? `BINNING ${i.cells} ${i.voids}`
+    : `TRIANGULATION ${i.method} ${i.thinning}${i.thinning === 'WINDOW_SIZE' ? ` ${i.selection} ${i.resolution}`.trimEnd() : ''}`

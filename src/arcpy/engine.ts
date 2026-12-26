@@ -1,6 +1,8 @@
 import type { Sources, ToolModel } from './code.js'
 import { packJob, unpackOutcome } from './shapes.js'
 import type { Ask, Told } from './worker.js'
+import type { PointCloud } from '../point-clouds/cloud.js'
+import type { PointFilter } from '../point-clouds/filter.js'
 
 export type JobLayer = {
   name: string
@@ -43,6 +45,19 @@ export type Job = {
     data: string
     table?: { fields: JobLayer['fields']; rows: object[] }
   }[]
+  /**
+   * LAS datasets, by the coordinate system's number or its text. A tool takes the points that `filter` lets through, and
+   * is given a copy of them all, so they may stay in use here.
+   */
+  clouds?: {
+    name: string
+    epsg?: number
+    wkt?: string
+    /** Metres in one unit of height. */
+    zMetres?: number
+    filter?: PointFilter
+    points: PointCloud
+  }[]
   /** Whether it may work on rasters: then the packages for that are fetched too. */
   grids?: boolean
   params: {
@@ -71,7 +86,7 @@ export type Made = {
   name: string
   /** Given to a feature class or table when it was made: what a layer of it is called. */
   alias?: string
-  /** Point, Multipoint, Polyline, Polygon or Raster; none for a table. */
+  /** Point, Multipoint, Polyline, Polygon, Raster or LAS; none for a table. */
   shape: string | null
   epsg: 3005 | 4326
   crs: string
@@ -102,11 +117,15 @@ export type Made = {
     whole: boolean
     /** A GeoTIFF, in base64. */ data: string
   }
+  /** A LAS dataset: its points, or the name of the layer of the job that has the same ones. */
+  cloud?: { points?: PointCloud; like?: string; filter?: PointFilter }
 }
 /** What a live run changed in a layer it was given. Rows are counted from 0, in the order of the job. */
 export type Change = {
   layer: string
   deleted?: true
+  /** The classes and flags of a LAS dataset, of all its points. */
+  cloud?: Pick<PointCloud, 'classes' | 'flags'>
   /** All fields, when these or any value changed. */
   fields?: Made['fields']
   /** All rows that are left, in order. `from` is the place it had; a new row has none. A shape that is the same is left out. */
@@ -173,7 +192,7 @@ export function createToolRunner({ worker: open, app }: RunnerOptions) {
       worker.onerror = (event) => end(() => reject(Error(event.message || 'Python stopped unexpectedly.')))
       worker.onmessage = ({ data }: MessageEvent<Told>) => {
         if (data.kind === 'message') watch.message(data.level, data.text)
-        else if (data.kind === 'done') end(() => resolve(unpackOutcome(data.result, data.shapes)), true)
+        else if (data.kind === 'done') end(() => resolve(unpackOutcome(data.result, data.shapes, data.clouds)), true)
         else if (data.kind === 'failed') end(() => reject(Error(data.text)))
         else watch.step(data.text)
       }

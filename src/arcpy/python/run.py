@@ -20,7 +20,7 @@ from shapely.geometry import mapping, shape
 
 import arcpy
 import direct
-from arcpy import database, legacy, raster
+from arcpy import database, legacy, lidar, raster
 from arcpy.app import APP
 from arcpy.core import TOOLS, find, key, known, listed, pieces, table_of
 from arcpy.data import Dataset, Field, Layer, SpatialReference, _to
@@ -83,6 +83,37 @@ class Crossing:
 
 crossing = Crossing()
 packed = crossing.close
+
+
+class Columns:
+    """The points of LAS datasets, which come and go beside the JSON as columns of numbers. In it each cloud has the
+    place of its columns. The page hands over typed arrays and takes them back."""
+
+    given, back = (), []
+
+    def open(self, clouds):
+        self.given, self.back = clouds or (), []
+
+    def taken(self, i):
+        got = self.given[i]
+        out = {}
+        for name in lidar.COLUMNS:
+            v = got.get(name) if isinstance(got, dict) else getattr(got, name, None)
+            if v is not None:
+                out[name] = np.array(v.to_py() if hasattr(v, "to_py") else v)
+        return out
+
+    def tell(self, columns):
+        self.back.append(columns)
+        return len(self.back) - 1
+
+    def close(self):
+        out, self.given, self.back = self.back, (), []
+        return out
+
+
+points = Columns()
+clouds = points.close
 
 
 def load(layer, epsg, path=None):
@@ -179,6 +210,29 @@ def load_raster(given, path=None):
         return r
     state.layer(Layer(given["name"], r)).listed = True
     return r
+
+
+def load_cloud(given, path=None):
+    """A LAS dataset of the project. The layer's filter goes with it."""
+    about = given["points"]
+    sr = SpatialReference(given.get("wkt") or given.get("epsg"))
+    clip = shape({"type": "MultiPolygon", "coordinates": about["clip"]}) if about.get("clip") else None
+    c = lidar.Cloud(path or "%s/%s" % (GDB, name_of(given["name"])), points.taken(about["columns"]), about["scale"], about["offset"], sr, about["files"], clip, given.get("zMetres"))
+    c.filter, c.like = given.get("filter") or {}, given["name"]
+    state.data[c.path.lower()] = c
+    if not path:
+        state.layer(Layer(given["name"], c)).listed = True
+    return c
+
+
+def dump_cloud(d, edited):
+    """A LAS dataset for the page. One with the points of a layer of the project only names that layer."""
+    own = d.sr and d.sr.factoryCode
+    clip = d.clip and mapping(shapely.multipolygons([d.clip] if d.clip.geom_type == "Polygon" else [g for g in shapely.get_parts(d.clip) if g.geom_type == "Polygon"]))["coordinates"]
+    like = d.like if not edited and not any(d.columns["classes"] is o.columns["classes"] and o.edits for o in state.data.values() if getattr(o, "las", False)) else None
+    return {"name": d.name, "shape": "LAS", "epsg": 4326, "crs": d.sr.crs.name if d.sr and d.sr.crs else "", "edited": edited, "fields": [], "features": [], **spelled(d.sr),
+            "cloud": {**({"like": like} if like else {"points": {"columns": points.tell(d.columns), "count": d.count, "scale": d.scale, "offset": d.offset, "files": d.files, "system": {**({"epsg": own} if own else {}), **spelled(d.sr), **({"zMetres": d.metres} if d.metres else {})}, **({"clip": clip} if clip else {})}}),
+                      **({"filter": d.filter} if d.filter else {})}}
 
 
 def put(folder, files):
@@ -343,6 +397,8 @@ def dump(d, edited=False, shapes=True):
     """A dataset for the page: BC Albers stays as it is, everything else goes to longitude and latitude."""
     if getattr(d, "raster", False):
         return dump_raster(d, edited)
+    if getattr(d, "las", False):
+        return dump_cloud(d, edited)
     own = d.sr and d.sr.factoryCode == 3005
     rows, placed, high = [], np.empty(len(d.rows), object), bool(d.shape) and d.hasZ
     placed[:] = [row["SHAPE"] if shapes else None for row in d.rows.values()]
@@ -597,11 +653,13 @@ def run_steps(held, steps):
             held.made[p["ids"][0]] = result[result.outputCount - 1] if low.endswith("count") else result[0]
 
 
-def start(job, listen=None, shapes=None):
+def start(job, listen=None, shapes=None, clouds=None):
     """Runs a job (see src/arcpy/engine.ts) and returns its outcome as JSON. With `shapes`, those of the job come beside
-    it, and `packed` then gives those of the outcome."""
+    it, and `packed` then gives those of the outcome. `clouds` has the columns of its LAS datasets, and the function
+    `clouds` gives those of the outcome."""
     global GDB
     crossing.open(shapes)
+    points.open(clouds)
     job = json.loads(job) if isinstance(job, str) else job
     GDB = job.get("workspace") or "project.gdb"
     home = os.getcwd()
@@ -663,6 +721,9 @@ def start(job, listen=None, shapes=None):
             d = load_raster(given)
             d.file = given.get("file")
             inputs.append((given["name"], d, {"Value", "Count"}, 0, d.path))
+        for given in job.get("clouds") or []:
+            d = load_cloud(given)
+            inputs.append((given["name"], d, set(), 0, d.path))
         for title, d in stand_ins(job):
             inputs.append((title, d, {f.name for f in d.fields}, len(d.rows), d.path))
         open_rasters(laid)
@@ -748,5 +809,5 @@ def start(job, listen=None, shapes=None):
         except Exception as e:
             ok = False
             state.say(2, str(e) if isinstance(e, arcpy.ExecuteError) else "%s could not be passed on: %s" % (d.name, e))
-    told = {"values": values, "changes": before_run.told(dump, crossing.tell) if ok or session else []} if before_run else {}
+    told = {"values": values, "changes": before_run.told(dump, crossing.tell, points.tell) if ok or session else []} if before_run else {}
     return json.dumps({**told, "ok": ok, "messages": state.messages, "calls": state.calls, "missing": state.missing, "outputs": given, "files": files}, allow_nan=False, default=str)

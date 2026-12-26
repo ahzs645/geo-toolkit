@@ -8,8 +8,10 @@ export type ToolChoice = {
 /** A column of a value table. */
 export type ToolColumn = {
   label: string
-  /** A field of the layer given to the parameter `from`, one of `choices`, a colour as #rrggbb, or a raster. */
-  type: 'Field' | 'Choice' | 'Text' | 'Color' | 'Raster'
+  /** A field of the layer given to the parameter `from`, one of `choices`, a colour as #rrggbb, a raster, or a layer. */
+  type: 'Field' | 'Choice' | 'Text' | 'Color' | 'Raster' | 'Layer'
+  /** The kinds of layer it takes. All, when left out. */
+  geometry?: ('Point' | 'Polyline' | 'Polygon')[]
   choices?: ToolChoice[]
   /** A name that is not a field yet can be typed. */
   open?: true
@@ -24,10 +26,13 @@ export type ToolType =
   /** A raster, or one number for every cell. */
   | 'Raster Layer; Constant'
   | 'Raster Layer; Feature Layer'
+  /** Lidar points: `clouds` of a job. */
+  | 'LAS Dataset Layer'
   | 'Data Element'
   | 'Feature Class'
   | 'Table'
   | 'Raster Dataset'
+  | 'LAS Dataset'
   | 'Workspace'
   | 'Field'
   | 'Value Table'
@@ -48,6 +53,8 @@ export type ToolType =
   | 'Search Radius'
   /** "Rectangle 3 3 CELL", "Circle 3 CELL", "Annulus 1 3 MAP". */
   | 'Neighborhood'
+  /** "BINNING AVERAGE LINEAR": how points become cells, `readInterpolation` has it in parts. */
+  | 'LAS Interpolation'
   /** The colours from one end to the other: "#000000,#ffffff". */
   | 'Color Ramp'
   | 'Python Code'
