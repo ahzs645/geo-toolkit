@@ -387,6 +387,9 @@ const { features, empty, outside } = pointsFromTable(rows, {
 - `matchTables` pairs rows as Add Join does: the first match whatever its capitals, or with `many` one record for
   each match, capitals counting. `transferFields` is Join Field, and `validateJoin` says what a join would do.
 - `summaryStatistics` is Summary Statistics. Standard deviation and variance are those of a sample.
+- `profileField(values, 'number' | 'text' | 'date')` is a row of ArcGIS Pro's Data Engineering statistics: nulls, mean,
+  quartiles, mode, outliers, skewness and the bars of its chart preview. `pickedBy(profile, 'outliers')` tests whether
+  a value is behind one of the numbers in `profilePicks`. Dates are given in milliseconds.
 - `geometryAttribute` gives any of `geometryProperties` (ArcGIS's Calculate Geometry Attributes) in `lengthUnits`
   or `surfaceUnits`. `planarRefusal` says why a planar size is refused in degrees and on Web Mercator.
 - `pointsFromTable` is XY Table To Point. Rows without coordinates stay, without a shape; longitudes or latitudes
