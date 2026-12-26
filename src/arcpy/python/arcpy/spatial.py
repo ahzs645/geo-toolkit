@@ -24,11 +24,11 @@ Abs ACos ACosH Aggregate ASin ASinH Aspect ATan ATan2 ATanH Basin BooleanAnd Boo
 CostBackLink CostDistance CostPath CreateConstantRaster Curvature DistanceAccumulation DistanceAllocation Divide EqualTo EucAllocation EucDirection EucDistance EuclideanAllocation EuclideanDirection
 EuclideanDistance Exp Exp10 Exp2 Expand ExtractByAttributes ExtractByMask Fill Float FlowAccumulation FlowDirection FlowDistance FlowLength FocalStatistics GreaterThan GreaterThanEqual Hillshade HillShade
 Idw Int IsNull IsoClusterUnsupervisedClassification KernelDensity LessThan LessThanEqual LineDensity Ln Log10 Log2 MajorityFilter MaximumLikelihoodClassification Minus MLClassify Mod Negate Nibble NotEqual
-OptimalPathAsRaster Pick Plus PointDensity Power RasterCalculator Reclassify RegionGroup RescaleByFunction RoundDown RoundUp SegmentMeanShift SetNull Shrink Sin SingleOutputMapAlgebra SinH Slice Slope
+OptimalPathAsRaster Pick Plus PointDensity Power RasterCalculator ReclassByTable Reclassify RegionGroup RescaleByFunction RoundDown RoundUp SegmentMeanShift SetNull Shrink Sin SingleOutputMapAlgebra SinH Slice Slope
 SnapPourPoint Square SquareRoot StreamLink StreamOrder Tan TanH Times TopoToRaster Viewshed Visibility Watershed WeightedOverlay WeightedSum ZonalStatistics
 """.split()
 # Of these, in arcpy.ddd too.
-THREE_D = "Aspect Divide Float Hillshade HillShade Idw Int Minus Plus Reclassify Slice Slope Times TopoToRaster Viewshed Visibility ZonalStatistics".split()
+THREE_D = "Aspect Divide Float Hillshade HillShade Idw Int Minus Plus ReclassByTable Reclassify Slice Slope Times TopoToRaster Viewshed Visibility ZonalStatistics".split()
 
 
 def gives(at, *names, out="out_raster"):
@@ -235,6 +235,17 @@ def Reclassify(in_raster, reclass_field, remap, missing_values="DATA"):
     return made(masked(np.trunc(out), f), f, True)
 
 
+@gives(5)
+def ReclassByTable(in_raster, in_remap_table, from_value_field, to_value_field, output_value_field, missing_values="DATA"):
+    d, ids = T.find(in_remap_table)
+    low, high, to = (d.field(str(n)).name for n in (from_value_field, to_value_field, output_value_field))
+    rows = [[d.rows[i][low], d.rows[i][high], d.rows[i][to]] for i in ids]
+    rows = [r for r in rows if None not in r]
+    if not rows:
+        raise ExecuteError("The remap table has no rows.")
+    return Reclassify(in_raster, "VALUE", RemapRange(rows), missing_values)
+
+
 @gives(1)
 def Slice(in_raster, number_zones=None, slice_type="EQUAL_INTERVAL", base_output_zone=1, nodata_to_value=None, *more):
     if any(blank(x) for x in more) or blank(nodata_to_value):
@@ -296,9 +307,54 @@ class NbrAnnulus(NbrCircle):
     def __init__(self, innerRadius=1, outerRadius=3, units="CELL"): self.inner, self.radius, self.units = innerRadius, outerRadius, str(units).upper()
 
 
+class NbrWedge(_Nbr):
+    def __init__(self, radius=3, start_angle=0, end_angle=90, units="CELL"): self.radius, self.startAngle, self.endAngle, self.units = radius, start_angle, end_angle, str(units).upper()
+
+    def cells(self, f):
+        foot, at = NbrCircle(self.radius, self.units).cells(f)
+        y, x = np.indices(foot.shape)
+        # Counterclockwise from the x-axis, which points right; rows go down.
+        turn = np.degrees(np.arctan2((at[0] - y) * f.cy, (x - at[1]) * f.cx))
+        a, b = float(self.startAngle), float(self.endAngle)
+        wide = 360 if b - a >= 360 else (b - a) % 360
+        inside = (turn - a + 1e-9) % 360 <= wide + 2e-9
+        inside[at] = True
+        return foot & inside, at
+
+
+class NbrIrregular(_Nbr):
+    """The cells that a text file marks: its first line has the width and height, the others a number for each cell."""
+    def __init__(self, inKernelFile): self.inKernelFile = inKernelFile
+
+    @property
+    def kernel(self):
+        text = str(self.inKernelFile)
+        # Published scripts also give the lines themselves, with semicolons between them.
+        if ";" not in text:
+            from .imagery import written
+            with open(written(text), encoding="utf-8-sig", errors="replace") as file:
+                text = file.read()
+        try:
+            w, h, *all = (float(x) for x in text.replace(";", " ").split())
+            return np.array(all).reshape(int(h), int(w))
+        except ValueError:
+            raise ExecuteError("The kernel file has to start with a width and a height, and to hold a number for each cell of them") from None
+
+    def cells(self, f):
+        k = self.kernel
+        return k != 0, ((k.shape[0] - 1) // 2, (k.shape[1] - 1) // 2)
+
+
+class NbrWeight(NbrIrregular):
+    pass
+
+
 offer("sa.NbrRectangle", NbrRectangle)
 offer("sa.NbrCircle", NbrCircle)
 offer("sa.NbrAnnulus", NbrAnnulus)
+offer("sa.NbrWedge", NbrWedge)
+offer("sa.NbrIrregular", NbrIrregular)
+offer("sa.NbrWeight", NbrWeight)
 
 
 def percentile(value):
@@ -321,6 +377,10 @@ def neighbourhood(n):
         return NbrCircle(*w[1:])
     if kind == "ANNULUS":
         return NbrAnnulus(*w[1:])
+    if kind == "WEDGE":
+        return NbrWedge(*w[1:])
+    if kind in ("IRREGULAR", "WEIGHT") and len(w) > 1:
+        return (NbrWeight if kind == "WEIGHT" else NbrIrregular)(str(n).split(None, 1)[1].strip("'\""))
     cannot("the %s neighbourhood" % w[0])
 
 
@@ -334,9 +394,17 @@ def FocalStatistics(in_raster, neighborhood=None, statistics_type="MEAN", ignore
     if how in ("VARIETY", "MAJORITY", "MINORITY") and not r.isInteger:
         raise ExecuteError("ERROR 010157: %s needs a raster of whole numbers." % how.capitalize())
     near = between == "NEAREST" or between == "AUTO_DETECT" and r.isInteger
-    foot, at = neighbourhood(neighborhood).cells(f)
+    near_by = neighbourhood(neighborhood)
+    foot, at = near_by.cells(f)
     if foot.sum() > 2500:
         cannot("FocalStatistics with a neighbourhood of over 2500 cells")
+    if isinstance(near_by, NbrWeight):
+        if how not in ("MEAN", "STD", "SUM"):
+            raise ExecuteError("A weight neighborhood takes the statistics Mean, Standard deviation and Sum.")
+        weights = near_by.kernel
+        # Negative weights only count in sums.
+        v = grids.weighted(masked(sample(r, f), f), weights if how == "SUM" else np.maximum(weights, 0), at, how, not agreed(ignore_nodata, "DATA", True))
+        return made(masked(v, f), f, r.isInteger and how == "SUM" and np.array_equal(weights, np.trunc(weights)))
     v = grids.focal(masked(sample(r, f), f), foot, at, how, not agreed(ignore_nodata, "DATA", True), percentile(percentile_value), near)
     return made(masked(v, f), f, r.isInteger and (how in grids.STAYS_WHOLE or how == "PERCENTILE" and near))
 

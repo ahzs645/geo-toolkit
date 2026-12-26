@@ -267,6 +267,31 @@ def focal(z, foot, at, stat, keep_nodata=False, percentile=90, whole=False):
     return out
 
 
+def weighted(z, kernel, at, stat, keep_nodata=False):
+    """The weighted mean, standard deviation or sum of the cells under a kernel, as Esri's reference writes them out. Cells of weight 0 don't count."""
+    rows, cols = z.shape
+    fr, fc = kernel.shape
+    up, left = at
+    w = np.full((rows + fr - 1, cols + fc - 1), np.nan)
+    w[up:up + rows, left:left + cols] = z
+    places = np.argwhere(kernel)
+    views = [(kernel[r, c], w[r:r + rows, c:c + cols]) for r, c in places]
+    n, total, share = np.zeros(z.shape, np.int32), np.zeros(z.shape), np.zeros(z.shape)
+    for k, v in views:
+        known = ~np.isnan(v)
+        n += known
+        total += np.where(known, k * v, 0)
+        share += np.where(known, k, 0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        got = total if stat == "SUM" else total / share
+        if stat == "STD":
+            square = np.zeros(z.shape)
+            for k, v in views:
+                square += np.where(np.isnan(v), 0, k * (v - got) ** 2)
+            got = np.sqrt(square / share)
+    return np.where(n == len(views) if keep_nodata else n > 0, got, np.nan)
+
+
 # --- water
 
 

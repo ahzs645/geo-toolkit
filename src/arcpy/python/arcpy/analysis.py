@@ -471,6 +471,19 @@ def Statistics(in_table, out_table, statistics_fields, case_field=None, concaten
     return Result(out.path)
 
 
+@tool("analysis.Frequency")
+def Frequency(in_table, out_table, frequency_fields, summary_fields=None):
+    d, ids = find(in_table)
+    by, sums = names_of(frequency_fields), names_of(summary_fields)
+    fields, rows = summarise(d, ids, by, [[n, "SUM"] for n in sums], "")
+    # The sums keep the names of their fields.
+    names = {f.name: d.field(n).name for f, n in zip(fields[len(by):], sums)}
+    out = new(out_table, None, None, [Field("FREQUENCY", "Integer")] + fields[:len(by)] + [Field(names[f.name], "Double") for f in fields[len(by):]])
+    for row, members in rows:
+        out.add({**{names.get(k, k): v for k, v in row.items()}, "FREQUENCY": len(members)})
+    return Result(out.path)
+
+
 def _meets(a, b):
     return a.intersects(b)
 

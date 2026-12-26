@@ -88,13 +88,13 @@ def _smooth(in_features, out_feature_class, algorithm, tolerance, error_option, 
     return T.Result(out.path)
 
 
-def _smooth_polygons(g, far, walls=None):
-    """Smooths each border once, so neighbours stay joined; where three meet, the point stays."""
+def _smooth_polygons(g, far, walls=None, way=None):
+    """Smooths each border once, or thins it `way`, so neighbours stay joined; where three meet, the point stays."""
     edges = shapely.union_all(shapely.boundary(list(g.values())))
     lines = shapely.get_parts(shapely.line_merge(edges) if edges.geom_type != "LineString" else edges)
     made, back = [], []
     for x in lines:
-        s = shapely.linestrings(paek(shapely.get_coordinates(x), far, bool(shapely.is_closed(x))))
+        s = shapely.linestrings(way(shapely.get_coordinates(x), far) if way else paek(shapely.get_coordinates(x), far, bool(shapely.is_closed(x))))
         made.append(s if len(set(shapely.get_coordinates(s).round(6).view("c16").ravel().tolist())) > 1 and (walls is None or not s.crosses(walls) or x.crosses(walls)) else x)
     net = shapely.union_all(made)
     faces = shapely.get_parts(shapely.polygonize(shapely.get_parts(net)))

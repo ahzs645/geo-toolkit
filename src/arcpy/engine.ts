@@ -10,7 +10,7 @@ export type JobLayer = {
   shape?: 'Point' | 'Polyline' | 'Polygon'
   /** Its shapes have heights, as the third number of each position. Without it they are left out. */
   hasZ?: boolean
-  fields: { name: string; type: string; length?: number }[]
+  fields: { name: string; type: string; length?: number; alias?: string }[]
   /** The places of the selected features. A tool reads only these when it is given the layer. */
   selected?: number[]
   features: { id?: string | number; geometry: unknown; properties: unknown }[]
@@ -69,6 +69,8 @@ export type Job = {
 export type Message = [level: 0 | 1 | 2, text: string]
 export type Made = {
   name: string
+  /** Given to a feature class or table when it was made: what a layer of it is called. */
+  alias?: string
   /** Point, Multipoint, Polyline, Polygon or Raster; none for a table. */
   shape: string | null
   epsg: 3005 | 4326
@@ -82,7 +84,8 @@ export type Made = {
   place?: string
   /** Not among what the tool says are its results. */
   working?: true
-  fields: { name: string; type: string; length: number }[]
+  /** An alias is left out where it is the name. */
+  fields: { name: string; type: string; length: number; alias?: string }[]
   features: {
     type: 'Feature'
     id: number

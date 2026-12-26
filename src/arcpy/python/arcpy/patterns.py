@@ -74,6 +74,18 @@ def times(size):
     return int(n)
 
 
+@tool("stats.CalculateAreas")
+def CalculateAreas(Input_Feature_Class, Output_Feature_Class):
+    d, ids = T.find(Input_Feature_Class)
+    if d.shape != "Polygon":
+        raise ExecuteError("ERROR 000366: Calculate Areas takes polygons")
+    out = T.new(Output_Feature_Class, "Polygon", d.sr, T.kept(d) + [Field("F_AREA", "Double")])
+    for i in ids:
+        g = d.rows[i]["SHAPE"]
+        out.add({**T.values(d, i, d.copied()), "F_AREA": 0 if g is None else g.area}, g)
+    return T.Result(out.path)
+
+
 @tool("stats.MeanCenter")
 def MeanCenter(Input_Feature_Class, Output_Feature_Class, Weight_Field=None, Case_Field=None, Dimension_Field=None):
     d, ids, xy, w, groups = middles(Input_Feature_Class, Weight_Field, Case_Field)

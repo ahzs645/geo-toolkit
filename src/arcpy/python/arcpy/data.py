@@ -548,6 +548,7 @@ class Dataset:
 
     def __init__(self, path, shape=None, sr=None, fields=()):
         self.path, self.shape, self.sr, self.fields, self.rows, self.next = path, shape, sr, list(fields), {}, 1
+        self.alias = None  # what a layer of it is called, in place of its name
         self.edits = 0  # counts changes in place, so a run can tell that it altered one of its inputs
         self.fixed = False  # its coordinate system was asked for, so arcpy.env.outputCoordinateSystem leaves it
         # A shapefile and a dBASE table keep ten characters of a name, 254 of a text, and no nulls.

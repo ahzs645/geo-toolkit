@@ -332,7 +332,7 @@ def CreateFeatureclass(out_path, out_name, geometry_type="POLYGON", template=Non
     dataset = state.places.get(key(out_path).lower())
     sr = dataset or (SpatialReference(spatial_reference) if spatial_reference else SpatialReference(env.outputCoordinateSystem) if env.outputCoordinateSystem else None)
     d = new("%s/%s" % (out_path, out_name), KINDS[str(geometry_type).upper()], sr, schema(template))
-    d.fixed = bool(sr)
+    d.fixed, d.alias = bool(sr), out_alias
     if str(has_z).upper() == "SAME_AS_TEMPLATE":
         d.high = any(find(t)[0].hasZ for t in listed(template)) if template else False
     else:
@@ -342,7 +342,9 @@ def CreateFeatureclass(out_path, out_name, geometry_type="POLYGON", template=Non
 
 @tool("management.CreateTable", fixed={**STORAGE, "oid_type": ("32_BIT", "SAME_AS_TEMPLATE")})
 def CreateTable(out_path, out_name, template=None, config_keyword=None, out_alias=None, oid_type=None):
-    return Result(new("%s/%s" % (out_path, out_name), None, None, schema(template)).path)
+    d = new("%s/%s" % (out_path, out_name), None, None, schema(template))
+    d.alias = out_alias
+    return Result(d.path)
 
 
 def place(folder, name, sr=None):
@@ -641,6 +643,13 @@ def DefineProjection(in_dataset, coor_system):
 @tool("management.Dissolve")
 def Dissolve(in_features, out_feature_class, dissolve_field=None, statistics_fields=None, multi_part="MULTI_PART", unsplit_lines="DISSOLVE_LINES", concatenation_separator=""):
     return dissolved(in_features, out_feature_class, dissolve_field, statistics_fields, multi_part, unsplit_lines, concatenation_separator)
+
+
+@tool("management.UnsplitLine")
+def UnsplitLine(in_features, out_feature_class, dissolve_field=None, statistics_fields=None, concatenation_separator=""):
+    if find(in_features)[0].shape != "Polyline":
+        raise ExecuteError("ERROR 000366: Unsplit Line takes lines")
+    return dissolved(in_features, out_feature_class, dissolve_field, statistics_fields, "SINGLE_PART", "UNSPLIT_LINES", concatenation_separator)
 
 
 @tool("analysis.PairwiseDissolve", fixed={"out_lineage_table": (), "precision": ()})
