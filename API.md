@@ -967,7 +967,8 @@ wedges always divide the drawn bands, so fractional values (concentrations)
 close the ring. `emphasizedBand` fades the other bands to `fadedOpacity` for
 legend hover, and `title` adds an accessible name. `MapDonutMarker` pins the
 same SVG to a coordinate; put a `MarkerLabel` in `content` (inside the marker
-element) and `MarkerTooltip`/`MarkerPopup` in `children`.
+element) and `MarkerTooltip`/`MarkerPopup` in `children`. `markerTooltipContent(marker)`
+returns the element a marker's `MarkerTooltip` fills, for a host that carries the map elsewhere.
 
 `GRID_NO_DATA` means transparent source evidence; `GRID_UNCERTAIN` means the
 classification was ambiguous or outside its thresholds. `cellPixels` describes
@@ -2128,6 +2129,10 @@ priority, so a point, line or block inside it answers first.
 on top) whatever order their data arrives in. Fill, circle, line, raster,
 heatmap, canvas and image layers all accept it; layers without it draw where
 they were added. `MapLineLayer` also takes a `filter` and a URL for `data`.
+
+`mapLayerCards(map, layerId)` returns the `hoverHtml` and `clickHtml` a layer has
+now (`{ hover, click }`, null where it has none), for a host that carries the map
+elsewhere, such as a saved page, and wants the same cards there.
 
 `MapGeoJsonLayer` draws an arbitrary FeatureCollection — an uploaded overlay,
 say — in one colour: polygons filled and outlined, lines stroked, points as
