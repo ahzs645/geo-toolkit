@@ -433,3 +433,14 @@ print(q.firstPoint.X, round(q.firstPoint.Y, 6), q.spatialReference.factoryCode)
 far = arcpy.PointGeometry(arcpy.Point(-123, 49), arcpy.SpatialReference(4326)).pointFromAngleAndDistance(30, 5000)
 print([round(v, 6) for v in arcpy.PointGeometry(arcpy.Point(-123, 49), arcpy.SpatialReference(4326)).angleAndDistanceTo(far)])""")
     assert said[-2:] == ["1000050.0 500000.0 3005", "[30.0, 5000.0]"], said
+
+
+@check
+def shapes_themselves_as_an_output():
+    zones = layer("Zones", (line((0, 0), (1, 0)), {"KIND": "B"}), (line((0, 0), (2, 0)), {"KIND": "A"}))
+    code = """import arcpy
+got = arcpy.management.CopyFeatures("Zones", arcpy.Geometry())
+two = arcpy.Polyline(arcpy.Array([[arcpy.Point(0, 0), arcpy.Point(3, 0)], [arcpy.Point(5, 0), arcpy.Point(6, 0)]]), arcpy.SpatialReference(3005))
+print([g.length for g in got], got[0].spatialReference.factoryCode, two.partCount, two.length)"""
+    r = json.loads(run.start(json.dumps({"files": {"t.py": code}, "main": "t.py", "epsg": 3005, "layers": [zones], "params": []})))
+    assert r["ok"] and r["messages"][-1][1] == "[1.0, 2.0] 3005 2 4.0" and not r["outputs"], r

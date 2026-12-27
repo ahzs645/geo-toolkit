@@ -137,7 +137,8 @@ for _n in ("contains", "crosses", "disjoint", "equals", "overlaps", "touches", "
 
 class Array(list):
     def __init__(self, items=()):
-        super().__init__(items if isinstance(items, (list, tuple)) else [items])
+        # Lists of points inside it are its parts.
+        super().__init__([Array(i) if type(i) is list else i for i in items] if isinstance(items, (list, tuple)) else [items])
 
     def add(self, item):
         self.append(item)
