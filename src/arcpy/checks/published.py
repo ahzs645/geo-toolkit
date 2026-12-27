@@ -450,3 +450,11 @@ print([g.length for g in got], got[0].spatialReference.factoryCode, two.partCoun
 def a_tool_that_arcgis_pro_lacks_too():
     r = start("try:\n    arcpy.management.RemoveLocks('Blocks')\nexcept AttributeError:\n    print('went on')", BLOCKS)
     assert r["ok"] and r["messages"][-1][1] == "went on" and not r["missing"], r
+
+
+@check
+def the_parts_of_points_are_points():
+    said = says("""g = arcpy.PointGeometry(arcpy.Point(4, 5))
+m = arcpy.Multipoint(arcpy.Array([arcpy.Point(1, 2), arcpy.Point(3, 4)]))
+print(g.getPart(0).X, g.getPart().Y, [p.X for p in g], [p.Y for p in m], m[1].X, m.partCount)""")
+    assert said[-1] == "4.0 5.0 [4.0] [2.0, 4.0] 3.0 2", said

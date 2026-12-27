@@ -340,6 +340,9 @@ class Geometry:
     def __iter__(self):
         return iter(self.getPart())
 
+    def __getitem__(self, i):
+        return self.getPart(i)
+
     def _same(self, other):
         return raw(other.projectAs(self.sr) if isinstance(other, Geometry) and self.sr and other.sr and other.sr.crs != self.sr.crs else other)
 
@@ -479,10 +482,19 @@ class PointGeometry(Geometry):
     def __init__(self, point=None, sr=None, *more):
         super().__init__(raw(point), sr, *more)
 
+    def getPart(self, i=None):  # the one Point itself
+        return self.firstPoint
+
+    def __iter__(self):
+        return iter([self.firstPoint])
+
 
 class Multipoint(Geometry):
     def __init__(self, points=None, sr=None, *more):
         super().__init__(MultiPoint([(p.X, p.Y) for p in points]) if isinstance(points, list) else points, sr, *more)
+
+    def getPart(self, i=None):  # Points, with no array round each
+        return Array(self._points()) if i is None else self._points()[i]
 
 
 def _paths(value):
