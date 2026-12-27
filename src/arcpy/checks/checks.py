@@ -229,7 +229,7 @@ arcpy.management.CalculateGeometryAttributes("c", [["EDGE", "PERIMETER_LENGTH"]]
     assert rows(out, "TAG", "OLD") == [("A20", "A-10"), ("B60", "B-30")]
     near(rows(out, "HA")[0][0], 1)
     near(rows(out, "EDGE")[0][0], 0.4)
-    fails('arcpy.management.CalculateField("My blocks", "VOL", "$feature.VOL", "ARCADE")', "ARCADE")
+    fails('arcpy.management.CalculateField("My blocks", "VOL", "IIf($feature.VOL > 1, 1, 2)", "ARCADE")', "ARCADE")
     fails('arcpy.management.CalculateField("My blocks", "VOL", "DateDiff([KIND], 1)", "VB")', "VBScript")
 
 

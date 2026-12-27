@@ -473,11 +473,34 @@ def AlterField(in_table, field, new_field_name=None, new_field_alias=None, field
     return Result(d.path)
 
 
+ARCADE = {"abs": "abs", "min": "min", "max": "max", "ceil": "math.ceil", "floor": "math.floor", "sqrt": "math.sqrt"}
+
+
+def from_arcade(text):
+    """A sum of fields in Arcade as Python. None for the rest of the language."""
+    wrong = []
+
+    def part(m):
+        name = m[1] or m[2] or m[3]
+        if name:
+            return "!%s!" % name
+        if m[0][0] in "\"'":
+            return m[0]
+        if m[0].lower() not in ARCADE:
+            wrong.append(m[0])
+        return ARCADE.get(m[0].lower(), "")
+    out = re.sub(r"""\"[^"\\]*"|'[^'\\]*'|\$feature(?:\.([A-Za-z_]\w*)|\[\s*(?:"([^"]+)"|'([^']+)')\s*\])|\$\w+|[A-Za-z_]\w*|//|/\*|&&|\|\||[{};%\[\]`!?=]""", part, re.sub(r";$", "", text.strip()))
+    return None if wrong else out
+
+
 def calculate(d, ids, field, expression, kind, code, field_type="TEXT"):
     text = str(expression)
     kind = choice(kind, "PYTHON3", ("PYTHON3", "PYTHON"), ("PYTHON3", "PYTHON_9.3"), ("VB", "VBSCRIPT"), "ARCADE", "SQL")
-    if kind in ("ARCADE", "SQL") or kind == "VB" and code:
-        raise Unsupported("CalculateField in %s" % kind)
+    arcade = kind == "ARCADE"
+    if arcade:
+        text = from_arcade(text) if not code else None
+    if text is None or kind == "SQL" or kind == "VB" and code:
+        raise Unsupported("CalculateField in %s" % kind + (" beyond sums of fields" if arcade else ""))
     if kind == "VB":
         worked_out = vb(text)
     if not d.found(field) and not any(f.name.upper() == str(field).upper() for f in d.all_fields()):
@@ -498,8 +521,11 @@ def calculate(d, ids, field, expression, kind, code, field_type="TEXT"):
         names.append(m[1])
         return "_v[%d]" % (len(names) - 1)
     run = compile(re.sub(r"!([^!\s][^!]*?)!", part, text).strip(), "the expression", "eval")
+    # Arcade counts an empty number as 0 and an empty text as no text.
+    empty = {n: "" if any(o.name.upper() == n.upper() and o.type == "String" for o in d.all_fields()) else 0 for n in names} if arcade else {}
     for i in ids:
-        d.put(i, f.name, eval(run, space, {"_v": [measured(d, i, n) for n in names]}))
+        values = [measured(d, i, n) for n in names]
+        d.put(i, f.name, eval(run, space, {"_v": [empty.get(n) if v is None else v for n, v in zip(names, values)]}))
 
 
 def measured(d, i, name):

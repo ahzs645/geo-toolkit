@@ -150,6 +150,15 @@ def a_selection_lives_through_a_join():
 
 
 @check
+def sums_in_arcade():
+    load(G + "A", [(None, {"N": 3, "T": "x"}), (None, {"N": None, "T": None})])
+    M.CalculateField(G + "A", "M", "Max($feature.N, 1) * 2 + $feature['N'] / 2;", "ARCADE", field_type="DOUBLE")
+    M.CalculateField(G + "A", "S", '$feature.T + "-a"', "ARCADE")
+    same(rows(G + "A", "M", "S"), [(7.5, "x-a"), (2.0, "-a")])
+    stops(lambda: M.CalculateField(G + "A", "M", "var a = 1; return a", "ARCADE"), word="beyond sums")
+
+
+@check
 def a_field_info_hides_and_renames():
     load(G + "F", [(Point(0, 0), {"KEEP": 1, "GO": 2, "OLD": 3})])
     info = arcpy.Describe(G + "F").fields and arcpy.FieldInfo()
