@@ -44,11 +44,27 @@ const shapes: Record<string, Shape> = {
   X: { closed: false, rings: [[[-0.5, -0.5], [0.5, 0.5]], [[-0.5, 0.5], [0.5, -0.5]]] },
 } // prettier-ignore
 
+/** A CIM symbol of a web map writes its colours as four numbers up to 255, where a project names their kind. */
+function withColors(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withColors)
+  if (!value || typeof value !== 'object') return value
+  return Object.fromEntries(
+    Object.entries(value).map(([key, part]) => {
+      const color =
+        /^(color|tintColor|oldColor|newColor)$/.test(key) &&
+        Array.isArray(part) &&
+        part.length >= 3 &&
+        part.every(Number.isFinite)
+      return [key, color ? { type: 'CIMRGBColor', values: [...part.slice(0, 3), ((part[3] ?? 255) / 255) * 100] } : withColors(part)] // prettier-ignore
+    }),
+  )
+}
+
 /** One symbol: a simple one of Esri's JSON, a picture, or a CIM symbol such as ArcGIS Pro's. `size` puts another size on it. */
 export function esriSymbol(json: Cim | undefined, size?: number): ProjectSymbol | undefined {
   if (!json) return
   const type = text(json.type) ?? ''
-  if (type.startsWith('CIM')) return symbolOf(json)
+  if (type.startsWith('CIM')) return symbolOf(withColors(json) as Cim)
   const other: string[] = []
   const made = (geometry: ProjectSymbol['geometry'], layers: (SymbolPart | undefined)[]): ProjectSymbol => ({ geometry, layers: layers.flatMap((layer) => layer ?? []), other }) // prettier-ignore
   switch (type) {

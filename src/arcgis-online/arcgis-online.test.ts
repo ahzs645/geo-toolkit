@@ -138,6 +138,16 @@ describe('symbols of web maps', () => {
     expect(esriSymbol(blue)).toMatchObject({ geometry: 'point', layers: [{ kind: 'marker', size: 8 }] })
     expect(esriSymbol({ ...red, style: 'esriSFSBackwardDiagonal' })!.layers[1]).toMatchObject({ kind: 'hatch', angle: 45 }) // prettier-ignore
   })
+  it('reads the colours of CIM symbols, which a web map writes as numbers', () => {
+    const line = (color: number[]) => ({ type: 'CIMSolidStroke', enable: true, width: 0.75, color })
+    const hatch = { type: 'CIMHatchFill', enable: true, separation: 5, rotation: 45, lineSymbol: { type: 'CIMLineSymbol', symbolLayers: [line([235, 113, 7, 51])] } } // prettier-ignore
+    const symbol = { type: 'CIMSymbolReference', symbol: { type: 'CIMPolygonSymbol', symbolLayers: [line([235, 113, 7, 255]), hatch] } } // prettier-ignore
+    expect(esriSymbol(symbol)?.layers).toMatchObject([
+      { kind: 'stroke', color: { hex: '#eb7107', alpha: 1 }, width: 0.75 },
+      { kind: 'hatch', lines: [{ color: { hex: '#eb7107', alpha: 0.2 } }] },
+    ])
+  })
+
   it('reads classes, their upper ends and their labels', () => {
     const { renderer } = esriRenderer({ type: 'classBreaks', field: 'HA', minValue: 0, classBreakInfos: [{ classMaxValue: 5, symbol: red }, { classMaxValue: 20, label: 'large', symbol: red }] }) // prettier-ignore
     expect(renderer).toMatchObject({ type: 'breaks', by: 'color', field: 'HA', classes: [{ upper: 5, label: '0 - 5' }, { upper: 20, label: 'large' }] }) // prettier-ignore
