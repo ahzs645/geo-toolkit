@@ -189,7 +189,9 @@ describe('layers of features far from British Columbia', () => {
   })
   const query = (all: number) => (at: URL) => {
     const q = at.searchParams
-    if (q.get('returnCountOnly')) return { count: all, ...(q.get('returnExtentOnly') ? { extent: { xmin: 5, ymin: 51, xmax: 9, ymax: 53, spatialReference: { wkid: 4326 } } } : {}) } // prettier-ignore
+    if (q.get('returnCountOnly')) return { count: all }
+    if (q.get('returnExtentOnly'))
+      return { extent: { xmin: 5, ymin: 51, xmax: 9, ymax: 53, spatialReference: { wkid: 4326 } } }
     const start = Number(q.get('resultOffset') ?? 0)
     const rows = Array.from({ length: Math.min(Number(q.get('resultRecordCount')), all - start) }, (_, i) => row(start + i + 1)) // prettier-ignore
     return { spatialReference: { wkid: 4326 }, features: rows, exceededTransferLimit: start + rows.length < all }

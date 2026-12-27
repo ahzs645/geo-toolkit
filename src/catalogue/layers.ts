@@ -7,7 +7,7 @@
  * A read that stops at the cap, or that the service cut short, says so.
  */
 import type { Feature, FeatureCollection, Geometry } from 'geojson'
-import { ServiceError, isAbort } from '../credentials/index.js'
+import { ServiceError } from '../credentials/index.js'
 import { axisOrder, moveBox, swapAxes, type Box, type LayerEpsg } from './boxes.js'
 import { fromEsri, type EsriGeometry } from './esri-geometry.js'
 import { requestJson, requestXml, type RequestOptions } from './request.js'
@@ -429,6 +429,7 @@ type EsriAbout = {
   typeIdField?: string
   types?: Array<{ id: string | number; name: string }>
   copyrightText?: string
+  extent?: unknown
 }
 /** With the names of its types for the field that says which one a feature is of. */
 function fieldsOf({ fields = [], typeIdField, types = [] }: EsriAbout): ServiceField[] {
@@ -548,45 +549,66 @@ async function readArcgis(url: string, plan: Plan): Promise<LoadedLayer> {
 export type LayerMeasure = {
   table: boolean
   fields: ServiceField[]
-  /** How many meet the clause. Null if the service does not say. */
+  /** How many meet the clause. Null if the service does not say, or not in time. */
   count: number | null
-  /** Around those, in degrees. Null for a table, for none, and where the service does not say. */
+  /**
+   * Around those, in degrees. Around all that the service says it has where they are too many to ask for. Null for a
+   * table, for none, and where the service does not say.
+   */
   extent: Box | null
   /** Whom the service credits. */
   credit: string
 }
+/** Asking where features are makes a service go through all of them, so it is not asked about more than these. */
+const MEASURED = 5000
 /** Asks a layer of an ArcGIS service for its fields, and how many features meet a clause and where they are. */
 export async function measureLayer(
   url: string,
-  options: RequestOptions & Pick<LoadOptions, 'where' | 'box' | 'boxEpsg'> = {},
+  options: RequestOptions &
+    Pick<LoadOptions, 'where' | 'box' | 'boxEpsg'> & {
+      /** Milliseconds to wait for a count. 10,000 when left out. */ patience?: number
+    } = {},
 ): Promise<LayerMeasure> {
-  const { where, box, boxEpsg = 3005 } = options
+  const { where, box, boxEpsg = 3005, patience = 10_000, signal } = options
   const about = (await requestJson(withParams(url, { f: 'json' }), options)) as EsriAbout
   const table = about.type === 'Table'
   const ask = (params: Record<string, string>) =>
     requestJson(
       withParams(url + '/query', {
         where: where?.trim() || '1=1',
-        returnCountOnly: 'true',
         ...params,
         f: 'json',
         ...(box ? { geometry: box.join(','), geometryType: 'esriGeometryEnvelope', inSR: String(boxEpsg) } : {}),
       }),
-      options,
-    ).catch((error: unknown) => {
+      { ...options, timeoutMs: patience },
+    ).catch((): Record<string, unknown> => {
       // A service that can't count can still be read.
-      if (isAbort(error)) throw error
-      return {} as Record<string, unknown>
+      signal?.throwIfAborted()
+      return {}
     })
-  let answer = await ask(table ? {} : { returnExtentOnly: 'true', outSR: '4326' })
-  if (!table && typeof answer.count !== 'number') answer = { ...answer, ...(await ask({})) }
-  const { xmin, ymin, xmax, ymax } = (answer.extent ?? {}) as Record<string, unknown>
-  const extent = [xmin, ymin, xmax, ymax].map((side) => (typeof side === 'number' ? side : NaN)) as Box
+  const answer = await ask({ returnCountOnly: 'true' })
+  const count = typeof answer.count === 'number' ? answer.count : null
+  const some = !table && count !== 0
+  const around = some && count !== null && count <= MEASURED ? extentOf((await ask({ returnExtentOnly: 'true', outSR: '4326' })).extent) : null // prettier-ignore
   return {
     table,
     fields: fieldsOf(about),
-    count: typeof answer.count === 'number' ? answer.count : null,
-    extent: extent.every(Number.isFinite) ? extent : null,
+    count,
+    extent: around ?? (some ? extentOf(about.extent) : null),
     credit: about.copyrightText?.trim() ?? '',
   }
+}
+/** An extent of Esri's in degrees, where it is in degrees or in Web Mercator. */
+function extentOf(value: unknown): Box | null {
+  const { xmin, ymin, xmax, ymax, spatialReference } = (value ?? {}) as Record<string, unknown>
+  const box = [xmin, ymin, xmax, ymax].map((side) => (typeof side === 'number' ? side : NaN)) as Box
+  if (!box.every(Number.isFinite) || box[0] > box[2]) return null
+  const { wkid, latestWkid } = (spatialReference ?? { wkid: 4326 }) as { wkid?: number; latestWkid?: number }
+  const system = latestWkid ?? wkid ?? 0
+  if (system === 4326 || system === 4269) return box
+  if (system === 3005 || system === 102190) return moveBox(box, 3005, 4326)
+  if (![3857, 102100, 102113].includes(system)) return null
+  const lng = (x: number) => ((x / 6378137) * 180) / Math.PI
+  const lat = (y: number) => ((2 * Math.atan(Math.exp(y / 6378137)) - Math.PI / 2) * 180) / Math.PI
+  return [lng(box[0]), lat(box[1]), lng(box[2]), lat(box[3])]
 }
