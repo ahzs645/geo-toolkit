@@ -32,6 +32,15 @@ export type Job = {
   tool?: string
   /** Code that checks the parameters first, among `files`. */
   validation?: string
+  /** The names of the parameters whose value the person entered, for that code. Without it, all that have a value. */
+  altered?: string[]
+  /** The names of those that the code itself filled in before, which stay what they are when it starts again. */
+  laid?: string[]
+  /**
+   * Only runs the validation code, as ArcGIS does at every change of a form, with the names of the parameters that
+   * changed since the last time. The tool itself does not run, and `form` of the outcome says what the code made of it.
+   */
+  check?: string[]
   /** The coordinate system the layers are worked with in. */
   epsg: number
   /** The same as well known text, for a system without an EPSG number. It goes before `epsg`. */
@@ -71,6 +80,8 @@ export type Job = {
     type: string
     direction: 'Input' | 'Output'
     multiple?: boolean
+    /** What the form lets choose from. */
+    choices?: string[]
     value: string | string[] | string[][] | null
   }[]
   /** A tool to run by its name in arcpy ("analysis.SpatialJoin") with `params`, instead of a script. See `toolJob`. */
@@ -141,8 +152,25 @@ export type Change = {
   /** The joins it now has. `made` is a table the run made for one, which is in no layer of the job. */
   joins?: { field: string; table: string; tableField: string; keep: boolean; many: boolean; made?: Made }[]
 }
+/** What the validation code of a tool makes of its form. */
+export type CheckedForm = {
+  /** In the order of the job's `params`. `value` is set where the code changed it, "" where it emptied the box. */
+  parameters: {
+    name: string
+    enabled: boolean
+    value?: string
+    choices?: string[]
+    /** 1 is a warning, 2 an error, with which the tool does not run. */
+    message?: string
+    level?: 1 | 2
+  }[]
+  /** Why the code stopped before its end. */
+  wrong?: string
+}
 export type Outcome = {
   ok: boolean
+  /** After a check only. */
+  form?: CheckedForm
   messages: Message[]
   calls: string[]
   missing: string[]

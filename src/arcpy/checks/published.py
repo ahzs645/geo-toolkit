@@ -323,3 +323,138 @@ def smoothing_keeps_to_the_processing_extent():
 def raster_calculator_takes_its_expression_by_name():
     code = "import numpy\narcpy.NumPyArrayToRaster(numpy.array([[1, 2], [3, 6]]), arcpy.Point(%d, %d), 10, 10).save('dem')\n" % (X, Y)
     assert last(code + "print(arcpy.sa.RasterCalculator(expression='\"dem\" * 2').maximum)") == "12.0"
+
+
+@check
+def a_whole_number_in_a_box_for_a_double_reads_without_its_point():
+    said = says("print(arcpy.GetParameterAsText(0), int(sys.argv[1]), arcpy.GetParameterAsText(1), arcpy.GetParameter(0) / 8)".replace("sys.", "__import__('sys').", 1), params=[{"name": "a", "type": "GPDouble", "value": "100"}, {"name": "b", "type": "GPDouble", "value": "0.5"}])
+    assert said[-1] == "100 100 0.5 12.5", said
+
+
+@check
+def a_table_of_values_that_the_code_sets_reads_as_one_that_is_typed():
+    code = "p = arcpy.Parameter(name='t', datatype='GPValueTable')\np.value = [['Low point', 1], ['Water', 2.5]]\nprint(p.valueAsText)"
+    assert last(code) == "'Low point' 1;Water 2.5"
+
+
+FORM = """import arcpy
+class Toolbox:
+    def __init__(self): self.tools = [Pick]
+class Pick:
+    def getParameterInfo(self):
+        kinds = [("zones", "GPFeatureLayer"), ("kind", "GPString"), ("wide", "GPBoolean"), ("width", "GPDouble"), ("field", "Field")]
+        ps = [arcpy.Parameter(name=n, displayName=n, datatype=t, parameterType="Optional", direction="Input") for n, t in kinds]
+        ps[3].value = 5
+        made = arcpy.Field()
+        made.name, made.type = "NEW", "Double"
+        ps[4].schema.additionalFields = [made]
+        ps[4].filter.list = ["Short", "Long"]
+        return ps
+    def updateParameters(self, ps):
+        if ps[0].value:
+            ps[1].filter.list = sorted({k for k, in arcpy.da.SearchCursor(ps[0].valueAsText, ["KIND"])})
+            if ps[0].altered and not ps[0].hasBeenValidated:
+                ps[1].value = ps[1].filter.list[0]
+        ps[3].enabled = bool(ps[2].value)
+        if not ps[3].altered:
+            ps[3].value = 20 if ps[2].value else None
+    def updateMessages(self, ps):
+        if ps[1].valueAsText == "B":
+            ps[1].setWarningMessage("B is rare")
+        if ps[3].value and ps[3].value > 50:
+            ps[3].setErrorMessage("Too wide")
+            missing.name
+    def execute(self, ps, messages):
+        messages.addMessage("ran " + str([p.valueAsText for p in ps]))
+"""
+
+
+@check
+def a_form_that_is_filled_in_asks_the_validation_code():
+    zones = layer("Zones", (line((0, 0), (1, 0)), {"KIND": "B"}), (line((0, 0), (2, 0)), {"KIND": "A"}))
+
+    def looks(changed, altered, *values):
+        names = ("zones", "GPFeatureLayer"), ("kind", "GPString"), ("wide", "GPBoolean"), ("width", "GPDouble"), ("field", "Field")
+        job = {"files": {"a.pyt": FORM}, "main": "a.pyt", "tool": "Pick", "epsg": 3005, "layers": [zones], "check": changed, "altered": altered,
+               "params": [{"name": n, "type": t, "direction": "Input", "value": v} for (n, t), v in zip(names, values)]}
+        r = json.loads(run.start(json.dumps(job)))
+        assert r["ok"] and not r["outputs"] and "ran" not in str(r["messages"]), r
+        return r["form"]
+    # Nothing is chosen: the default of a box that is off goes away.
+    form = looks([], [], None, None, None, None, None)
+    assert form == {"parameters": [{"name": n, "enabled": n != "width", **({"value": ""} if n == "width" else {})} for n in ("zones", "kind", "wide", "width", "field")]}, form
+    # A layer gives the choices, and the first of them goes in the box. What was put in it since then stays.
+    assert looks(["zones"], ["zones"], "Zones", None, None, None, None)["parameters"][1] == {"name": "kind", "enabled": True, "value": "A", "choices": ["A", "B"]}
+    kind, _, width, _ = looks(["wide"], ["zones", "kind", "wide"], "Zones", "B", "true", None, None)["parameters"][1:]
+    assert kind == {"name": "kind", "enabled": True, "choices": ["A", "B"], "message": "B is rare", "level": 1} and width == {"name": "width", "enabled": True, "value": "20"}, (kind, width)
+    # Code that fails says where, with what it had done until then.
+    form = looks(["width"], ["wide", "width"], None, None, "true", "60", None)
+    assert form["parameters"][3]["message"] == "Too wide" and form["wrong"].startswith("Line 27: NameError"), form
+
+
+@check
+def the_validator_of_a_script_tool_answers_a_form_too():
+    code = "class ToolValidator:\n    def __init__(self): self.params = arcpy.GetParameterInfo()\n    def initializeParameters(self): self.params[1].enabled = False\n    def updateParameters(self):\n        if self.params[0].value in self.params[0].filter.list[1:]: self.params[1].enabled = True\n"
+    box = lambda name, value, **more: {"name": name, "type": "GPString", "direction": "Input", "value": value, **more}
+    for value, on in (("a", False), ("b", True)):
+        job = {"files": {"t.py": "raise Exception()", "v.py": code}, "main": "t.py", "validation": "v.py", "epsg": 3005, "layers": [], "check": ["first"], "altered": ["first"], "params": [box("first", value, choices=["a", "b"]), box("second", None)]}
+        r = json.loads(run.start(json.dumps(job)))
+        assert r["ok"] and [p["enabled"] for p in r["form"]["parameters"]] == [True, on], r
+    # What a tool starts with goes in once: not over what the person or its code put there since.
+    code = "class ToolValidator:\n    def __init__(self): self.params = arcpy.GetParameterInfo()\n    def initializeParameters(self): self.params[0].value = 'start'\n"
+    for more, value in (({"altered": []}, "start"), ({"altered": ["first"]}, "a"), ({"altered": [], "laid": ["first"]}, "a")):
+        job = {"files": {"t.py": "import arcpy\nprint(arcpy.GetParameterAsText(0))", "v.py": code}, "main": "t.py", "validation": "v.py", "epsg": 3005, "layers": [], "params": [box("first", "a")], **more}
+        assert json.loads(run.start(json.dumps(job)))["messages"][-1][1] == value
+        assert json.loads(run.start(json.dumps({**job, "check": []})))["form"]["parameters"][0].get("value", "a") == value
+
+
+@check
+def a_system_can_go_by_its_number_at_esri():
+    said = says("a, b, c = (arcpy.SpatialReference(n) for n in (54032, 102190, '102001'))\nprint(a.name, a.factoryCode, a.type)\nprint(b.factoryCode, c.factoryCode, c.name)")
+    assert said[-2:] == ["World_Azimuthal_Equidistant 54032 Projected", "3005 102001 Canada_Albers_Equal_Area_Conic"], said
+
+
+@check
+def an_extent_can_be_recalculated():
+    r = json.loads(run.start(json.dumps({"files": {"t.py": "import arcpy\nprint(arcpy.management.RecalculateFeatureClassExtent('Zones')[0])"}, "main": "t.py", "epsg": 3005, "layers": [layer("Zones", (line((0, 0), (1, 0)), {"KIND": "B"}))], "params": []})))
+    assert r["ok"] and r["messages"][-1][1] == "Zones", r["messages"]
+
+
+@check
+def names_that_numpy_2_took_away():
+    assert last("import numpy as np\nprint(np.NaN, np.product([2, 3]), np.alltrue([1, 0]), np.in1d([1, 5], [5]).tolist(), np.float_(2) / 4)") == "nan 6 False [False, True] 0.5"
+
+
+@check
+def a_point_at_an_angle_and_a_distance():
+    said = says("""p = arcpy.PointGeometry(arcpy.Point(1000000, 500000), arcpy.SpatialReference(3005))
+q = p.pointFromAngleAndDistance(90, 50, "PLANAR")
+print(q.firstPoint.X, round(q.firstPoint.Y, 6), q.spatialReference.factoryCode)
+far = arcpy.PointGeometry(arcpy.Point(-123, 49), arcpy.SpatialReference(4326)).pointFromAngleAndDistance(30, 5000)
+print([round(v, 6) for v in arcpy.PointGeometry(arcpy.Point(-123, 49), arcpy.SpatialReference(4326)).angleAndDistanceTo(far)])""")
+    assert said[-2:] == ["1000050.0 500000.0 3005", "[30.0, 5000.0]"], said
+
+
+@check
+def shapes_themselves_as_an_output():
+    zones = layer("Zones", (line((0, 0), (1, 0)), {"KIND": "B"}), (line((0, 0), (2, 0)), {"KIND": "A"}))
+    code = """import arcpy
+got = arcpy.management.CopyFeatures("Zones", arcpy.Geometry())
+two = arcpy.Polyline(arcpy.Array([[arcpy.Point(0, 0), arcpy.Point(3, 0)], [arcpy.Point(5, 0), arcpy.Point(6, 0)]]), arcpy.SpatialReference(3005))
+print([g.length for g in got], got[0].spatialReference.factoryCode, two.partCount, two.length)"""
+    r = json.loads(run.start(json.dumps({"files": {"t.py": code}, "main": "t.py", "epsg": 3005, "layers": [zones], "params": []})))
+    assert r["ok"] and r["messages"][-1][1] == "[1.0, 2.0] 3005 2 4.0" and not r["outputs"], r
+
+
+@check
+def a_tool_that_arcgis_pro_lacks_too():
+    r = start("try:\n    arcpy.management.RemoveLocks('Blocks')\nexcept AttributeError:\n    print('went on')", BLOCKS)
+    assert r["ok"] and r["messages"][-1][1] == "went on" and not r["missing"], r
+
+
+@check
+def the_parts_of_points_are_points():
+    said = says("""g = arcpy.PointGeometry(arcpy.Point(4, 5))
+m = arcpy.Multipoint(arcpy.Array([arcpy.Point(1, 2), arcpy.Point(3, 4)]))
+print(g.getPart(0).X, g.getPart().Y, [p.X for p in g], [p.Y for p in m], m[1].X, m.partCount)""")
+    assert said[-1] == "4.0 5.0 [4.0] [2.0, 4.0] 3.0 2", said

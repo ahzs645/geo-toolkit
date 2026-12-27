@@ -6,7 +6,7 @@ import re
 import numpy as np
 import shapely
 
-from .data import Dataset, Extent, Field, Geometry, Layer, SpatialReference, _to
+from .data import Dataset, Extent, Field, Geometry, Layer, SpatialReference, _to, wrap
 from . import database
 from .parts import touching
 from .state import ExecuteError, Unsupported, env, state
@@ -46,12 +46,18 @@ def tool(*names, fixed=None):
                         v = given.arguments[k] = str(v)
                     default = signature.parameters[k].default
                     # None, "" and "#" all mean: leave this at its default.
-                    if v is None or isinstance(v, str) and v in ("", "#"):
+                    if k == "out_path" and isinstance(v, str) and not v:
+                        given.arguments[k] = "."  # the folder of the project, as os.path.dirname("project.gdb") gives it
+                    elif v is None or isinstance(v, str) and v in ("", "#"):
                         if default is inspect.Parameter.empty:
                             raise ExecuteError("ERROR 000735: %s: %s needs a value" % (name, k))
                         del given.arguments[k]
                     elif k in fixed and (str(int(v)) if isinstance(v, float) and v.is_integer() else str(v)).upper() not in (str(default).upper(), *fixed[k]):
                         raise Unsupported("%s with %s = %s" % (name, k, v))
+                # An empty Geometry() for the output asks for the shapes themselves, in a list.
+                asked = next((k for k, v in given.arguments.items() if isinstance(v, Geometry) and v.shape is None), None)
+                if asked:
+                    given.arguments[asked] = "memory/geometry_%d" % id(given)
                 given.apply_defaults()
                 outer = state.depth == 0
                 if outer:
@@ -65,6 +71,10 @@ def tool(*names, fixed=None):
                         settle()
                         if extent_set() and not state.windowed and any(d.shape and d.rows for d in state.pending):
                             raise Unsupported("the setting arcpy.env.extent for " + name)
+                    if asked:
+                        d = state.data.pop(key(given.arguments[asked]).lower())
+                        state.created[:] = [one for one in state.created if one is not d]
+                        return [wrap(row["SHAPE"], d.sr) for row in d.rows.values()]
                     return out
                 finally:
                     state.depth -= 1
@@ -131,6 +141,8 @@ def windowed(groups, sr, sources):
     e = env.extent
     if not extent_set():
         return groups
+    if isinstance(e, str) and re.fullmatch(r"\s*-?[\d.eE+-]+(\s*,\s*-?[\d.eE+-]+){3}\s*", e):
+        e = e.replace(",", " ")
     if str(e).upper() == "MINOF":
         if len(groups) == 1:
             return groups

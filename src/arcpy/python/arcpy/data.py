@@ -4,6 +4,7 @@ import fnmatch
 import functools
 import math
 import re
+import struct
 
 import numpy as np
 import pyproj
@@ -53,6 +54,10 @@ def system_of(name):
         return None
 
 
+#: Numbers Esri once gave to systems that go by their EPSG number now.
+MERGED = {102100: 3857, 102113: 3785, 102190: 3005}
+
+
 class SpatialReference:
     def __init__(self, item=None):
         if not isinstance(item, (SpatialReference, pyproj.CRS, str, int, type(None))):
@@ -68,6 +73,8 @@ class SpatialReference:
                 item = pyproj.CRS.from_authority(*numbered.groups())
             except pyproj.exceptions.CRSError:
                 pass
+        if isinstance(item, int) and 32768 < item < 200000:  # above EPSG's own numbers: one of Esri's, such as 54032 or 102001
+            item = MERGED.get(item) or "ESRI:%d" % item
         try:
             self.crs = item if isinstance(item, pyproj.CRS) or item is None else pyproj.CRS.from_user_input(item)
         except pyproj.exceptions.CRSError:
@@ -79,6 +86,8 @@ class SpatialReference:
 
     @property
     def factoryCode(self):
+        if self.crs and str(self.crs.srs).startswith("ESRI:"):
+            return int(self.crs.srs[5:])
         return (self.crs.to_epsg() if self.crs else None) or 0
 
     @property
@@ -135,7 +144,8 @@ for _n in ("contains", "crosses", "disjoint", "equals", "overlaps", "touches", "
 
 class Array(list):
     def __init__(self, items=()):
-        super().__init__(items if isinstance(items, (list, tuple)) else [items])
+        # Lists of points inside it are its parts.
+        super().__init__([Array(i) if type(i) is list else i for i in items] if isinstance(items, (list, tuple)) else [items])
 
     def add(self, item):
         self.append(item)
@@ -220,6 +230,8 @@ def along(shape, start, end):
     if start > end:
         return along(shape, end, start).reverse()
     pieces, at = [], 0
+    if shapely.has_m(shape):
+        shape = shapely.transform(shape, lambda c: c, include_z=shape.has_z)  # a piece has no measures
     for part in shapely.get_parts(shape):
         a, b = max(start - at, 0), min(end - at, part.length)
         if a < b:
@@ -238,6 +250,12 @@ def raised(shape, old):
         on = near if shapely.get_dimensions(old) == 0 else shapely.line_interpolate_point(near, shapely.line_locate_point(near, at))
         return np.column_stack([c, shapely.get_z(on)])
     return shapely.transform(shapely.force_3d(shape), lambda c: high(c[:, :2]), include_z=True)
+
+
+def measured(shape, m):
+    """A line with a measure at each corner, `m`, beside its height if it has that."""
+    c = np.column_stack([shapely.get_coordinates(shape, include_z=shape.has_z), m]).astype("<f8")
+    return shapely.from_wkb(struct.pack("<BII", 1, 3002 if shape.has_z else 2002, len(c)) + c.tobytes())
 
 
 def wrap(shape, sr):
@@ -297,6 +315,8 @@ class Geometry:
     extent = property(lambda s: Extent(*s.shape.bounds, s.sr))
     firstPoint = property(lambda s: s._points()[0])
     lastPoint = property(lambda s: s._points()[-1])
+    hasZ = property(lambda s: bool(s.shape.has_z))
+    hasM = property(lambda s: bool(shapely.has_m(s.shape)))
     __geo_interface__ = property(lambda s: s.shape.__geo_interface__)
 
     def __getattr__(self, name):
@@ -318,7 +338,7 @@ class Geometry:
                     out.extend(Point(*c) for c in (hole.coords if hole.is_ccw else hole.coords[::-1]))
                 yield out
             else:
-                yield Array([Point(*c) for c in shapely.get_coordinates(part, include_z=part.has_z).tolist()])
+                yield Array([Point(*c[:3 if part.has_z else 2], **({"M": c[-1]} if part.has_m else {})) for c in shapely.get_coordinates(part, include_z=part.has_z, include_m=part.has_m).tolist()])
 
     def getPart(self, i=None):
         parts = Array(list(self._rings()))
@@ -326,6 +346,9 @@ class Geometry:
 
     def __iter__(self):
         return iter(self.getPart())
+
+    def __getitem__(self, i):
+        return self.getPart(i)
 
     def _same(self, other):
         return raw(other.projectAs(self.sr) if isinstance(other, Geometry) and self.sr and other.sr and other.sr.crs != self.sr.crs else other)
@@ -392,6 +415,19 @@ class Geometry:
         angle, _, distance = GEOD.inv(a.x, a.y, b.x, b.y)
         return angle, distance
 
+    def pointFromAngleAndDistance(self, angle, distance, method="GEODESIC"):
+        """The angle is in degrees from north, the distance in the units of the coordinates, or in metres for longitude and latitude."""
+        p, turn, far = self.shape, float(angle), float(distance)
+        if str(method).upper() == "PLANAR":
+            if self.sr and self.sr.type == "Geographic":
+                raise ExecuteError("A planar measure needs projected data. Project the layer first.")
+            return wrap(SPoint(p.x + far * math.sin(math.radians(turn)), p.y + far * math.cos(math.radians(turn))), self.sr)
+        if str(method).upper() != "GEODESIC":
+            raise Unsupported("pointFromAngleAndDistance with " + str(method))
+        a = _to(p, self.sr, pyproj.CRS(4326))
+        x, y, _ = GEOD.fwd(a.x, a.y, turn, far * (self.sr.metersPerUnit if self.sr else 1))
+        return wrap(_to(SPoint(x, y), SpatialReference(4326), self.sr.crs if self.sr and self.sr.crs else pyproj.CRS(4326)), self.sr)
+
     def projectAs(self, sr, transformation_name=None):
         if transformation_name:
             raise Unsupported("projectAs with the transformation " + str(transformation_name))
@@ -434,6 +470,11 @@ def _to(shape, sr, crs):
     if sr.crs == crs:
         return shape
     way, high = _way(sr.crs, crs), shapely.has_z(shape)
+    if np.any(shapely.has_m(shape)):
+        if not isinstance(shape, shapely.Geometry):
+            return np.array([None if g is None else _to(g, sr, crs) for g in shape], object)
+        parts = [measured(_to(shapely.force_2d(g), sr, crs), shapely.get_coordinates(g, include_m=True)[:, -1]) for g in shapely.get_parts(shape)] if shape.geom_type.endswith("LineString") else ()
+        return parts[0] if shape.geom_type == "LineString" else shapely.multilinestrings(parts) if parts else _to(shapely.force_2d(shape), sr, crs)
     if np.any(high) and not np.all(high):
         return np.array([None if g is None else _to(g, sr, crs) for g in shape], object)
     return shapely.transform(shape, lambda c: np.column_stack(way(*c.T)), include_z=bool(np.any(high)))
@@ -448,10 +489,19 @@ class PointGeometry(Geometry):
     def __init__(self, point=None, sr=None, *more):
         super().__init__(raw(point), sr, *more)
 
+    def getPart(self, i=None):  # the one Point itself
+        return self.firstPoint
+
+    def __iter__(self):
+        return iter([self.firstPoint])
+
 
 class Multipoint(Geometry):
     def __init__(self, points=None, sr=None, *more):
         super().__init__(MultiPoint([(p.X, p.Y) for p in points]) if isinstance(points, list) else points, sr, *more)
+
+    def getPart(self, i=None):  # Points, with no array round each
+        return Array(self._points()) if i is None else self._points()[i]
 
 
 def _paths(value):
@@ -487,7 +537,7 @@ TYPES = {"TEXT": "String", "STRING": "String", "SHORT": "SmallInteger", "SMALLIN
 
 
 class Field:
-    def __init__(self, name, type="String", length=None, alias=None, editable=True, isNullable=True, required=False, precision=0, scale=0, domain=""):
+    def __init__(self, name="", type="String", length=None, alias=None, editable=True, isNullable=True, required=False, precision=0, scale=0, domain=""):
         self.name, self.baseName, self.type, self.aliasName = name, name, TYPES.get(str(type).upper(), type), alias or name
         self.length = length or {"String": 255, "SmallInteger": 2, "Integer": 4, "Double": 8, "Single": 4, "Date": 8}.get(self.type, 0)
         self.editable, self.isNullable, self.required, self.precision, self.scale, self.domain = editable, isNullable, required, precision, scale, domain
@@ -572,6 +622,10 @@ class Dataset:
     @property
     def hasZ(self):
         return self.high if self.high is not None else any(r["SHAPE"] is not None and r["SHAPE"].has_z for r in self.rows.values())
+
+    @property
+    def hasM(self):
+        return any(r["SHAPE"] is not None and r["SHAPE"].has_m for r in self.rows.values())
 
     def level(self, shape, old=None):
         """A shape as this feature class keeps it: without heights, or with one for every corner. A shape that lost them to a tool gets those of the old one, else 0."""

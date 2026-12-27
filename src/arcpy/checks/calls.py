@@ -386,11 +386,13 @@ def the_extent_leaves_features_out_whole():
     env.extent = "MINOF"
     X.Erase(G + "W1", G + "W2", G + "WE")
     same(rows(G + "WE", "N"), [])
+    env.extent = "5.0, 5.0, 20.0, 20.0"
+    M.CopyFeatures(G + "W1", G + "WD")
     env.extent = "5 5 20 20"
     M.CopyFeatures(G + "W1", G + "WC")
     X.Buffer(G + "W1", G + "WB", "1 Meters")
     M.FeatureToPoint(G + "W1", G + "WP")
-    same([rows(G + n, "N") for n in ("WC", "WB", "WP")], [[(1,)]] * 3)
+    same([rows(G + n, "N") for n in ("WC", "WB", "WP", "WD")], [[(1,)]] * 4)
     same(rows(G + "WC", "SHAPE@AREA"), [(100.0,)])
     env.extent = arcpy.Extent(90, 0, 120, 10)
     M.CopyFeatures(G + "W1", G + "WC")

@@ -569,6 +569,7 @@ if importlib.util.find_spec("scipy") and importlib.util.find_spec("rasterio"):
     import grids
     import overlays
     import rasters
+    import routes
     import sampling
     import several
     import surfaces
@@ -580,7 +581,7 @@ if importlib.util.find_spec("scipy") and importlib.util.find_spec("rasterio"):
     import travel
     import water
     import zones
-    CHECKS += clouds.CHECKS + grids.CHECKS + rasters.CHECKS + overlays.CHECKS + functions.CHECKS + zones.CHECKS + sampling.CHECKS + several.CHECKS + surfaces.CHECKS + travel.CHECKS + density.CHECKS + kriging.CHECKS + patterns.CHECKS + construct.CHECKS + water.CHECKS + images.CHECKS
+    CHECKS += clouds.CHECKS + grids.CHECKS + rasters.CHECKS + routes.CHECKS + overlays.CHECKS + functions.CHECKS + zones.CHECKS + sampling.CHECKS + several.CHECKS + surfaces.CHECKS + travel.CHECKS + density.CHECKS + kriging.CHECKS + patterns.CHECKS + construct.CHECKS + water.CHECKS + images.CHECKS
 else:
     print("ok   without the checks of rasters, which need scipy and rasterio")
 for f in CHECKS:

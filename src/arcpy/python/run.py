@@ -27,9 +27,10 @@ from arcpy.core import TOOLS, find, key, known, layer_of, pieces, table_of
 from arcpy.data import Dataset, Field, Layer, SpatialReference, _to
 from arcpy.modeltools import ALWAYS, ITERATORS, Named, Untold, is_true, several
 from arcpy.state import Unsupported, env, state
+from arcpy.oldnumpy import accept as old_names
 from arcpy.winpaths import accept
 from fixed import geodatabases
-from validation import checked, filled, validator
+from validation import checked, filled, look, validator
 
 GDB = "project.gdb"  # a run can give it another name
 GROUP = "Layers"  # the feature dataset for a tool that asks for one
@@ -42,6 +43,7 @@ LIMIT = 20_000_000  # bytes of files one run gives back
 # from pandas 3 on, an empty cell is no longer None after `df.where(df.notnull(), None)`.
 os.environ.setdefault("PANDAS_FUTURE_INFER_STRING", "0")
 accept()
+old_names()
 SYSTEM = {"OBJECTID", "SHAPE", "SHAPE_LENGTH", "SHAPE_AREA", "FID"}
 
 
@@ -404,6 +406,11 @@ def dump(d, edited=False, shapes=True):
     rows, placed, high = [], np.empty(len(d.rows), object), bool(d.shape) and d.hasZ
     placed[:] = [row["SHAPE"] if shapes else None for row in d.rows.values()]
     # One feature class has heights for all of its features or for none.
+    measured = bool(np.any(shapely.has_m(placed)))
+    if measured:
+        state.say(0, "The measures (M) of %s end with this run, as layers here do not keep them. A tool that needs them has to make its routes itself." % d.name)
+    if high and measured:
+        placed = shapely.transform(placed, lambda c: c, include_z=True)  # without the measures of routes
     placed = shapely.force_3d(placed) if high else shapely.force_2d(placed)
     if not own and any(g is not None for g in placed):
         if not d.sr or not d.sr.crs:
@@ -501,24 +508,32 @@ def script(job, folder):
     module.__dict__.update(older)
     if job.get("tool"):
         exec(code, module.__dict__)
-        t = getattr(module, job["tool"])()
+        # A toolbox can list a class of another file, under a name that its own file does not have.
+        t = (getattr(module, job["tool"], None) or next(c for c in module.Toolbox().tools if c.__name__ == job["tool"]))()
         params = t.getParameterInfo() or []
         for p, given in zip(params, job["params"]):
             if given["value"] not in (None, "", []):
                 kind = p.datatype[0] if isinstance(p.datatype, (list, tuple)) else p.datatype
                 p.value = [value_of(v, kind, p.direction) for v in given["value"]] if isinstance(given["value"], list) else value_of(given["value"], kind, p.direction, p.columns)
-                p.altered = True
+                p.altered = "altered" not in job or p.name in job["altered"]
+            elif given["value"] is not None:
+                p.value = None  # a box that was emptied
         state.params = params
+        if job.get("check") is not None:
+            return look(t, params, job, params)
         checked(t, params, params, value_of=value_of)
         t.execute(params, arcpy.Messages())
         return
     for given, v in zip(job["params"], values):
         p = arcpy.Parameter(name=given["name"], displayName=given.get("label"), datatype=given["type"], direction=given["direction"], multiValue=bool(given.get("multiple")), parameterType="Required" if given.get("required") else "Optional")
         p.value = v
-        p.altered = v is not None
+        p.altered = v is not None and ("altered" not in job or p.name in job["altered"])
+        p.filter.list = list(given.get("choices") or [])
         state.params.append(p)
+    if job.get("check") is not None:
+        return look(validator(os.path.join(folder, job["validation"])), state.params, job)
     if job.get("validation"):
-        checked(validator(os.path.join(folder, job["validation"])), state.params, value_of=value_of)
+        checked(validator(os.path.join(folder, job["validation"])), state.params, value_of=value_of, laid=job.get("laid", ()))
     filled(state.params)
     sys.argv = [path] + [p.valueAsText or "#" for p in state.params]
     sys.modules["__main__"], before = module, sys.modules.get("__main__")
@@ -909,7 +924,7 @@ def start(job, listen=None, shapes=None, clouds=None):
     modules, paths, argv, stdout = set(sys.modules), list(sys.path), sys.argv, sys.stdout
     before = {(path := os.path.join(at, f)): (os.stat(path).st_mtime_ns, os.stat(path).st_size) for at, _, names in os.walk(folder) for f in names}
     elsewhere = Elsewhere(folder)
-    ok, shown, inputs, outputs, files, values, variables, before_run = True, [], [], [], [], [], {}, None
+    ok, shown, inputs, outputs, files, values, variables, before_run, form = True, [], [], [], [], [], {}, None, None
     try:
         if wrong:
             raise wrong
@@ -951,6 +966,8 @@ def start(job, listen=None, shapes=None, clouds=None):
         elif job.get("model"):
             shown, variables = model(job)
             shown = [find(v)[0] for v in shown]
+        elif job.get("check") is not None:
+            form = script(job, folder)
         else:
             script(job, folder)
             shown = [find(p.value)[0] for p in state.params if p.direction == "Output" and p.value is not None and not isinstance(p.value, (bool, int, float)) and known(p.value if not isinstance(p.value, arcpy.Result) else p.value[0])]
@@ -984,6 +1001,8 @@ def start(job, listen=None, shapes=None, clouds=None):
             if (getattr(sys.modules[n], "__file__", None) or "").startswith(folder):
                 del sys.modules[n]
         linecache.clearcache()
+    if job.get("check") is not None:
+        return json.dumps({"ok": ok and form is not None, "messages": state.messages, "calls": [], "missing": [], "outputs": [], "files": [], "form": form}, default=str)
     said = "\n".join(t for _, t in state.messages)
     for what in state.skipped:
         if what not in said:
@@ -1006,7 +1025,7 @@ def start(job, listen=None, shapes=None, clouds=None):
     # What a model writes in a folder has no such mark, and in ArcGIS it is there after the run.
     own = [d for d in state.data.values() if any(d is c for c in state.created) and not d.path.lower().startswith("scratch/" if session else ("memory/", "scratch/")) and not (job.get("model") and ok and ".gdb/" in d.path.lower())]
     for d in [*own, *shown]:
-        if not any(d is o for o in outputs) and not any(d is i[1] for i in inputs):
+        if not any(d is o for o in outputs) and not any(d is i[1] for i in inputs) and not getattr(d, "written", None):
             outputs.append(d)
     given = []
     for d, edited in [*((d, False) for d in outputs), *((d, True) for d in changed)]:

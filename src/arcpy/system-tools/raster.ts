@@ -264,8 +264,8 @@ const cells: SystemTool[] = [
         choices: choices(
           'EQUAL_INTERVAL: Equal interval',
           'EQUAL_AREA: Equal area',
+          'NATURAL_BREAKS: Natural breaks',
           ...[
-            'NATURAL_BREAKS: Natural breaks',
             'STANDARD_DEVIATION: Standard deviation (mean-centered)',
             'STANDARD_DEVIATION_MEAN_BREAK: Standard deviation (mean as a break)',
             'DEFINED_INTERVAL: Defined interval',

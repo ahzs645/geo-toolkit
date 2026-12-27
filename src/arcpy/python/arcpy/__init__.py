@@ -56,6 +56,8 @@ class _Toolbox(_types.ModuleType):
         if name.startswith("__"):
             raise AttributeError(name)
         box = self.__name__.partition(".")[2]
+        if (box, name) == ("management", "RemoveLocks"):  # published scripts try it, and go on where ArcGIS Pro says that it has no such tool
+            raise AttributeError("module 'arcpy.management' has no attribute 'RemoveLocks'")
         return _c.TOOLS.get("%s.%s" % (box, name.lower())) or _missing("%s.%s" % (box, name))
 
 
@@ -307,7 +309,7 @@ class _Description(_Described):
             self.layer = layer
             self.fieldInfo = FieldInfo.of(self.fields)
         if d.shape:
-            self.featureType, self.shapeType, self.shapeFieldName, self.hasZ, self.hasM, self.hasSpatialIndex = "Simple", d.shape, "Shape", d.hasZ, False, True
+            self.featureType, self.shapeType, self.shapeFieldName, self.hasZ, self.hasM, self.hasSpatialIndex = "Simple", d.shape, "Shape", d.hasZ, d.hasM, True
             self.lengthFieldName, self.areaFieldName = "Shape_Length" if d.shape in ("Polyline", "Polygon") else "", "Shape_Area" if d.shape == "Polygon" else ""
             self.spatialReference = d.sr or SpatialReference()
             shapes = [d.rows[i]["SHAPE"] for i in d.rows if d.rows[i]["SHAPE"] is not None]
@@ -517,8 +519,10 @@ class Parameter:
         if v is None or v == "": return None
         if isinstance(v, bool): return "true" if v else "false"
         if isinstance(v, ValueTable): return v.exportToString()
+        if isinstance(v, (list, tuple)) and any(isinstance(x, (list, tuple)) for x in v): return ";".join(ValueTable.getRow(v, i) for i in range(len(v)))
         if isinstance(v, (list, tuple)): return ";".join("'%s'" % x if " " in str(x) or ";" in str(x) else str(x) for x in v)
-        return str(v)
+        # A Double of 100 reads "100", as ArcGIS writes it, which scripts give to int().
+        return str(int(v)) if isinstance(v, float) and v.is_integer() and abs(v) < 1e15 else str(v)
 
     values = property(lambda s: list(s.value) if isinstance(s.value, list) else s.value if s.value is None else [s.value], lambda s, v: setattr(s, "value", v))
     def hasError(self): return self._severity == 2

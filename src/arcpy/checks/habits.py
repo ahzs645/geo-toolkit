@@ -87,7 +87,7 @@ def lines_of_one_layer_meet_in_points():
     roads = layer("Roads", (line((0, 0), (100, 0)), {"R": 1}), (line((20, -10), (20, 10), (60, 10), (60, 0)), {"R": 2}), (line((500, 0), (600, 0)), {"R": 3}))
     code = """arcpy.analysis.Intersect(["Roads"], "I", "ALL", 0, "POINT")
 print([(r, f, sorted((p.X - 1000000, p.Y - 500000) for p in g)) for r, f, g in arcpy.da.SearchCursor("I", ["R", "FID_Roads", "SHAPE@"])])"""
-    got = says(code.replace("for p in g)", "for part in g for p in part)"), roads)
+    got = says(code, roads)
     # Road 2 crosses road 1 at 20 and ends on it at 60; road 3 meets neither.
     assert got == ["[(1, 1, [(20.0, 0.0), (60.0, 0.0)]), (2, 2, [(20.0, 0.0), (60.0, 0.0)])]"], got
     r = start(code, layer("Roads", (line((0, 0), (100, 0)), {"R": 1}), (line((50, 0), (150, 0)), {"R": 2})))
@@ -320,3 +320,16 @@ print(field_values("Found", "Value", False, False, ""))
         """[('a', 1), ('b', 2), ("it's", 1)] 4""", """['a', 'b', "it's"] [('KIND', 1)] ['Wells']""", "[0, 0.25, 0.5, 0.75, 1] ['a', 'b', 'c'] False True 4", "True False False False True",
         "True False True 2 2 0", "3 1 True False", "True True True True", "('my_roads', 'shp', 'work')", "['x', '2']",
     ], said
+
+
+@check
+def a_script_can_go_into_its_geodatabase():
+    code = 'import os\nos.chdir(os.path.dirname("project.gdb/Blocks"))\narcpy.management.CopyFeatures("Blocks", "b")\nprint(arcpy.Exists("b"))'
+    r = start(code, BLOCKS)
+    assert r["ok"] and r["messages"][-1][1].startswith("True"), r["messages"]
+
+
+@check
+def beside_the_geodatabase_is_the_folder_of_the_project():
+    r = start('import os\nat = os.path.dirname(arcpy.Describe("Blocks").path)\narcpy.conversion.TableToTable("Blocks", at, "blocks.csv")\nprint(open("blocks.csv").read().split()[1])', BLOCKS)
+    assert r["ok"] and "one" in r["messages"][-1][1] and [f["name"] for f in r["files"]] == ["blocks.csv"], r

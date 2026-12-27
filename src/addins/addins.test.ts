@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { addInCode, readableId, readDaml } from './index.js'
+import { addInCode, fillAddInText, readableId, readDaml } from './index.js'
 import { readClasses } from './csharp.js'
 
 const usings = 'using ArcGIS.Desktop.Framework;\nusing System;\n'
@@ -135,6 +135,48 @@ describe('commands', () => {
       unread: [],
       sketch: 'Point',
     })
+  })
+  it('takes the press on the map for a map tool without a sketch', () => {
+    const code = addInCode([
+      inside(`class Look : MapTool {
+        protected override void OnToolMouseDown(MapViewMouseButtonEventArgs e) { if (e.ChangedButton == MouseButton.Left) e.Handled = true; }
+        protected override Task HandleMouseDownAsync(MapViewMouseButtonEventArgs e) {
+          return QueuedTask.Run(() => {
+            var p = (MapPoint)GeometryEngine.Instance.Project(MapView.Active.ClientToMap(e.ClientPoint), SpatialReferences.WGS84);
+            Process.Start(string.Format("https://maps.example.org/" + "{0},{1}", p.Y, p.X));
+          });
+        }
+      }`),
+    ])
+    expect(code.tool({ className: 'Look' })).toEqual({
+      steps: [{ do: 'web', url: 'https://maps.example.org/{lat},{lng}' }],
+      unread: [],
+      sketch: 'Point',
+    })
+  })
+  it('works out a web page from the middle and the scale of the view', () => {
+    const { steps, unread } = reads(`
+      var view = MapView.Active;
+      MapPoint at = (MapPoint)GeometryEngine.Instance.Project(view.Extent.Center, SpatialReferences.WGS84);
+      double scale = view.Camera.Scale;
+      double zoom = Math.Round(4 * (Math.Log(591657550.5 / (scale / 2)) / Math.Log(2)), MidpointRounding.ToEven) / 4;
+      Process.Start($"https://maps.example.org/@{at.Y},{at.X},{zoom}z");`)!
+    expect(unread).toEqual([])
+    const [{ url }] = steps as { url: string }[]
+    const zoom = Math.round((4 * Math.log(591657550.5 / (24_000 / 2))) / Math.log(2)) / 4
+    expect(fillAddInText(url, { viewLat: '49.25', viewLng: '-123.1', scale: '24000' })).toBe(
+      `https://maps.example.org/@49.25,-123.1,${zoom}z`,
+    )
+    expect(zoom).toBe(15.5)
+    expect(fillAddInText(url, {})).toBe(url)
+    expect(fillAddInText('{value} {=(round 2.5)} {=(round 3.5)} {=(round (/ n 3) 2)}', { n: '7' })).toBe('{value} 2 4 2.33') // prettier-ignore
+  })
+  it('knows a file of the add-in beside its program', () => {
+    const { steps } = reads(`
+      string folder = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location);
+      string tool = Path.Combine(folder, "Creeks.pyt\\\\Trace");
+      Geoprocessing.OpenToolDialog(tool, null);`)!
+    expect(steps).toEqual([{ do: 'tool', tool: 'Creeks.pyt\\Trace', values: [], run: false }])
   })
   it('gives the items of a combo box and what choosing one does', () => {
     const code = addInCode([

@@ -10,7 +10,7 @@ export const standard = new Set(
 )
 /** Packages fetched when a script imports them: Pyodide's, and those of packages.ts. */
 export const packages = new Set(
-  'numpy pandas scipy shapely pyproj dateutil pytz six xlrd matplotlib PIL requests certifi openpyxl et_xmlfile xlsxwriter networkx sklearn skimage statsmodels sympy lxml bs4 yaml jinja2 tqdm'.split(
+  'numpy pandas scipy shapely pyproj dateutil pytz six xlrd matplotlib pylab mpl_toolkits PIL requests certifi openpyxl et_xmlfile xlsxwriter networkx sklearn skimage statsmodels sympy lxml bs4 yaml jinja2 tqdm'.split(
     ' ',
   ),
 )

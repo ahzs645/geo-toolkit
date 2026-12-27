@@ -2,7 +2,7 @@
 import JSZip from 'jszip'
 import { expect, it } from 'vitest'
 import { compound, hex, modelSteps, parameter, step, text, u32 } from './ole.test.helper.js'
-import { isToolbox, modelFromCode, modelLines, modelTool, readToolbox, sourceCollector } from './index.js'
+import { checksForm, isToolbox, modelFromCode, modelLines, modelTool, readToolbox, sourceCollector } from './index.js'
 
 const script =
   'import arcpy\nimport spacing\narcpy.analysis.Buffer(arcpy.GetParameterAsText(0), "rows", spacing.of(4))\n'
@@ -149,6 +149,59 @@ class Prune(object):
   })
 })
 
+it('reads the tools a Python toolbox imports from files beside it, and says when those did not come along', async () => {
+  const bytes = (text: string) => async () => new TextEncoder().encode(text)
+  const box = `import os, sys
+sys.path.append(os.path.join(os.path.dirname(__file__), "lib"))
+from tools.pruning import *
+from picking import PickRows as Pick
+import tools.kinds as kinds
+class Toolbox:
+    def __init__(self):
+        self.label = "Orchard Python"
+        self.tools = [Prune, Pick, kinds.Sort]
+`
+  const files = new Map([
+    ['kit/Orchard.pyt', bytes(box)],
+    [
+      'kit/tools/pruning.py',
+      bytes(`import arcpy
+from .form import layer, Tool as _Base
+class Prune(_Base):
+    label = "Prune Rows"
+    def execute(self, parameters, messages):
+        arcpy.management.CopyFeatures(parameters[0].valueAsText, "rows")
+`),
+    ],
+    ['kit/tools/__init__.py', bytes('')],
+    [
+      'kit/tools/form.py',
+      bytes(`import arcpy
+KINDS = ["apple", "pear"]
+def layer(name):
+    return arcpy.Parameter(name=name, displayName=f"{name} layer", datatype="GPFeatureLayer")
+class Tool:
+    def getParameterInfo(self):
+        return [layer(n) for n in ("Rows", "Paths")]
+`),
+    ],
+    ['kit/tools/kinds.py', bytes('from . import form\nclass Sort(form.Tool):\n    label = "Sort " + form.KINDS[0]\n')],
+    ['kit/lib/picking.py', bytes('class PickRows:\n    def getParameterInfo(self): return\n')],
+  ])
+  const read = await readToolbox(await files.get('kit/Orchard.pyt')!(), 'kit/Orchard.pyt', files)
+  expect(read.problems).toEqual([])
+  expect(read.sections[0].tools.map((t) => [t.name, t.title, t.params?.map((p) => p.label)])).toEqual([
+    ['Prune', 'Prune Rows', ['Rows layer', 'Paths layer']],
+    ['PickRows', 'PickRows', []],
+    ['Sort', 'Sort apple', ['Rows layer', 'Paths layer']],
+  ])
+  const alone = await readToolbox(await files.get('kit/Orchard.pyt')!(), 'Orchard.pyt')
+  expect(alone.sections).toEqual([])
+  expect(alone.problems).toEqual([
+    '3 tools are in Python files that did not come with the toolbox. Import the folder or ZIP that holds it and them',
+  ])
+})
+
 it('reads the forms and model steps of an ArcGIS Desktop .tbx, and names what it could not', async () => {
   const bytes = compound({
     Contents: Buffer.from('<metadata><toolbox name="Old Orchard" alias=""/></metadata>'),
@@ -247,4 +300,15 @@ it('reads the tables and functions of a raster model, and a tool that it runs tw
   // 3D Analyst's Reclassify has the form of Spatial Analyst's.
   expect(modelTool('ddd.Reclassify')?.title).toBe('Reclassify')
   expect(into('Reclassify (2)')).toEqual([['Owner', 'data'], ['Cover cost', 'precondition']])
+}) // prettier-ignore
+
+it('says whether a tool has code that looks at its form', () => {
+  const tool = (body: string) => ({ 'b/a.pyt': 'class Toolbox:\n    pass\n', 'b/one.py': 'class One(object):\n' + body + '\nclass Two:\n    def updateParameters(self, p):\n        p[0].enabled = False\n' })
+  const checks = (body: string) => checksForm({ params: [], main: 'b/a.pyt', tool: 'One' }, tool(body))
+  const idle = '    def updateParameters(self, parameters):\n        """Changes\n        the values."""\n        # nothing\n        return\n    def execute(self, p, m):\n        print(1)\n'
+  expect(checks(idle)).toBe(false)
+  expect(checks(idle.replace('return', 'if parameters[0].value:\n\n            parameters[1].enabled = True\n        return'))).toBe(true)
+  expect(checks(idle + '    def updateMessages(self, parameters):\r\n        parameters[0].clearMessage()\r\n        return\r\n')).toBe(true)
+  expect(checksForm({ params: [], main: 'c.py', validation: 'v.py' }, {})).toBe(true)
+  expect(checksForm({ params: [], main: 'c.py' }, tool(''))).toBe(false)
 }) // prettier-ignore

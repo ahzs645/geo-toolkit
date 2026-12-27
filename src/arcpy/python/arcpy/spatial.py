@@ -12,6 +12,7 @@ import numpy as np
 import shapely
 
 from . import core as T, grids
+from .columns import natural
 from .core import offer, tool
 from .data import Extent, Field, SpatialReference, _to, length_of
 from .raster import *  # noqa: F403  (the grid of a tool, sampling and map algebra)
@@ -205,7 +206,7 @@ def Reclassify(in_raster, reclass_field, remap, missing_values="DATA"):
             u, back = np.unique(np.nan_to_num(v), return_inverse=True)
             v = np.where(np.isnan(v), np.nan, np.array([look.get(int(x), np.nan) for x in u], float)[back].reshape(v.shape))
     if isinstance(remap, RemapRange):
-        rows = remap.table
+        rows = [row[0].replace(",", " ").split() if len(row) == 1 and isinstance(row[0], str) else row for row in remap.table]  # RemapRange([["0, 10, 1"]])
     else:
         raise ExecuteError("Reclassify needs a remap table.")
     value = lambda x: np.nan if isinstance(x, str) and x.strip("'\"").upper() == "NODATA" else float(x)
@@ -269,6 +270,8 @@ def Slice(in_raster, number_zones=None, slice_type="EQUAL_INTERVAL", base_output
         empty = n - len(np.unique(z))
         if empty:
             note("Slice: %d of the %d zones are empty because many cells share the same height. ArcGIS may place such ties in a neighbouring zone." % (empty, n))
+    elif how == "NATURAL_BREAKS":
+        zone = np.where(ok, np.searchsorted(natural(v[ok], n), v) + 1.0, np.nan)
     else:
         cannot("Slice with the %s method" % how)
     return made(zone - 1 + base, f, True)

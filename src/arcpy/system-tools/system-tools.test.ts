@@ -436,6 +436,7 @@ const wanted: Record<string, ToolValues> = {
   'management.TransposeFields': { in_value_field_name: 'VALUE' },
   'management.CreateFishnet': { template: 'Zones', cell_width: '10', cell_height: '10' },
   'management.ConvertTimeField': { input_time_format: 'yyyy', output_time_format: 'yyyy' },
+  'management.GeneratePointsAlongLines': { Distance: '20 Meters', Percentage: '40', Distance_Field: 'VOL' },
   'management.ReclassifyField': { field: 'VOL', interval: '2', reclass_table: [['100', '1']] },
 }
 function filled(tool: SystemTool, first: string): ToolValues {

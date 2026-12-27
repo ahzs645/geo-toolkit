@@ -30,3 +30,9 @@ def RemoveIndex(in_table, index_name):
 def AddSpatialIndex(in_features, spatial_grid_1=None, spatial_grid_2=None, spatial_grid_3=None):
     find(in_features)
     return Result(in_features)
+
+
+@tool("management.RecalculateFeatureClassExtent")
+def RecalculateFeatureClassExtent(in_features, store_extent=None):
+    find(in_features)  # the extent is always that of the shapes here
+    return Result(in_features)
