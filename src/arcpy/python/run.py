@@ -498,7 +498,8 @@ def script(job, folder):
     module.__dict__.update(older)
     if job.get("tool"):
         exec(code, module.__dict__)
-        t = getattr(module, job["tool"])()
+        # A toolbox can list a class of another file, under a name that its own file does not have.
+        t = (getattr(module, job["tool"], None) or next(c for c in module.Toolbox().tools if c.__name__ == job["tool"]))()
         params = t.getParameterInfo() or []
         for p, given in zip(params, job["params"]):
             if given["value"] not in (None, "", []):

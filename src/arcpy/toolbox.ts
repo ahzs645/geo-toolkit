@@ -1,7 +1,7 @@
 import JSZip from 'jszip'
 import type { CodeParam, ToolCode } from './code.js'
 import type { Parameter } from './code.js'
-import { linkText } from './sources.js'
+import { linkText, sourceCollector, type ToolFiles } from './sources.js'
 import { readModel, type ReadModel } from './tool-model.js'
 
 /** What a toolbox says about how a tool runs. `script` is where it is: in the toolbox itself, or a path from it. */
@@ -295,9 +295,12 @@ export function metadataHelp(source: string) {
 }
 
 /** `.pyt`: Python source, read without running it. */
-async function readPyt(source: string, path: string): Promise<Toolbox> {
+async function readPyt(source: string, path: string, files?: ToolFiles): Promise<Toolbox> {
   const { readPythonToolbox } = await import('./python-toolbox.js')
-  const box = readPythonToolbox(source, path)
+  // Its tools can be classes of other files, which it imports.
+  const python = files?.has(path) && /^[ \t]*(from|import)\b/m.test(source) ? sourceCollector(files) : undefined
+  await python?.resolve(path, { params: [], script: { link: '' } })
+  const box = readPythonToolbox(source, path, python?.sources)
   const title = titleOf(box.label, path)
   const problems: string[] = []
   const sections: Toolbox['sections'] = []
@@ -355,6 +358,12 @@ async function readPyt(source: string, path: string): Promise<Toolbox> {
         : {}),
     })
   }
+  // Classes that are not in any file here leave nothing to show, and that needs a reason.
+  if (box.unread)
+    problems.push(
+      (box.unread === 1 ? '1 tool is' : box.unread + ' tools are') +
+        ' in Python files that did not come with the toolbox. Import the folder or ZIP that holds it and them',
+    )
   return { title, sections, problems }
 }
 /** Names once each, in order: "Buffer, Clip (3 times)". */
@@ -446,7 +455,8 @@ async function readTbx(bytes: Uint8Array, path: string): Promise<Toolbox> {
   }
   return { title, sections, problems }
 }
-export function readToolbox(bytes: Uint8Array, path: string) {
-  if (/\.pyt$/i.test(path)) return readPyt(new TextDecoder().decode(bytes), path)
+/** `files` is what came with the toolbox, by path: a Python toolbox can have its tools in files beside it. */
+export function readToolbox(bytes: Uint8Array, path: string, files?: ToolFiles) {
+  if (/\.pyt$/i.test(path)) return readPyt(new TextDecoder().decode(bytes), path, files)
   return /\.tbx$/i.test(path) ? readTbx(bytes, path) : readAtbx(bytes, path)
 }

@@ -5,8 +5,8 @@ type SyntaxNode = ReturnType<typeof parser.parse>['topNode']
 /**
  * Reads the tools and parameter forms a Python toolbox (.pyt) declares. The source is parsed and
  * followed by a small evaluator that knows assignments, lists, helper functions and arcpy.Parameter.
- * No Python runs, and nothing outside the file is read: a value from an import, the network or the
- * machine is `UNKNOWN`, and so is anything computed from one.
+ * No Python runs. Modules that came with the toolbox are followed the same way; a value from any other import, the
+ * network or the machine is `UNKNOWN`, and so is anything computed from one.
  */
 export type PythonParameter = {
   name: string
@@ -35,7 +35,12 @@ export type PythonTool = {
   /** Entries in the form that could not be read. */
   missing: number
 }
-export type PythonToolbox = { label: string; tools: PythonTool[] }
+export type PythonToolbox = {
+  label: string
+  tools: PythonTool[]
+  /** Tools it lists whose classes are in none of the files here. */
+  unread: number
+}
 
 const UNKNOWN = Symbol('unknown')
 const STEPS = 400_000
@@ -56,6 +61,8 @@ class Func {
     readonly scope: Scope,
     readonly kind: 'function' | 'lambda',
     readonly decorator = '',
+    /** The reader of the file it stands in. */
+    readonly home?: Reader,
   ) {}
 }
 class Klass {
@@ -84,6 +91,13 @@ class Bound {
   constructor(
     readonly self: unknown,
     readonly method: Func | string,
+  ) {}
+}
+/** An imported file. */
+class Module {
+  constructor(
+    readonly path: string,
+    readonly globals: Scope,
   ) {}
 }
 class Return {
@@ -153,18 +167,100 @@ const builtins = new Set(
   ),
 )
 
-class Reader {
+/** The files a toolbox came with, by path, and those read so far. */
+class Library {
+  readonly read = new Map<string, Module>()
   steps = 0
-  private depth = 0
+  depth = 0
+  exhausted = 0
+  constructor(readonly files: Readonly<Record<string, string>>) {}
+  /** The file or folder `a.b` names, beside the one that asks for it or below the folder an import starts from. */
+  find(name: string, from: string): string | undefined {
+    const paths = Object.keys(this.files)
+    const parts = from.split('/').slice(0, -1)
+    const dots = /^\.*/.exec(name)![0].length
+    const rest = name.slice(dots).split('.').filter(Boolean)
+    if (dots) parts.splice(parts.length - (dots - 1))
+    const at = [...parts, ...rest].join('/')
+    const is = (p: string) => p === at + '.py' || p === at + '/__init__.py' || p.startsWith(at + '/')
+    if (paths.some(is)) return this.files[at + '.py'] === undefined ? at : at + '.py'
+    if (dots || !rest.length) return
+    // A folder the toolbox adds to sys.path itself.
+    const ends = paths.filter((p) => p.endsWith('/' + rest.join('/') + '.py'))
+    return ends.length === 1 ? ends[0] : undefined
+  }
+  load(path: string): Module {
+    const known = this.read.get(path)
+    if (known) return known
+    const file = path.endsWith('.py') ? path : path + '/__init__.py'
+    const reader = new Reader(lines(this.files[file] ?? ''), file, this)
+    const made = new Module(path, reader.globals)
+    this.read.set(path, made)
+    reader.file()
+    return made
+  }
+}
+const lines = (source: string) => source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+
+class Reader {
   readonly globals = new Scope()
-  constructor(private readonly source: string) {
+  constructor(
+    private readonly source: string,
+    private readonly path: string,
+    readonly library: Library,
+  ) {
     this.globals.names.set('__name__', '__toolbox__')
+  }
+  /** Reads the whole file. A line that fails, or that this reader does not follow, leaves its names unknown. */
+  file() {
+    for (const item of nodes(parser.parse(this.source).topNode)) {
+      // One endless loop should not cost the rest of the file.
+      if (this.library.exhausted < 5) this.library.steps = 0
+      this.attempt(() => this.block([item], this.globals))
+    }
+  }
+  attempt<T>(read: () => T): T | undefined {
+    try {
+      return read()
+    } catch (error) {
+      if (error instanceof Exhausted) this.library.exhausted++
+      return undefined
+    }
+  }
+  /** Gives the names of an import statement what they stand for, where the file is here. */
+  private imported(node: SyntaxNode, scope: Scope) {
+    const text = this.text(node)
+      .replace(/#.*$/gm, '')
+      .replace(/[()\\]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+    const from = /^from ([\w. ]+?) import (.+)$/.exec(text)
+    const module = (name: string) => {
+      const path = this.library.find(name.replace(/ /g, ''), this.path)
+      return path === undefined ? undefined : this.library.load(path)
+    }
+    const source = from ? module(from[1]) : undefined
+    for (const part of (from ? from[2] : text.replace(/^import /, '')).split(',')) {
+      const [name, as] = part.trim().split(' as ')
+      if (!from) {
+        const whole = module(name)
+        scope.names.set(as ?? name.split('.')[0], (as ? whole : whole && module(name.split('.')[0])) ?? UNKNOWN)
+      } else if (name !== '*') scope.names.set(as ?? name, this.within(source, name))
+      else for (const [key, value] of source?.globals.names ?? []) if (!key.startsWith('_')) scope.names.set(key, value)
+    }
+  }
+  /** A name of an imported file: its own, or a file below its folder. */
+  private within(module: Module | undefined, name: string): unknown {
+    if (!module) return UNKNOWN
+    if (module.globals.names.has(name)) return module.globals.names.get(name)
+    const path = module.path.endsWith('.py') ? undefined : this.library.find('.' + name, module.path + '/__init__.py')
+    return path === undefined ? UNKNOWN : this.library.load(path)
   }
   private text(node: SyntaxNode) {
     return this.source.slice(node.from, node.to)
   }
   private step() {
-    if (++this.steps > STEPS) throw new Exhausted()
+    if (++this.library.steps > STEPS) throw new Exhausted()
   }
 
   block(items: SyntaxNode[], scope: Scope): Signal {
@@ -282,16 +378,9 @@ class Reader {
         }
         return
       }
-      case 'ImportStatement': {
-        const names = items
-          .slice(items.findIndex((c) => c.name === 'import') + 1)
-          .filter((c) => !['(', ')'].includes(c.name))
-        for (const part of split(names)) {
-          const name = part.some((c) => c.name === 'as') ? part.slice(-1)[0] : part[0]
-          if (name.name === 'VariableName') scope.names.set(this.text(name), UNKNOWN)
-        }
+      case 'ImportStatement':
+        this.imported(node, scope)
         return
-      }
       case 'DecoratedStatement': {
         const decorator = this.text(items[0]).trim().slice(1)
         this.define(items.slice(-1)[0], scope, decorator)
@@ -309,7 +398,7 @@ class Reader {
     if (node.name === 'FunctionDefinition') {
       scope.names.set(
         name,
-        new Func(items.find((c) => c.name === 'ParamList') ?? null, body, scope, 'function', decorator),
+        new Func(items.find((c) => c.name === 'ParamList') ?? null, body, scope, 'function', decorator, this),
       )
       return
     }
@@ -466,7 +555,14 @@ class Reader {
         return known ? map : UNKNOWN
       }
       case 'LambdaExpression':
-        return new Func(items.find((c) => c.name === 'ParamList') ?? null, items.slice(-1)[0], scope, 'lambda')
+        return new Func(
+          items.find((c) => c.name === 'ParamList') ?? null,
+          items.slice(-1)[0],
+          scope,
+          'lambda',
+          '',
+          this,
+        )
       case 'ConditionalExpression': {
         const test = truth(this.value(items[2], scope))
         return test === UNKNOWN ? UNKNOWN : this.value(items[test ? 0 : 4], scope)
@@ -613,6 +709,7 @@ class Reader {
       : UNKNOWN
   }
   private member(owner: unknown, name: string): unknown {
+    if (owner instanceof Module) return this.within(owner, name)
     if (owner instanceof Instance) {
       if (owner.attributes.has(name)) return owner.attributes.get(name)
       if (owner.type === 'Parameter' && name === 'filter') {
@@ -676,16 +773,18 @@ class Reader {
       for (const value of positional) if (Array.isArray(value)) value.push(UNKNOWN)
       return UNKNOWN
     }
-    if (this.depth >= DEPTH) throw new Exhausted()
+    // Its text is in the file it stands in.
+    if (callee.home && callee.home !== this) return callee.home.call(callee, positional, named)
+    if (this.library.depth >= DEPTH) throw new Exhausted()
     const scope = new Scope(callee.scope)
     this.bind(callee, scope, [...positional], new Map(named))
-    this.depth++
+    this.library.depth++
     try {
       if (callee.kind === 'lambda') return this.value(callee.body, scope)
       const signal = this.body(callee.body, scope)
       return signal instanceof Return ? signal.value : null
     } finally {
-      this.depth--
+      this.library.depth--
     }
   }
   private bind(callee: Func, scope: Scope, positional: unknown[], named: Map<string, unknown>) {
@@ -877,25 +976,16 @@ function toParameter(p: Instance): PythonParameter | undefined {
   }
 }
 
-export function readPythonToolbox(source: string, path: string): PythonToolbox {
-  const text = source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
-  const reader = new Reader(text)
-  let exhausted = 0
-  // A line that fails, or that this reader does not follow, leaves its names unknown.
-  const attempt = <T>(read: () => T): T | undefined => {
-    try {
-      return read()
-    } catch (error) {
-      if (error instanceof Exhausted) exhausted++
-      return undefined
-    }
-  }
-  for (const item of nodes(parser.parse(text).topNode)) {
-    // One endless loop should not cost the rest of the file.
-    if (exhausted < 5) reader.steps = 0
-    attempt(() => reader.block([item], reader.globals))
-  }
-
+/** `files` are the Python files that came with the toolbox, by path: its tools can be in those. */
+export function readPythonToolbox(
+  source: string,
+  path: string,
+  files: Readonly<Record<string, string>> = {},
+): PythonToolbox {
+  const library = new Library(files)
+  const reader = new Reader(lines(source), path, library)
+  reader.file()
+  const attempt = <T>(read: () => T) => reader.attempt(read)
   const make = (klass: Klass) => attempt(() => reader.call(klass, []) as Instance) ?? new Instance(klass)
   const attribute = (item: Instance, name: string) => {
     const v = item.attributes.get(name) ?? (item.type as Klass).find(name)
@@ -903,7 +993,9 @@ export function readPythonToolbox(source: string, path: string): PythonToolbox {
   }
   const toolbox = reader.globals.names.get('Toolbox')
   if (!(toolbox instanceof Klass))
-    throw Error(exhausted ? path + ' takes too many steps to read.' : 'No Toolbox class was found in ' + path + '.')
+    throw Error(
+      library.exhausted ? path + ' takes too many steps to read.' : 'No Toolbox class was found in ' + path + '.',
+    )
   const box = make(toolbox)
   const listed = box.attributes.get('tools') ?? toolbox.find('tools')
   const named = Array.isArray(listed) ? listed.filter((v): v is Klass => v instanceof Klass) : []
@@ -913,7 +1005,7 @@ export function readPythonToolbox(source: string, path: string): PythonToolbox {
         (v): v is Klass => v instanceof Klass && v !== toolbox && v.attributes.names.has('getParameterInfo'),
       )
   const tools = classes.map((klass): PythonTool => {
-    reader.steps = 0
+    library.steps = 0
     const tool = make(klass)
     const build = klass.find('getParameterInfo')
     const self = build instanceof Func && build.decorator === 'staticmethod' ? build : new Bound(tool, build as Func)
@@ -930,5 +1022,6 @@ export function readPythonToolbox(source: string, path: string): PythonToolbox {
       missing: params?.filter((p) => !p).length ?? 0,
     }
   })
-  return { label: attribute(box, 'label'), tools }
+  const unread = Array.isArray(listed) ? listed.filter((v) => v === UNKNOWN).length : 0
+  return { label: attribute(box, 'label'), tools, unread }
 }

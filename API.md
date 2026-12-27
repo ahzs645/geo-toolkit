@@ -590,7 +590,8 @@ import {
 } from '@pgmaps/geo-toolkit/arcpy'
 
 // `files` is what the person chose, by path: a toolbox and the scripts beside it, or a whole folder or ZIP.
-const box = await readToolbox(await files.get(path)!(), path) // title, sections of tools with their fields, problems
+// `files` lets a Python toolbox have its tools in modules beside it.
+const box = await readToolbox(await files.get(path)!(), path, files) // title, sections of tools with their fields, problems
 const tool = box.sections[0].tools[0]
 
 // The script it runs with the modules that imports and the small text files they name, found again by name where the toolbox points to an office drive.

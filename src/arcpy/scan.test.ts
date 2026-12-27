@@ -409,3 +409,26 @@ test('a model’s names between percent signs, and data on its author’s comput
     '2/work.gdb/near_%Label%',
   ])
 })
+
+test('a tool in a file the toolbox imports is followed there', () => {
+  const main = 'from pruning import Prune\nclass Toolbox:\n    def __init__(self): self.tools = [Prune]\n'
+  const pruning = `import arcpy
+class Prune:
+    def execute(self, parameters, messages):
+        arcpy.management.CopyFeatures(parameters[0].valueAsText, "rows")
+        arcpy.edit.PruneTrees("rows")
+class Pick:
+    def getParameterInfo(self): return []
+    def execute(self, parameters, messages): arcpy.edit.PickTrees("rows")
+`
+  const s = read(main, { 'box/pruning.py': pruning }, { tool: 'Prune' })
+  expect(s.problems).toEqual([])
+  expect(names(s)).toEqual(['management.CopyFeatures', '!edit.PruneTrees'])
+})
+
+test('a value given to arcpy itself asks for nothing', () => {
+  expect(names(read('import arcpy\narcpy.overwriteOutputs = True\nprint(arcpy.overwriteOutputs)'))).toEqual([
+    '!overwriteOutputs',
+  ])
+  expect(names(read('import arcpy\narcpy.overwriteOutput = True\narcpy.Exists("a")'))).toEqual(['Exists'])
+})
