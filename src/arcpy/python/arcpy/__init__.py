@@ -56,6 +56,8 @@ class _Toolbox(_types.ModuleType):
         if name.startswith("__"):
             raise AttributeError(name)
         box = self.__name__.partition(".")[2]
+        if (box, name) == ("management", "RemoveLocks"):  # published scripts try it, and go on where ArcGIS Pro says that it has no such tool
+            raise AttributeError("module 'arcpy.management' has no attribute 'RemoveLocks'")
         return _c.TOOLS.get("%s.%s" % (box, name.lower())) or _missing("%s.%s" % (box, name))
 
 

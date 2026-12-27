@@ -444,3 +444,9 @@ two = arcpy.Polyline(arcpy.Array([[arcpy.Point(0, 0), arcpy.Point(3, 0)], [arcpy
 print([g.length for g in got], got[0].spatialReference.factoryCode, two.partCount, two.length)"""
     r = json.loads(run.start(json.dumps({"files": {"t.py": code}, "main": "t.py", "epsg": 3005, "layers": [zones], "params": []})))
     assert r["ok"] and r["messages"][-1][1] == "[1.0, 2.0] 3005 2 4.0" and not r["outputs"], r
+
+
+@check
+def a_tool_that_arcgis_pro_lacks_too():
+    r = start("try:\n    arcpy.management.RemoveLocks('Blocks')\nexcept AttributeError:\n    print('went on')", BLOCKS)
+    assert r["ok"] and r["messages"][-1][1] == "went on" and not r["missing"], r
