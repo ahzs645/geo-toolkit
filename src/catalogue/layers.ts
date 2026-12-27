@@ -46,6 +46,13 @@ export type LoadOptions = RequestOptions & {
   maxPoints?: number
   /** Features per request. 1,000 when left out, or the service's own limit if lower. */
   pageSize?: number
+  /**
+   * An ArcGIS service leaves out corners that stray from the line by less than this, in units of `epsg`: for a picture,
+   * not for measuring.
+   */
+  detail?: number
+  /** What `measureLayer` found the service to say of the layer, so that it is not asked again. */
+  about?: LayerAbout
   onProgress?(read: number, matched: number | null): void
 }
 
@@ -75,7 +82,7 @@ function withParams(base: string, params: Record<string, string>) {
   return url.href
 }
 
-const dimensions: Record<string, 0 | 1 | 2> = {
+const dimensions: Record<string, 0 | 1 | 2 | undefined> = {
   esriGeometryPoint: 0,
   esriGeometryMultipoint: 0,
   esriGeometryPolyline: 1,
@@ -256,7 +263,8 @@ function collector(plan: Plan, key: string | null, host: string) {
               `${host} answered with shapes outside the area asked for, so they were not used.`,
               host,
             )
-          order = found
+          // One beside the box says nothing of how the others are written.
+          if (found !== 'beside') order = found
         }
         features.push({
           type: 'Feature',
@@ -421,6 +429,7 @@ function esriField({ name, type, alias, length, editable, domain }: EsriField): 
 }
 type EsriAbout = {
   type?: string
+  geometryType?: string
   capabilities?: string
   maxRecordCount?: number
   objectIdField?: string
@@ -433,6 +442,16 @@ type EsriAbout = {
   copyrightText?: string
   extent?: unknown
 }
+/** A service's own description of a layer, to hand back to `loadLayer`. */
+export type LayerAbout = EsriAbout
+/** Why the features of a layer can't be read, where they can't. */
+function unreadable({ type = '', capabilities = '' }: EsriAbout, host: string, rows?: boolean) {
+  const kinds = ['Feature Layer', 'Annotation Layer', ...(rows ? ['Table'] : [])]
+  if (kinds.includes(type) && /\b(Query|Data)\b/i.test(capabilities)) return
+  return new ServiceError('unsupported', `${host} shows this layer as pictures only, with no features to read.`, host)
+}
+const keyOf = ({ objectIdField, fields = [] }: EsriAbout) =>
+  objectIdField ?? fields.find(({ type }) => type === 'esriFieldTypeOID')?.name ?? null
 /** With the names of its types for the field that says which one a feature is of. */
 function fieldsOf({ fields = [], typeIdField, types = [] }: EsriAbout): ServiceField[] {
   return fields
@@ -450,18 +469,20 @@ type EsriPage = {
   spatialReference?: { wkid?: number; latestWkid?: number }
 }
 
+/** Decimals that tell places a tenth of this apart. */
+const digitsFor = (detail: number) => Math.min(8, Math.max(0, Math.ceil(1 - Math.log10(detail))))
+
 async function readArcgis(url: string, plan: Plan): Promise<LoadedLayer> {
   const { box, epsg, cap, options } = plan
   const { host, pathname } = new URL(url)
   if (!/\/\d+$/.test(pathname))
     throw new ServiceError('unsupported', 'This is a service with several layers. Choose one of them.', host)
-  const about = (await requestJson(withParams(url, { f: 'json' }), options)) as EsriAbout
-  const kinds = options.rows ? ['Feature Layer', 'Annotation Layer', 'Table'] : ['Feature Layer', 'Annotation Layer']
-  if (!kinds.includes(about.type ?? '') || !/\b(Query|Data)\b/i.test(about.capabilities ?? ''))
-    throw new ServiceError('unsupported', `${host} shows this layer as pictures only, with no features to read.`, host)
+  const about = options.about ?? ((await requestJson(withParams(url, { f: 'json' }), options)) as EsriAbout)
+  const problem = unreadable(about, host, options.rows)
+  if (problem) throw problem
   const columns = about.fields ?? []
   const fields = fieldsOf(about)
-  const key = about.objectIdField ?? columns.find(({ type }) => type === 'esriFieldTypeOID')?.name ?? null
+  const key = keyOf(about)
   const dates = columns.filter(({ type }) => type === 'esriFieldTypeDate').map(({ name }) => name)
   const pages = !!key && !!(about.advancedQueryCapabilities?.supportsPagination ?? about.supportsPagination)
   const ask = (params: Record<string, string>) =>
@@ -496,7 +517,8 @@ async function readArcgis(url: string, plan: Plan): Promise<LoadedLayer> {
       outFields: '*',
       outSR: String(epsg),
       // To a millimetre or less. More digits than that make an answer nearly twice as long.
-      geometryPrecision: epsg === 4326 ? '8' : '4',
+      geometryPrecision: String(options.detail ? digitsFor(options.detail) : epsg === 4326 ? 8 : 4),
+      ...(options.detail ? { maxAllowableOffset: String(options.detail) } : {}),
       returnGeometry: 'true',
       returnZ: 'false',
       returnM: 'false',
@@ -565,10 +587,24 @@ async function readArcgis(url: string, plan: Plan): Promise<LoadedLayer> {
   }
 }
 
-/** What a layer or table of an ArcGIS service holds, before any of it is read. */
-export type LayerMeasure = {
+/** What an ArcGIS service says of a layer or table. */
+export type LayerDescription = {
   table: boolean
+  /** Points 0, lines 1, polygons 2; null for a table. */
+  dimension: 0 | 1 | 2 | null
+  /** The field that tells features apart. */
+  key: string | null
+  /** Set where its features can't be read. */
+  unreadable?: ServiceError
+  about: LayerAbout
   fields: ServiceField[]
+  /** Around all that the service says it has, in degrees. It need not have looked. */
+  extent: Box | null
+  /** Whom the service credits. */
+  credit: string
+}
+/** What a layer or table of an ArcGIS service holds, before any of it is read. */
+export type LayerMeasure = LayerDescription & {
   /** How many meet the clause. Null if the service does not say, or not in time. */
   count: number | null
   /**
@@ -576,22 +612,39 @@ export type LayerMeasure = {
    * table, for none, and where the service does not say.
    */
   extent: Box | null
-  /** Whom the service credits. */
-  credit: string
 }
 /** Asking where features are makes a service go through all of them, so it is not asked about more than these. */
 const MEASURED = 5000
+/** Asks an ArcGIS service about a layer, or reads what it said before. */
+export async function describeLayer(
+  url: string,
+  options: RequestOptions & Pick<LoadOptions, 'about'> = {},
+): Promise<LayerDescription> {
+  const about = options.about ?? ((await requestJson(withParams(url, { f: 'json' }), options)) as EsriAbout)
+  const problem = unreadable(about, new URL(url).host, true)
+  return {
+    table: about.type === 'Table',
+    dimension: dimensions[about.geometryType ?? ''] ?? null,
+    key: keyOf(about),
+    ...(problem ? { unreadable: problem } : {}),
+    about,
+    fields: fieldsOf(about),
+    extent: extentOf(about.extent),
+    credit: about.copyrightText?.trim() ?? '',
+  }
+}
 /** Asks a layer of an ArcGIS service for its fields, and how many features meet a clause and where they are. */
 export async function measureLayer(
   url: string,
   options: RequestOptions &
-    Pick<LoadOptions, 'where' | 'box' | 'boxEpsg'> & {
+    Pick<LoadOptions, 'where' | 'box' | 'boxEpsg' | 'about'> & {
       /** Milliseconds to wait for a count. 10,000 when left out. */ patience?: number
+      /** Whether to ask where they are, too. */ around?: boolean
     } = {},
 ): Promise<LayerMeasure> {
-  const { where, box, boxEpsg = 3005, patience = 10_000, signal } = options
-  const about = (await requestJson(withParams(url, { f: 'json' }), options)) as EsriAbout
-  const table = about.type === 'Table'
+  const { where, box, boxEpsg = 3005, patience = 10_000, around: asks = true, signal } = options
+  const same = await describeLayer(url, options)
+  if (same.unreadable) return { ...same, count: null }
   const ask = (params: Record<string, string>) =>
     requestJson(
       withParams(url + '/query', {
@@ -608,14 +661,12 @@ export async function measureLayer(
     })
   const answer = await ask({ returnCountOnly: 'true' })
   const count = typeof answer.count === 'number' ? answer.count : null
-  const some = !table && count !== 0
-  const around = some && count !== null && count <= MEASURED ? extentOf((await ask({ returnExtentOnly: 'true', outSR: '4326' })).extent) : null // prettier-ignore
+  const some = !same.table && count !== 0
+  const around = asks && some && count !== null && count <= MEASURED ? extentOf((await ask({ returnExtentOnly: 'true', outSR: '4326' })).extent) : null // prettier-ignore
   return {
-    table,
-    fields: fieldsOf(about),
+    ...same,
     count,
-    extent: around ?? (some ? extentOf(about.extent) : null),
-    credit: about.copyrightText?.trim() ?? '',
+    extent: around ?? (some ? same.extent : null),
   }
 }
 /** An extent of Esri's in degrees, where it is in degrees or in Web Mercator. */

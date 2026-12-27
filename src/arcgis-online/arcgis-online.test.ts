@@ -109,7 +109,8 @@ describe('web maps', () => {
     expect(said.Layers).toContain('Closed: it needs a sign-in to ArcGIS')
     expect(said.Layers).toContain('Smoke: a KML layer')
     expect(said.Layers).toContain('World Imagery: its maps need an ArcGIS account')
-    expect(said.Plots).toMatch(/bloom effect.*clusters.*every 5 minutes/)
+    expect(said.Plots).toMatch(/bloom effect.*clusters/)
+    expect(project.maps[0].layers[0].refresh).toBe(5)
   })
   it('keeps features that lie in the map itself as a file beside it', async () => {
     const { project } = await readWebMap(await online(), {

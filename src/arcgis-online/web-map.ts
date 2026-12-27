@@ -10,6 +10,7 @@ import { scalesOf } from '../arcgis-project/renderers.js'
 import type { ProjectSymbol } from '../arcgis-project/symbols.js'
 import type { ProjectSource } from '../arcgis-project/sources.js'
 import { fromEsri, type EsriGeometry } from '../catalogue/esri-geometry.js'
+import type { LayerAbout } from '../catalogue/layers.js'
 import { requestJson, type RequestOptions } from '../catalogue/request.js'
 import { ServiceError, isAbort } from '../credentials/index.js'
 import { itemOf, readItemData, ARCGIS_ONLINE, type OnlineItem } from './items.js'
@@ -24,6 +25,8 @@ export type OnlineMap = {
   project: ArcgisProject
   /** By the ids of its layers and tables, for those with an item of their own. */
   credits: Record<string, LayerCredit>
+  /** What the services said of their layers, by address, so that they are not asked again. */
+  abouts: ReadonlyMap<string, LayerAbout>
   /** What is left out, by what it belongs to. */
   left: { of: string; what: string[] }[]
 }
@@ -57,10 +60,11 @@ const why = (error: unknown) =>
   : error.code === 'forbidden' ? 'it is not public'
   : error.message // prettier-ignore
 
-type Asked = { about: (url: string) => Promise<Cim>; item: (id: string) => Promise<OnlineItem | undefined>; data: (id: string) => Promise<Cim> } // prettier-ignore
+type Asked = { abouts: Map<string, Cim>; about: (url: string) => Promise<Cim>; item: (id: string) => Promise<OnlineItem | undefined>; data: (id: string) => Promise<Cim> } // prettier-ignore
 function asker(options: OnlineOptions): Asked {
   const turn = queue(8)
   const known = new Map<string, Promise<unknown>>()
+  const abouts = new Map<string, Cim>()
   const once = <T>(key: string, work: () => Promise<T>): Promise<T> => {
     if (!known.has(key)) known.set(key, turn(work))
     return known.get(key) as Promise<T>
@@ -70,7 +74,9 @@ function asker(options: OnlineOptions): Asked {
     return or
   } // prettier-ignore
   return {
-    about: (url) => once(url, () => requestJson(`${url}?f=json`, options)),
+    abouts,
+    about: (url) =>
+      once(url, () => requestJson(`${url}?f=json`, options).then((said) => (abouts.set(url, said), said))),
     // An item that can't be read only leaves its layer without a credit.
     item: (id) => once('item' + id, () => requestJson(`${ARCGIS_ONLINE}/sharing/rest/content/items/${encodeURIComponent(id)}?f=json`, options).then(itemOf)).catch(quiet(undefined)), // prettier-ignore
     data: (id) => once('data' + id, () => readItemData(id, options)).catch(quiet({})),
@@ -154,7 +160,7 @@ function drawn(layer: ProjectLayer, json: Cim, saved: Cim, about: Cim, url: stri
   if (effects.length) say(`The ${[...new Set(effects)].join(', ')} effect`)
   const reduced = one(own.featureReduction) ?? one(theirs.featureReduction)
   if (reduced && (text(reduced.type) === 'cluster' || text(reduced.type) === 'binning')) say(text(reduced.type) === 'cluster' ? 'Its clusters: every feature is drawn' : 'Its bins: every feature is drawn') // prettier-ignore
-  if (Number(json.refreshInterval) > 0) say(`Reading it again every ${Number(json.refreshInterval)} minutes`)
+  if (url && Number(json.refreshInterval) > 0) layer.refresh = Number(json.refreshInterval)
 }
 async function creditOf(json: Cim, id: string, work: Work) {
   const item = text(json.itemId) && (await work.ask.item(text(json.itemId)!))
@@ -381,9 +387,10 @@ export async function readWebMap(item: OnlineItem, data: Cim, options: OnlineOpt
   }) // prettier-ignore
   return result(item, map, work)
 }
-const result = (item: OnlineItem, map: ProjectMap, { credits, left, files }: Work): OnlineMap => ({
+const result = (item: OnlineItem, map: ProjectMap, { credits, left, files, ask }: Work): OnlineMap => ({
   item,
   credits,
+  abouts: ask.abouts,
   left: [...left].map(([of, what]) => ({ of, what: [...what] })),
   project: { kind: 'map', name: item.title, path: item.id, maps: [map], activeMap: map.id, layouts: [], layers: [], tables: [], items: [], damaged: [], files }, // prettier-ignore
 })
