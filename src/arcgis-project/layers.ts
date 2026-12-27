@@ -59,6 +59,8 @@ export type ProjectLayer = Rows & {
   maxScale?: number
   /** 0 to 100. */
   transparency: number
+  /** Read again from its service every so many minutes. */
+  refresh?: number
   /** `Multiply`, `Screen`…, where the layer is blended with those under it. */
   blend?: string
   /** The same for how its features are blended with each other. */
