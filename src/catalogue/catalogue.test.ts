@@ -354,7 +354,10 @@ const item: LayerSource = {
   url: 'https://x.maps.arcgis.com/home/item.html?id=0123456789abcdef0123456789abcdef',
 }
 const service = 'https://maps.example.org/arcgis/rest/services/Plots/MapServer'
-function arcgis(total: number, over: { wkid?: number; about?: object; count?: Response } = {}) {
+function arcgis(
+  total: number,
+  over: { wkid?: number; about?: object; count?: Response; /** Fails for longer pages. */ most?: number } = {},
+) {
   return mock((url) => {
     const q = url.searchParams
     if (url.pathname.includes('/content/items/')) return json({ type: 'Map Service', url: service })
@@ -380,6 +383,8 @@ function arcgis(total: number, over: { wkid?: number; about?: object; count?: Re
         ...over.about,
       })
     if (q.get('returnCountOnly')) return over.count?.clone() ?? json({ count: total })
+    if (Number(q.get('resultRecordCount')) > (over.most ?? Infinity))
+      return json({ error: { code: 500, message: 'Error performing query operation' } })
     const start = Number(q.get('resultOffset') ?? 0)
     const rows = Array.from(
       { length: Math.min(Number(q.get('resultRecordCount') ?? 10), total - start) },
@@ -445,6 +450,15 @@ describe('ArcGIS REST', () => {
     const layer = await loadLayer({ kind: 'arcgis', url: service + '/1' }, { ...box, access, maxPoints: 60 })
     expect(layer).toMatchObject({ matched: 25, truncated: true })
     expect(layer.features.features).toHaveLength(20)
+  })
+
+  it('asks for smaller pages where a service fails with long ones, and says why where it fails with those too', async () => {
+    const read = (most: number) =>
+      loadLayer({ kind: 'arcgis', url: service + '/1' }, { ...box, access: arcgis(25, { most }).access })
+    const layer = await read(4)
+    expect(layer).toMatchObject({ matched: 25, truncated: false })
+    expect(layer.features.features).toHaveLength(25)
+    await expect(read(0)).rejects.toThrow('Error performing query operation')
   })
 
   it('takes one page from a service without paging, and says there was more', async () => {

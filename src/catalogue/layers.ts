@@ -484,7 +484,8 @@ async function readArcgis(url: string, plan: Plan): Promise<LoadedLayer> {
   let matched: number | null = null
   let counting: Promise<void> | undefined
   const collected = collector(plan, key, host)
-  const size = Math.min(plan.page, about.maxRecordCount || PAGE)
+  let size = Math.min(plan.page, about.maxRecordCount || PAGE)
+  let retries = 2
   let start = 0
   let points = 0
   let more = false
@@ -500,7 +501,16 @@ async function readArcgis(url: string, plan: Plan): Promise<LoadedLayer> {
       ...(pages
         ? { orderByFields: key!, resultOffset: String(start), resultRecordCount: String(Math.min(size, cap - start)) }
         : {}),
-    })) as EsriPage
+    }).catch((error: unknown) => {
+      if (!pages || size < 2 || !retries-- || !(error instanceof ServiceError) || error.code !== 'service') throw error
+    })) as EsriPage | undefined
+    if (!page) {
+      // Shapes too large to send together make some services fail, so the rest is asked for in smaller pages.
+      const { count } = await ask({ returnCountOnly: 'true' })
+      const left = typeof count === 'number' ? count - start : size
+      size = Math.max(1, Math.floor(Math.min(size, left) / 8))
+      continue
+    }
     const rows = page.features ?? []
     const said = page.spatialReference
     if (
