@@ -6,6 +6,9 @@ export type LayerEpsg = 3005 | 4326
 /** `[west, south, east, north]`, x before y in either system. */
 export type Box = [number, number, number, number]
 
+/** Where BC Albers has a place for everything, with much room round the province, in degrees. */
+export const ALBERS: Box = [-150, 42, -100, 66]
+
 /** The box in the other system that holds all of this one, whose sides turn into curves on the way. */
 export function moveBox(box: Box, from: LayerEpsg, to: LayerEpsg): Box {
   if (from === to) return box

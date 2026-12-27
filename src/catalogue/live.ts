@@ -1,5 +1,5 @@
 /**
- * Reads a layer of an ArcGIS service as a map looks at it, and keeps nothing of it but what is in this page's memory.
+ * Reads a layer of an ArcGIS service or a WFS as a map looks at it, and keeps nothing of it but what is in this page's memory.
  *
  * A small layer is read whole, once, with every corner. A larger one is read in the squares of the usual web map
  * grid that a view touches, with the corners that can be told apart at that zoom. What is drawn stays until what
@@ -7,8 +7,9 @@
  */
 import type { Feature, Geometry } from 'geojson'
 import { isAbort } from '../credentials/index.js'
-import type { Box, LayerEpsg } from './boxes.js'
+import { ALBERS, type Box, type LayerEpsg } from './boxes.js'
 import { loadLayer, measureLayer, type LayerAbout } from './layers.js'
+import type { LayerSource } from './records.js'
 import type { RequestOptions } from './request.js'
 
 /** What a map shows of the world, in degrees, at a zoom of 512-pixel tiles. */
@@ -33,8 +34,10 @@ export type LiveState = {
   where?: string
 }
 export type LiveOptions = Pick<RequestOptions, 'access' | 'timeoutMs'> & {
-  /** The address of one layer or table. */
+  /** The address of one layer or table, or of a WFS. */
   url: string
+  /** The layer's name in a WFS. */
+  typeName?: string
   about: LayerAbout
   /** Points 0, lines 1, polygons 2; null for a table. */
   dimension: 0 | 1 | 2 | null
@@ -45,6 +48,8 @@ export type LiveOptions = Pick<RequestOptions, 'access' | 'timeoutMs'> & {
   where?: string
   /** How many meet `where`, where that is known already. */
   count?: number | null
+  /** Around all of it, in degrees. With it a WFS isn't asked for squares that must hold far too many features. */
+  extent?: Box
   limits?: Partial<LiveLimits>
   /** Called some times a second at most while features arrive. */
   onChange(state: LiveState): void
@@ -60,11 +65,13 @@ export type LiveLimits = {
   /** The most points, and the most lines or areas, that are read of one square of the grid. */
   squarePoints: number
   squareShapes: number
+  /** A square of a WFS is not even counted where it should hold this many times more than is read of one. */
+  hopeless: number
   /** What is kept of squares that no map shows any more: their number, and that of all features. */
   squares: number
   features: number
 }
-export const LIVE_LIMITS: LiveLimits = { wholePoints: 5000, wholeShapes: 2000, wholeRows: 20_000, wholeCorners: 200_000, squarePoints: 12_000, squareShapes: 6000, squares: 60, features: 40_000 } // prettier-ignore
+export const LIVE_LIMITS: LiveLimits = { wholePoints: 5000, wholeShapes: 2000, wholeRows: 20_000, wholeCorners: 200_000, squarePoints: 12_000, squareShapes: 6000, hopeless: 20, squares: 60, features: 40_000 } // prettier-ignore
 
 /** The squares at which every corner is read: they serve every closer zoom too. */
 const CLOSEST = 15
@@ -77,8 +84,6 @@ const GATHER_MS = 120
 const AGAIN_MS = 20_000
 /** Requests of all live layers to one site at a time. */
 const AT_ONCE = 6
-/** Where BC Albers has a place for everything, with much room round the province. */
-const ALBERS: Box = [-150, 42, -100, 66]
 
 type Turns = { free: number; waiting: (() => void)[] }
 const sites = new Map<string, Turns>()
@@ -155,6 +160,8 @@ const dotOf = (level: number, epsg: LayerEpsg) => (level >= CLOSEST ? undefined 
 type Held = Square & {
   features: Feature<Geometry>[]
   cut: boolean
+  /** It has too many to read any of them: the first few thousand would be a strip or a corner that means nothing. */
+  full?: boolean
   where?: string
   /** What it was asked at: `refresh` and another query make it out of date, but it is drawn until then. */
   at: number
@@ -173,9 +180,17 @@ export type LiveLayer = {
 }
 
 export function createLiveLayer(options: LiveOptions): LiveLayer {
-  const { url, about, dimension, key, epsg, onChange, access, timeoutMs } = options
+  const { url, typeName, about, dimension, key, epsg, onChange, access, timeoutMs, extent } = options
   const limits = { ...LIVE_LIMITS, ...options.limits }
-  const mostWhole = dimension === null ? limits.wholeRows : dimension ? limits.wholeShapes : limits.wholePoints
+  // A WFS sends every corner whatever the zoom: reading what is here again would bring nothing new.
+  const alike = dimension === 0 || typeName !== undefined
+  // Without a field that tells its features apart a layer can't be read in parts, so more of it is read whole.
+  const mostWhole =
+    dimension === null || (typeName !== undefined && !key)
+      ? limits.wholeRows
+      : dimension
+        ? limits.wholeShapes
+        : limits.wholePoints
   const views = new Map<string, LiveView>()
   const held = new Map<string, Held>()
   const asked = new Map<string, AbortController>()
@@ -204,10 +219,10 @@ export function createLiveLayer(options: LiveOptions): LiveLayer {
     for (const view of views.values()) for (const square of squaresOf(view, epsg)) squares.set(nameOf(square), square)
     return [...squares.values()]
   }
-  /** What answers for a square: itself, or for shapes that look the same at every zoom a larger one with all of it. */
+  /** What answers for a square: itself, or for shapes that are the same at every zoom a larger one with all of it. */
   function answer(square: Square): Held | undefined {
     const same = held.get(nameOf(square))
-    if (same?.at === at || dimension !== 0) return same
+    if (same?.at === at || !alike) return same
     for (const one of held.values()) if (one.at === at && !one.cut && one.level < square.level && meet(one, square)) return one // prettier-ignore
     return same
   }
@@ -224,6 +239,9 @@ export function createLiveLayer(options: LiveOptions): LiveLayer {
     const cut = [...used].some((one) => one.cut)
     // What was drawn stays where its successor is not here yet, and around the view where it is no burden.
     if (here.length) for (const one of drawn) if (open.some((square) => meet(one, square))) used.add(one)
+    // Under a square with too many to read, the parts of it that were read from closer by stay.
+    const full = here.filter((square) => answer(square)?.full)
+    if (full.length) for (const one of held.values()) if (one.at === at && full.some((square) => one.level > square.level && meet(one, square))) used.add(one) // prettier-ignore
     const levels = new Set(here.map((s) => s.level))
     for (const one of held.values()) if (levels.has(one.level) && one.at === at) used.add(one)
     if (here.length) drawn = [...used].sort((a, b) => b.level - a.level || b.at - a.at)
@@ -276,7 +294,15 @@ export function createLiveLayer(options: LiveOptions): LiveLayer {
   }
   const waits = (name: string) => asked.has(name) || Date.now() - (failed.get(name)?.at ?? -Infinity) < AGAIN_MS
   const same = { epsg, about, access, timeoutMs }
-  const source = { kind: 'arcgis' as const, url }
+  const source: LayerSource = typeName === undefined ? { kind: 'arcgis', url } : { kind: 'wfs', url, typeName }
+  const most = dimension ? limits.squareShapes : limits.squarePoints
+  /** Whether a WFS must have far more in a square than is read of one, by how much of the layer's ground it covers. */
+  function hopeless(square: Square) {
+    if (typeName === undefined || !extent || !count) return false
+    const both = within(boxOfSquare(square), extent)
+    const area = ([west, south, east, north]: Box) => (east - west) * (north - south)
+    return !!both && (count * area(both)) / area(extent) > most * limits.hopeless
+  }
 
   /** Asks for whatever the views need that is neither here nor on its way. */
   function go() {
@@ -285,7 +311,7 @@ export function createLiveLayer(options: LiveOptions): LiveLayer {
       if (!waits('count')) {
         const query = where
         read('count', async (signal) => {
-          const measured = await measureLayer(url, { ...same, where: query, around: false, signal })
+          const measured = await measureLayer(source, { ...same, where: query, around: false, signal })
           if (query === where) [count, counted] = [measured.count, true]
         })
       }
@@ -300,7 +326,7 @@ export function createLiveLayer(options: LiveOptions): LiveLayer {
       if (all?.at === at || waits('all')) return
       const mine = at
       read('all', async (signal) => {
-        const answer = await loadLayer(source, { ...same, where, rows: dimension === null, maxFeatures: mostWhole, pageSize: PAGE, maxPoints: limits.wholeCorners, signal }) // prettier-ignore
+        const answer = await loadLayer(source, { ...same, where, rows: dimension === null, maxFeatures: mostWhole, pageSize: PAGE, ...(typeName === undefined ? { maxPoints: limits.wholeCorners } : {}), signal }) // prettier-ignore
         if (answer.truncated && key && dimension !== null) {
           // Too much to hold at full detail. It is read as it is looked at instead, and this shows until then.
           all = { features: answer.features.features, rows: [], cut: true, at: mine, where }
@@ -326,11 +352,23 @@ export function createLiveLayer(options: LiveOptions): LiveLayer {
     for (const square of need) {
       const name = nameOf(square)
       if (waits(name)) continue
+      if (hopeless(square)) {
+        held.set(name, { ...square, features: [], cut: true, full: true, at, where, used: ++clock })
+        continue
+      }
       const mine = at
       read(name, async (signal) => {
         const box = epsg === 3005 ? within(boxOfSquare(square), ALBERS)! : boxOfSquare(square)
+        // A count takes a moment, and thousands of whole shapes many seconds.
+        if (typeName !== undefined && (count === null || count > most)) {
+          const here = await measureLayer(source, { ...same, where, box, boxEpsg: 4326, around: false, signal })
+          if (here.count !== null && here.count > most) {
+            held.set(name, { ...square, features: [], cut: true, full: true, at: mine, where, used: ++clock })
+            return
+          }
+        }
         const detail = dimension ? dotOf(square.level, epsg) : undefined
-        const answer = await loadLayer(source, { ...same, where, box, boxEpsg: 4326, maxFeatures: dimension ? limits.squareShapes : limits.squarePoints, pageSize: PAGE, ...(detail ? { detail } : {}), signal }) // prettier-ignore
+        const answer = await loadLayer(source, { ...same, where, box, boxEpsg: 4326, maxFeatures: most, firstOnly: true, pageSize: PAGE, ...(detail ? { detail } : {}), signal }) // prettier-ignore
         held.set(name, {
           ...square,
           features: answer.features.features,
