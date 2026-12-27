@@ -559,6 +559,8 @@ class Held:
         self.left = set()
         # What Collect Values has so far, by the place of its step.
         self.gathered = {}
+        # The results of the steps that ran.
+        self.came = set()
         # Whether Stop ended the iteration, and whether While goes on.
         self.stopped = self.again = False
 
@@ -652,7 +654,7 @@ def repeated(held, steps, after_each=lambda: None):
             with settings_of(held, first):
                 values = TOOLS[first["call"].lower()](**arguments(held, first, outs))
             if not values:
-                state.say(1, "%shas no values to go through, so it did nothing." % (held.inside + " " if held.inside else "The model "))
+                state.say(1, "%s has no values to go through, so it did nothing." % (held.inside.rstrip(": ") or "The model"))
     made, left = dict(held.made), set(held.left)
     for n, value in enumerate(values if not loops else [None] * PASSES):
         held.n, held.made, held.left = n, dict(made), set(left)
@@ -752,6 +754,7 @@ def run_steps(held, steps):
         if stays_out(held, step):
             continue
         state.progress(held.inside + step["label"])
+        held.came.update(i for p in step["ports"] if p.get("out") for i in p["ids"])
         if step.get("tool"):
             with settings_of(held, step):
                 run_nested(held, step)
@@ -825,7 +828,7 @@ def run_model(held, step, tool, args):
     with settings_of(inner, {**tool["model"], "label": None}):
         repeated(inner, tool["model"]["steps"])
     given = {p["name"].lower() for p in step["ports"] if p.get("out")}
-    return {name: None if i in inner.left else inner[i] for name, i in by_name.items() if name in given}
+    return {name: None if i in inner.left or i in made_inside and i not in inner.came else inner[i] for name, i in by_name.items() if name in given}
 
 
 def run_script(held, step, tool, args):

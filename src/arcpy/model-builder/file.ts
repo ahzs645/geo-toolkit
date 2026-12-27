@@ -118,10 +118,14 @@ export function modelFromCode(code: ToolModel, params: readonly CodeParam[], def
     const asked = v.param?.startsWith('data:')
     const from = outputs.get(v.id)
     const declared = from && from.tool?.params.find((p) => p.name.toLowerCase() === from.port.toLowerCase())
-    const type = v.type ?? param?.type.split('|')[0] ?? (declared ? variableType(declared) : undefined) ?? derivedOf(from?.tool).find((d) => d.name.toLowerCase() === from!.port.toLowerCase())?.type ?? 'GPString'
+    const type = v.type?.split('|')[0] ?? param?.type.split('|')[0] ?? (declared ? variableType(declared) : undefined) ?? derivedOf(from?.tool).find((d) => d.name.toLowerCase() === from!.port.toLowerCase())?.type ?? 'GPString'
     const text = v.value === undefined && v.param ? defaults[v.param] : v.value
-    const value = text === undefined ? undefined : Array.isArray(text) ? text.map(String).join(';') : String(text)
-    const box: ModelVariableBox = { id: next(v.id), x: 0, y: 0, label: v.label.replace(/%/g, ''), type, ...(value ? { value: from && holdsData(type) ? value.split('/').at(-1)! : value } : {}), ...(v.param && !asked ? { param: nameOk.test(v.param) ? v.param : parameterName(v.param, code.variables.flatMap((o) => o.param ?? [])) } : {}), ...(from && code.show.includes(v.id) ? { display: true } : {}) }
+    // A run has one geodatabase, whatever its author's was called.
+    const place = !from && type === 'DEWorkspace' && (text === undefined || /[\\/]|\.gdb$/i.test(String(text)))
+    // What a step gives by itself is not known before it runs.
+    const unknown = !!from?.tool && !declared
+    const value = place ? 'project.gdb' : unknown ? undefined : text === undefined ? undefined : Array.isArray(text) ? text.map(String).join(';') : String(text)
+    const box: ModelVariableBox = { id: next(v.id), x: 0, y: 0, label: v.label.replace(/%/g, ''), type, ...(value ? { value: from && holdsData(type) ? value.split(/[\\/]/).at(-1)! : value } : {}), ...(v.param && !asked ? { param: nameOk.test(v.param) ? v.param : parameterName(v.param, code.variables.flatMap((o) => o.param ?? [])) } : {}), ...(from && code.show.includes(v.id) ? { display: true } : {}) }
     m.variables.push(box)
   }
   // The settings of a model are for all its steps, which here have their own.

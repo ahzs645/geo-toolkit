@@ -311,8 +311,14 @@ def a_model_runs_inside_a_model():
         {"label": "Each", "call": "mb.IterateMultivalue", "ports": [of("in_values", "Any Value", "1;2;3"), back("value", "v")]},
         {"label": "Pick", "call": "analysis.Select", "ports": [of("in_features", "Feature Layer", "Plots"), out("out_feature_class", "Feature Class", "o"), of("where_clause", "SQL Expression", "N = %Value%")]},
         {"label": "All", "call": "mb.CollectValues", "ports": [of("in_value", "Any Value", ids=["o"]), back("out_value", "a")]}]}}
-    r = with_tool([("Sub", "Own", [back("All", "a")]), ("Merge", "management.Merge", [of("inputs", "Table View", ids=["a"]), out("output", "Table", "o")])], inside, a=("All", None), o=("O", "Merged"))
+    def merged(): return with_tool([("Sub", "Own", [back("All", "a")]), ("Merge", "management.Merge", [of("inputs", "Table View", ids=["a"]), out("output", "Table", "o")])], inside, a=("All", None), o=("O", "Merged"))
+    r = merged()
     assert r["ok"] and rows(r["outputs"][0], "N") == [(1,), (2,), (3,)], r["messages"]
+    # Without anything to go through it makes nothing, whatever name its author kept for the result.
+    inside["model"]["steps"][0] = {"label": "Each", "call": "mb.IterateRasters", "ports": [of("in_workspace", "Workspace", "project.gdb"), back("raster", "v")]}
+    inside["model"]["variables"][2]["value"] = ".\\Old.gdb\\In_1"
+    r = merged()
+    assert r["ok"] and not r["outputs"] and any(text.startswith("Sub has no values") for _, text in r["messages"]), r["messages"]
 
 
 @check

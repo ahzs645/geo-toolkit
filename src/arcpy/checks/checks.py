@@ -288,6 +288,10 @@ def coordinate_systems():
     assert out["epsg"] == 4326 and -127 < out["features"][0]["geometry"]["coordinates"][0] < -125
     r = script('import arcpy\narcpy.env.outputCoordinateSystem = arcpy.SpatialReference(26910)\narcpy.management.CopyFeatures("Plots", "p")\nprint(arcpy.Describe("p").spatialReference.factoryCode, round(arcpy.Describe("p").extent.YMin) != 500010)')
     assert r["messages"][-1][1] == "26910 True", r["messages"]
+    # As ArcGIS Pro writes them in models: with its own name for the method, and the number at the end.
+    text = 'PROJCRS["NAD_1983_StatePlane_Oregon_North_FIPS_3601",BASEGEOGCRS["GCS_North_American_1983",DATUM["D_North_American_1983",ELLIPSOID["GRS_1980",6378137.0,298.257222101]]],CONVERSION["Lambert_Conformal_Conic",METHOD["Lambert_Conformal_Conic"]],CS[Cartesian,2],AXIS["Easting (X)",east],AXIS["Northing (Y)",north],LENGTHUNIT["Meter",1.0],ID["EPSG","32126"]]'
+    r = script('import arcpy\nprint(arcpy.SpatialReference(%r).factoryCode)' % text)
+    assert r["messages"][-1][1] == "32126", r["messages"]
 
 
 @check

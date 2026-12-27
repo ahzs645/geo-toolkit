@@ -61,6 +61,13 @@ class SpatialReference:
             item = item.crs
         if isinstance(item, str) and re.fullmatch(r"\s*\d+\s*", item):
             item = int(item)
+        # ArcGIS Pro writes systems in the newer text form with names of its own for the methods, which PROJ does not know.
+        numbered = isinstance(item, str) and re.match(r'\s*(?:PROJ|GEOG|GEOD|VERT)CRS\[.*ID\["(EPSG|ESRI)",\s*"?(\d+)"?\]\]\s*$', item, re.I | re.S)
+        if numbered:
+            try:
+                item = pyproj.CRS.from_authority(*numbered.groups())
+            except pyproj.exceptions.CRSError:
+                pass
         try:
             self.crs = item if isinstance(item, pyproj.CRS) or item is None else pyproj.CRS.from_user_input(item)
         except pyproj.exceptions.CRSError:

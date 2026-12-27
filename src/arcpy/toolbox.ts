@@ -368,7 +368,7 @@ function counted(names: string[]) {
 }
 /** `.tbx`: the binary toolbox of ArcGIS Desktop. */
 async function readTbx(bytes: Uint8Array, path: string): Promise<Toolbox> {
-  const { readDesktopToolbox } = await import('./tbx')
+  const { readDesktopToolbox } = await import('./tbx.js')
   let box
   try {
     box = readDesktopToolbox(bytes)

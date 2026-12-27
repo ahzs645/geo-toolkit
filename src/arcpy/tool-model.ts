@@ -101,7 +101,10 @@ function shortener() {
     Array.isArray(value)
       ? value.map(all)
       : typeof value === 'string'
-        ? value.replace(/(?:(?<![A-Za-z])[A-Za-z]:[\\/]|(?<![\\\w:])\\\\(?=\w))[^;,'"\n]*/g, one)
+        ? value
+            .replace(/(?:(?<![A-Za-z])[A-Za-z]:[\\/]|(?<![\\\w:])\\\\(?=\w))[^;,'"\n]*/g, one)
+            // From the folder of the toolbox: ".\\Data.gdb\\Roads".
+            .replace(/(?<![\w.\\])(?:\.{1,2}\\)+(?=[^;,'"\n]*\.\w{2,4}(?:\\|$|[;'"]))[^;,'"\n]*/g, one)
         : value
   return all
 }

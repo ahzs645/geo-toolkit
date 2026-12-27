@@ -354,6 +354,21 @@ test('what a model leaves unsaid is named, never guessed', () => {
     }),
   ).toContain('the tool of the step')
 })
+test('data beside a toolbox is that of the project', () => {
+  const { model: found } = readModel(
+    {
+      variables: [
+        variable('1', { datatype: { type: 'DEFeatureClass' }, value: '.\\Tools Data.gdb\\plots', derived: 'true' }),
+        variable('2', { title: 'Code', value: "re.sub(r'.\\d', 'x')" }),
+      ],
+      processes: [],
+    },
+    [],
+    String,
+  )
+  expect(found.variables.map((v) => v.value)).toEqual(['Tools Data.gdb/plots', "re.sub(r'.\\d', 'x')"])
+})
+
 test('a model’s names between percent signs, and data on its author’s computer', () => {
   const {
     model: found,
