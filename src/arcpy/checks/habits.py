@@ -300,3 +300,9 @@ def a_script_can_go_into_its_geodatabase():
     code = 'import os\nos.chdir(os.path.dirname("project.gdb/Blocks"))\narcpy.management.CopyFeatures("Blocks", "b")\nprint(arcpy.Exists("b"))'
     r = start(code, BLOCKS)
     assert r["ok"] and r["messages"][-1][1].startswith("True"), r["messages"]
+
+
+@check
+def beside_the_geodatabase_is_the_folder_of_the_project():
+    r = start('import os\nat = os.path.dirname(arcpy.Describe("Blocks").path)\narcpy.conversion.TableToTable("Blocks", at, "blocks.csv")\nprint(open("blocks.csv").read().split()[1])', BLOCKS)
+    assert r["ok"] and "one" in r["messages"][-1][1] and [f["name"] for f in r["files"]] == ["blocks.csv"], r

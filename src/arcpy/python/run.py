@@ -893,7 +893,7 @@ def start(job, listen=None, shapes=None, clouds=None):
     # What a model writes in a folder has no such mark, and in ArcGIS it is there after the run.
     own = [d for d in state.data.values() if any(d is c for c in state.created) and not d.path.lower().startswith("scratch/" if session else ("memory/", "scratch/")) and not (job.get("model") and ok and ".gdb/" in d.path.lower())]
     for d in [*own, *shown]:
-        if not any(d is o for o in outputs) and not any(d is i[1] for i in inputs):
+        if not any(d is o for o in outputs) and not any(d is i[1] for i in inputs) and not getattr(d, "written", None):
             outputs.append(d)
     given = []
     for d, edited in [*((d, False) for d in outputs), *((d, True) for d in changed)]:

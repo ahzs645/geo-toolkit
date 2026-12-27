@@ -1,4 +1,5 @@
 """The Data Management and Conversion toolboxes. Parameters and output fields follow the published ArcGIS tool reference."""
+import csv
 import datetime
 import math
 import os
@@ -112,6 +113,11 @@ def copied(item, out, clause=None, table=False, field_mapping=None, order=None):
     o = new(out, None if table else d.shape, None if table else d.sr, fields)
     for row, g in rows:
         o.add(row, g)
+    if re.search(r"(?i)\.csv$", o.path) and not re.search(r"(?i)\.gdb/|^memory/", o.path):
+        # In a folder it is a file, which a script can open.
+        o.written = state.file(o.path)
+        with open(o.written, "w", newline="", encoding="utf-8") as f:
+            csv.writer(f).writerows([[c.name for c in o.fields], *([r[c.name] for c in o.fields] for r in o.rows.values())])
     return Result(o.path)
 
 

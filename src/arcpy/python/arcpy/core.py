@@ -45,7 +45,9 @@ def tool(*names, fixed=None):
                         v = given.arguments[k] = str(v)
                     default = signature.parameters[k].default
                     # None, "" and "#" all mean: leave this at its default.
-                    if v is None or isinstance(v, str) and v in ("", "#"):
+                    if v == "" and k == "out_path":
+                        given.arguments[k] = "."  # the folder of the project, as os.path.dirname("project.gdb") gives it
+                    elif v is None or isinstance(v, str) and v in ("", "#"):
                         if default is inspect.Parameter.empty:
                             raise ExecuteError("ERROR 000735: %s: %s needs a value" % (name, k))
                         del given.arguments[k]
