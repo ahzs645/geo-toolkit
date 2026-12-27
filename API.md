@@ -786,7 +786,8 @@ if (record.access === 'open') {
   who may have the data; `order-only` ones are prepared and emailed by the catalogue; `files` are direct downloads,
   whose hosts mostly do not let a page read them, so link to them. A `restricted` resource keeps its `source` for people
   who can sign in to it.
-- `loadLayer` reads 1,000 features at a time up to `maxFeatures` (5,000) and says when there were more. A longitude and
+- `loadLayer` reads 1,000 features at a time up to `maxFeatures` (5,000), or for an ArcGIS layer to the page that
+  brings its shapes to `maxPoints`, and says when there were more. A longitude and
   latitude box is widened to the BC Albers box around it, because DataBC's WFS does not finish the other kind. Only an
   ArcGIS service that is asked for `epsg: 4326` gets it as it is. Such a service also takes a `where` clause of SQL, needs
   no box, and gives the rows of a table with `rows: true`. `measureLayer` tells its fields, count and extent beforehand.

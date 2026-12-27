@@ -9,7 +9,7 @@
 import type { Feature, FeatureCollection, Geometry } from 'geojson'
 import { ServiceError } from '../credentials/index.js'
 import { axisOrder, moveBox, swapAxes, type Box, type LayerEpsg } from './boxes.js'
-import { fromEsri, type EsriGeometry } from './esri-geometry.js'
+import { fromEsri, type EsriGeometry, pointsIn } from './esri-geometry.js'
 import { requestJson, requestXml, type RequestOptions } from './request.js'
 import type { LayerSource } from './records.js'
 
@@ -42,6 +42,8 @@ export type LoadOptions = RequestOptions & {
   epsg?: LayerEpsg
   /** Stops here and reports it. 5,000 when left out. */
   maxFeatures?: number
+  /** Stops after the page that brings an ArcGIS layer's shapes to this many points, and reports it. */
+  maxPoints?: number
   /** Features per request. 1,000 when left out, or the service's own limit if lower. */
   pageSize?: number
   onProgress?(read: number, matched: number | null): void
@@ -484,6 +486,7 @@ async function readArcgis(url: string, plan: Plan): Promise<LoadedLayer> {
   const collected = collector(plan, key, host)
   const size = Math.min(plan.page, about.maxRecordCount || PAGE)
   let start = 0
+  let points = 0
   let more = false
   for (;;) {
     const page = (await ask({
@@ -510,6 +513,7 @@ async function readArcgis(url: string, plan: Plan): Promise<LoadedLayer> {
         host,
       )
     const room = rows.slice(0, cap - start)
+    for (const { geometry } of room) points += pointsIn(geometry)
     const added = collected.add(
       room.map(({ attributes, geometry }) => {
         const properties = { ...attributes }
@@ -530,7 +534,7 @@ async function readArcgis(url: string, plan: Plan): Promise<LoadedLayer> {
       )
     options.onProgress?.(collected.read, matched)
     // A page with nothing new means the service ignores the offset: stop rather than go round for ever.
-    if (!pages || !more || !added || start >= cap) break
+    if (!pages || !more || !added || start >= cap || points >= (options.maxPoints ?? Infinity)) break
   }
   await counting
   options.signal?.throwIfAborted()

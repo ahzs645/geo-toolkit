@@ -46,6 +46,10 @@ function polygons(rings: number[][][]): Position[][][] {
   return outers.map(({ parts }) => parts)
 }
 
+/** How many points a line or polygon is drawn with; 1 for any other shape. */
+export const pointsIn = (shape: EsriGeometry | null | undefined) =>
+  (shape?.rings ?? shape?.paths)?.reduce((all, part) => all + part.length, 0) ?? (shape ? 1 : 0)
+
 /** Null for an empty shape. */
 export function fromEsri(shape: EsriGeometry | null | undefined): Geometry | null {
   if (!shape) return null

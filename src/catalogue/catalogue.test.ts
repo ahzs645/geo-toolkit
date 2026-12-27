@@ -440,6 +440,13 @@ describe('ArcGIS REST', () => {
     expect(layer.features.features).toHaveLength(15)
   })
 
+  it('stops after the page that brings its shapes to a number of points', async () => {
+    const { access } = arcgis(25)
+    const layer = await loadLayer({ kind: 'arcgis', url: service + '/1' }, { ...box, access, maxPoints: 60 })
+    expect(layer).toMatchObject({ matched: 25, truncated: true })
+    expect(layer.features.features).toHaveLength(20)
+  })
+
   it('takes one page from a service without paging, and says there was more', async () => {
     const { access } = arcgis(25, { about: { advancedQueryCapabilities: { supportsPagination: false } } })
     const layer = await loadLayer({ kind: 'arcgis', url: service + '/1' }, { ...box, access })
