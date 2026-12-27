@@ -116,6 +116,7 @@ def saved_rasters_and_their_tables():
 def classes():
     a, s = grid("a", A), grid("s", [[0., 10, 10.5], [30, 45, N]])
     ok("a shared end goes to the lower range", same(Reclassify(s, "VALUE", RemapRange([[0, 10, 1], [10, 30, 2], [30, 90, 3]])).nan(), [[1, 1, 2], [2, 3, N]]))
+    ok("rows as one text each", same(Reclassify(s, "VALUE", RemapRange([["0, 10, 1"], ["10, 90, 2"]])).nan(), [[1, 1, 2], [2, 2, N]]))
     ok("other values stay", same(Reclassify(s, "VALUE", RemapRange([[0, 10, 1], ["NODATA", "NODATA", 0]])).nan(), [[1, 1, 10], [30, 45, 0]]))
     ok("other values go", same(Reclassify(s, "VALUE", "0 10 1;30 30 NODATA", "NODATA").nan(), [[1, 1, N], [N, N, N]]))
     ok("single values as text", same(Reclassify(s, "VALUE", "10 7;NODATA NODATA", "NODATA").nan(), [[N, 7, N], [N, N, N]]))

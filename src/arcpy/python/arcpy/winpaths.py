@@ -37,6 +37,9 @@ def accept():
         setattr(os, name, _with(getattr(os, name)))
     for name in ("rename", "replace"):
         setattr(os, name, _with(getattr(os, name), 2))
+    into = os.chdir
+    # The project's geodatabase is no folder here, so the paths of a script that goes into it stay as they are.
+    os.chdir = functools.wraps(into)(lambda path: None if str(path).lower().endswith(".gdb") and not _seen(path) else into(settled(path)))
     make = os.makedirs
     os.makedirs = functools.wraps(make)(lambda name, *args, **more: make(name.replace("\\", "/") if isinstance(name, str) else name, *args, **more))
     builtins.open = io.open = _with(io.open)

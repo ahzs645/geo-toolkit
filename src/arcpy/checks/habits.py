@@ -293,3 +293,10 @@ print(shown)''')[0] == "None"
     print("copied")
 except Exception as e:
     arcpy.AddError(str(e))''', BLOCKS)[0] == "copied"
+
+
+@check
+def a_script_can_go_into_its_geodatabase():
+    code = 'import os\nos.chdir(os.path.dirname("project.gdb/Blocks"))\narcpy.management.CopyFeatures("Blocks", "b")\nprint(arcpy.Exists("b"))'
+    r = start(code, BLOCKS)
+    assert r["ok"] and r["messages"][-1][1].startswith("True"), r["messages"]
