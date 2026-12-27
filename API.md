@@ -661,6 +661,9 @@ serveTools({
   between the centres of four cells, as ArcGIS makes them; which way it cuts a square is not published, so figures over
   rough ground can differ a little. Tools that measure stop at a raster in degrees. There are no TINs, terrain datasets or
   multipatches here, and LAS datasets are for the lidar tools only.
+- **Routes and tables.** Create Routes, Make Route Event Layer, XY To Line, Bearing Distance To Line, Table To Ellipse and
+  Generate Points Along Lines. The measures (M) of a route last as long as the run: layers of a project don't keep them, and
+  the run says so. Lines are geodesic or planar, not great circles, rhumb lines or normal sections.
 - **Image classification.** Segment Mean Shift, the five Train tools, Classify Raster, Iso Cluster, Create Signatures, Maximum
   Likelihood Classification and the accuracy tools. Training samples have Esri's fields Classvalue and Classname, with Red,
   Green and Blue where they have colours. A classifier definition (`.ecd`) is a file of this package: it holds the

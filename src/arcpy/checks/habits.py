@@ -87,7 +87,7 @@ def lines_of_one_layer_meet_in_points():
     roads = layer("Roads", (line((0, 0), (100, 0)), {"R": 1}), (line((20, -10), (20, 10), (60, 10), (60, 0)), {"R": 2}), (line((500, 0), (600, 0)), {"R": 3}))
     code = """arcpy.analysis.Intersect(["Roads"], "I", "ALL", 0, "POINT")
 print([(r, f, sorted((p.X - 1000000, p.Y - 500000) for p in g)) for r, f, g in arcpy.da.SearchCursor("I", ["R", "FID_Roads", "SHAPE@"])])"""
-    got = says(code.replace("for p in g)", "for part in g for p in part)"), roads)
+    got = says(code, roads)
     # Road 2 crosses road 1 at 20 and ends on it at 60; road 3 meets neither.
     assert got == ["[(1, 1, [(20.0, 0.0), (60.0, 0.0)]), (2, 2, [(20.0, 0.0), (60.0, 0.0)])]"], got
     r = start(code, layer("Roads", (line((0, 0), (100, 0)), {"R": 1}), (line((50, 0), (150, 0)), {"R": 2})))
