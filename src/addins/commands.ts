@@ -1,12 +1,13 @@
 import { readClasses, type CodeClass, type Expr, type Stmt } from './csharp.js'
+import { operationOf, operationWith } from './formula.js'
 
 /** Which layer: by its name, the ones chosen in Contents, or the map's first. */
 export type LayerChoice = { name: string } | { pick: 'selected' | 'first' }
 /**
  * One thing that a command of an add-in does, in ArcGIS Pro's own terms. `command` holds the id of one of Pro's
  * commands or tools; what the SDK does without one but Pro has a command for (undo, save edits, zoom to the selection)
- * is given as that command too. Text and addresses may hold {lat} and {lng}, the clicked place in degrees, and {value},
- * what was chosen or typed.
+ * is given as that command too. Text and addresses may hold {lat} and {lng}, the clicked place in degrees, {value}, what
+ * was chosen or typed, {viewLat} and {viewLng}, the middle of the view, {scale}, and sums of these: `fillAddInText`.
  */
 export type AddInStep =
   | { do: 'command'; id: string }
@@ -53,7 +54,9 @@ type Value =
   | { k: 'lambda'; params: string[]; body: Expr | Stmt[]; env: Env }
   | { k: 'class'; of: CodeClass }
   | { k: 'path'; name: string }
-  | { k: 'point'; degrees: boolean }
+  | { k: 'point'; degrees: boolean; view?: boolean }
+  /** A sum with what is known only when the command is used. */
+  | { k: 'formula'; of: string }
   | { k: 'holds'; state: string; not: boolean }
   | { k: 'unknown' }
 /** The names that a block knows, with those of the blocks around it. */
@@ -194,7 +197,11 @@ export function addInCode(sources: Iterable<string>, { panes = new Map() }: AddI
               : 'False'
             : v.k === 'null'
               ? ''
-              : undefined
+              : v.k === 'formula'
+                ? /^\w+$/.test(v.of)
+                  ? `{${v.of}}`
+                  : `{=${v.of}}`
+                : undefined
     const truth = (v: Value) => (v.k === 'yes' ? v.v : undefined)
     /** The layer that a test in Where or First asks for, undefined when it asks for something else. */
     function named(test: Value | undefined): string | undefined {
@@ -289,6 +296,8 @@ export function addInCode(sources: Iterable<string>, { panes = new Map() }: AddI
           if (full === 'Environment.NewLine') return text('\n')
           if (full === 'string.Empty' || full === 'String.Empty') return text('')
           if (/^undo\.Can(Undo|Redo)$|^project\.HasEdits$/.test(full)) return yes(true)
+          if (full === 'view.Extent.Center') return { k: 'point', degrees: false, view: true }
+          if (full === 'view.Camera.Scale') return { k: 'formula', of: 'scale' }
           if (full === 'map.SelectionCount') return { k: 'number', v: 1 }
           if (full === 'map.Layers') return { k: 'layers', layer: { pick: 'first' } }
           if (/^(System|ArcGIS)(\.[A-Z]\w*)*\.[A-Z]\w*$/.test(full) && classes.size) return path(short(full))
@@ -303,7 +312,8 @@ export function addInCode(sources: Iterable<string>, { panes = new Map() }: AddI
         case 'layer':
           return name === 'Name' && 'name' in on.layer ? text(on.layer.name) : unknown
         case 'point':
-          return on.degrees && (name === 'X' || name === 'Y') ? text(name === 'X' ? '{lng}' : '{lat}') : unknown
+          if (!on.degrees || (name !== 'X' && name !== 'Y')) return unknown
+          return { k: 'formula', of: on.view ? (name === 'X' ? 'viewLng' : 'viewLat') : name === 'X' ? 'lng' : 'lat' }
         case 'text':
           return name === 'Length' ? { k: 'number', v: on.v.length } : unknown
         case 'made':
@@ -487,6 +497,7 @@ export function addInCode(sources: Iterable<string>, { panes = new Map() }: AddI
           return unknown
         case 'number':
         case 'yes':
+        case 'formula':
           return name === 'ToString' ? text(plain(on)!) : unknown
         case 'path':
           return outside(on.name + '.' + name, args, e)
@@ -572,8 +583,14 @@ export function addInCode(sources: Iterable<string>, { panes = new Map() }: AddI
           return { k: 'point', degrees: false }
         case 'geometry.Project':
           return first?.k === 'point' && args[1]?.k === 'path' && /WGS84$/.test(args[1].name)
-            ? { k: 'point', degrees: true }
+            ? { ...first, degrees: true }
             : unknown
+        case 'Path.Combine': {
+          // Where an add-in is installed is not known, but which of its own files it means is.
+          const known = args.map(plain)
+          const at = known.lastIndexOf(undefined)
+          return at === args.length - 1 ? unknown : text(known.slice(at + 1).join('\\'))
+        }
         case 'Geoprocessing.MakeValueArray':
           return { k: 'made', type: 'values', set: new Map(), args, items: [] }
         case 'Geoprocessing.ExecuteToolAsync':
@@ -635,6 +652,11 @@ export function addInCode(sources: Iterable<string>, { panes = new Map() }: AddI
         case 'thread.BeginInvoke':
           return perform(args.find((v) => v.k === 'lambda' || (v.k === 'path' && classes.has(v.name.split('.')[0]))))
       }
+      if (type === 'Math' && operationOf(name)) {
+        const taken = args.filter((v) => v.k !== 'path').map(sum)
+        if (taken.length && taken.every((v) => v !== undefined))
+          return summed(operationWith(operationOf(name)!, taken as (number | string)[]))
+      }
       if (full === 'state.Contains' && said) return { k: 'holds', state: said, not: false }
       if (filling && /Event\.Subscribe$/.test(full)) {
         // A list that is filled again whenever the map changes.
@@ -648,6 +670,10 @@ export function addInCode(sources: Iterable<string>, { panes = new Map() }: AddI
       steps.push(found)
       return unknown
     }
+    /** A value that sums can work with. */
+    const sum = (v: Value) => (v.k === 'number' ? v.v : v.k === 'formula' ? v.of : undefined)
+    const summed = (of: number | string): Value =>
+      typeof of === 'number' ? { k: 'number', v: of } : { k: 'formula', of }
     function join(a: Value, b: Value): Value {
       const [x, y] = [plain(a), plain(b)]
       return x === undefined || y === undefined ? unknown : text(x + y)
@@ -787,7 +813,8 @@ export function addInCode(sources: Iterable<string>, { panes = new Map() }: AddI
       const a = evaluate(args[0], env)
       if (args.length === 1) {
         if (op === '!') return a.k === 'yes' ? yes(!a.v) : a.k === 'holds' ? { ...a, not: !a.not } : unknown
-        return a.k === 'number' && op === '-' ? { k: 'number', v: -a.v } : a.k === 'number' ? a : unknown
+        const only = sum(a)
+        return only === undefined ? unknown : op === '-' ? summed(operationWith('-', [0, only])) : a
       }
       const known = truth(a)
       if (op === '&&' && known === false) return a
@@ -832,6 +859,8 @@ export function addInCode(sources: Iterable<string>, { panes = new Map() }: AddI
             return yes(a.v >= b.v)
         }
       }
+      const [x, y] = [sum(a), sum(b)]
+      if (x !== undefined && y !== undefined && /^[-+*/%]$/.test(op)) return summed(operationWith(op, [x, y]))
       return unknown
     }
 
@@ -1056,7 +1085,9 @@ export function addInCode(sources: Iterable<string>, { panes = new Map() }: AddI
       const point: Value = { k: 'point', degrees: false }
       if (code.enter(['OnSketchCompleteAsync'], () => [sketch === 'Point' ? point : unknown]))
         return { ...code.command(), sketch: sketch ?? 'Unknown' }
-      return code.enter(['HandleMouseDownAsync', 'OnToolMouseDown']) ? code.command() : undefined
+      // Without a sketch it is the press on the map that counts.
+      if (!code.enter(['HandleMouseDownAsync', 'OnToolMouseDown', 'HandleMouseUpAsync', 'OnToolMouseUp'])) return
+      return { ...code.command(), sketch: 'Point' }
     },
     /** What choosing an item, or pressing Enter in a box, does. */
     choice(control: Control): CommandReading | undefined {
