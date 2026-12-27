@@ -406,3 +406,9 @@ def the_validator_of_a_script_tool_answers_a_form_too():
         job = {"files": {"t.py": "import arcpy\nprint(arcpy.GetParameterAsText(0))", "v.py": code}, "main": "t.py", "validation": "v.py", "epsg": 3005, "layers": [], "params": [box("first", "a")], **more}
         assert json.loads(run.start(json.dumps(job)))["messages"][-1][1] == value
         assert json.loads(run.start(json.dumps({**job, "check": []})))["form"]["parameters"][0].get("value", "a") == value
+
+
+@check
+def a_system_can_go_by_its_number_at_esri():
+    said = says("a, b, c = (arcpy.SpatialReference(n) for n in (54032, 102190, '102001'))\nprint(a.name, a.factoryCode, a.type)\nprint(b.factoryCode, c.factoryCode, c.name)")
+    assert said[-2:] == ["World_Azimuthal_Equidistant 54032 Projected", "3005 102001 Canada_Albers_Equal_Area_Conic"], said

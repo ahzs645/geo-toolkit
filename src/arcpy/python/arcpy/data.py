@@ -54,6 +54,10 @@ def system_of(name):
         return None
 
 
+#: Numbers Esri once gave to systems that go by their EPSG number now.
+MERGED = {102100: 3857, 102113: 3785, 102190: 3005}
+
+
 class SpatialReference:
     def __init__(self, item=None):
         if not isinstance(item, (SpatialReference, pyproj.CRS, str, int, type(None))):
@@ -62,6 +66,8 @@ class SpatialReference:
             item = item.crs
         if isinstance(item, str) and re.fullmatch(r"\s*\d+\s*", item):
             item = int(item)
+        if isinstance(item, int) and 32768 < item < 200000:  # above EPSG's own numbers: one of Esri's, such as 54032 or 102001
+            item = MERGED.get(item) or "ESRI:%d" % item
         try:
             self.crs = item if isinstance(item, pyproj.CRS) or item is None else pyproj.CRS.from_user_input(item)
         except pyproj.exceptions.CRSError:
@@ -73,6 +79,8 @@ class SpatialReference:
 
     @property
     def factoryCode(self):
+        if self.crs and str(self.crs.srs).startswith("ESRI:"):
+            return int(self.crs.srs[5:])
         return (self.crs.to_epsg() if self.crs else None) or 0
 
     @property
