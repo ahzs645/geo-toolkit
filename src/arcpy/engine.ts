@@ -34,6 +34,8 @@ export type Job = {
   validation?: string
   /** The names of the parameters whose value the person entered, for that code. Without it, all that have a value. */
   altered?: string[]
+  /** The names of those that the code itself filled in before, which stay what they are when it starts again. */
+  laid?: string[]
   /**
    * Only runs the validation code, as ArcGIS does at every change of a form, with the names of the parameters that
    * changed since the last time. The tool itself does not run, and `form` of the outcome says what the code made of it.

@@ -391,3 +391,9 @@ def the_validator_of_a_script_tool_answers_a_form_too():
         job = {"files": {"t.py": "raise Exception()", "v.py": code}, "main": "t.py", "validation": "v.py", "epsg": 3005, "layers": [], "check": ["first"], "altered": ["first"], "params": [box("first", value, choices=["a", "b"]), box("second", None)]}
         r = json.loads(run.start(json.dumps(job)))
         assert r["ok"] and [p["enabled"] for p in r["form"]["parameters"]] == [True, on], r
+    # What a tool starts with goes in once: not over what the person or its code put there since.
+    code = "class ToolValidator:\n    def __init__(self): self.params = arcpy.GetParameterInfo()\n    def initializeParameters(self): self.params[0].value = 'start'\n"
+    for more, value in (({"altered": []}, "start"), ({"altered": ["first"]}, "a"), ({"altered": [], "laid": ["first"]}, "a")):
+        job = {"files": {"t.py": "import arcpy\nprint(arcpy.GetParameterAsText(0))", "v.py": code}, "main": "t.py", "validation": "v.py", "epsg": 3005, "layers": [], "params": [box("first", "a")], **more}
+        assert json.loads(run.start(json.dumps(job)))["messages"][-1][1] == value
+        assert json.loads(run.start(json.dumps({**job, "check": []})))["form"]["parameters"][0].get("value", "a") == value

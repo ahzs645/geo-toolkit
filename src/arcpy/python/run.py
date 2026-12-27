@@ -523,7 +523,7 @@ def script(job, folder):
     if job.get("check") is not None:
         return look(validator(os.path.join(folder, job["validation"])), state.params, job)
     if job.get("validation"):
-        checked(validator(os.path.join(folder, job["validation"])), state.params, value_of=value_of)
+        checked(validator(os.path.join(folder, job["validation"])), state.params, value_of=value_of, laid=job.get("laid", ()))
     filled(state.params)
     sys.argv = [path] + [p.valueAsText or "#" for p in state.params]
     sys.modules["__main__"], before = module, sys.modules.get("__main__")

@@ -29,7 +29,7 @@ def text_of(p):
         return None
 
 
-def checked(tool, params, *given, value_of=None):
+def checked(tool, params, *given, value_of=None, laid=()):
     """Runs the checks. An error on a parameter stops the tool, as in ArcGIS; code that itself fails is left out.
     `value_of` makes of a typed value what the tool gets, for the names of results that the code fills in."""
     was = [(p.value, p.altered, text_of(p)) for p in params]
@@ -46,7 +46,7 @@ def checked(tool, params, *given, value_of=None):
             if name == "initializeParameters":
                 # What it sets counts for the boxes that were left empty.
                 for p, (value, altered, _) in zip(params, was):
-                    if altered:
+                    if altered or p.name in laid:
                         p.value = value
     except Exception as e:
         for p, (value, altered, _) in zip(params, was):
@@ -90,7 +90,7 @@ def look(tool, params, job, *given):
             step(*given)
             if name == "initializeParameters":
                 for p, (value, altered) in zip(params, kept):
-                    if altered:
+                    if altered or p.name in job.get("laid", ()):
                         p.value = value
     except Exception as e:
         at = [f.lineno for f in traceback.extract_tb(e.__traceback__) if os.path.basename(f.filename) != "validation.py" and "/arcpy/" not in f.filename.replace(os.sep, "/")]
