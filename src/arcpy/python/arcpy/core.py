@@ -132,6 +132,8 @@ def windowed(groups, sr, sources):
     e = env.extent
     if not extent_set():
         return groups
+    if isinstance(e, str) and re.fullmatch(r"\s*-?[\d.eE+-]+(\s*,\s*-?[\d.eE+-]+){3}\s*", e):
+        e = e.replace(",", " ")
     if str(e).upper() == "MINOF":
         if len(groups) == 1:
             return groups

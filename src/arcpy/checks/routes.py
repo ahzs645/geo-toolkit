@@ -123,3 +123,11 @@ def events_by_place():
     arcpy.management.MakeXYEventLayer("xy", "lon", "lat", "events", arcpy.SpatialReference(4326))
     arcpy.management.CopyFeatures("events", "kept")
     ok("an event layer", [xy for xy, in arcpy.da.SearchCursor("kept", ["SHAPE@XY"])] == [(-123, 49), (-124, 50)])
+
+
+@check
+def the_project_is_told_that_measures_end():
+    import habits
+    road = habits.layer("Road", (habits.line((0, 0), (10, 0)), {"R": "a"}))
+    r = habits.start('arcpy.lr.CreateRoutes("Road", "R", "routes")', road)
+    ok("said, and drawn without them", r["ok"] and "measures (M) of routes end" in r["messages"][-1][1] and len(r["outputs"][0]["features"][0]["geometry"]["coordinates"][0]) == 2, r)
