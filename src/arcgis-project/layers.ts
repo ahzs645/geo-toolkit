@@ -2,6 +2,7 @@ import { flag, given, many, number, one, text, type Cim } from './cim.js'
 import { transparencyOf } from './colors.js'
 import { labelsOf, type ProjectLabelClass } from './labels.js'
 import { bookmarksOf, crsOf, extentOf, viewOf, type ProjectBookmark, type ProjectCrs, type ProjectExtent, type ProjectView } from './places.js' // prettier-ignore
+import { popupOf, type ProjectPopup } from './popups.js'
 import { plainField, rendererOf, scalesOf, type ProjectRenderer } from './renderers.js'
 import { extrusionOf, heightsOf, sceneOf, type ProjectExtrusion, type ProjectHeights, type ProjectScene } from './scenes.js' // prettier-ignore
 import { sourcesOf, type ProjectJoin, type ProjectSource } from './sources.js'
@@ -14,6 +15,19 @@ export type ProjectField = {
   /** How its numbers are shown, where that was set. */
   decimals?: number
   thousands?: boolean
+}
+/** Pictures of the map from the web, for `{z}/{x}/{y}` or `{bbox-epsg-3857}` in the template. */
+export type WebTiles = {
+  template: string
+  /** Pixels along each side of one. */
+  size: number
+  /** The levels there are pictures for. */
+  from: number
+  to: number
+  /** `[west, south, east, north]` in degrees, where they lie in a part of the world. */
+  bounds?: [number, number, number, number]
+  /** Whom the service credits. */
+  credit?: string
 }
 export type ProjectQuery = { name: string; where: string }
 /** What a layer and a table have in common. */
@@ -53,6 +67,10 @@ export type ProjectLayer = Rows & {
   editable: boolean
   renderer?: ProjectRenderer
   labels?: { on: boolean; classes: ProjectLabelClass[] }
+  /** What a click on a feature shows, where that is not the usual pop-up. */
+  popup?: ProjectPopup
+  /** For `tiles` and `service`: where its pictures come from, as far as that is known. */
+  tiles?: WebTiles
   /** How its features stand in a scene, and what they are made into solids by. */
   heights?: ProjectHeights
   extrusion?: ProjectExtrusion
@@ -146,6 +164,7 @@ export function layerOf(id: string, cim: Cim, find: Lookup, folder: string, dept
     editable: flag(table?.editable),
     renderer: rendererOf(one(cim.renderer) ?? one(cim.colorizer)),
     labels: labels.length ? { on: flag(cim.labelVisibility), classes: labels } : undefined,
+    popup: kind === 'feature' ? popupOf(cim) : undefined,
     heights: heightsOf(cim),
     extrusion: extrusionOf(cim.extrusion),
     layers: inner,

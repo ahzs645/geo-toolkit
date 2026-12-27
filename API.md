@@ -18,9 +18,10 @@ not a promise that every historical module is stable.
 | `/vector-files`, `/bc-albers`        | `createVectorFiles(loadGdal)`: list and read the layers of File Geodatabases, shapefiles, GeoPackages, GeoJSON, KML and zips of them, and write a File Geodatabase; `detectDatasets`, `expandZips`; `lngLatToAlbers`, `albersToLngLat`, `trueNorthAt`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | GDAL as WebAssembly, supplied by the application (gdal3.js); not downloaded to read most File Geodatabases               |
 | `/archives`                          | 7z files: `isSevenZip`, `sevenZipEntries`, `unpackSevenZip` (LZMA, LZMA2, x86 and delta filters, checked sums, limits, progress, abort); one file out of a zip: `zipEntries`, `unzipEntry`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | None                                                                                                                     |
 | `/arcgis-project`                    | `readArcgisProject` (.aprx, .ppkx, .mapx, .mpkx, .lyrx, .lpkx, .pagx as a plain description), `isArcgisFile`, `sourcesNeeded`, `filesOfSource`, `resolvePath`, `plainLook`, `rampColor`, `rampColors`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | None                                                                                                                     |
+| `/arcgis-online`                     | `searchItems`, `readItem`, `readItemData`, `itemFile` for the public items of ArcGIS Online and the Living Atlas; `readWebMap` and `readLayerItem` in the terms of `/arcgis-project`; `layerAddress`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | None                                                                                                                     |
 | `/file-geodatabase`                  | `FileGeodatabase` (`layerNames`, `rasterNames`, `layer`, `read` with fields, boxes, heights, curve deviation, progress and an abort signal), `blobSource`, `DamagedGeodatabase`, `UnsupportedGeodatabase`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | None                                                                                                                     |
 | `/qgis`                              | [QGIS plugins, unmodified](#running-qgis-plugins): `startQgis`, `QgisHost`, `OfferedLayer`, `OfferedRaster`, `readPluginZip`, `readMetadata`, `openGeoTiff`, `canWait`; `/qgis/qt.css`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Pyodide 314 or later, supplied by the application; `maplibre-gl` for the map                                             |
-| `/addins`                            | [ArcGIS Pro add-ins without ArcGIS Pro](#reading-arcgis-pro-add-ins): `readDaml` (the ribbon, menus, panes, pages and conditions of a Config.daml), `addInCode` (what the commands do, read from their C# source), `readableId`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `/addins`                            | [ArcGIS Pro add-ins without ArcGIS Pro](#reading-arcgis-pro-add-ins): `readDaml` (the ribbon, menus, panes, pages and conditions of a Config.daml), `addInCode` (what the commands do, read from their C# source), `fillAddInText`, `readableId`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `/arcpy`                             | [ArcGIS toolboxes without ArcGIS](#reading-and-running-arcgis-toolboxes): `readToolbox`, `sourceCollector`, `repairedToolboxes`, `scan`, `databaseTables`, `supportedBy`, `createToolRunner`, `pythonFiles`; `systemTools`, `toolJob`, `toolPython` for ArcGIS's own tools; `rasterFunctions`, `functionJob`, `readFunctionTemplate`, `writeFunctionTemplate` for its raster functions; `serveTools` in `/arcpy/worker`; `toolPackages` in `/arcpy/vite`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `/catalogue`                         | BC Data Catalogue: `searchCatalogue`, `catalogueRecord`, `readRecord` (licence, audience, `access` and the ways in, best first); `browseServer`, `serviceLayers`, `loadLayer` for the features of a WFS or ArcGIS REST layer in a box; `ServiceError`; `LayerSource`, `LoadedLayer`, `ServiceAccess`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `/credentials`                       | `createCredentials`: one credential per service origin, in memory (ArcGIS token, OAuth bearer, HTTP basic, API-key header), with an optional gateway and persistence; `arcgisSignIn`, `serviceOrigin`; `Credential`, `CredentialSummary`, `CredentialGateway`, `CredentialPersistence`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -257,6 +258,33 @@ for (const source of sourcesNeeded([...map.layers, ...map.tables])) {
   looks there first and then for the same geodatabase or file name anywhere.
 - Toolboxes that hold tools, notebooks and tasks are named in `items`, documents that cannot be read in `damaged`.
   ArcMap's `.mxd` and `.lyr` are not read. CMYK colours are turned by formula, not by a press profile.
+
+- **A pop-up** (`popup`) has its title, text, fields and Arcade expressions as plain text. A layer without one has the usual pop-up.
+
+`/arcgis-online` finds the public items of ArcGIS Online, without an account or a key, and reads web maps and layers as
+the same plain description, so that what opens a map of ArcGIS Pro opens them too:
+
+```ts
+import { layerAddress, readItem, readItemData, readWebMap, searchItems } from '@pgmaps/geo-toolkit/arcgis-online'
+import { loadLayer, measureLayer } from '@pgmaps/geo-toolkit/catalogue'
+
+const { items } = await searchItems('wildfire', { in: 'living-atlas', types: ['Web Map'], signal })
+const item = await readItem(items[0].id, { signal }) // .owner, .credit, .terms, .needs, .page
+const { project, credits, left } = await readWebMap(item, await readItemData(item.id, { signal }), { signal })
+for (const { name, source } of project.maps[0].layers) {
+  const url = source && layerAddress(source) // of a layer with features: undefined for pictures of a map
+  if (url) await measureLayer(url, { signal }) // .fields, .count, .extent
+  if (url) await loadLayer({ kind: 'arcgis', url }, { epsg: 4326, signal }) // without a box: all of it, up to maxFeatures
+}
+```
+
+- Look, labels, filter, scales and pop-up come from the web map, else from the layer's item, else from its service.
+- `left` names what is not in the description, by layer: layers that need a sign-in, KML and vector tiles, effects,
+  clusters, refreshing. Sizes that grow evenly with a value come out as five classes, and `left` says so.
+- Tiles, map images, imagery and WMS layers have `tiles`: a template for `{z}/{x}/{y}` or `{bbox-epsg-3857}`. Esri's own
+  basemaps have none, since their terms ask for an account: those under the map only give their names.
+- Features inside the web map come as GeoJSON in `project.files`. Show `credit` and `terms` beside an item.
+- `needs` says that an item takes a subscription, credits or a sign-in. Nothing here signs in.
 
 `/archives` holds the 7z reader on its own:
 
@@ -566,7 +594,8 @@ was chosen) give a `CommandReading`: `steps` in order and `unread`, the names of
 understood as a whole only when `unread` is empty: do nothing with half of one. The steps (`AddInStep`) are: one of
 ArcGIS Pro's commands by its id, a geoprocessing tool with its values (`null` for one that could not be read), a message,
 a web page, a zoom, a selection, a definition query, a layer shown or hidden, a table, a pane, a window, a page of
-Options, a basemap and a state. `{lat}` and `{lng}` stand for where the map was clicked. `list` gives what a combo box
+Options, a basemap and a state. `{lat}` and `{lng}` stand for where the map was clicked. `{viewLat}`, `{viewLng}` and `{scale}` stand for the view,
+and `{=(…)}` for a sum with any of these: `fillAddInText(text, values)` puts in what is known when the command is used. `list` gives what a combo box
 or gallery is filled with: its `items`, or `from` the map's layers, bookmarks or maps.
 
 It follows calls to the add-in's own methods, properties and constants, `QueuedTask.Run` and simple loops, and takes the
@@ -589,7 +618,8 @@ import {
 } from '@pgmaps/geo-toolkit/arcpy'
 
 // `files` is what the person chose, by path: a toolbox and the scripts beside it, or a whole folder or ZIP.
-const box = await readToolbox(await files.get(path)!(), path) // title, sections of tools with their fields, problems
+// `files` lets a Python toolbox have its tools in modules beside it.
+const box = await readToolbox(await files.get(path)!(), path, files) // title, sections of tools with their fields, problems
 const tool = box.sections[0].tools[0]
 
 // The script it runs with the modules that imports and the small text files they name, found again by name where the toolbox points to an office drive.
@@ -659,6 +689,9 @@ serveTools({
   between the centres of four cells, as ArcGIS makes them; which way it cuts a square is not published, so figures over
   rough ground can differ a little. Tools that measure stop at a raster in degrees. There are no TINs, terrain datasets or
   multipatches here, and LAS datasets are for the lidar tools only.
+- **Routes and tables.** Create Routes, Make Route Event Layer, XY To Line, Bearing Distance To Line, Table To Ellipse and
+  Generate Points Along Lines. The measures (M) of a route last as long as the run: layers of a project don't keep them, and
+  the run says so. Lines are geodesic or planar, not great circles, rhumb lines or normal sections.
 - **Image classification.** Segment Mean Shift, the five Train tools, Classify Raster, Iso Cluster, Create Signatures, Maximum
   Likelihood Classification and the accuracy tools. Training samples have Esri's fields Classvalue and Classname, with Red,
   Green and Blue where they have colours. A classifier definition (`.ecd`) is a file of this package: it holds the
@@ -704,16 +737,29 @@ serveTools({
   and the function whose brackets the caret is in with its parameters.
 - **Validation.** A script tool's `ToolValidator` (`code.validation`) and a Python toolbox's `updateParameters` and
   `updateMessages` run once, before the script. A parameter with an error stops the run, a warning is a message, and a value
-  they set is said. Validation code that fails is left out with a warning.
+  they set is said. Validation code that fails is left out with a warning. For a form that is still being filled in, a `Job`
+  with `check` (the names of the parameters that changed since the last time; `altered` has all the person entered) runs that
+  code alone: `outcome.form` has, for each parameter, whether it is on, its message, the choices of its filter, and its value
+  where the code set one, with `wrong` where the code stopped. `checksForm(code, sources)` says whether a tool has such code.
 - **What a box goes by.** A field's `depends` is the id of the parameter whose layer has the fields.
 - **Problems.** A file that is no toolbox throws an error with the reason; tools that can't be read are named in `problems` while the others still open. What a hidden field holds, such as a password, is not returned; a script's own text is.
 - **Models.** A `ModelDraft` is a model as ModelBuilder shows it: tools and variables with their places. `emptyModel()` starts
   one and `editModel(model, edits)` changes it (`tool`, `connect`, `value`, `fill`, `move`…); the edits are plain data, and one
   that cannot be made throws. `modelFromCode` makes a draft of a model that `readToolbox` read, and a `MadeTool` with a `model`
   is written as a model. `modelLines` says what is joined, `lacksOf` why a tool cannot run yet, and `modelRun(model, { done,
-until })` gives the steps still to run as the `model` of a `Job`. `modelPython` and `modelReport` write it out.
-  `toolsForModels` has the tools that can be steps, with ModelBuilder's own iterators and utilities; `missingModelTools` those
-  that cannot, and why. A step does not run when a precondition is false, 0 or empty, nor do the steps that need its results.
+until, tools })` gives the steps still to run as the `model` of a `Job`. `modelReport` lists what is in it.
+  `toolsForModels` has the tools that can be steps, with ModelBuilder's own iterators, utilities and logical tools under the
+  names ArcGIS keeps (`mb.IterateCount`, `mb.Stop`); `missingModelTools` those that cannot, and why. A step does not run when a
+  precondition is false, 0 or empty, nor do the steps that need its results; Merge Branch, Collect Values, If Data Exists and
+  If Value Is always do.
+- **Models in models.** A step can be a tool of a toolbox: `own` of a box says where it is (`path`) and what its form asks for,
+  which `ownForm(params, code.params)` works out. `readToolbox(bytes, path, files)` finds those tools in the same toolbox and in
+  the others of an import, so `model.steps[].tool` has their code. For a draft, give `modelRun` the tools by path.
+  `ownOfMade` describes a `MadeTool` as a step, the `refresh` edit follows a tool that changed, and `copyModel` makes tools to
+  edit of a model with all that it runs.
+- **Models as Python.** `modelPython(model, name, { models })` writes a script that runs. Iterators become loops, If tools and
+  preconditions `if`, and the models in `models` functions of the same file. Other tools of a toolbox are called through
+  `arcpy.ImportToolbox`. ArcGIS Pro's own export leaves all of that out.
 - **Environments.** `environments` of a `Job` holds the project's settings by the names of `systemSettings`. Those of a tool or
   a step go before them. `readArcgisProject` gives those of a project.
 - **Repair.** `repairedToolboxes` gives back `.atbx` files whose links to scripts were made relative again, so they open in
@@ -758,8 +804,11 @@ if (record.access === 'open') {
   who may have the data; `order-only` ones are prepared and emailed by the catalogue; `files` are direct downloads,
   whose hosts mostly do not let a page read them, so link to them. A `restricted` resource keeps its `source` for people
   who can sign in to it.
-- `loadLayer` reads 1,000 features at a time up to `maxFeatures` (5,000) and says when there were more. A longitude and
-  latitude box is widened to the BC Albers box around it, because DataBC's WFS does not finish the other kind.
+- `loadLayer` reads 1,000 features at a time up to `maxFeatures` (5,000), or for an ArcGIS layer to the page that
+  brings its shapes to `maxPoints`, and says when there were more. A longitude and
+  latitude box is widened to the BC Albers box around it, because DataBC's WFS does not finish the other kind. Only an
+  ArcGIS service that is asked for `epsg: 4326` gets it as it is. Such a service also takes a `where` clause of SQL, needs
+  no box, and gives the rows of a table with `rows: true`. `measureLayer` tells its fields, count and extent beforehand.
 - A WFS is never asked to sort: DataBC's times out on a large table such as the forest inventory (VRI), even for a small
   box. What does not fit one answer is read by dividing the box, so a read that stops at `maxFeatures` holds the
   features of part of the area rather than some from all over it.

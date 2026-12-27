@@ -87,7 +87,7 @@ def lines_of_one_layer_meet_in_points():
     roads = layer("Roads", (line((0, 0), (100, 0)), {"R": 1}), (line((20, -10), (20, 10), (60, 10), (60, 0)), {"R": 2}), (line((500, 0), (600, 0)), {"R": 3}))
     code = """arcpy.analysis.Intersect(["Roads"], "I", "ALL", 0, "POINT")
 print([(r, f, sorted((p.X - 1000000, p.Y - 500000) for p in g)) for r, f, g in arcpy.da.SearchCursor("I", ["R", "FID_Roads", "SHAPE@"])])"""
-    got = says(code.replace("for p in g)", "for part in g for p in part)"), roads)
+    got = says(code, roads)
     # Road 2 crosses road 1 at 20 and ends on it at 60; road 3 meets neither.
     assert got == ["[(1, 1, [(20.0, 0.0), (60.0, 0.0)]), (2, 2, [(20.0, 0.0), (60.0, 0.0)])]"], got
     r = start(code, layer("Roads", (line((0, 0), (100, 0)), {"R": 1}), (line((50, 0), (150, 0)), {"R": 2})))
@@ -206,8 +206,8 @@ def an_iterator_repeats_the_steps_of_its_model():
     model = {
         "variables": [{"id": "all", "value": "POINT;POLYGON"}, {"id": "one"}, {"id": "2", "label": "Name"}, {"id": "3"}, {"id": "4"}],
         "steps": [
-            {"label": "Each", "call": "model.IterateMultivalue", "ports": [port("in_values", ids=["all"]), port("value", True, ["one"])]},
-            {"label": "Parts", "call": "model.ParsePathExt", "ports": [port("in_data_element", ids=["one"]), port("name", True, ["2"]), port("path", True, ["3"])]},
+            {"label": "Each", "call": "mb.IterateMultivalue", "ports": [port("in_values", ids=["all"]), port("value", True, ["one"])]},
+            {"label": "Parts", "call": "mb.ParsePathExt", "ports": [port("in_data_element", ids=["one"]), port("name", True, ["2"]), port("path", True, ["3"])]},
             {"label": "Create", "call": "management.CreateFeatureclass", "settings": {"outputCoordinateSystem": "3005"}, "ports": [port("out_path", value="%workspace%"), port("out_name", value="new_%Name%"), port("geometry_type", ids=["one"]), port("out_feature_class", True, ["4"])]},
         ],
         "show": ["3", "4"],
@@ -293,3 +293,43 @@ print(shown)''')[0] == "None"
     print("copied")
 except Exception as e:
     arcpy.AddError(str(e))''', BLOCKS)[0] == "copied"
+
+
+@check
+def exported_python_does_what_the_model_does():
+    """The functions that stand in a model exported to Python, beside the tools they are for."""
+    import pathlib
+    import re
+    text = (pathlib.Path(__file__).parents[1] / "model-builder/python-helpers.ts").read_text(encoding="utf-8")
+    helpers = re.search(r"String\.raw`(.*?)`", text, re.S)[1]
+    wells = layer("Wells", *[({"type": "Point", "coordinates": [X + n * 50, Y]}, {"KIND": k, "N": n}) for n, k in enumerate(["a", "b", "b", "it's"])])
+    code = "import fnmatch, os, re\n" + helpers + """
+print([(value, rows_in(some)) for some, value in row_groups("Wells", [("KIND", "")], False)], len(list(row_groups("Wells", [], False))))
+print(field_values("Wells", "KIND", True, False, ""), field_names("Wells", ["TEXT"], "", []), [name for _, name in data_in("project.gdb", "FeatureClass", "Point", "w*", False)])
+print(list(count_up(0, 1, 0.25)), several(["a;b", ["c"]]), is_true("False"), is_true(2), as_type("4.0", "Long"))
+print(is_kind("Wells", ["FeatureClass"]), is_kind("Wells", ["Table"]), is_kind("Nothing", []), has_fields("Wells", "MUST_HAVE_ALL_FIELDS", ["kind", "x"]), has_fields("Wells", "MUST_HAVE_AT_LEAST_ONE_FIELD", ["kind", "x"]))
+print(in_system("Wells", ["3005"]), in_system("Wells", ["Geographic"]), has_shape("Wells", ["POINT"]), rows_that_fit("Wells", "N > 1", False), rows_that_fit("Wells", "N > 1", True), selected_in("Wells"))
+print(rows_that_lie("Wells", "INTERSECT", "Zone", None, False), rows_that_lie("Wells", "INTERSECT", "Zone", None, True), counted("IS_BETWEEN", 2, low=1, high=2), counted("ALL_SELECTED", 2, every=3))
+print(value_is("B", "IS_EQUAL_TO_ANY", "STRING_CASE_INSENSITIVE", ["a", "b"]), value_is("5", "IS_BETWEEN_ANY", "DOUBLE", ["1", "4", "5", "6"]), value_is("10", "IS_GREATER_THAN", "AUTO", ["9"]), value_is("", "IS_EMPTY", "AUTO", []))
+print(path_parts("C:/work/my roads.shp", True)[1:])
+values_table("project.gdb/Found", ["x", 2])
+print(field_values("Found", "Value", False, False, ""))
+"""
+    said = says(code, wells, ZONE)
+    assert said == [
+        """[('a', 1), ('b', 2), ("it's", 1)] 4""", """['a', 'b', "it's"] [('KIND', 1)] ['Wells']""", "[0, 0.25, 0.5, 0.75, 1] ['a', 'b', 'c'] False True 4", "True False False False True",
+        "True False True 2 2 0", "3 1 True False", "True True True True", "('my_roads', 'shp', 'work')", "['x', '2']",
+    ], said
+
+
+@check
+def a_script_can_go_into_its_geodatabase():
+    code = 'import os\nos.chdir(os.path.dirname("project.gdb/Blocks"))\narcpy.management.CopyFeatures("Blocks", "b")\nprint(arcpy.Exists("b"))'
+    r = start(code, BLOCKS)
+    assert r["ok"] and r["messages"][-1][1].startswith("True"), r["messages"]
+
+
+@check
+def beside_the_geodatabase_is_the_folder_of_the_project():
+    r = start('import os\nat = os.path.dirname(arcpy.Describe("Blocks").path)\narcpy.conversion.TableToTable("Blocks", at, "blocks.csv")\nprint(open("blocks.csv").read().split()[1])', BLOCKS)
+    assert r["ok"] and "one" in r["messages"][-1][1] and [f["name"] for f in r["files"]] == ["blocks.csv"], r

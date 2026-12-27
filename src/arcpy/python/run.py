@@ -25,11 +25,12 @@ from arcpy import database, legacy, lidar, raster
 from arcpy.app import APP
 from arcpy.core import TOOLS, find, key, known, layer_of, pieces, table_of
 from arcpy.data import Dataset, Field, Layer, SpatialReference, _to
-from arcpy.modeltools import ITERATORS, PATH_PARTS, Untold
+from arcpy.modeltools import ALWAYS, ITERATORS, Named, Untold, is_true, several
 from arcpy.state import Unsupported, env, state
+from arcpy.oldnumpy import accept as old_names
 from arcpy.winpaths import accept
 from fixed import geodatabases
-from validation import checked, filled, validator
+from validation import checked, filled, look, validator
 
 GDB = "project.gdb"  # a run can give it another name
 GROUP = "Layers"  # the feature dataset for a tool that asks for one
@@ -42,6 +43,7 @@ LIMIT = 20_000_000  # bytes of files one run gives back
 # from pandas 3 on, an empty cell is no longer None after `df.where(df.notnull(), None)`.
 os.environ.setdefault("PANDAS_FUTURE_INFER_STRING", "0")
 accept()
+old_names()
 SYSTEM = {"OBJECTID", "SHAPE", "SHAPE_LENGTH", "SHAPE_AREA", "FID"}
 
 
@@ -404,6 +406,11 @@ def dump(d, edited=False, shapes=True):
     rows, placed, high = [], np.empty(len(d.rows), object), bool(d.shape) and d.hasZ
     placed[:] = [row["SHAPE"] if shapes else None for row in d.rows.values()]
     # One feature class has heights for all of its features or for none.
+    measured = bool(np.any(shapely.has_m(placed)))
+    if measured:
+        state.say(0, "The measures (M) of %s end with this run, as layers here do not keep them. A tool that needs them has to make its routes itself." % d.name)
+    if high and measured:
+        placed = shapely.transform(placed, lambda c: c, include_z=True)  # without the measures of routes
     placed = shapely.force_3d(placed) if high else shapely.force_2d(placed)
     if not own and any(g is not None for g in placed):
         if not d.sr or not d.sr.crs:
@@ -435,6 +442,9 @@ def rows_of(text, columns):
 
 def value_of(text, kind, direction, columns=None):
     """What a script gets for a value typed in the pane."""
+    # A step of a model hands on what another made as it is.
+    if isinstance(text, (Layer, Dataset, arcpy.Result)):
+        return text[0] if isinstance(text, arcpy.Result) else text
     if text in (None, ""):
         return None
     kind = str(kind or "").lower().replace(" ", "")
@@ -498,24 +508,32 @@ def script(job, folder):
     module.__dict__.update(older)
     if job.get("tool"):
         exec(code, module.__dict__)
-        t = getattr(module, job["tool"])()
+        # A toolbox can list a class of another file, under a name that its own file does not have.
+        t = (getattr(module, job["tool"], None) or next(c for c in module.Toolbox().tools if c.__name__ == job["tool"]))()
         params = t.getParameterInfo() or []
         for p, given in zip(params, job["params"]):
             if given["value"] not in (None, "", []):
                 kind = p.datatype[0] if isinstance(p.datatype, (list, tuple)) else p.datatype
                 p.value = [value_of(v, kind, p.direction) for v in given["value"]] if isinstance(given["value"], list) else value_of(given["value"], kind, p.direction, p.columns)
-                p.altered = True
+                p.altered = "altered" not in job or p.name in job["altered"]
+            elif given["value"] is not None:
+                p.value = None  # a box that was emptied
         state.params = params
+        if job.get("check") is not None:
+            return look(t, params, job, params)
         checked(t, params, params, value_of=value_of)
         t.execute(params, arcpy.Messages())
         return
     for given, v in zip(job["params"], values):
         p = arcpy.Parameter(name=given["name"], displayName=given.get("label"), datatype=given["type"], direction=given["direction"], multiValue=bool(given.get("multiple")), parameterType="Required" if given.get("required") else "Optional")
         p.value = v
-        p.altered = v is not None
+        p.altered = v is not None and ("altered" not in job or p.name in job["altered"])
+        p.filter.list = list(given.get("choices") or [])
         state.params.append(p)
+    if job.get("check") is not None:
+        return look(validator(os.path.join(folder, job["validation"])), state.params, job)
     if job.get("validation"):
-        checked(validator(os.path.join(folder, job["validation"])), state.params, value_of=value_of)
+        checked(validator(os.path.join(folder, job["validation"])), state.params, value_of=value_of, laid=job.get("laid", ()))
     filled(state.params)
     sys.argv = [path] + [p.valueAsText or "#" for p in state.params]
     sys.modules["__main__"], before = module, sys.modules.get("__main__")
@@ -538,6 +556,7 @@ class Elsewhere(importlib.abc.MetaPathFinder):
         return importlib.machinery.PathFinder.find_spec(name, [min(found, key=len)]) if found else None
 
 
+PASSES = 10_000  # after so many, While goes on for no reason
 INLINE = {"scratchgdb": "scratch/scratch.gdb", "scratchfolder": "scratch", "scratchworkspace": "scratch/scratch.gdb"}
 
 
@@ -545,23 +564,32 @@ class Held:
     """The values of a model's variables. One is worked out when a step reads it, as it may name others between percent
     signs, and those may come from steps before it."""
 
-    def __init__(self, variables):
+    def __init__(self, variables, inside=""):
+        # What a model in this one is called, for the messages.
+        self.inside = inside
         self.about = {v["id"]: v for v in variables}
         self.named = {str(name).lower(): v["id"] for v in variables for name in (v.get("param"), v.get("label")) if name}
         self.made, self.n = {}, 0
         # What steps that did not run would have made.
         self.left = set()
+        # What Collect Values has so far, by the place of its step.
+        self.gathered = {}
+        # The results of the steps that ran.
+        self.came = set()
+        # Whether Stop ended the iteration, and whether While goes on.
+        self.stopped = self.again = False
 
     def tell(self, told):
         """Adds what the variables are now, by their ids: names of data, or values as text."""
-        for i, v in self.made.items():
-            if v is None or isinstance(v, Untold):
-                continue
-            data = isinstance(v, (Layer, Dataset, arcpy.Result)) or isinstance(v, str) and known(v)
-            layer = layer_of(v) if data else None
-            v = layer.name if layer else find(v)[0].name if data and known(v) else ("true" if v else "false") if isinstance(v, bool) else str(v)
-            if v not in told.setdefault(i, []):
-                told[i].append(v)
+        for i, some in self.made.items():
+            for v in some if isinstance(some, list) else [some]:
+                if v is None or isinstance(v, Untold):
+                    continue
+                data = isinstance(v, (Layer, Dataset, arcpy.Result)) or isinstance(v, str) and known(v)
+                layer = layer_of(v) if data else None
+                v = layer.name if layer else find(v)[0].name if data and known(v) else ("true" if v else "false") if isinstance(v, bool) else str(v)
+                if v not in told.setdefault(i, []):
+                    told[i].append(v)
 
     def text(self, value, seen=()):
         if isinstance(value, list):
@@ -593,10 +621,7 @@ class Held:
         """Whether a step that has this variable as its precondition stays out: ModelBuilder runs it unless this is false, 0 or empty."""
         if i in self.left:
             return True
-        value = self.made[i] if i in self.made else self.text(self.about[i].get("value"))
-        if isinstance(value, arcpy.Result):
-            value = value[0]
-        return value is None or value is False or (isinstance(value, (int, float)) and not value) or str(value).strip().lower() in ("", "false", "0", "0.0")
+        return not is_true(self.made[i] if i in self.made else self.text(self.about[i].get("value")))
 
     def ready(self, i):
         """What a step made."""
@@ -615,34 +640,54 @@ class Held:
 
 
 def model(job):
-    """The steps of a ModelBuilder model, in the order the page worked out from what feeds what. With an iterator, which
-    the page puts first, all the others run once for each of its values. Gives the data to show, and what each variable was."""
-    held, steps, shown, told = Held(job["model"]["variables"]), job["model"]["steps"], [], {}
-    each = ITERATORS.get(steps[0]["call"].lower()) if steps else None
-    if not each:
-        run_steps(held, steps)
+    """The steps of a ModelBuilder model, in the order the page worked out from what feeds what. Gives the data to show, and
+    what each variable was."""
+    held, shown, told = Held(job["model"]["variables"]), [], {}
+    state.model = True
+
+    def after_each():
         held.tell(told)
-        return shown_of(held, job), told
-    first = steps[0]
-    outs = [p for p in first["ports"] if p.get("out")]
-    state.progress(first["label"])
-    with settings_of(held, first):
-        values = list(each(**arguments(held, first, outs)))
-    for n, value in enumerate(values):
-        # A list of values has one result, whatever a model calls it.
-        held.left.clear()
-        held.n, held.made = n, {i: value.get(p["name"].lower(), value.get("value")) for p in outs for i in p["ids"]}
-        run_steps(held, steps[1:])
-        held.tell(told)
-        shown += shown_of(held, job)
-    if not values:
-        state.say(1, "The model has no values to go through, so it did nothing.")
+        shown.extend(shown_of(held, job))
+    with settings_of(held, {**job["model"], "label": None}):
+        repeated(held, job["model"]["steps"], after_each)
     return shown, told
 
 
+def repeated(held, steps, after_each=lambda: None):
+    """Runs the steps. An iterator repeats those after it, once for each of its values; what comes before it, it needs, and
+    runs once. While stands among the others, and repeats them all until its inputs change."""
+    at = next((i for i, step in enumerate(steps) if step["call"].lower() in ITERATORS), None)
+    loops = any(step["call"].lower() == "mb.iteratecondition" for step in steps)
+    values, outs = [None], []
+    if at is not None:
+        first = steps[at]
+        run_steps(held, steps[:at])
+        steps = steps[at + 1:]
+        if not stays_out(held, first):
+            outs = [p for p in first["ports"] if p.get("out")]
+            state.progress(held.inside + first["label"])
+            with settings_of(held, first):
+                values = TOOLS[first["call"].lower()](**arguments(held, first, outs))
+            if not values:
+                state.say(1, "%s has no values to go through, so it did nothing." % (held.inside.rstrip(": ") or "The model"))
+    made, left = dict(held.made), set(held.left)
+    for n, value in enumerate(values if not loops else [None] * PASSES):
+        held.n, held.made, held.left = n, dict(made), set(left)
+        # A list of values has one result, whatever a model calls it.
+        if value is not None:
+            held.made.update({i: value.get(p["name"].lower(), value.get("value")) for p in outs for i in p["ids"]})
+        held.again = False
+        run_steps(held, steps)
+        after_each()
+        if held.stopped or loops and not held.again:
+            return
+    if loops:
+        raise arcpy.ExecuteError("While went on for %d times. Something in the model has to change what it looks at." % PASSES)
+
+
 def shown_of(held, job):
-    ready = [held[i] for i in job["model"]["show"] if i not in held.left and not isinstance(held.made.get(i), Untold)]
-    return [v for v in ready if v is not None and known(v)]
+    ready = [v for i in job["model"]["show"] if i not in held.left and not isinstance(held.made.get(i), Untold) for v in [held[i]]]
+    return [v for some in ready for v in (some if isinstance(some, list) else [some]) if v is not None and known(v)]
 
 
 def unused(held, label):
@@ -668,10 +713,20 @@ def typed(port, value):
 
 def arguments(held, step, derived):
     args = {}
+    always = step["call"].lower() in ALWAYS
     for p in step["ports"]:
         if p in derived:
             continue
-        value = (held[p["ids"][0]] if len(p["ids"]) == 1 else [held[i] for i in p["ids"]]) if p.get("ids") else held.text(p.get("value"))
+        ids = p.get("ids")
+        if ids and always and not p.get("out"):
+            value = [v for i in ids if i not in held.left for v in [held[i]] if v not in (None, "", [])]
+            value = value if len(value) != 1 else value[0]
+            value = None if value == [] else value
+        else:
+            value = (held[ids[0]] if len(ids) == 1 else [held[i] for i in ids]) if ids else held.text(p.get("value"))
+        # A variable can hold a list, such as one of Collect Values.
+        if isinstance(value, list) and ids and len(ids) > 1 and any(isinstance(v, list) for v in value):
+            value = [v for some in value for v in (some if isinstance(some, list) else [some])]
         args[p["name"]] = typed(p, value)
         if p.get("out") and p.get("type") and value:
             held.made[p["ids"][0]] = args[p["name"]]
@@ -687,48 +742,135 @@ def settings_of(held, step):
             setattr(env, name, held.text(value))
         yield
     except Exception:
-        state.say(2, 'In the step "%s"' % step["label"])
+        if step["label"]:
+            state.say(2, 'In the step "%s"' % step["label"])
         raise
     finally:
         for name, value in was.items():
             setattr(env, name, value)
 
 
+def stays_out(held, step):
+    """Says so when a step does not run: a precondition is false, or a step before it did not make what it needs."""
+    no = next((i for i in step.get("after") or [] if held.says_no(i)), None)
+    needed = [i for p in step["ports"] for i in [*([] if p.get("out") else p.get("ids") or []), *held.names_in(p.get("value"))]]
+    lacks = next((i for i in needed if i in held.left), None) if step["call"].lower() not in ALWAYS else None
+    if no is None and lacks is None:
+        return False
+    held.left.update(i for p in step["ports"] if p.get("out") for i in p["ids"])
+    why = lacks if no is None or no in held.left else no
+    label = held.about[why].get("label") or why
+    state.say(0, "%s did not run: %s %s." % (held.inside + step["label"], label, "was not made" if why in held.left else "is false, 0 or empty"))
+    return True
+
+
 def run_steps(held, steps):
     for step in steps:
-        no = next((i for i in step.get("after") or [] if held.says_no(i)), None)
-        # A step that needs what another did not make does not run either.
-        lacks = next((i for p in step["ports"] for i in [*([] if p.get("out") else p.get("ids") or []), *held.names_in(p.get("value"))] if i in held.left), None)
-        if no is not None or lacks is not None:
-            held.left.update(i for p in step["ports"] if p.get("out") for i in p["ids"])
-            why = lacks if no is None or no in held.left else no
-            label = held.about[why].get("label") or why
-            state.say(0, "%s did not run: %s %s." % (step["label"], label, "was not made" if why in held.left else "is false, 0 or empty"))
+        if stays_out(held, step):
             continue
-        state.progress(step["label"])
+        state.progress(held.inside + step["label"])
+        held.came.update(i for p in step["ports"] if p.get("out") for i in p["ids"])
+        if step.get("tool"):
+            with settings_of(held, step):
+                run_nested(held, step)
+            continue
         # In a model a Spatial Analyst tool writes to a path, as its form does in `arcpy.gp`.
         call = step["call"].lower()
         run = TOOLS.get(re.sub(r"^(sa|ia)\.", "gp.", call)) or TOOLS[call]
-        names = {n.lower(): p for n, p in inspect.signature(run).parameters.items()}
+        names = {n.lower().rstrip("_"): p for n, p in inspect.signature(run).parameters.items()}
         # What a step gives back besides the outputs it is told a name for, such as the layer it changed or a count.
         derived = [p for p in step["ports"] if p.get("out") and p["name"].lower() not in names]
         args = arguments(held, step, derived)
         # An output the step has to have, which its author gave no path, gets the name it has in the model.
         # Of a tool's outputs the first is that one, but for a report that Delete Identical can write besides.
-        main = next((n for n in names if n.startswith("out")), None) if call != "management.deleteidentical" else None
+        main = next((n for n in names if n.startswith("out")), None) if call != "management.deleteidentical" and not call.startswith("mb.") else None
         for p in step["ports"]:
             if p.get("out") and args.get(p["name"], "") is None and (p["name"].lower() == main or names[p["name"].lower()].default is inspect.Parameter.empty):
                 args[p["name"]] = held.made[p["ids"][0]] = unused(held, held.about[p["ids"][0]]["label"])
+        if call == "mb.collectvalues":
+            # Over all the times an iterator repeats the model.
+            name = next((n for n in args if n.lower() == "in_value"), "in_value")
+            args[name] = held.gathered[id(step)] = [*held.gathered.get(id(step), []), *several(args.get(name))]
         with settings_of(held, step):
             result = run(**args)
+        if call in ("mb.stop", "mb.iteratecondition"):
+            held.again = result[0]
+            held.stopped = held.stopped or call == "mb.stop" and not result[0]
         for p in derived:
             low = p["name"].lower()
-            if call == "model.parsepathext":
-                held.made[p["ids"][0]] = result[PATH_PARTS.index(low)]
+            if isinstance(result, Named):
+                if low not in result.named:
+                    raise Unsupported("the result %s of %s" % (p["name"], step["call"]))
+                held.made[p["ids"][0]] = result.named[low]
+                if result.named[low] is None:
+                    held.left.add(p["ids"][0])
                 continue
             if len(derived) > 1 and not (low.endswith("count") or low.startswith(("out_layer", "updated", "out_table", "out_"))):
                 raise Unsupported("the result %s of %s" % (p["name"], step["call"]))
             held.made[p["ids"][0]] = result[result.outputCount - 1] if low.endswith("count") else result[0]
+
+
+def run_nested(held, step):
+    """A step that is a model or a script of a toolbox."""
+    tool = step["tool"]
+    outs = [p for p in step["ports"] if p.get("out")]
+    args = {name.lower(): v for name, v in arguments(held, step, []).items()}
+    results = (run_model if tool.get("model") else run_script)(held, step, tool, args)
+    for p in outs:
+        i, value = p["ids"][0], results.get(p["name"].lower())
+        value = value[0] if isinstance(value, arcpy.Result) else value
+        if value in (None, ""):
+            held.made.pop(i, None)
+            held.left.add(i)
+        else:
+            held.made[i] = value
+
+
+def run_model(held, step, tool, args):
+    """A model in a model. An iterator in it repeats only its own steps. Gives its parameters as they are afterwards."""
+    inner = Held([dict(v) for v in tool["model"]["variables"]], "%s%s: " % (held.inside, step["label"]))
+    made_inside = {i for s in tool["model"]["steps"] for p in s["ports"] if p.get("out") for i in p["ids"]}
+    by_name = {str(v["param"]).lower(): v["id"] for v in inner.about.values() if v.get("param")}
+    kinds = {p["name"].lower(): p for p in tool["params"]}
+    for name, i in by_name.items():
+        value, kind = args.get(name), kinds.get(name) or {}
+        if value in (None, "", []):
+            continue
+        if i in made_inside:
+            inner.about[i]["value"] = value
+        else:
+            inner.made[i] = [value_of(v, kind.get("type"), "Input") for v in several(value)] if kind.get("multiple") else value_of(value, kind.get("type"), "Input")
+    with settings_of(inner, {**tool["model"], "label": None}):
+        repeated(inner, tool["model"]["steps"])
+    given = {p["name"].lower() for p in step["ports"] if p.get("out")}
+    return {name: None if i in inner.left or i in made_inside and i not in inner.came else inner[i] for name, i in by_name.items() if name in given}
+
+
+def run_script(held, step, tool, args):
+    """A script tool in a model. What it sets in arcpy.env goes no further, and an error it reports stops the model."""
+    folder = state.folder
+    before = env.__dict__.copy(), state.params, list(sys.path), sys.argv, set(sys.modules), len(state.messages)
+    state.params = []
+    here = os.path.dirname(os.path.join(folder, tool["main"]))
+    sys.path.insert(0, here)
+    params = [{"name": p["name"], "label": p.get("label"), "type": p["type"], "direction": "Output" if p.get("output") else "Input", "multiple": p.get("multiple"), "required": False,
+               "value": several(args.get(p["name"].lower())) if p.get("multiple") else args.get(p["name"].lower())} for p in tool["params"]]
+    try:
+        try:
+            script({**tool, "params": params}, folder)
+        except SystemExit as e:
+            if e.code not in (None, 0):
+                raise arcpy.ExecuteError(str(e.code)) from None
+        if any(level == 2 for level, _ in state.messages[before[5]:]):
+            raise arcpy.ExecuteError("The tool reported an error, so the model stopped.")
+        return {p.name.lower(): p.value for p in state.params if p.direction == "Output"}
+    finally:
+        env.__dict__.clear()
+        env.__dict__.update(before[0])
+        state.params, sys.path[:], sys.argv = before[1:4]
+        for n in set(sys.modules) - before[4]:
+            if (getattr(sys.modules[n], "__file__", None) or "").startswith(folder):
+                del sys.modules[n]
 
 
 def start(job, listen=None, shapes=None, clouds=None):
@@ -773,7 +915,7 @@ def start(job, listen=None, shapes=None, clouds=None):
         kept = direct.Kept()
     env.reset()
     state.reset()
-    state.listen = listen
+    state.listen, state.folder = listen, folder
     env.workspace, env.overwriteOutput = GDB, True
     state.places.update(dict.fromkeys((GDB, "scratch", "scratch/scratch.gdb", "memory", FOLDER)))
     state.places.update((at.lower(), None) for name, at in uploads.items() if name not in chosen)
@@ -782,7 +924,7 @@ def start(job, listen=None, shapes=None, clouds=None):
     modules, paths, argv, stdout = set(sys.modules), list(sys.path), sys.argv, sys.stdout
     before = {(path := os.path.join(at, f)): (os.stat(path).st_mtime_ns, os.stat(path).st_size) for at, _, names in os.walk(folder) for f in names}
     elsewhere = Elsewhere(folder)
-    ok, shown, inputs, outputs, files, values, variables, before_run = True, [], [], [], [], [], {}, None
+    ok, shown, inputs, outputs, files, values, variables, before_run, form = True, [], [], [], [], [], {}, None, None
     try:
         if wrong:
             raise wrong
@@ -824,6 +966,8 @@ def start(job, listen=None, shapes=None, clouds=None):
         elif job.get("model"):
             shown, variables = model(job)
             shown = [find(v)[0] for v in shown]
+        elif job.get("check") is not None:
+            form = script(job, folder)
         else:
             script(job, folder)
             shown = [find(p.value)[0] for p in state.params if p.direction == "Output" and p.value is not None and not isinstance(p.value, (bool, int, float)) and known(p.value if not isinstance(p.value, arcpy.Result) else p.value[0])]
@@ -857,6 +1001,8 @@ def start(job, listen=None, shapes=None, clouds=None):
             if (getattr(sys.modules[n], "__file__", None) or "").startswith(folder):
                 del sys.modules[n]
         linecache.clearcache()
+    if job.get("check") is not None:
+        return json.dumps({"ok": ok and form is not None, "messages": state.messages, "calls": [], "missing": [], "outputs": [], "files": [], "form": form}, default=str)
     said = "\n".join(t for _, t in state.messages)
     for what in state.skipped:
         if what not in said:
@@ -879,7 +1025,7 @@ def start(job, listen=None, shapes=None, clouds=None):
     # What a model writes in a folder has no such mark, and in ArcGIS it is there after the run.
     own = [d for d in state.data.values() if any(d is c for c in state.created) and not d.path.lower().startswith("scratch/" if session else ("memory/", "scratch/")) and not (job.get("model") and ok and ".gdb/" in d.path.lower())]
     for d in [*own, *shown]:
-        if not any(d is o for o in outputs) and not any(d is i[1] for i in inputs):
+        if not any(d is o for o in outputs) and not any(d is i[1] for i in inputs) and not getattr(d, "written", None):
             outputs.append(d)
     given = []
     for d, edited in [*((d, False) for d in outputs), *((d, True) for d in changed)]:

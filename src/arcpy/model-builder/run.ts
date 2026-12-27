@@ -1,4 +1,4 @@
-import type { ToolModel } from '../code.js'
+import type { Parameter, ToolCode, ToolModel } from '../code.js'
 import {
   applies,
   layersIn,
@@ -8,25 +8,16 @@ import {
   type ToolSettings,
 } from '../system-tools/index.js'
 import { arrange, type Kept, type Process } from '../tool-model.js'
-import {
-  formOfBox,
-  makerOf,
-  stepsTo,
-  withNames,
-  type ModelDraft,
-  type ModelToolBox,
-  type ModelVariableBox,
-} from './draft.js'
+import { formOfBox, stepsTo, withNames, type ModelDraft, type ModelToolBox, type ModelVariableBox } from './draft.js'
 import { valueText } from './text.js'
-import { derivedOf, holdsData, modelTool } from './tools.js'
+import { toolOf } from './own.js'
+import { mayHoldData } from './tools.js'
 
 /** The steps of a model as a run or a toolbox has them. `text` writes every value as ArcGIS keeps it. */
 export function stepsOf(m: ModelDraft, { tools = m.tools, text = false }: { tools?: ModelToolBox[]; text?: boolean } = {}): Process[] {
   const isVariable = (name: string) => m.variables.some((v) => v.label.toLowerCase() === name.toLowerCase())
-  // An iterator goes before all others.
-  const first = (t: ModelToolBox) => (modelTool(t.call)?.iterator ? 0 : 1)
-  return [...tools].sort((a, b) => first(a) - first(b)).map((box): Process => {
-    const tool = modelTool(box.call)
+  return tools.map((box): Process => {
+    const tool = toolOf(box)
     // A layer that is a variable is told by its label, wherever a value names it.
     const t = withNames(box, (name) => (isVariable(name) ? `%${name}%` : name))
     const typed = (p: ToolParameter) => (text ? {} : { type: p.type, ...(p.keywords ? { keywords: p.keywords } : {}) })
@@ -46,7 +37,7 @@ export function stepsOf(m: ModelDraft, { tools = m.tools, text = false }: { tool
       ...Object.entries(t.values).filter(([name]) => !params.has(name)).map(([name, value]) => ({ name, value })),
       ...Object.entries(t.outs).filter(([name]) => !known.has(name)).map(([name, id]) => ({ name, out: true, ids: [id] })),
     ]
-    return { id: t.id, label: t.label, call: t.call, ports: [...ports, ...rest], ...(t.after?.length ? { after: t.after } : {}), ...(t.settings ? { settings: Object.fromEntries(Object.entries(t.settings).map(([k, v]) => [k, isVariable(v) ? `%${v}%` : v])) } : {}) }
+    return { id: t.id, label: t.label, call: t.call, ...(t.own ? { own: t.own } : {}), ports: [...ports, ...rest], ...(t.after?.length ? { after: t.after } : {}), ...(t.settings ? { settings: Object.fromEntries(Object.entries(t.settings).map(([k, v]) => [k, isVariable(v) ? `%${v}%` : v])) } : {}) }
   })
 } // prettier-ignore
 
@@ -63,14 +54,23 @@ export type ModelRun = {
   /** It may work on rasters. */
   grids: boolean
 }
+/** A tool of a toolbox that a model runs, as it was read: how it runs, and its form. */
+export type OwnCode = { code: ToolCode; params: readonly Parameter[] }
+const goesThrough = (code: ToolCode): boolean =>
+  !!code.model?.steps.some((s) =>
+    s.tool ? goesThrough(s.tool) : /^mb\.Iterate(?!Count|Condition|Multivalue)/.test(s.call),
+  )
+const mayUseRasters = (code: ToolCode): boolean =>
+  !!code.main || !!code.model?.steps.some((s) => (s.tool ? mayUseRasters(s.tool) : /^(sa|ddd|ia|gp)\.|Raster/.test(s.call))) // prettier-ignore
 /**
  * What a run of a model needs. The steps in `done` are left out, and what they made is read from the project: `made` has
- * what an earlier run said its variables became. With `until`, only that step runs, and those it needs.
+ * what an earlier run said its variables became. With `until`, only that step runs, and those it needs. `tools` has the
+ * tools of toolboxes that it runs, by their paths.
  */
-export function modelRun(m: ModelDraft, { done = [], until, made: earlier = {} }: { done?: readonly string[]; until?: string; made?: Record<string, string> } = {}): ModelRun {
+export function modelRun(m: ModelDraft, { done = [], until, made: earlier = {}, tools: owned = {} }: { done?: readonly string[]; until?: string; made?: Record<string, string>; tools?: Record<string, OwnCode> } = {}): ModelRun {
   const wanted = until ? stepsTo(m, until) : new Set(m.tools.map((t) => t.id))
-  const iterator = m.tools.find((t) => modelTool(t.call)?.iterator)
-  if (iterator) wanted.add(iterator.id)
+  const iterator = m.tools.find((t) => toolOf(t)?.iterator)
+  if (iterator) for (const id of stepsTo(m, iterator.id)) wanted.add(id)
   const tools = m.tools.filter((t) => wanted.has(t.id) && !done.includes(t.id))
   const made = new Set(tools.flatMap((t) => Object.values(t.outs)))
   // The tool parameters are for a run as a tool. Here each variable has its value.
@@ -79,94 +79,46 @@ export function modelRun(m: ModelDraft, { done = [], until, made: earlier = {} }
     const value = valueOf(v)
     return { id: v.id, label: v.label, type: v.type, ...(value ? { value } : {}), ...(v.display ? { display: true } : {}) }
   })
-  const { model, problems } = arrange(variables, stepsOf(m, { tools }), new Set(), new Set())
-  const kinds = tools.flatMap((t) => modelTool(t.call) ?? [])
+  const asked: string[] = []
+  const steps = stepsOf(m, { tools }).map((step): Process => {
+    const found = step.own && owned[step.own.path]
+    if (!found) return step
+    // Data that a model inside it names itself.
+    const inside = found.code.params.flatMap((p) => {
+      const value = p.name.startsWith('data:') ? found.params.find((f) => f.id === p.field)?.default : undefined
+      return value === undefined ? [] : [{ name: p.name, value }]
+    })
+    asked.push(...inside.map((p) => String(p.value)))
+    return { ...step, ports: [...step.ports, ...inside] }
+  })
+  const arranged = arrange(variables, steps, new Set(), new Set())
+  const lost: string[] = []
+  const model: ToolModel = {
+    ...arranged.model,
+    steps: arranged.model.steps.map(({ tool: _found, ...step }) => {
+      const found = step.own && owned[step.own.path]?.code
+      if (step.own && !found) lost.push(`${step.call}, the tool that ${step.label} runs, is not in this project`)
+      for (const why of found?.missing ?? []) lost.push(`${step.label}: ${why}`)
+      return found ? { ...step, tool: found } : step
+    }),
+  }
+  const problems = [...arranged.problems, ...lost]
+  const kinds = tools.flatMap((t) => toolOf(t) ?? [])
+  const looks = /^mb\.(IterateLayers|DataExistsIfThenElse|DataTypeIfThenElse|SelectData)$/i
   const names = [
     ...m.variables.filter((v) => !made.has(v.id)).flatMap((v) => { const value = valueOf(v); return value ? [value, ...value.split(';')] : [] }),
-    ...tools.flatMap((t) => (modelTool(t.call)?.params ?? []).flatMap((p) => [...layersIn(p, t.values[p.name]), ...(p.type === 'Extent' || p.type.startsWith('Raster Layer') ? [String(t.values[p.name] ?? '')] : [])])),
+    ...tools.flatMap((t) => (toolOf(t)?.params ?? []).flatMap((p) => [...layersIn(p, t.values[p.name]), ...(/^(Extent|Any Value|Raster Layer.*)$/.test(p.type) ? [t.values[p.name] ?? ''].flat().map(String) : [])])),
     ...tools.flatMap((t) => Object.values(t.settings ?? {})),
+    ...asked,
   ]
   return {
-    model: { ...model, show: m.variables.filter((v) => made.has(v.id) && holdsData(v.type)).map((v) => v.id) },
+    model: { ...model, show: m.variables.filter((v) => made.has(v.id) && mayHoldData(v.type)).map((v) => v.id) },
     problems,
     steps: model.steps.map((s) => s.id!),
     names: [...new Set(names.filter(Boolean))],
-    everything: kinds.some((tool) => tool.iterator && tool.params.some((p) => p.type === 'Workspace')),
-    grids: kinds.some((tool) => !!tool.grids || tool.params.some((p) => /Raster/.test(p.type) && !/Table View/.test(p.type))),
+    everything: kinds.some((tool) => looks.test(tool.call) || (tool.iterator && tool.params.some((p) => p.type === 'Workspace'))) || Object.keys(owned).some((path) => goesThrough(owned[path].code)),
+    grids: Object.values(owned).some(({ code }) => mayUseRasters(code)) || kinds.some((tool) => !!tool.grids || tool.params.some((p) => /Raster/.test(p.type) && !/Table View/.test(p.type))),
   }
-} // prettier-ignore
-
-/** Names for Python: "Wells Buffer (2)" is Wells_Buffer_2_. */
-const pythonName = (label: string) => label.replace(/\W/g, '_').replace(/^(?=\d)/, '_')
-const literal = (value: string) =>
-  /\\/.test(value) && !/["\n]|\\$/.test(value) ? `r"${value}"` : JSON.stringify(value)
-/** The model as a Python script, as Export To Python File writes it. Iterators and Parse Path have no Python. */
-export function modelPython(m: ModelDraft, name: string, at = new Date()): string {
-  const left: string[] = []
-  const variable = (id: string) => m.variables.find((v) => v.id === id)!
-  const named = (id: string) => pythonName(variable(id).label)
-  /** A value with the variables between percent signs put in. */
-  const put = (text: string) => {
-    const parts = [...text.matchAll(/%([^%\s][^%]*)%/g)].filter((p) => m.variables.some((v) => v.label === p[1]))
-    if (!parts.length) return literal(text)
-    let out = text.replace(/[{}]/g, '$&$&')
-    for (const [whole, label] of parts) out = out.split(whole).join(`{${pythonName(label)}}`)
-    return 'f' + JSON.stringify(out)
-  }
-  const { steps } = modelRun(m)
-  const tools = steps.map((id) => m.tools.find((t) => t.id === id)!)
-  const declared = new Set<string>()
-  const lines: string[] = []
-  for (const t of tools) {
-    const tool = modelTool(t.call)
-    if (!tool || (t.call.startsWith('model.') && t.call !== 'model.CalculateValue')) {
-      left.push(t.label)
-      continue
-    }
-    const inputs = Object.values(t.links).flat().filter((id) => !makerOf(m, id) && !declared.has(id))
-    for (const id of inputs) {
-      declared.add(id)
-      lines.push(`    ${named(id)} = ${put(variable(id).value ?? '')}`)
-    }
-    lines.push('', `    # Process: ${t.label} (${tool.title}) (${t.call.split('.')[0]})`)
-    if (t.call === 'model.CalculateValue') {
-      if (t.values.code_block) lines.push(...String(t.values.code_block).split('\n').map((l) => '    ' + l))
-      lines.push(`    ${named(t.outs.value)} = ${String(t.values.expression ?? '').replace(/%([^%\s][^%]*)%/g, (_, l: string) => pythonName(l))}`)
-      continue
-    }
-    const saved = t.call.startsWith('sa.') ? tool.params.find((p) => p.output && p.type === 'Raster Dataset' && !p.optional) : undefined
-    const args: string[] = []
-    for (const p of tool.params) {
-      if (p.output) {
-        const id = t.outs[p.name]
-        if (!id) continue
-        lines.push(`    ${named(id)} = ${put(variable(id).value ?? '')}`)
-        if (p !== saved) args.push(`${p.name}=${named(id)}`)
-        continue
-      }
-      const ids = t.links[p.name]
-      if (ids?.length) args.push(`${p.name}=${p.multiple ? '[' + ids.map(named).join(', ') + ']' : named(ids[0])}`)
-      else {
-        const value = applies(p, t.values) && !p.missing ? (p.keywords ? sentValue(p, t.values) : valueText(p, t.values[p.name])) : null
-        if (value) args.push(`${p.name}=${/^(Double|Long)$/.test(p.type) && !p.multiple ? value : put(String(value))}`)
-      }
-    }
-    const derived = derivedOf(tool).flatMap((d) => t.outs[d.name] ?? [])
-    const result = derived.length ? derived.map(named).join(', ') + ' = ' : ''
-    const settings = Object.entries(t.settings ?? {}).filter(([, value]) => value)
-    const call = saved
-      ? [`${pythonName(t.label)} = arcpy.${t.call}(${args.join(', ')})`, `${pythonName(t.label)}.save(${named(t.outs[saved.name])})`]
-      : [`${result}arcpy.${t.call}(${args.join(', ')})${derived.length === 1 ? '[0]' : ''}`]
-    if (settings.length) lines.push(`    with arcpy.EnvManager(${settings.map(([key, value]) => `${key}=${literal(value)}`).join(', ')}):`)
-    lines.push(...call.map((l) => (settings.length ? '        ' : '    ') + l))
-  }
-  const own = pythonName(name)
-  return [
-    '# -*- coding: utf-8 -*-', '"""', `Generated by ModelBuilder on : ${at.toISOString().slice(0, 19).replace('T', ' ')}`, '"""', 'import arcpy', '',
-    ...(left.length ? [`# Not exported, as Python has no such tools: ${left.join(', ')}`, ''] : []),
-    `def ${own}():  # ${name}`, '', '    # To allow overwriting outputs change overwriteOutput option to True.', '    arcpy.env.overwriteOutput = False', '',
-    ...lines, '', "if __name__ == '__main__':", '    # Global Environment settings', '    with arcpy.EnvManager(workspace="project.gdb"):', `        ${own}()`, '',
-  ].join('\n')
 } // prettier-ignore
 
 /** What Report says of a model: its variables with their values, and its tools with what they hold. */
@@ -180,7 +132,7 @@ export function modelReport(m: ModelDraft) {
       const values = formOfBox(m, t)
       return {
         label: t.label, call: t.call,
-        parameters: (modelTool(t.call)?.params ?? []).filter((p) => applies(p, values) && !p.missing).flatMap((p): [string, string][] => { const text = valueText(p, values[p.name]); return text ? [[p.label, text]] : [] }),
+        parameters: (toolOf(t)?.params ?? []).filter((p) => applies(p, values) && !p.missing).flatMap((p): [string, string][] => { const text = valueText(p, values[p.name]); return text ? [[p.label, text]] : [] }),
         settings: settings(t.settings),
       }
     }),

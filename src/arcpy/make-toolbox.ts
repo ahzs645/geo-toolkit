@@ -189,7 +189,7 @@ export async function writeToolbox({ name, alias, tools }: MadeToolbox, made = n
       }),
     )
     if (tool.model) {
-      const { model, words: labels } = modelFile(tool.model, made)
+      const { model, words: labels } = modelFile(tool.model, made, name)
       Object.assign(words, labels)
       zip.file(folder + 'tool.model', json(model))
     } else {

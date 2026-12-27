@@ -3,7 +3,16 @@
  * runs scripts and models against a stand-in for `arcpy` written for this package. No Esri code is in it.
  */
 export type { CodeParam, ModelPort, ModelVariable, Parameter, Sources, ToolCode, ToolModel } from './code.js'
-export { readToolbox, isToolbox, toolboxName, plainText, sourceText, stable, metadataHelp } from './toolbox.js'
+export {
+  checksForm,
+  readToolbox,
+  isToolbox,
+  toolboxName,
+  plainText,
+  sourceText,
+  stable,
+  metadataHelp,
+} from './toolbox.js'
 export type { FoundCode, Toolbox, ToolForm } from './toolbox.js'
 export { madeToolProblem, newScript, newValidation, toolNameProblem, writeToolbox } from './make-toolbox.js'
 export type { MadeFilter, MadeParameter, MadeTool, MadeToolbox } from './make-toolbox.js'
@@ -19,7 +28,7 @@ export { supportedBy } from './supported.js'
 export type { Supported } from './supported.js'
 export { createToolRunner, pythonFiles } from './engine.js'
 export { withGeodatabases } from './archives.js'
-export type { Change, Job, JobLayer, Made, Message, Outcome, RunnerOptions, Watch } from './engine.js'
+export type { Change, CheckedForm, Job, JobLayer, Made, Message, Outcome, RunnerOptions, Watch } from './engine.js'
 export {
   applies,
   calculatorParts,

@@ -80,7 +80,7 @@ def workbook(path, sheets):
         z.writestr("xl/workbook.xml", head + '<workbook xmlns="%s" xmlns:r="%s"><sheets>%s</sheets></workbook>' % (main, rel, "".join('<sheet name="%s" sheetId="%d" r:id="rId%d"/>' % (html.escape(n), i, i) for i, n in zip(numbers, names))))
         z.writestr("xl/_rels/workbook.xml.rels", head + '<Relationships xmlns="%srelationships">%s<Relationship Id="rId%d" Type="%s/styles" Target="styles.xml"/></Relationships>' % (
             pack, "".join('<Relationship Id="rId%d" Type="%s/worksheet" Target="worksheets/sheet%d.xml"/>' % (i, rel, i) for i in numbers), len(names) + 1, rel))
-        z.writestr("xl/styles.xml", head + '<styleSheet xmlns="%s"><numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd\\ hh:mm:ss"/></numFmts><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf xfId="0"/><xf numFmtId="164" applyNumberFormat="1" xfId="0"/></cellXfs></styleSheet>' % main)
+        z.writestr("xl/styles.xml", head + '<styleSheet xmlns="%s"><numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd\\ hh:mm:ss"/></numFmts><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf xfId="0"/><xf numFmtId="164" applyNumberFormat="1" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>' % main)
         for i, (_, rows) in zip(numbers, sheets):
             z.writestr("xl/worksheets/sheet%d.xml" % i, head + '<worksheet xmlns="%s"><sheetData>%s</sheetData></worksheet>' % (main, "".join('<row r="%d">%s</row>' % (r, "".join(_cell(r, c, v) for c, v in enumerate(row, 1))) for r, row in enumerate(rows, 1))))
 
@@ -101,6 +101,107 @@ def TableToExcel(Input_Table, Output_Excel_File, Use_field_alias_as_column_heade
     path = state.file(path)
     workbook(path, sheets)
     return Result(path)
+
+
+def _open(path):
+    """What names the sheets of a workbook, and what gives the rows of one of them."""
+    if path.lower().endswith(".xls"):
+        import xlrd
+        book = xlrd.open_workbook(path)
+
+        def value(c):
+            if c.ctype == xlrd.XL_CELL_DATE:
+                at = xlrd.xldate_as_datetime(c.value, book.datemode)
+                return at.time() if c.value < 1 else at
+            return None if c.ctype in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK) else "#N/A" if c.ctype == xlrd.XL_CELL_ERROR else bool(c.value) if c.ctype == xlrd.XL_CELL_BOOLEAN else c.value
+
+        def rows(name):
+            sheet = book.sheet_by_name(name)
+            return [[value(c) for c in sheet.row(r)] for r in range(sheet.nrows)]
+        return book.sheet_names(), {}, rows
+    import openpyxl
+    book = openpyxl.load_workbook(path, data_only=True)
+    return [s.title for s in book.worksheets], book.defined_names, lambda name: [list(r) for r in book[name].iter_rows(min_row=1, min_col=1, values_only=True)]
+
+
+def _span(text):
+    """"B2:D10" as its first and last row and column."""
+    m = re.fullmatch(r"\$?([A-Za-z]{1,3})\$?(\d+):\$?([A-Za-z]{1,3})\$?(\d+)", str(text).strip())
+    if m:
+        column = lambda letters: sum((ord(ch) - 64) * 26**i for i, ch in enumerate(reversed(letters.upper())))
+        left, top, right, bottom = column(m[1]), int(m[2]), column(m[3]), int(m[4])
+        if 1 <= top <= bottom and left <= right:
+            return top, bottom, left, right
+    raise ExecuteError("ERROR 000840: %s is not a cell range such as A2:C10" % text)
+
+
+def _column_type(values, old):
+    """The type of a column is that of all its cells. What differs is text."""
+    kinds = {"text" if isinstance(v, (str, bool, datetime.time, datetime.timedelta)) else "date" if isinstance(v, datetime.date) else "number" for v in values if v is not None}
+    if kinds == {"date"}:
+        return "Date"
+    if kinds != {"number"}:
+        return "String"
+    if any(v != int(v) for v in values if v is not None):
+        return "Double"
+    most = max(abs(v) for v in values if v is not None)
+    return "SmallInteger" if most < 32768 and not old else "Integer" if most < 2**31 else "Double"
+
+
+def _plain(v):
+    if isinstance(v, bool):
+        return str(v).upper()
+    if isinstance(v, float) and v == int(v):
+        return str(int(v))
+    return str(v)
+
+
+@tool("conversion.ExcelToTable")
+def ExcelToTable(Input_Excel_File, Output_Table, Sheet=None, field_names_row=1, cell_range=None):
+    path = str(Input_Excel_File).replace("\\", "/")
+    if not os.path.isfile(path):
+        raise ExecuteError("ERROR 000732: Input Excel File: Dataset %s does not exist or is not supported" % Input_Excel_File)
+    sheets, named, rows_of = _open(path)
+    head = 1 if field_names_row in (None, "", "#") else int(field_names_row)
+    wanted = str(Sheet or "").strip().strip("'").rstrip("$") or sheets[0]
+    sheet = next((s for s in sheets if s.lower() == wanted.lower()), None)
+    area = _span(cell_range) if cell_range not in (None, "", "#") else None
+    if sheet is None:
+        name = next((n for n in named if n.lower() == wanted.lower()), None)
+        places = list(named[name].destinations) if name else []
+        if len(places) != 1 or ":" not in places[0][1]:
+            raise ExecuteError("ERROR 000732: Sheet Or Named Range: %s is not in %s, which has %s" % (wanted, path.split("/")[-1], ", ".join([*sheets, *(n for n in named)])))
+        sheet, area = places[0][0], _span(places[0][1])
+        head = area[0]
+    grid = rows_of(sheet)
+    top, bottom, left, right = area or (1, len(grid), 1, max(map(len, grid), default=0))
+    cell = lambda r, c: grid[r - 1][c - 1] if r <= len(grid) and c <= len(grid[r - 1]) else None
+    lines = [[None if (v := cell(r, c)) in ("", "#N/A") else v for c in range(left, right + 1)] for r in range(top, bottom + 1) if r != head and (area or r > head)]
+    while lines and not any(v is not None for v in lines[-1]):
+        lines.pop()
+    names, used = [], {"objectid"}
+    for c in range(left, right + 1):
+        said = cell(head, c) if head else None
+        label = "COL_" + _letters(c) if said in (None, "") else _plain(said)
+        base = name = re.sub(r"^(?=[\d_])", "F", re.sub(r"\W", "_", label.strip(), flags=re.A)) or "COL_" + _letters(c)
+        n = 0
+        while name.lower() in used:
+            n += 1
+            name = "%s_%d" % (base, n)
+        used.add(name.lower())
+        names.append((name, label))
+    fields = []
+    for i, (name, label) in enumerate(names):
+        column = [line[i] for line in lines]
+        kind = _column_type(column, path.lower().endswith(".xls"))
+        if kind == "String":
+            for line in lines:
+                line[i] = None if line[i] is None else _plain(line[i])
+        fields.append(Field(name, kind, max([255, *(len(line[i]) for line in lines if line[i])]) if kind == "String" else None, label))
+    o = new(Output_Table, None, None, fields)
+    for line in lines:
+        o.add({f.name: f.check(v) for f, v in zip(fields, line)}, None)
+    return Result(o.path)
 
 
 # --- JSON

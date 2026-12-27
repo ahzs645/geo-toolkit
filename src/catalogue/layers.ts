@@ -1,32 +1,49 @@
 /**
  * Reads the features of a published layer inside a box, from a WFS or an ArcGIS REST service, some at a time.
  *
- * The box always travels in BC Albers: DataBC's WFS does not finish a longitude and latitude box. Features come
+ * The box travels in BC Albers: DataBC's WFS does not finish a longitude and latitude box. Only an ArcGIS service that
+ * is asked for degrees gets a box of degrees as it is, since most of the world has no place in BC Albers. Features come
  * back in the system asked for, which is checked against what the server says and where the shapes really lie.
  * A read that stops at the cap, or that the service cut short, says so.
  */
 import type { Feature, FeatureCollection, Geometry } from 'geojson'
 import { ServiceError } from '../credentials/index.js'
 import { axisOrder, moveBox, swapAxes, type Box, type LayerEpsg } from './boxes.js'
-import { fromEsri, type EsriGeometry } from './esri-geometry.js'
+import { fromEsri, type EsriGeometry, pointsIn } from './esri-geometry.js'
 import { requestJson, requestXml, type RequestOptions } from './request.js'
 import type { LayerSource } from './records.js'
 
 export type { Box, LayerEpsg } from './boxes.js'
 
-export type ServiceField = { name: string; type: 'text' | 'integer' | 'number' | 'date' | 'other' }
+export type ServiceField = {
+  name: string
+  type: 'text' | 'integer' | 'number' | 'date' | 'other'
+  /** What an ArcGIS service says besides: its own type, the heading, the longest text, and the names of coded values. */
+  stored?: string
+  alias?: string
+  length?: number
+  codes?: { code: string | number; name: string }[]
+  editable?: boolean
+}
 
 /** One layer that can be read, with the name its service gives it. */
 export type ServiceLayer = { name: string; source: LayerSource; dimension: 0 | 1 | 2 | null }
 
 export type LoadOptions = RequestOptions & {
-  box: Box
-  /** The system `box` is in. */
-  boxEpsg: LayerEpsg
+  /** Everything when left out, which only an ArcGIS service can be asked for. */
+  box?: Box
+  /** The system `box` is in. BC Albers when left out. */
+  boxEpsg?: LayerEpsg
+  /** Only what meets this clause of SQL, as an ArcGIS service writes it. */
+  where?: string
+  /** Rows without shapes are kept in `rows`: for a table of an ArcGIS service, or features that have no place. */
+  rows?: boolean
   /** The system the features should come back in. BC Albers when left out. */
   epsg?: LayerEpsg
   /** Stops here and reports it. 5,000 when left out. */
   maxFeatures?: number
+  /** Stops after the page that brings an ArcGIS layer's shapes to this many points, and reports it. */
+  maxPoints?: number
   /** Features per request. 1,000 when left out, or the service's own limit if lower. */
   pageSize?: number
   onProgress?(read: number, matched: number | null): void
@@ -44,6 +61,8 @@ export type LoadedLayer = {
   truncated: boolean
   /** Rows left out for having no shape. */
   withoutShape: number
+  /** Those rows, where they were asked for. */
+  rows?: Record<string, unknown>[]
 }
 
 const PAGE = 1000
@@ -172,23 +191,30 @@ export async function browseServer(server: LayerSource, options: RequestOptions 
 
 /** Reads the features touching a box. Give one layer: see `serviceLayers` for a service or item with several. */
 export async function loadLayer(source: LayerSource, options: LoadOptions): Promise<LoadedLayer> {
-  const { box, epsg = 3005 } = options
-  if (!(box.every(Number.isFinite) && box[0] < box[2] && box[1] < box[3]))
-    throw new RangeError('The box needs west, south, east and north, in that order.')
-  const albers = moveBox(box, options.boxEpsg, 3005)
-  if (!albers.every(Number.isFinite)) throw new RangeError('This box has no place in BC Albers.')
-  const plan: Plan = {
-    albers,
-    expected: moveBox(albers, 3005, epsg),
+  const { box, epsg = 3005, boxEpsg = 3005 } = options
+  const sizes = {
     epsg,
     cap: Math.max(1, Math.floor(options.maxFeatures ?? CAP)),
     page: Math.max(1, Math.floor(options.pageSize ?? PAGE)),
     options,
   }
+  if (!box) {
+    if (source.kind === 'wfs') throw new RangeError('A WFS is read inside a box.')
+    return readArcgis(source.url, sizes)
+  }
+  if (!(box.every(Number.isFinite) && box[0] < box[2] && box[1] < box[3]))
+    throw new RangeError('The box needs west, south, east and north, in that order.')
+  if (source.kind === 'arcgis' && epsg === 4326 && boxEpsg === 4326)
+    return readArcgis(source.url, { ...sizes, box, expected: box, boxEpsg })
+  const albers = moveBox(box, boxEpsg, 3005)
+  if (!albers.every(Number.isFinite)) throw new RangeError('This box has no place in BC Albers.')
+  const plan = { ...sizes, box: albers, expected: moveBox(albers, 3005, epsg), boxEpsg: 3005 as const }
   return source.kind === 'wfs' ? readWfs(source, plan) : readArcgis(source.url, plan)
 }
 
-type Plan = { albers: Box; expected: Box; epsg: LayerEpsg; cap: number; page: number; options: LoadOptions }
+type Sizes = { epsg: LayerEpsg; cap: number; page: number; options: LoadOptions }
+type Boxed = Sizes & { box: Box; /** Where its features should lie. */ expected: Box; boxEpsg: LayerEpsg }
+type Plan = Sizes & Partial<Boxed>
 
 /** Collects pages up to the cap: checks where they lie, drops repeats, and counts what it is given. */
 function collector(plan: Plan, key: string | null, host: string) {
@@ -196,8 +222,10 @@ function collector(plan: Plan, key: string | null, host: string) {
   const seen = new Set<string | number>()
   let order: 'straight' | 'swapped' | undefined
   let withoutShape = 0
+  const rows: Record<string, unknown>[] = []
   return {
     features,
+    rows,
     get read() {
       return features.length + withoutShape
     },
@@ -217,10 +245,11 @@ function collector(plan: Plan, key: string | null, host: string) {
         if (features.length + withoutShape >= plan.cap) break
         if (!geometry) {
           withoutShape++
+          if (plan.options.rows) rows.push(properties)
           continue
         }
         if (!order) {
-          const found = axisOrder(geometry, plan.expected)
+          const found = plan.expected ? axisOrder(geometry, plan.expected) : 'straight'
           if (found === 'elsewhere')
             throw new ServiceError(
               'service',
@@ -262,8 +291,8 @@ type WfsPage = {
   crs?: { properties?: { name?: string } } | null
 }
 
-async function readWfs(source: Extract<LayerSource, { kind: 'wfs' }>, plan: Plan): Promise<LoadedLayer> {
-  const { albers, epsg, cap, options } = plan
+async function readWfs(source: Extract<LayerSource, { kind: 'wfs' }>, plan: Boxed): Promise<LoadedLayer> {
+  const { box: albers, epsg, cap, options } = plan
   const { host } = new URL(source.url)
   const ask = (params: Record<string, string>) =>
     requestJson(
@@ -370,14 +399,50 @@ const esriTypes: Record<string, ServiceField['type']> = {
 /** Esri's own numbers for the systems asked for, from before they had EPSG ones. */
 const esriSame: Record<LayerEpsg, number[]> = { 3005: [3005, 102190], 4326: [4326] }
 
+type EsriField = {
+  name: string
+  type: string
+  alias?: string
+  length?: number
+  editable?: boolean
+  domain?: { type?: string; codedValues?: Array<{ code: string | number; name: string }> } | null
+}
+function esriField({ name, type, alias, length, editable, domain }: EsriField): ServiceField {
+  const codes = domain?.codedValues?.filter((v) => v.code !== undefined && v.name !== undefined)
+  return {
+    name,
+    type: esriTypes[type] ?? 'other',
+    stored: type.replace(/^esriFieldType/, ''),
+    ...(alias && alias !== name ? { alias } : {}),
+    ...(length && esriTypes[type] === 'text' ? { length } : {}),
+    ...(codes?.length ? { codes: codes.map(({ code, name }) => ({ code, name: String(name) })) } : {}),
+    ...(editable === undefined ? {} : { editable }),
+  }
+}
 type EsriAbout = {
   type?: string
   capabilities?: string
   maxRecordCount?: number
   objectIdField?: string
-  fields?: Array<{ name: string; type: string }>
+  fields?: EsriField[]
   advancedQueryCapabilities?: { supportsPagination?: boolean }
   supportsPagination?: boolean
+  /** Subtypes, or what the features of the service are drawn as. */
+  typeIdField?: string
+  types?: Array<{ id: string | number; name: string }>
+  copyrightText?: string
+  extent?: unknown
+}
+/** With the names of its types for the field that says which one a feature is of. */
+function fieldsOf({ fields = [], typeIdField, types = [] }: EsriAbout): ServiceField[] {
+  return fields
+    .filter(({ type }) => type !== 'esriFieldTypeGeometry')
+    .map(esriField)
+    .map((field) =>
+      !field.codes && types.length && field.name.toLowerCase() === typeIdField?.toLowerCase()
+        ? { ...field, codes: types.map(({ id, name }) => ({ code: id, name: String(name) })) }
+        : field,
+    )
 }
 type EsriPage = {
   features?: Array<{ attributes: Record<string, unknown>; geometry?: EsriGeometry }>
@@ -386,28 +451,31 @@ type EsriPage = {
 }
 
 async function readArcgis(url: string, plan: Plan): Promise<LoadedLayer> {
-  const { albers, epsg, cap, options } = plan
+  const { box, epsg, cap, options } = plan
   const { host, pathname } = new URL(url)
   if (!/\/\d+$/.test(pathname))
     throw new ServiceError('unsupported', 'This is a service with several layers. Choose one of them.', host)
   const about = (await requestJson(withParams(url, { f: 'json' }), options)) as EsriAbout
-  if (about.type !== 'Feature Layer' || !/\bQuery\b/i.test(about.capabilities ?? ''))
+  const kinds = options.rows ? ['Feature Layer', 'Annotation Layer', 'Table'] : ['Feature Layer', 'Annotation Layer']
+  if (!kinds.includes(about.type ?? '') || !/\b(Query|Data)\b/i.test(about.capabilities ?? ''))
     throw new ServiceError('unsupported', `${host} shows this layer as pictures only, with no features to read.`, host)
   const columns = about.fields ?? []
-  const fields = columns
-    .filter(({ type }) => type !== 'esriFieldTypeGeometry')
-    .map(({ name, type }) => ({ name, type: esriTypes[type] ?? ('other' as const) }))
+  const fields = fieldsOf(about)
   const key = about.objectIdField ?? columns.find(({ type }) => type === 'esriFieldTypeOID')?.name ?? null
   const dates = columns.filter(({ type }) => type === 'esriFieldTypeDate').map(({ name }) => name)
   const pages = !!key && !!(about.advancedQueryCapabilities?.supportsPagination ?? about.supportsPagination)
   const ask = (params: Record<string, string>) =>
     requestJson(
       withParams(url + '/query', {
-        where: '1=1',
-        geometry: albers.join(','),
-        geometryType: 'esriGeometryEnvelope',
-        inSR: '3005',
-        spatialRel: 'esriSpatialRelIntersects',
+        where: options.where?.trim() || '1=1',
+        ...(box
+          ? {
+              geometry: box.join(','),
+              geometryType: 'esriGeometryEnvelope',
+              inSR: String(plan.boxEpsg),
+              spatialRel: 'esriSpatialRelIntersects',
+            }
+          : {}),
         f: 'json',
         ...params,
       }),
@@ -416,29 +484,48 @@ async function readArcgis(url: string, plan: Plan): Promise<LoadedLayer> {
   let matched: number | null = null
   let counting: Promise<void> | undefined
   const collected = collector(plan, key, host)
-  const size = Math.min(plan.page, about.maxRecordCount || PAGE)
+  const most = Math.min(plan.page, about.maxRecordCount || PAGE)
+  // How detailed the shapes are shows in a first short page.
+  let size = options.maxPoints ? Math.min(most, 100) : most
+  let retries = 2
   let start = 0
+  let points = 0
   let more = false
   for (;;) {
     const page = (await ask({
       outFields: '*',
       outSR: String(epsg),
+      // To a millimetre or less. More digits than that make an answer nearly twice as long.
+      geometryPrecision: epsg === 4326 ? '8' : '4',
       returnGeometry: 'true',
       returnZ: 'false',
       returnM: 'false',
       ...(pages
         ? { orderByFields: key!, resultOffset: String(start), resultRecordCount: String(Math.min(size, cap - start)) }
         : {}),
-    })) as EsriPage
+    }).catch((error: unknown) => {
+      if (!pages || size < 2 || !retries-- || !(error instanceof ServiceError) || error.code !== 'service') throw error
+    })) as EsriPage | undefined
+    if (!page) {
+      // Shapes too large to send together make some services fail, so the rest is asked for in smaller pages.
+      const { count } = await ask({ returnCountOnly: 'true' })
+      const left = typeof count === 'number' ? count - start : size
+      size = Math.max(1, Math.floor(Math.min(size, left) / 8))
+      continue
+    }
     const rows = page.features ?? []
     const said = page.spatialReference
-    if (rows.length && ![said?.latestWkid, said?.wkid].some((id) => id !== undefined && esriSame[epsg].includes(id)))
+    if (
+      rows.some((row) => row.geometry) &&
+      ![said?.latestWkid, said?.wkid].some((id) => id !== undefined && esriSame[epsg].includes(id))
+    )
       throw new ServiceError(
         'service',
         `${host} answered in ${said?.latestWkid ?? said?.wkid ?? 'an unnamed system'} instead of EPSG:${epsg}, so it was not used.`,
         host,
       )
     const room = rows.slice(0, cap - start)
+    for (const { geometry } of room) points += pointsIn(geometry)
     const added = collected.add(
       room.map(({ attributes, geometry }) => {
         const properties = { ...attributes }
@@ -449,6 +536,8 @@ async function readArcgis(url: string, plan: Plan): Promise<LoadedLayer> {
       }),
     )
     start += room.length
+    if (options.maxPoints && points && retries === 2)
+      size = Math.min(most, Math.max(1, Math.ceil(((options.maxPoints - points) * start) / points)))
     more = !!page.exceededTransferLimit || room.length < rows.length
     // Counting can take longer than reading, so it is asked for only when one page was not everything, beside
     // the pages that follow. It is a courtesy: if it fails, the layer still loads and still knows there was more.
@@ -459,7 +548,7 @@ async function readArcgis(url: string, plan: Plan): Promise<LoadedLayer> {
       )
     options.onProgress?.(collected.read, matched)
     // A page with nothing new means the service ignores the offset: stop rather than go round for ever.
-    if (!pages || !more || !added || start >= cap) break
+    if (!pages || !more || !added || start >= cap || points >= (options.maxPoints ?? Infinity)) break
   }
   await counting
   options.signal?.throwIfAborted()
@@ -472,5 +561,74 @@ async function readArcgis(url: string, plan: Plan): Promise<LoadedLayer> {
     matched,
     truncated: more || (matched !== null && collected.read < matched),
     withoutShape: collected.withoutShape,
+    ...(options.rows ? { rows: collected.rows } : {}),
   }
+}
+
+/** What a layer or table of an ArcGIS service holds, before any of it is read. */
+export type LayerMeasure = {
+  table: boolean
+  fields: ServiceField[]
+  /** How many meet the clause. Null if the service does not say, or not in time. */
+  count: number | null
+  /**
+   * Around those, in degrees. Around all that the service says it has where they are too many to ask for. Null for a
+   * table, for none, and where the service does not say.
+   */
+  extent: Box | null
+  /** Whom the service credits. */
+  credit: string
+}
+/** Asking where features are makes a service go through all of them, so it is not asked about more than these. */
+const MEASURED = 5000
+/** Asks a layer of an ArcGIS service for its fields, and how many features meet a clause and where they are. */
+export async function measureLayer(
+  url: string,
+  options: RequestOptions &
+    Pick<LoadOptions, 'where' | 'box' | 'boxEpsg'> & {
+      /** Milliseconds to wait for a count. 10,000 when left out. */ patience?: number
+    } = {},
+): Promise<LayerMeasure> {
+  const { where, box, boxEpsg = 3005, patience = 10_000, signal } = options
+  const about = (await requestJson(withParams(url, { f: 'json' }), options)) as EsriAbout
+  const table = about.type === 'Table'
+  const ask = (params: Record<string, string>) =>
+    requestJson(
+      withParams(url + '/query', {
+        where: where?.trim() || '1=1',
+        ...params,
+        f: 'json',
+        ...(box ? { geometry: box.join(','), geometryType: 'esriGeometryEnvelope', inSR: String(boxEpsg) } : {}),
+      }),
+      { ...options, timeoutMs: patience },
+    ).catch((): Record<string, unknown> => {
+      // A service that can't count can still be read.
+      signal?.throwIfAborted()
+      return {}
+    })
+  const answer = await ask({ returnCountOnly: 'true' })
+  const count = typeof answer.count === 'number' ? answer.count : null
+  const some = !table && count !== 0
+  const around = some && count !== null && count <= MEASURED ? extentOf((await ask({ returnExtentOnly: 'true', outSR: '4326' })).extent) : null // prettier-ignore
+  return {
+    table,
+    fields: fieldsOf(about),
+    count,
+    extent: around ?? (some ? extentOf(about.extent) : null),
+    credit: about.copyrightText?.trim() ?? '',
+  }
+}
+/** An extent of Esri's in degrees, where it is in degrees or in Web Mercator. */
+function extentOf(value: unknown): Box | null {
+  const { xmin, ymin, xmax, ymax, spatialReference } = (value ?? {}) as Record<string, unknown>
+  const box = [xmin, ymin, xmax, ymax].map((side) => (typeof side === 'number' ? side : NaN)) as Box
+  if (!box.every(Number.isFinite) || box[0] > box[2]) return null
+  const { wkid, latestWkid } = (spatialReference ?? { wkid: 4326 }) as { wkid?: number; latestWkid?: number }
+  const system = latestWkid ?? wkid ?? 0
+  if (system === 4326 || system === 4269) return box
+  if (system === 3005 || system === 102190) return moveBox(box, 3005, 4326)
+  if (![3857, 102100, 102113].includes(system)) return null
+  const lng = (x: number) => ((x / 6378137) * 180) / Math.PI
+  const lat = (y: number) => ((2 * Math.atan(Math.exp(y / 6378137)) - Math.PI / 2) * 180) / Math.PI
+  return [lng(box[0]), lat(box[1]), lng(box[2]), lat(box[3])]
 }

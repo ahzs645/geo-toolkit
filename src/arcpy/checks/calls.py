@@ -150,6 +150,15 @@ def a_selection_lives_through_a_join():
 
 
 @check
+def sums_in_arcade():
+    load(G + "A", [(None, {"N": 3, "T": "x"}), (None, {"N": None, "T": None})])
+    M.CalculateField(G + "A", "M", "Max($feature.N, 1) * 2 + $feature['N'] / 2;", "ARCADE", field_type="DOUBLE")
+    M.CalculateField(G + "A", "S", '$feature.T + "-a"', "ARCADE")
+    same(rows(G + "A", "M", "S"), [(7.5, "x-a"), (2.0, "-a")])
+    stops(lambda: M.CalculateField(G + "A", "M", "var a = 1; return a", "ARCADE"), word="beyond sums")
+
+
+@check
 def a_field_info_hides_and_renames():
     load(G + "F", [(Point(0, 0), {"KEEP": 1, "GO": 2, "OLD": 3})])
     info = arcpy.Describe(G + "F").fields and arcpy.FieldInfo()
@@ -295,6 +304,35 @@ def excel_files_hold_text_numbers_and_dates():
     # 45352 days from Excel's day 0 to 1 March 2024, and half a day.
     same(cells("out/t.xlsx"), (["t"], {"A1": "OBJECTID", "B1": "T", "C1": "D", "D1": "I", "E1": "F", "A2": "1", "B2": "a & <b>", "C2": "45352.5", "D2": "3", "E2": "0.1", "A3": "2"}))
     stops(lambda: C.TableToExcel(G + "XT", "out/t.xls"), word=".xls")
+    # And back again.
+    C.ExcelToTable("out/t.xlsx", G + "Back")
+    same(rows(G + "Back", "T", "D", "I", "F"), [("a & <b>", datetime.datetime(2024, 3, 1, 12), 3, 0.1), (None, None, None, None)])
+
+
+@check
+def tables_come_out_of_workbooks():
+    import openpyxl
+    book = openpyxl.Workbook()
+    one, two = book.active, book.create_sheet("Second one")
+    for line in (["city", None, "2020 pop", "City", "big"], ["Quesnel", 1.5, 40000, 1, 3000000000], ["#N/A", 2, 12, "x", 1], [None] * 5):
+        one.append(line)
+    for line in (["skip", "a", "b"], ["-", 1, 2], ["-", 3, 4], ["-", 5, 6]):
+        two.append(line)
+    book.defined_names["Part"] = openpyxl.workbook.defined_name.DefinedName("Part", attr_text="'Second one'!$B$2:$C$4")
+    book.save("in.xlsx")
+    C.ExcelToTable("in.xlsx", G + "E1")
+    same([(f.name, f.type, f.aliasName) for f in arcpy.ListFields(G + "E1")][1:], [("city", "String", "city"), ("COL_B", "Double", "COL_B"), ("F2020_pop", "Integer", "2020 pop"), ("City_1", "String", "City"), ("big", "Double", "big")])
+    same(rows(G + "E1", "city", "COL_B", "F2020_pop", "City_1"), [("Quesnel", 1.5, 40000, "1"), (None, 2.0, 12, "x")])
+    # Names come from the first row whatever the cells are.
+    C.ExcelToTable("in.xlsx", G + "E2", "Second one", cell_range="B3:C4")
+    same(rows(G + "E2", "a", "b"), [(3, 4), (5, 6)])
+    C.ExcelToTable("in.xlsx", G + "E3", "Second one", 0)
+    same((len(rows(G + "E3", "COL_A")), rows(G + "E3", "COL_C")[1]), (4, ("2",)))
+    C.ExcelToTable("in.xlsx", G + "E4", "Part")
+    same(rows(G + "E4", "F1", "F2"), [(3, 4), (5, 6)])
+    stops(lambda: C.ExcelToTable("in.xlsx", G + "E5", "Third"), arcpy.ExecuteError, "which has Sheet, Second one, Part")
+    stops(lambda: C.ExcelToTable("in.xlsx", G + "E5", cell_range="C3:A1"), arcpy.ExecuteError, "cell range")
+    stops(lambda: C.ExcelToTable("no.xlsx", G + "E5"), arcpy.ExecuteError, "000732")
 
 
 @check
@@ -386,11 +424,13 @@ def the_extent_leaves_features_out_whole():
     env.extent = "MINOF"
     X.Erase(G + "W1", G + "W2", G + "WE")
     same(rows(G + "WE", "N"), [])
+    env.extent = "5.0, 5.0, 20.0, 20.0"
+    M.CopyFeatures(G + "W1", G + "WD")
     env.extent = "5 5 20 20"
     M.CopyFeatures(G + "W1", G + "WC")
     X.Buffer(G + "W1", G + "WB", "1 Meters")
     M.FeatureToPoint(G + "W1", G + "WP")
-    same([rows(G + n, "N") for n in ("WC", "WB", "WP")], [[(1,)]] * 3)
+    same([rows(G + n, "N") for n in ("WC", "WB", "WP", "WD")], [[(1,)]] * 4)
     same(rows(G + "WC", "SHAPE@AREA"), [(100.0,)])
     env.extent = arcpy.Extent(90, 0, 120, 10)
     M.CopyFeatures(G + "W1", G + "WC")

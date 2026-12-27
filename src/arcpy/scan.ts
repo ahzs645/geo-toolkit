@@ -201,24 +201,28 @@ export function scan(code: ToolCode, sources: Sources, has: Supported, app = 'th
             code.wanted.name +
             ', was not in the import. Choose it, or import the folder or ZIP that holds the toolbox and its scripts.',
     )
-  if (code.model)
+  if (code.model) {
+    const inside = code.model.steps.map((step) => (step.tool ? scan(step.tool, sources, has, app) : undefined))
     return {
-      problems,
+      problems: [...problems, ...code.model.steps.flatMap((step, i) => inside[i]?.problems.map((p) => step.label + ': ' + p) ?? [])],
       fields: [],
-      rasters: code.model.steps.some((step) => has.rasters.has(step.call.toLowerCase())),
-      uses: code.model.steps.map((step) => {
+      rasters: code.model.steps.some((step, i) => inside[i]?.rasters ?? has.rasters.has(step.call.toLowerCase())),
+      uses: code.model.steps.flatMap((step, i) => {
+        const own = inside[i]
+        if (own) return own.uses
         const call = step.call.toLowerCase()
         // ModelBuilder's own tools are not in arcpy.
-        return {
-          name: call.startsWith('model.') ? 'ModelBuilder ' + step.call.slice(6) : 'arcpy.' + step.call,
+        return [{
+          name: step.own ? step.call : call.startsWith('mb.') ? 'ModelBuilder ' + step.call.slice(3) : 'arcpy.' + step.call,
           label: step.label,
           ok: has.tools.has(call),
           tool: true,
           lines: [],
           ...(has.skipped.has(call) ? { spare: 'skipped' as const } : {}),
-        }
+        }]
       }),
-    }
+    } // prettier-ignore
+  }
   const uses = new Map<string, Use>()
   let rasters = false
   if (!code.main || sources[code.main] === undefined)
@@ -235,6 +239,8 @@ export function scan(code: ToolCode, sources: Sources, has: Supported, app = 'th
     return open.get(path)!
   }
   const main = file(code.main)
+  /** The file the tool's class stands in: a toolbox can import it. */
+  let home = main
   const paths = Object.keys(sources)
   const helper = (name: string) =>
     paths.filter(
@@ -324,11 +330,14 @@ export function scan(code: ToolCode, sources: Sources, has: Supported, app = 'th
   function ofAnotherTool(at: File, node: SyntaxNode) {
     let owner = node.parent
     while (owner && owner.name !== 'ClassDefinition') owner = owner.parent
-    if (!code.tool || at !== main || !owner || seen.has(at.path + ':' + owner.from)) return false
+    if (!code.tool || !owner || seen.has(at.path + ':' + owner.from)) return false
     return methods(at, owner, ['getParameterInfo']).length > 0
   }
-  function enter(name: string, method: boolean, loose: boolean) {
-    for (const { file: at, node } of definitions.get(name) ?? []) {
+  function enter(name: string, method: boolean, loose: boolean, from: File) {
+    const all = definitions.get(name) ?? []
+    // A function of the same file goes before those of others.
+    const near = method ? [] : all.filter((d) => d.file === from)
+    for (const { file: at, node } of near.length ? near : all) {
       const own =
         node.parent?.parent?.name === 'ClassDefinition' || node.parent?.parent?.parent?.name === 'ClassDefinition'
       if (node.name === 'FunctionDefinition' && own !== method) continue
@@ -362,7 +371,7 @@ export function scan(code: ToolCode, sources: Sources, has: Supported, app = 'th
   function visit(at: File, node: SyntaxNode, loose = false) {
     switch (node.name) {
       case 'CallExpression':
-        if (at === main) fieldsIn(at, node, read, made, !!code.tool)
+        if (at === main || at === home) fieldsIn(at, node, read, made, !!code.tool)
         break
       case 'FunctionDefinition':
       case 'ClassDefinition':
@@ -383,9 +392,14 @@ export function scan(code: ToolCode, sources: Sources, has: Supported, app = 'th
       case 'TryStatement':
         return attempt(at, node, loose)
       case 'IfStatement': {
-        // The first question is always asked. `if __name__ == "__main__":` holds in a run.
-        const main = /^if\s*\(?\s*__name__\b/.test(at.text(node))
-        children(node).forEach((c, i) => visit(at, c, i === 1 || (main && i === 2) ? loose : true))
+        // The first question is always asked. `if __name__ == "__main__":` holds in a run, for the script itself.
+        const alone = /^if\s*\(?\s*__name__\b/.test(at.text(node))
+        const holds = alone && at === main && !code.tool
+        if (alone && !holds) {
+          for (const c of children(node).slice(3)) visit(at, c, loose)
+          return
+        }
+        children(node).forEach((c, i) => visit(at, c, i === 1 || (holds && i === 2) ? loose : true))
         return
       }
       case 'ConditionalExpression':
@@ -396,10 +410,12 @@ export function scan(code: ToolCode, sources: Sources, has: Supported, app = 'th
       case 'MemberExpression': {
         const path = dotted(at, node)
         const alias = path && at.aliases.get(path[0])
+        // `arcpy.overwriteOutput = True`, meant for arcpy.env: it gives the module a name of its own and asks for nothing.
+        if (alias && !alias.length && path.length === 2 && isGiven(node)) return
         if (alias && !(path.length === 1 && !alias.length)) return note(at, node, [...alias, ...path.slice(1)], loose)
         if (node.lastChild?.name === 'PropertyName') {
           visit(at, node.firstChild!, loose)
-          return enter(at.text(node.lastChild), !path || !helper(at.modules.get(path[0]) ?? path[0]).length, loose)
+          return enter(at.text(node.lastChild), !path || !helper(at.modules.get(path[0]) ?? path[0]).length, loose, at)
         }
         break
       }
@@ -407,7 +423,7 @@ export function scan(code: ToolCode, sources: Sources, has: Supported, app = 'th
         const name = at.text(node)
         const alias = at.aliases.get(name)
         if (alias) return alias.length ? note(at, node, alias, loose) : undefined
-        if (definitions.has(name)) return enter(name, false, loose)
+        if (definitions.has(name)) return enter(name, false, loose, at)
         if (
           !at.stars.length ||
           at.bound.has(name) ||
@@ -431,10 +447,12 @@ export function scan(code: ToolCode, sources: Sources, has: Supported, app = 'th
   }
   visit(main, main.root)
   if (code.tool) {
-    const found = definitions.get(code.tool)?.find((d) => d.file === main)
+    const named = definitions.get(code.tool)?.filter((d) => d.node.name === 'ClassDefinition') ?? []
+    const found = named.find((d) => d.file === main) ?? named[0]
     if (found) {
-      visitDefinition(main, found.node)
-      for (const m of methods(main, found.node, ['getParameterInfo', 'execute'])) visitDefinition(main, m)
+      home = found.file
+      visitDefinition(home, found.node)
+      for (const m of methods(home, found.node, ['getParameterInfo', 'execute'])) visitDefinition(home, m)
     } else problems.push('The class ' + code.tool + ' is not in its script.')
   }
   const fields = read.filter(({ param, name }, i) => {
@@ -444,6 +462,8 @@ export function scan(code: ToolCode, sources: Sources, has: Supported, app = 'th
   return { uses: [...uses.values()], problems: [...new Set(problems)], fields, rasters }
 }
 
+/** Whether a value is given to it, as in `a.b = 1`. */
+const isGiven = (node: SyntaxNode) => node.parent?.name === 'AssignStatement' && node.nextSibling?.name === 'AssignOp'
 const plainText = (source: string) => /^[ru]?(['"])([^'"\\]*)\1$/i.exec(source)?.[2]
 /** A call's arguments without names, up to the first that has one. */
 function positional(call: SyntaxNode) {

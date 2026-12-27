@@ -17,4 +17,5 @@ export type {
   DamlTest,
 } from './daml.js'
 export { addInCode } from './commands.js'
+export { fillAddInText } from './formula.js'
 export type { AddInCodeOptions, AddInStep, CommandReading, LayerChoice, ListReading } from './commands.js'

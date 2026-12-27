@@ -8,6 +8,7 @@ import { rastersIn } from './calculator.js'
 import { readTopoInputs, readWeightedTable } from './tables-in-text.js'
 import { systemSettings } from './settings.js'
 import { shapeTools } from './shapes.js'
+import { drawnTools } from './from-tables.js'
 import { surfaceTools } from './surfaces.js'
 import { tableTools } from './tables.js'
 import { topologyTools } from './topology.js'
@@ -42,6 +43,7 @@ export const systemTools: readonly SystemTool[] = [
   ...rasterTools,
   ...rasterDataTools,
   ...shapeTools,
+  ...drawnTools,
   ...surfaceTools,
   ...tableTools,
   ...topologyTools,

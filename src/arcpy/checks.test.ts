@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { readFileSync, readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { loadPyodide } from 'pyodide'
 import { expect, it } from 'vitest'
+import { wheelsFor } from './packages.js'
 import python from './python-files.mjs'
 import { installTools, type ToolPyodide } from './worker.js'
 
@@ -17,12 +19,20 @@ it.skipIf(!online)(
   async () => {
     const py = await loadPyodide()
     await py.loadPackage(['shapely', 'pyproj', 'scipy', 'rasterio'], { messageCallback: () => {} })
+    const { files } = wheelsFor('import openpyxl')
+    const wheels = files.map((file) => fileURLToPath(new URL('./wheels/' + file, import.meta.url)))
+    await py.loadPackage(wheels, { messageCallback: () => {} })
     const lines: string[] = []
     py.setStdout({ batched: (line) => lines.push(line) })
     py.setStderr({ batched: (line) => lines.push(line) })
     installTools(py as unknown as ToolPyodide, python)
     for (const name of readdirSync(folder).filter((n) => n.endsWith('.py')))
       py.FS.writeFile('/work/' + name, readFileSync(new URL(name, folder), 'utf8'))
+    py.FS.mkdirTree('/model-builder')
+    py.FS.writeFile(
+      '/model-builder/python-helpers.ts',
+      readFileSync(new URL('./model-builder/python-helpers.ts', import.meta.url), 'utf8'),
+    )
     py.runPython(`import runpy, sys
 sys.path.insert(0, "/work")
 try:

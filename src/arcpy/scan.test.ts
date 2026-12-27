@@ -330,9 +330,9 @@ test('what a model leaves unsaid is named, never guessed', () => {
   }
   expect(
     change((m) => {
-      m.environments = { extent: 'x' }
+      m.environments = { extent: { value: 'C:\\work\\area.shp' }, workspace: { value: 'C:\\work' } }
     }),
-  ).toContain('environment settings')
+  ).toBe('the model’s own setting extent, which is data of its author')
   expect(
     change((m) => {
       Object.assign(m.processes[0], { precondition_id: 'gone' })
@@ -350,10 +350,25 @@ test('what a model leaves unsaid is named, never guessed', () => {
   ).toContain('wait for each other')
   expect(
     change((m) => {
-      Object.assign(m.processes[1], { system_tool: undefined, path: 'Other' })
+      Object.assign(m.processes[1], { system_tool: undefined })
     }),
-  ).toContain('another custom tool')
+  ).toContain('the tool of the step')
 })
+test('data beside a toolbox is that of the project', () => {
+  const { model: found } = readModel(
+    {
+      variables: [
+        variable('1', { datatype: { type: 'DEFeatureClass' }, value: '.\\Tools Data.gdb\\plots', derived: 'true' }),
+        variable('2', { title: 'Code', value: "re.sub(r'.\\d', 'x')" }),
+      ],
+      processes: [],
+    },
+    [],
+    String,
+  )
+  expect(found.variables.map((v) => v.value)).toEqual(['Tools Data.gdb/plots', "re.sub(r'.\\d', 'x')"])
+})
+
 test('a model’s names between percent signs, and data on its author’s computer', () => {
   const {
     model: found,
@@ -408,4 +423,27 @@ test('a model’s names between percent signs, and data on its author’s comput
     'work.gdb/near_%Label%',
     '2/work.gdb/near_%Label%',
   ])
+})
+
+test('a tool in a file the toolbox imports is followed there', () => {
+  const main = 'from pruning import Prune\nclass Toolbox:\n    def __init__(self): self.tools = [Prune]\n'
+  const pruning = `import arcpy
+class Prune:
+    def execute(self, parameters, messages):
+        arcpy.management.CopyFeatures(parameters[0].valueAsText, "rows")
+        arcpy.edit.PruneTrees("rows")
+class Pick:
+    def getParameterInfo(self): return []
+    def execute(self, parameters, messages): arcpy.edit.PickTrees("rows")
+`
+  const s = read(main, { 'box/pruning.py': pruning }, { tool: 'Prune' })
+  expect(s.problems).toEqual([])
+  expect(names(s)).toEqual(['management.CopyFeatures', '!edit.PruneTrees'])
+})
+
+test('a value given to arcpy itself asks for nothing', () => {
+  expect(names(read('import arcpy\narcpy.overwriteOutputs = True\nprint(arcpy.overwriteOutputs)'))).toEqual([
+    '!overwriteOutputs',
+  ])
+  expect(names(read('import arcpy\narcpy.overwriteOutput = True\narcpy.Exists("a")'))).toEqual(['Exists'])
 })

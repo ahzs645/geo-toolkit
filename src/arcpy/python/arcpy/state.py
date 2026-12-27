@@ -91,6 +91,7 @@ class Env:
 
 
 class State:
+    folder = None  # where the scripts of the run lie
     listen = None  # called with (level, text) as messages come; level -1 is progress
 
     def __init__(self):
@@ -98,7 +99,7 @@ class State:
 
     def reset(self):
         self.data, self.layers, self.tables, self.places, self.messages, self.calls, self.created, self.params = {}, {}, {}, {}, [], [], [], []
-        self.skipped, self.missing, self.depth, self.pending, self.windowed = [], [], 0, [], False
+        self.skipped, self.missing, self.depth, self.pending, self.windowed, self.model = [], [], 0, [], False, False
 
     def made(self, d):
         self.created.append(d)
