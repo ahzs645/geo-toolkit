@@ -338,11 +338,15 @@ export function esriPopup(json: Cim | undefined, on: boolean): ProjectPopup | un
     on,
     title: plainWords(json.title),
     text: words.filter(Boolean).join('\n\n') || undefined,
-    fields: shown.flatMap((f) => {
-      const name = text(f.fieldName)
-      const format = one(f.format) ?? one(infos.find((i) => i.fieldName === name)?.format)
-      return name ? [given({ name, label: text(f.label) ?? labelOf.get(name) ?? name, decimals: number(format?.places), thousands: format?.digitSeparator === undefined ? undefined : format.digitSeparator === true })] : [] // prettier-ignore
-    }),
+    // One that says nothing at all is the usual one.
+    fields:
+      !infos.length && !shown.length && !words.some(Boolean) && !elements.length
+        ? undefined
+        : shown.flatMap((f) => {
+            const name = text(f.fieldName)
+            const format = one(f.format) ?? one(infos.find((i) => i.fieldName === name)?.format)
+            return name ? [given({ name, label: text(f.label) ?? labelOf.get(name) ?? name, decimals: number(format?.places), thousands: format?.digitSeparator === undefined ? undefined : format.digitSeparator === true })] : [] // prettier-ignore
+          }),
     expressions: many(json.expressionInfos).flatMap((e) => (text(e.name) && text(e.expression) ? [{ name: text(e.name)!, title: text(e.title) ?? '', expression: text(e.expression)! }] : [])), // prettier-ignore
     other,
   })

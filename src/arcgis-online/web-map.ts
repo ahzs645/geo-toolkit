@@ -147,6 +147,8 @@ function drawn(layer: ProjectLayer, json: Cim, saved: Cim, about: Cim, url: stri
   delete layer.minScale
   delete layer.maxScale
   Object.assign(layer, scalesOf(scales), queryOf(own.definitionExpression ?? theirs.definitionExpression), given({ fields: fieldsOf(about.fields ?? own.fields), displayField: text(about.displayField), renderer: rendererFrom(one(from?.renderer), url, say), labels: labels.length ? { on: shown === true, classes: labels } : undefined, popup: esriPopup(popup, json.disablePopup !== true) })) // prettier-ignore
+  // Every pop-up of a web map has a place for attachments, whether the layer has any or not.
+  if (layer.popup && about.hasAttachments !== true) layer.popup.other = layer.popup.other.filter((what) => what !== 'Attachments') // prettier-ignore
   const effects = [...effectsOf(json.effect), ...(one(json.featureEffect) ? ['feature filter'] : [])]
   if (one(json.featureEffect) && !one(one(json.featureEffect)?.filter)) effects.pop()
   if (effects.length) say(`The ${[...new Set(effects)].join(', ')} effect`)
