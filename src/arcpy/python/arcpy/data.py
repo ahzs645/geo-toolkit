@@ -4,6 +4,7 @@ import fnmatch
 import functools
 import math
 import re
+import struct
 
 import numpy as np
 import pyproj
@@ -213,6 +214,8 @@ def along(shape, start, end):
     if start > end:
         return along(shape, end, start).reverse()
     pieces, at = [], 0
+    if shapely.has_m(shape):
+        shape = shapely.transform(shape, lambda c: c, include_z=shape.has_z)  # a piece has no measures
     for part in shapely.get_parts(shape):
         a, b = max(start - at, 0), min(end - at, part.length)
         if a < b:
@@ -231,6 +234,12 @@ def raised(shape, old):
         on = near if shapely.get_dimensions(old) == 0 else shapely.line_interpolate_point(near, shapely.line_locate_point(near, at))
         return np.column_stack([c, shapely.get_z(on)])
     return shapely.transform(shapely.force_3d(shape), lambda c: high(c[:, :2]), include_z=True)
+
+
+def measured(shape, m):
+    """A line with a measure at each corner, `m`, beside its height if it has that."""
+    c = np.column_stack([shapely.get_coordinates(shape, include_z=shape.has_z), m]).astype("<f8")
+    return shapely.from_wkb(struct.pack("<BII", 1, 3002 if shape.has_z else 2002, len(c)) + c.tobytes())
 
 
 def wrap(shape, sr):
@@ -290,6 +299,8 @@ class Geometry:
     extent = property(lambda s: Extent(*s.shape.bounds, s.sr))
     firstPoint = property(lambda s: s._points()[0])
     lastPoint = property(lambda s: s._points()[-1])
+    hasZ = property(lambda s: bool(s.shape.has_z))
+    hasM = property(lambda s: bool(shapely.has_m(s.shape)))
     __geo_interface__ = property(lambda s: s.shape.__geo_interface__)
 
     def __getattr__(self, name):
@@ -311,7 +322,7 @@ class Geometry:
                     out.extend(Point(*c) for c in (hole.coords if hole.is_ccw else hole.coords[::-1]))
                 yield out
             else:
-                yield Array([Point(*c) for c in shapely.get_coordinates(part, include_z=part.has_z).tolist()])
+                yield Array([Point(*c[:3 if part.has_z else 2], **({"M": c[-1]} if part.has_m else {})) for c in shapely.get_coordinates(part, include_z=part.has_z, include_m=part.has_m).tolist()])
 
     def getPart(self, i=None):
         parts = Array(list(self._rings()))
@@ -427,6 +438,11 @@ def _to(shape, sr, crs):
     if sr.crs == crs:
         return shape
     way, high = _way(sr.crs, crs), shapely.has_z(shape)
+    if np.any(shapely.has_m(shape)):
+        if not isinstance(shape, shapely.Geometry):
+            return np.array([None if g is None else _to(g, sr, crs) for g in shape], object)
+        parts = [measured(_to(shapely.force_2d(g), sr, crs), shapely.get_coordinates(g, include_m=True)[:, -1]) for g in shapely.get_parts(shape)] if shape.geom_type.endswith("LineString") else ()
+        return parts[0] if shape.geom_type == "LineString" else shapely.multilinestrings(parts) if parts else _to(shapely.force_2d(shape), sr, crs)
     if np.any(high) and not np.all(high):
         return np.array([None if g is None else _to(g, sr, crs) for g in shape], object)
     return shapely.transform(shape, lambda c: np.column_stack(way(*c.T)), include_z=bool(np.any(high)))
@@ -565,6 +581,10 @@ class Dataset:
     @property
     def hasZ(self):
         return self.high if self.high is not None else any(r["SHAPE"] is not None and r["SHAPE"].has_z for r in self.rows.values())
+
+    @property
+    def hasM(self):
+        return any(r["SHAPE"] is not None and r["SHAPE"].has_m for r in self.rows.values())
 
     def level(self, shape, old=None):
         """A shape as this feature class keeps it: without heights, or with one for every corner. A shape that lost them to a tool gets those of the old one, else 0."""

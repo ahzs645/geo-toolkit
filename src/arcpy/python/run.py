@@ -404,6 +404,8 @@ def dump(d, edited=False, shapes=True):
     rows, placed, high = [], np.empty(len(d.rows), object), bool(d.shape) and d.hasZ
     placed[:] = [row["SHAPE"] if shapes else None for row in d.rows.values()]
     # One feature class has heights for all of its features or for none.
+    if high and np.any(shapely.has_m(placed)):
+        placed = shapely.transform(placed, lambda c: c, include_z=True)  # without the measures of routes
     placed = shapely.force_3d(placed) if high else shapely.force_2d(placed)
     if not own and any(g is not None for g in placed):
         if not d.sr or not d.sr.crs:

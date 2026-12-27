@@ -306,7 +306,7 @@ class _Description(_Described):
             self.layer = layer
             self.fieldInfo = FieldInfo.of(self.fields)
         if d.shape:
-            self.featureType, self.shapeType, self.shapeFieldName, self.hasZ, self.hasM, self.hasSpatialIndex = "Simple", d.shape, "Shape", d.hasZ, False, True
+            self.featureType, self.shapeType, self.shapeFieldName, self.hasZ, self.hasM, self.hasSpatialIndex = "Simple", d.shape, "Shape", d.hasZ, d.hasM, True
             self.lengthFieldName, self.areaFieldName = "Shape_Length" if d.shape in ("Polyline", "Polygon") else "", "Shape_Area" if d.shape == "Polygon" else ""
             self.spatialReference = d.sr or SpatialReference()
             shapes = [d.rows[i]["SHAPE"] for i in d.rows if d.rows[i]["SHAPE"] is not None]
