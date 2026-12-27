@@ -45,7 +45,7 @@ def tool(*names, fixed=None):
                         v = given.arguments[k] = str(v)
                     default = signature.parameters[k].default
                     # None, "" and "#" all mean: leave this at its default.
-                    if v == "" and k == "out_path":
+                    if k == "out_path" and isinstance(v, str) and not v:
                         given.arguments[k] = "."  # the folder of the project, as os.path.dirname("project.gdb") gives it
                     elif v is None or isinstance(v, str) and v in ("", "#"):
                         if default is inspect.Parameter.empty:
