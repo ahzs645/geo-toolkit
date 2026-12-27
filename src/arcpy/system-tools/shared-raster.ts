@@ -9,6 +9,9 @@ export const raster = (
 ) => param(name, label, 'Raster Layer', help, more)
 export const outRaster = (name = 'out_raster', label = 'Output raster') =>
   param(name, label, 'Raster Dataset', 'The new raster.', { output: true })
+/** A raster that a tool makes besides, when it is given a name. */
+export const extra = (name: string, label: string, help: string, more: Partial<ToolParameter> = {}) =>
+  param(name, label, 'Raster Dataset', help, { output: true, optional: true, ...more })
 export const factor = param(
   'z_factor',
   'Z factor',

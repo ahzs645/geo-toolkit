@@ -11,6 +11,7 @@ type PickLayerEntry = {
   priority: () => number
   hoverHtml: () => MapFeatureHtml | null | undefined
   clickHtml: () => MapFeatureHtml | null | undefined
+  hit?: (point: MapLibreGL.PointLike) => boolean
 }
 
 export type PickLayerOptions = {
@@ -21,6 +22,11 @@ export type PickLayerOptions = {
   /** The layer's `hoverHtml` and `clickHtml` now, for `mapLayerCards`. */
   hoverHtml?: () => MapFeatureHtml | null | undefined
   clickHtml?: () => MapFeatureHtml | null | undefined
+  /**
+   * For a layer that draws itself, which MapLibre finds no features of: whether it has one there. It stands before what
+   * lies on the ground, so it takes the click from every layer without this, whatever their priorities.
+   */
+  hit?: (point: MapLibreGL.PointLike) => boolean
 }
 
 const pickLayersByMap = new WeakMap<MapLibreGL.Map, Map<string, PickLayerEntry>>()
@@ -43,6 +49,7 @@ export function registerHoverLayer(
     priority: options.priority ?? (() => 0),
     hoverHtml: options.hoverHtml ?? (() => null),
     clickHtml: options.clickHtml ?? (() => null),
+    hit: options.hit,
   })
   pickLayersByMap.set(map, layers)
   return () => {
@@ -100,7 +107,14 @@ export function isClickOutranked(map: MapLibreGL.Map, point: MapLibreGL.PointLik
   const own = pickLayersByMap.get(map)?.get(layerId)
   if (!point || !own) return false
   const ownPriority = own.priority()
-  const above = layersWhere(map, (entry) => entry !== own && entry.clickable() && entry.priority() > ownPriority)
+  const over = (entry: PickLayerEntry) => entry !== own && entry.clickable()
+  const standing = layersWhere(
+    map,
+    (entry) => !!entry.hit && over(entry) && (!own.hit || entry.priority() > ownPriority),
+  )
+  if (standing.some(([, entry]) => entry.hit!(point))) return true
+  if (own.hit) return false
+  const above = layersWhere(map, (entry) => !entry.hit && over(entry) && entry.priority() > ownPriority)
   if (above.length === 0) return false
   return map.queryRenderedFeatures(point, { layers: above.map(([id]) => id) }).length > 0
 }

@@ -222,6 +222,16 @@ describe('files', () => {
     ])
     expect(marks[0]).toMatchObject({ type: 'circle', x: 1, r: 1 })
   })
+  it('blends a ramp of two colours from high at the top to low', () => {
+    const { marks } = legendMarks({ width: 200, height: 100 }, [
+      { classes: [{ label: '0\n21', ramp: ['#000000', '#ffffff'] }] },
+    ])
+    const fills = marks.flatMap((mark) => (mark.type === 'rect' ? [mark.fill] : []))
+    expect(fills).toHaveLength(48)
+    expect([fills[0], fills[47]]).toEqual(['#ffffff', '#000000'])
+    expect(fills[24]).toBe('#7d7d7d')
+    expect(() => pagePdf(page, marks)).not.toThrow()
+  })
   it('says when a page needs letters it cannot write', () => {
     const text = textMarks({ width: 100, height: 20 }, 'ʔ')
     expect(pdfCanWrite(text)).toBe(false)

@@ -21,6 +21,7 @@ import directs  # noqa: E402
 import habits  # noqa: E402
 import heights3d  # noqa: E402
 import large  # noqa: E402
+import models  # noqa: E402
 import published  # noqa: E402
 import run  # noqa: E402
 
@@ -557,22 +558,25 @@ arcpy.management.DeleteRows("TREES.NOTES")
 
 
 bad = 0
-CHECKS += calls.CHECKS + directs.CHECKS + habits.CHECKS + heights3d.CHECKS + large.CHECKS + published.CHECKS
+CHECKS += calls.CHECKS + directs.CHECKS + habits.CHECKS + heights3d.CHECKS + large.CHECKS + models.CHECKS + published.CHECKS
 if importlib.util.find_spec("scipy") and importlib.util.find_spec("rasterio"):
+    import clouds
     import functions
     import grids
     import overlays
     import rasters
     import sampling
     import several
+    import surfaces
     import construct
     import density
+    import kriging
     import images
     import patterns
     import travel
     import water
     import zones
-    CHECKS += grids.CHECKS + rasters.CHECKS + overlays.CHECKS + functions.CHECKS + zones.CHECKS + sampling.CHECKS + several.CHECKS + travel.CHECKS + density.CHECKS + patterns.CHECKS + construct.CHECKS + water.CHECKS + images.CHECKS
+    CHECKS += clouds.CHECKS + grids.CHECKS + rasters.CHECKS + overlays.CHECKS + functions.CHECKS + zones.CHECKS + sampling.CHECKS + several.CHECKS + surfaces.CHECKS + travel.CHECKS + density.CHECKS + kriging.CHECKS + patterns.CHECKS + construct.CHECKS + water.CHECKS + images.CHECKS
 else:
     print("ok   without the checks of rasters, which need scipy and rasterio")
 for f in CHECKS:

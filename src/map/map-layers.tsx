@@ -35,6 +35,9 @@ export {
   type OpenBasemapStatus,
 } from './layers/open-basemap.js'
 export { MapTerrain, type MapTerrainProps } from './layers/terrain.js'
+export { MapPointCloud, type MapPointCloudProps } from './layers/point-cloud.js'
+export { MapSolidLayer, type MapSolid, type MapSolidLayerProps, type SolidsPlacing } from './layers/solids.js'
+export { MapGroundSurface, type GroundSurfaceStatus, type MapGroundSurfaceProps } from './layers/ground-surface.js'
 export { MapHeatmapLayer, type MapHeatmapLayerProps } from './layers/heatmap.js'
 export type { ZoomStops, ColorStops } from './layers/heatmap.js'
 export { heatPeak, type HeatPoint } from './layers/heat-peak.js'

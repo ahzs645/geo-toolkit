@@ -7,7 +7,6 @@ from . import core as T
 from .core import tool
 from .data import Field, SpatialReference, _to
 from .raster import agreed, blank, cannot, chosen, features, note, ras
-from .state import ExecuteError
 
 
 def heights(r, xy):
@@ -50,26 +49,7 @@ def InterpolateShape(in_surface, in_feature_class, out_feature_class, sample_dis
         out.add({f.name: d.rows[i][f.name] for f in d.fields}, shapely.set_coordinates(shapely.force_3d(g), np.column_stack([xy, z])))
     if lost:
         note("InterpolateShape: %d features reach outside the surface or over NoData and were left out." % lost)
-    note("InterpolateShape: the shapes keep their heights during this run. On the map and in later runs they are flat.")
     return T.Result(out.path)
-
-
-@tool("ddd.AddZInformation")
-def AddZInformation(in_feature_class, out_property, noise_filtering="NO_FILTER"):
-    d, _ = T.edit(in_feature_class)
-    make = {"Z": lambda z, g: z[0], "Z_MIN": lambda z, g: z.min(), "Z_MAX": lambda z, g: z.max(), "VERTEX_COUNT": lambda z, g: len(z)}
-    for name in [n.strip().upper() for n in (out_property if isinstance(out_property, (list, tuple)) else str(out_property).split(";"))]:
-        if name not in make:
-            cannot("AddZInformation with %s" % name)
-        label = {"Z_MIN": "Z_Min", "Z_MAX": "Z_Max", "VERTEX_COUNT": "VertexCnt"}.get(name, name)
-        if not d.has(label):
-            d.fields.append(Field(label, "Integer" if name == "VERTEX_COUNT" else "Double"))
-        for row in d.rows.values():
-            z = shapely.get_coordinates(row["SHAPE"], include_z=True)[:, 2] if row["SHAPE"] is not None else np.array([])
-            if len(z) and np.isnan(z).all():
-                raise ExecuteError("%s has no heights: run Interpolate Shape first." % d.name)
-            row[d.field(label).name] = float(make[name](z, None)) if len(z) else None
-    return T.Result(d.path)
 
 
 @tool("ddd.StackProfile")

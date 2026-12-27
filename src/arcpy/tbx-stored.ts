@@ -26,6 +26,11 @@ const GEOGRAPHIC = id('12727030d552d011a8f200608c85ede5')
 /** A list whose rows can be of several types, and the types they can be of. */
 const MIXED = id('e674af49056a7449bc0bd44fe8c35fdf')
 const CHOICE = id('5f906f616d75c146a5e9a77076c8c740')
+/** A value that can be of any type. */
+const EITHER = id('5eff825b1531e440bac8e62105ca2811')
+/** The binary kind of a vertical and of a horizontal factor. */
+const VERTICAL = id('ccfe4e1d5cb8b94eb09bcef8c225b5a3')
+const HORIZONTAL = id('bcfbda9f91a4d7439d41d288bba568e1')
 /** What stands before the number of a raster box that holds one: a surface of one value. Any other surface differs here. */
 const CONSTANT = [0x10002, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0]
 /** What a value is, by its class. A `place` is a layer, a dataset, a folder or a file, kept with its path. */
@@ -45,6 +50,11 @@ type Kind =
   | 'cells'
   | 'around'
   | 'algebra'
+  | 'remap'
+  | 'curve'
+  | 'weights'
+  | 'vertical'
+  | 'horizontal'
 const kinds: [Kind, Uint8Array][] = (
   [
     ['text', '3385346a67b6054aabb00024110d17f0 74fb66f971eac741a8488d26a71db91a'],
@@ -60,6 +70,11 @@ const kinds: [Kind, Uint8Array][] = (
     ['cells', '938ea5ff9a055f43af2b5a348a882c29'],
     ['around', 'f735a46f46902b4886cc089e1682ea3f'],
     ['algebra', '44beeaac4c325b45b635c8764fdb0029'],
+    ['remap', 'a9d002f432f06a47bcbbd48cf041c24e'],
+    ['curve', '3fb22fd50fc4334e8bd70784221df5ee'],
+    ['weights', '99b61d1f5cd0504cb951b7969e0397e3'],
+    ['vertical', '107d12a28d810b44bd0efa76cf75c35b'],
+    ['horizontal', '2370d274e749ee4cb769074615e809bd'],
     ['system', 'edd7e1b3d6a8a744a911817c361b574c ea07335031416b459b9a15989534be4d'],
     [
       'place',
@@ -174,6 +189,7 @@ class Bytes {
 type Value = {
   value?: string
   /** The variables a list is joined to, by their numbers. */ joined?: number[]
+  /** Behind each of those, the rest of its row in a table. */ beside?: string[]
   /** It has a value of a kind that is not read. */ unread?: boolean
   place?: boolean
   /** One number for every cell of a raster. */ constant?: boolean
@@ -256,6 +272,15 @@ function valueAt(b: Bytes, at: number): Value {
         ? { value: `Rectangle ${wide} ${high} CELL` }
         : { unread: true }
     }
+    case 'remap':
+      return remapped(b, from)
+    case 'curve':
+      return curve(b, from)
+    case 'weights':
+      return weights(b, from)
+    case 'vertical':
+    case 'horizontal':
+      return factor(b, from, kind === 'vertical' ? VERTICAL : HORIZONTAL, kind === 'vertical' ? 3 : 2)
     case 'algebra':
       return { ...text(b.text(from)[0]), algebra: true }
     case 'list': {
@@ -269,6 +294,79 @@ function valueAt(b: Bytes, at: number): Value {
       return end && columns && columns < 9 ? rows(b, end, columns) : { unread: true }
     }
   }
+}
+const quoted = (text: string) => (/[\s;]/.test(text) ? `'${text}'` : text)
+/** The new values of Reclassify, "'Open Water' 10;NODATA 9". Only texts that each get a number have been seen. */
+function remapped(b: Bytes, at: number): Value {
+  const count = b.number(at + 4)
+  const empty = b.short(at + 8)
+  if (b.number(at) !== 2 || !count || count > 5000 || (empty && empty !== 0xffff)) return { unread: true }
+  const rows: string[] = []
+  const missing = b.whole(at + 10)
+  const text = () => {
+    const from = at + 4
+    at = from + b.number(at)
+    if (at > b.data.length) throw new Unread()
+    return new TextDecoder('windows-1252').decode(b.data.subarray(from, at))
+  }
+  at += 14
+  for (let i = 0; i < count; i++) {
+    const old = text()
+    const now = b.whole(at)
+    at += 4
+    if (!old || /['"]/.test(old) || text() !== 'ValueToValue') return { unread: true }
+    rows.push(`${quoted(old)} ${now}`)
+  }
+  return { value: [...rows, ...(empty ? ['NODATA ' + missing] : [])].join(';') }
+}
+/** Each number, or text, of a value that has several, with the place behind it. */
+function part(b: Bytes, at: number, kind: Kind): [Value, end: number] {
+  if (kindAt(b, at) !== kind || first(b, at) !== at) throw new Unread()
+  return [valueAt(b, at), kind === 'text' ? b.value(at + 26)[1] : at + 34]
+}
+/** The function of Rescale by Function, "MSLARGE 1 1 0 # 223.4 #". Only this one has been seen. */
+function curve(b: Bytes, at: number): Value {
+  const [name, end] = part(b, at, 'text')
+  if (name.value !== 'MSLARGE') return { unread: true }
+  at = end
+  const ends: string[] = []
+  for (let i = 0; i < 2; i++) {
+    const [threshold, next] = part(b, at, 'number')
+    // What comes beyond it has only been seen left empty.
+    const beyond = b.data.subarray(next + 27, next + 43)
+    if (b.data[next] !== 1 || !b.is(next + 1, EITHER) || beyond.some((v) => v) || b.data[next + 43] !== 1)
+      return { unread: true }
+    ends.push(threshold.value ?? '#', '#')
+    at = next + 44
+  }
+  const [mean, next] = part(b, at, 'number')
+  const [spread] = part(b, next, 'number')
+  return { value: ['MSLARGE', mean.value ?? '#', spread.value ?? '#', ...ends].join(' ') }
+}
+/** The rasters of Weighted Sum, each a variable with its field and its weight behind it. */
+function weights(b: Bytes, at: number): Value {
+  const NUMBER = kinds.find(([kind]) => kind === 'number')![1]
+  const count = b.number(at)
+  if (!count) return {}
+  const joined: number[] = []
+  const beside: string[] = []
+  at += 4
+  for (let i = 0; i < count; i++) {
+    if (count > 1000 || !b.is(at, VARIABLE) || kindAt(b, at + 20) !== 'field') return { unread: true }
+    const field = valueAt(b, at + 20).value
+    const weight = b.find(NUMBER, at + 40, Math.min(at + 4000, b.data.length))
+    if (!field || !bare([field]) || weight < 0) return { unread: true }
+    joined.push(b.number(at + 16))
+    const [times, end] = part(b, weight, 'number')
+    beside.push(field + ' ' + (times.value ?? '1'))
+    at = end
+  }
+  return { joined, beside }
+}
+/** How much going up or sideways costs, "BINARY 1 -30 30". Only this one has been seen. */
+function factor(b: Bytes, at: number, mark: Uint8Array, count: number): Value {
+  if (!b.is(at, mark)) return { unread: true }
+  return { value: ['BINARY', ...Array.from({ length: count }, (_, i) => b.double(at + 26 + i * 8))].join(' ') }
 }
 const bare = (words: string[]) => words.every((w) => w && !/[\s,;"']/.test(w))
 /** Field maps, written the way ModelBuilder shows them: name "alias" flags length type scale precision ,rule,#,table,field,from,to. */
@@ -528,12 +626,13 @@ function read(
     const tool = b.find(TOOL, start, stop)
     const end = b.find(END, tool, stop)
     if (tool < 0 || end < 0) throw new Unread()
-    let from = tool + 22
+    // A tool that an earlier step runs as well is only its number here.
+    let from = first(b, tool) + 22
     const [name] = b.text(from)
     if (name !== functions[i].name) throw new Unread()
     for (let n = 0; n < 4; n++) from = b.text(from)[1]
     const box = b.is(from + 4, TOOLBOX)
-      ? boxes[b.text(from + 26)[0].replace(/\.tbx$/i, '')]
+      ? boxes[b.text(first(b, from + 4) + 22)[0].replace(/\.tbx$/i, '')]
       : b.is(from + 4, MODEL_ONLY)
         ? 'model'
         : undefined
@@ -564,6 +663,10 @@ function read(
         const from = own.joined.flatMap((k) => shared.get(k) ?? [])
         if (out || from.length !== own.joined.length) throw new Unread()
         const types = b.all(TYPE, flag, at).map((t) => b.text(t + 24)[0])
+        if (own.beside) {
+          for (const v of from) feeds(v, ['GPRasterLayer'])
+          return [{ name: port, value: from.map((v, i) => `'%${v.label}%' ${own.beside![i]}`).join(';') }]
+        }
         for (const v of from) feeds(v, types)
         return [{ name: port, ids: from.map((v) => v.id) }]
       }

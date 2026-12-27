@@ -105,4 +105,14 @@ describe('click arbiter', () => {
     expect(mapLayerCards(map, 'lines')).toEqual({ hover: null, click: null })
     expect(mapLayerCards(map, 'unknown')).toEqual({ hover: null, click: null })
   })
+
+  it('gives a click to a layer that stands before the ground, whatever the priorities', () => {
+    const { map } = fakeMap(['stands'], ['stands', 'towers'])
+    const clickable = () => true
+    registerHoverLayer(map, 'stands', () => false, { clickable, priority: () => 5 })
+    registerHoverLayer(map, 'towers', () => false, { clickable, hit: (point) => (point as number[])[0] < 100 })
+    expect(isClickOutranked(map, [10, 10], 'stands')).toBe(true)
+    expect(isClickOutranked(map, [200, 10], 'stands')).toBe(false)
+    expect(isClickOutranked(map, [10, 10], 'towers')).toBe(false)
+  })
 })

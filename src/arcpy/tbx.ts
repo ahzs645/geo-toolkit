@@ -213,6 +213,20 @@ function readDrawing(data: Uint8Array): Drawing | undefined {
     }
   }
 }
+/** The tools of a model. One that it has twice is written out the first time, and only named by its number after that. */
+function stepsOf(data: Uint8Array) {
+  const known = new Map<number, { name: string; label: string }>()
+  return findAll(data, FUNCTION).flatMap((s) => {
+    const step = new Reader(data, s + CLASS_ID)
+    const number = step.number()
+    const again = known.get(number)
+    if (again) return { ...again }
+    step.at += 2
+    const found = { name: step.text(), label: step.text() }
+    known.set(number, found)
+    return found
+  })
+}
 function readTool(data: Uint8Array): TbxTool {
   const reader = new Reader(data, 8)
   const [name, label, description, toolset] = [reader.text(), reader.text(), reader.text(), reader.text()]
@@ -257,10 +271,7 @@ function readTool(data: Uint8Array): TbxTool {
             readParameter(data, s, starts[i + 1] ?? data.length, help.get(new Reader(data, s + CLASS_ID + 2).text())),
           ),
         }),
-    steps: findAll(data, FUNCTION).map((s) => {
-      const step = new Reader(data, s + CLASS_ID + 6)
-      return { name: step.text(), label: step.text() }
-    }),
+    steps: stepsOf(data),
   }
 }
 

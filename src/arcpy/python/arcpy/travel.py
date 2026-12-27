@@ -1,4 +1,5 @@
 """The distance tools of Spatial Analyst: how far, at what cost, to which source and by which way. The methods are in grids.py."""
+import functools
 import math
 
 import numpy as np
@@ -184,6 +185,12 @@ def _walks(tool_, starts, far, back, r, f, links=False, force=False):
         yield s, path
 
 
+def _line(path, f):
+    """A line on the map of the places a path passes."""
+    xy = np.array(path)
+    return shapely.simplify(shapely.linestrings(f.x + (xy[:, 0] + 0.5) * f.cx, f.top - (xy[:, 1] + 0.5) * f.cy), 1e-6 * f.cx)
+
+
 @tool("sa.OptimalPathAsLine")
 def OptimalPathAsLine(in_destination_data, in_distance_accumulation_raster, in_back_direction_raster, out_polyline_features, destination_field=None, path_type="EACH_ZONE", create_network_paths="DESTINATIONS_TO_SOURCES"):
     if chosen(create_network_paths, "DESTINATIONS_TO_SOURCES") not in ("DESTINATIONS_TO_SOURCES", "FALSE"):
@@ -194,10 +201,142 @@ def OptimalPathAsLine(in_destination_data, in_distance_accumulation_raster, in_b
     out = T.new(out_polyline_features, "Polyline", f.sr, [Field("DestID", "Integer"), Field("PathCost", "Double")])
     for s, path in _walks("OptimalPathAsLine", starts, a, back.nan(), back, f):
         if len(path) > 1:
-            xy = np.array(path)
-            g = shapely.simplify(shapely.linestrings(f.x + (xy[:, 0] + 0.5) * f.cx, f.top - (xy[:, 1] + 0.5) * f.cy), 1e-6 * f.cx)
-            out.add({"DestID": int(zone.flat[s]), "PathCost": float(a.flat[s])}, g)
+            out.add({"DestID": int(zone.flat[s]), "PathCost": float(a.flat[s])}, _line(path, f))
     return T.Result(out.path)
+
+
+# --- a network between regions
+
+
+def _crossings(own, v, far, f):
+    """The cheapest way between each two regions whose allocations touch: its cost, and the cells on both sides of where they meet."""
+    at, found = np.arange(own.size).reshape(own.shape), []
+    for dr, dc in ((0, 1), (1, 0), (1, 1), (1, -1)):
+        a = slice(0, f.rows - dr), slice(max(-dc, 0), f.cols - max(dc, 0))
+        b = slice(dr, f.rows), slice(max(dc, 0), f.cols - max(-dc, 0))
+        meet = (own[a] != own[b]) & ~np.isnan(own[a]) & ~np.isnan(own[b])
+        cost = far[a][meet] + far[b][meet] + math.hypot(dr * f.cy, dc * f.cx) * (v[a][meet] + v[b][meet]) / 2
+        ends = np.stack([at[a][meet], at[b][meet]])
+        turned = own[a][meet] > own[b][meet]
+        ends[:, turned] = ends[::-1, turned]
+        found.append((cost, *ends))
+    cost, one, two = map(np.concatenate, zip(*found))
+    order = np.lexsort((cost, own.ravel()[two], own.ravel()[one]))
+    pairs = np.stack([own.ravel()[one], own.ravel()[two]])[:, order]
+    first = np.ones(len(order), bool)
+    first[1:] = (np.diff(pairs) != 0).any(0)
+    return [(int(p), int(q), float(cost[i]), int(one[i]), int(two[i])) for p, q, i in zip(*pairs[:, first], order[first])]
+
+
+def _spanning(ways):
+    """The least costly of the ways that join all regions, without a ring."""
+    up = {k: k for way in ways for k in way[:2]}
+
+    def top(k):
+        while up[k] != k:
+            up[k] = k = up[up[k]]
+        return k
+    kept = []
+    for way in sorted(ways, key=lambda way: way[2]):
+        a, b = top(way[0]), top(way[1])
+        if a != b:
+            up[a] = b
+            kept.append(way)
+    return sorted(kept), len({top(k) for k in up})
+
+
+def _joined(ends, zone, f):
+    """Ways through each region from the places where paths enter it to one of those, the nearest to the middle of them."""
+    ways = {}
+    for k, cells_ in ends.items():
+        cells_ = np.unique(cells_)
+        if len(cells_) < 2:
+            continue
+        r, c = np.nonzero(zone == k)
+        box = slice(r.min(), r.max() + 1), slice(c.min(), c.max() + 1)
+        inside = zone[box] == k
+        y, x = np.divmod(cells_, f.cols)
+        y, x = y - r.min(), x - c.min()
+        hub = np.argmin(np.hypot((x - x.mean()) * f.cx, (y - y.mean()) * f.cy))
+        start = np.zeros(inside.shape, bool)
+        start[y[hub], x[hub]] = True
+        far, back = grids.accumulate(start, np.where(inside, 1.0, np.nan), f.cx, f.cy)[:2]
+        for cell, i, j in zip(cells_, y, x):
+            path = grids.trace_back(back, far, start, i, j, f.cx, f.cy) if far[i, j] > 0 else None
+            if path:
+                ways[int(cell)] = [(a + c.min(), b + r.min()) for a, b in path]
+    return ways
+
+
+def _connect(name, in_regions, out, in_barrier_data, cost, out_neighbor_paths, within):
+    r = ras(in_regions, False)
+    if r is not None and not r.isInteger:
+        raise ExecuteError("ERROR 000864: %s: the regions have to be whole numbers." % name)
+    zone, f, _ = sources(in_regions, cost if cost is not None and blank(env.cellSize) is None else None, [cost] if cost is not None else None, None if r is not None else "OBJECTID")
+    v = masked(sample(cost, f) if cost is not None else np.ones(zone.shape), f)
+    if blank(in_barrier_data) is not None:
+        v[burnt(in_barrier_data, f)] = np.nan
+    here = set(np.unique(zone[~np.isnan(zone)]).astype(int))
+    lost = 0 if r is not None else len(set(features(in_regions)[1]) - here)
+    if lost:
+        note("%d regions hold no cell of their own and are left out. A smaller cell size keeps them." % lost)
+    zone = np.where(np.isnan(v), np.nan, zone)
+    if len(here) < 2:
+        raise ExecuteError("%s needs two regions or more." % name)
+    far, back, root = grids.accumulate(~np.isnan(zone), v, f.cx, f.cy, roots=True)
+    own = np.where(root < 0, np.nan, zone.ravel()[np.maximum(root, 0)])
+    ways = _crossings(own, v, far, f)
+    kept, parts = _spanning(ways)
+    parts += len(here - {k for way in ways for k in way[:2]})
+    if parts > 1:
+        note("Not every region can be reached from the others, so the lines make %d networks." % parts)
+    straight = cost is None and not np.isnan(v).any()
+
+    @functools.cache
+    def half(k, start):
+        """From a cell to its region, by cells of that region alone: the bearings of two regions can cross where they meet."""
+        path = grids.trace_back(back, np.where(own == k, far, np.nan), zone == k, *divmod(start, f.cols), f.cx, f.cy)
+        if path is None:
+            raise ExecuteError("%s: the way to the region %d could not be followed." % (name, k))
+        return path
+
+    def write(path, ways):
+        d = T.new(path, "Polyline", f.sr, [Field("PATHID", "Integer"), Field("PATHCOST", "Double"), Field("REGION1", "Integer"), Field("REGION2", "Integer")])
+        halves, ends = [], {}
+        for p, q, _, one, two in ways:
+            both = half(p, one), half(q, two)
+            halves.append(both)
+            for k, path_ in zip((p, q), both):
+                ends.setdefault(k, []).append(int(path_[-1][1]) * f.cols + int(path_[-1][0]))
+        inner = _joined(ends, zone, f) if within else {}
+        for n, ((p, q, cost_, _, _), (a, b)) in enumerate(zip(ways, halves), 1):
+            if straight:
+                a, b = a[-1:], b[-1:]
+                cost_ = math.hypot((a[0][0] - b[0][0]) * f.cx, (a[0][1] - b[0][1]) * f.cy)
+            whole = [*(inner.get(int(a[-1][1]) * f.cols + int(a[-1][0])) or [])[::-1], *a[::-1], *b, *(inner.get(int(b[-1][1]) * f.cols + int(b[-1][0])) or [])]
+            d.add({"PATHID": n, "PATHCOST": cost_, "REGION1": p, "REGION2": q}, _line([s for i, s in enumerate(whole) if not i or s != whole[i - 1]], f))
+        return d.path
+    if blank(out_neighbor_paths) is not None:
+        write(out_neighbor_paths, ways)
+    return T.Result(write(out, kept))
+
+
+@tool("sa.OptimalRegionConnections")
+def OptimalRegionConnections(in_regions, out_feature_class, in_barrier_data=None, in_cost_raster=None, out_neighbor_paths=None, distance_method="PLANAR", connections_within_regions="GENERATE_CONNECTIONS"):
+    if chosen(distance_method, "PLANAR") != "PLANAR":
+        cannot("OptimalRegionConnections with the GEODESIC method")
+    within = chosen(connections_within_regions, "GENERATE_CONNECTIONS")
+    if within not in ("GENERATE_CONNECTIONS", "NO_CONNECTIONS"):
+        raise ExecuteError("ERROR 000800: Connections within regions are GENERATE_CONNECTIONS or NO_CONNECTIONS.")
+    return _connect("OptimalRegionConnections", in_regions, out_feature_class, in_barrier_data, ras(in_cost_raster) if blank(in_cost_raster) is not None else None, out_neighbor_paths, within == "GENERATE_CONNECTIONS")
+
+
+@tool("sa.CostConnectivity")
+def CostConnectivity(in_regions, in_cost_raster, out_feature_class, out_neighbor_paths=None):
+    cost = ras(in_cost_raster)
+    if (cost.nan() <= 0).any():
+        raise ExecuteError("CostConnectivity: the cost raster has cells of 0 or less, where a path would cost nothing. Give them a small cost with Con first.")
+    return _connect("CostConnectivity", in_regions, out_feature_class, None, cost, out_neighbor_paths, True)
 
 
 def _passed(path, f):

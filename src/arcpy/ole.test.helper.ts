@@ -32,9 +32,13 @@ export const parameter = (
         ]
       : []),
   ])
-/** A step of a model. */
-export const step = (name: string, label: string) =>
-  Buffer.concat([hex('8223e317638d3844bbafd3c3a66918b0'), u32(1), hex('0300'), text(name), text(label)])
+/** A step of a model, by the number of its tool. A tool that stood before is only its number. */
+export const step = (number: number, name?: string, label = '') =>
+  Buffer.concat([
+    hex('8223e317638d3844bbafd3c3a66918b0'),
+    u32(number),
+    ...(name ? [hex('0300'), text(name), text(label)] : []),
+  ])
 /** What a model runs, as its stream holds it: objects by a class ID and a number, whole at the first mention and only named after that. */
 export type Cell = { kind: 'text' | 'field' | 'odd'; text: string }
 type Value =
@@ -49,6 +53,10 @@ type Value =
   | { around: [shape: number, wide: number, high: number] }
   | { algebra: string }
   | { joined: string[] }
+  | { weights: [variable: string, weight: number][] }
+  | { remap: [text: string, value: number][]; empty?: number }
+  | { large: [low: number, high: number] }
+  | { factor: number[] }
   | undefined
 export type ModelStep = {
   label: string
@@ -61,6 +69,7 @@ export function modelSteps(variables: [label: string, value?: Value][], steps: M
   let last = 0
   const object = (id: string, ...content: Buffer[]) => Buffer.concat([hex(id), u32(last++), ...content])
   const double = (v: number) => Buffer.from(Float64Array.of(v).buffer)
+  const number = (v: number) => object('74454c376e5d774d9a675489c6bbe932', hex('010001000000'), double(v))
   // A list whose rows can be of several types. Its values only name the types by the number they have in the parameter.
   const MIXED = 'e674af49056a7449bc0bd44fe8c35fdf'
   const CHOICE = hex('5f906f616d75c146a5e9a77076c8c740')
@@ -148,6 +157,47 @@ export function modelSteps(variables: [label: string, value?: Value][], steps: M
         u32(v.joined.length),
         ...v.joined.map(named),
       ]
+    if ('weights' in v)
+      return [
+        object('99b61d1f5cd0504cb951b7969e0397e3', hex('01000100ffff'), u32(v.weights.length)),
+        ...v.weights.flatMap(([name, weight]) => [named(name), cell({ kind: 'field', text: 'VALUE' }), number(weight)]),
+      ]
+    if ('remap' in v) {
+      const plain = (words: string) => Buffer.concat([u32(words.length), Buffer.from(words, 'latin1')])
+      return [
+        object(
+          'a9d002f432f06a47bcbbd48cf041c24e',
+          hex('070001000000'),
+          u32(2, v.remap.length),
+          hex(v.empty === undefined ? '0000' : 'ffff'),
+          u32(v.empty ?? 0),
+          ...v.remap.flatMap(([old, now]) => [plain(old), u32(now), plain('ValueToValue')]),
+          Buffer.alloc(14),
+        ),
+      ]
+    }
+    if ('large' in v) {
+      const beyond = () => [
+        hex('01'),
+        object('5eff825b1531e440bac8e62105ca2811', hex('01000100ffff'), Buffer.alloc(16)),
+        hex('01'),
+      ]
+      return [
+        object('3fb22fd50fc4334e8bd70784221df5ee', hex('010001000000')),
+        cell({ kind: 'text', text: 'MSLARGE' }),
+        ...v.large.flatMap((end) => [number(end), ...beyond()]),
+        number(1),
+        number(1),
+        hex('0101'),
+      ]
+    }
+    if ('factor' in v) {
+      const [outer, inner] =
+        v.factor.length === 3
+          ? ['107d12a28d810b44bd0efa76cf75c35b', 'ccfe4e1d5cb8b94eb09bcef8c225b5a3']
+          : ['2370d274e749ee4cb769074615e809bd', 'bcfbda9f91a4d7439d41d288bba568e1']
+      return [object(outer, hex('010001000000')), object(inner, hex('010001000000'), ...v.factor.map(double))]
+    }
     if ('maps' in v) {
       // Whole numbers of four bytes, each made by the first value of one field of one table.
       const field = (name: string) =>
@@ -219,21 +269,23 @@ export function modelSteps(variables: [label: string, value?: Value][], steps: M
   const end = (after: string[]) =>
     object('972baf2a81839b46a2a7fbd19ae43688', Buffer.alloc(42), u32(after.length), ...after.map(named))
   const parts = variables.map(([label, value], i) => variable(label, value, i + 2))
+  const tools = new Map<string, Buffer[]>()
   for (const [i, s] of steps.entries()) {
     parts.push(
       object('8c67da3a4d037c49b8937ed9e40ca9d0', hex('04000300'), u32(100 + i), text(s.label), Buffer.alloc(6)),
     )
-    parts.push(
+    // A tool that an earlier step runs as well is only its number.
+    const known = tools.get(s.tool)
+    const tool = known ?? [
       object('8223e317638d3844bbafd3c3a66918b0', hex('0300'), text(s.tool), text(s.label), text(''), text(''), u32(1)),
-    )
-    parts.push(
       object(
         s.box === 'Model Tools' ? 'e36f1edafa786049a8f4e3120dff9dfb' : 'b2def8fd91eb9d47a410854ba8ef6349',
         hex('0300'),
         text(s.box),
-        u32(s.ports.length),
       ),
-    )
+    ]
+    tools.set(s.tool, tool)
+    parts.push(...(known ? [known[0].subarray(0, 20)] : tool), u32(s.ports.length))
     for (const [name, label, from, out] of s.ports)
       parts.push(
         Buffer.concat([

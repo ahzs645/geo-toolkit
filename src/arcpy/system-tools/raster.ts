@@ -181,6 +181,20 @@ const conditional: SystemTool[] = [
   ),
 ]
 
+const math = (name: string, about: string) =>
+  tool(
+    'sa.' + name,
+    name,
+    'Math',
+    about,
+    [
+      constant('in_raster_or_constant1', 'Input raster or constant value 1', 'The first raster, or one number for all cells.'), // prettier-ignore
+      constant('in_raster_or_constant2', 'Input raster or constant value 2', 'The second raster, or one number for all cells.'), // prettier-ignore
+      output,
+    ],
+    forRasters,
+  )
+
 const cells: SystemTool[] = [
   tool(
     'sa.RasterCalculator',
@@ -612,6 +626,10 @@ const hydrology: SystemTool[] = [
 export const rasterTools: SystemTool[] = [
   ...surface,
   ...conditional,
+  math('Plus', 'Adds two rasters, cell by cell.'),
+  math('Minus', 'Subtracts the second raster from the first, cell by cell.'),
+  math('Times', 'Multiplies two rasters, cell by cell.'),
+  math('Divide', 'Divides the first raster by the second, cell by cell. Whole numbers give whole numbers.'),
   ...cells,
   ...extraction,
   zonal,

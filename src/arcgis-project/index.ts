@@ -6,5 +6,6 @@ export type { ProjectBookmark, ProjectCrs, ProjectExtent, ProjectView } from './
 export { isArcgisFile, readArcgisProject, type ArcgisProject, type PlacedFile, type ReadOptions } from './project.js'
 export { rampColors, type BreakClass, type Normalization, type ProjectRenderer, type StretchType, type UniqueClass } from './renderers.js' // prettier-ignore
 export type { FrameShape, Shape, ShapeName, ShapePoint } from './shapes.js'
+export type { ProjectExtrusion, ProjectHeight, ProjectHeights, ProjectScene } from './scenes.js'
 export { filesOfSource, resolvePath, sourcesNeeded, type ProjectJoin, type ProjectSource } from './sources.js'
 export { layeredLook, plainLook, type Fill, type Gradient, type Hatch, type Marker, type MarkerPart, type Picture, type PlainLook, type ProjectSymbol, type Stroke, type SymbolPart } from './symbols.js' // prettier-ignore

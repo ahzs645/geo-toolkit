@@ -335,7 +335,7 @@ test('what a model leaves unsaid is named, never guessed', () => {
   ).toContain('environment settings')
   expect(
     change((m) => {
-      Object.assign(m.processes[0], { precondition_id: '1' })
+      Object.assign(m.processes[0], { precondition_id: 'gone' })
     }),
   ).toContain('the precondition of the step Dissolve')
   expect(

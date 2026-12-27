@@ -10,6 +10,8 @@ export type ProjectView = {
   scale?: number
   /** The camera's heading, in degrees. */
   rotation: number
+  /** Only in a scene: how far its camera looks up or down from level, -90 for straight down. */
+  pitch?: number
   /** The size of the window it was seen in, in map units, where that is known. */
   width?: number
   height?: number
@@ -37,7 +39,7 @@ export function viewOf(cim: Cim | undefined): ProjectView | undefined {
   const [x, y] = [number(cim?.x), number(cim?.y)]
   if (x === undefined || y === undefined) return
   const size = (value: unknown) => [number(value)].find((n) => n !== undefined && n > 0)
-  return given({ x, y, scale: size(cim?.scale), rotation: number(cim?.heading) ?? 0, width: size(cim?.viewportWidth), height: size(cim?.viewportHeight) }) // prettier-ignore
+  return given({ x, y, scale: size(cim?.scale), rotation: number(cim?.heading) ?? 0, pitch: number(cim?.pitch) || undefined, width: size(cim?.viewportWidth), height: size(cim?.viewportHeight) }) // prettier-ignore
 }
 export const bookmarksOf = (value: unknown): ProjectBookmark[] =>
   many(value).map((cim, i) =>

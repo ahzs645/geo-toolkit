@@ -1,5 +1,5 @@
 import { choices, features, forRasters, param, tool } from './shared.js'
-import { outRaster } from './shared-raster.js'
+import { extra, outRaster } from './shared-raster.js'
 import type { SystemTool, ToolParameter } from './types.js'
 
 const output = outRaster()
@@ -40,6 +40,18 @@ const units = param(
 )
 const radius = (help: string): ToolParameter =>
   param('search_radius', 'Search radius', 'Double', help, { optional: true })
+const points = features('in_point_features', 'Input point features', 'The points.', { geometry: ['Point'] })
+const heights = param('z_field', 'Z value field', 'Field', 'The values, such as heights.', {
+  from: ['in_point_features'],
+  numbers: true,
+})
+const searchRadius = param(
+  'search_radius',
+  'Search radius',
+  'Search Radius',
+  'Which points count for a cell: a number of the nearest, or all within a distance.',
+  { optional: true, default: 'VARIABLE 12' },
+)
 const about = (name: string) =>
   `Works out how close together ${name} are: how much of them lies round each cell, for an area.`
 
@@ -128,30 +140,47 @@ export const densityTools: SystemTool[] = [
     'Interpolation',
     'Works out a surface from values at points. Nearer points count for more.',
     [
-      features('in_point_features', 'Input point features', 'The points.', { geometry: ['Point'] }),
-      param('z_field', 'Z value field', 'Field', 'The values, such as heights.', {
-        from: ['in_point_features'],
-        numbers: true,
-      }),
+      points,
+      heights,
       output,
       cells,
       param('power', 'Power', 'Double', 'The higher, the more the nearest points count.', {
         optional: true,
         default: '2',
       }),
-      param(
-        'search_radius',
-        'Search radius',
-        'Search Radius',
-        'Which points count for a cell: a number of the nearest, or all within a distance.',
-        { optional: true, default: 'VARIABLE 12' },
-      ),
+      searchRadius,
       param(
         'in_barrier_polyline_features',
         'Input barrier polyline features',
         'Feature Layer',
         'Lines that no point counts across.',
         { optional: true, missing: 'Barriers are not worked out here.' },
+      ),
+    ],
+    forRasters,
+  ),
+  tool(
+    'sa.Kriging',
+    'Kriging',
+    'Interpolation',
+    'Works out a surface from values at points, by how much values differ at each distance between points. It can also show how sure each cell is.',
+    [
+      points,
+      heights,
+      outRaster('out_surface_raster', 'Output surface raster'),
+      param(
+        'semiVariogram_props',
+        'Semivariogram properties',
+        'Semivariogram',
+        'The kind of kriging, and the curve of how much values differ at a distance. The range, partial sill and nugget are fitted to the points where they are left out.',
+        { default: 'Spherical' },
+      ),
+      cells,
+      searchRadius,
+      extra(
+        'out_variance_prediction_raster',
+        'Output variance of prediction raster',
+        'How unsure each cell is: the higher, the less sure. The true value is within twice the square root of it in about 95 of 100 cells.',
       ),
     ],
     forRasters,

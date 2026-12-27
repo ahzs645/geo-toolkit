@@ -345,7 +345,7 @@ def what_stays_out():
     grid("cost", np.full((10, 10), 2.))
     for name in ("PathDistance", "PathAllocation", "VfLinear"):
         stops(lambda: getattr(arcpy.sa, name)("one", "cost"), word="sa." + name)
-    stops(lambda: arcpy.conversion.LasDatasetToRaster("a", "b"), word="LasDatasetToRaster")
+    stops(lambda: arcpy.conversion.MultipatchToRaster("a", "b"), word="MultipatchToRaster")
     with arcpy.EnvManager(extent=arcpy.Extent(0, 0, 100000, 100000), cellSize=10):
         stops(lambda: arcpy.Raster("cost") + 1, arcpy.ExecuteError, "100 million cells")
     R.counted(4_000_000)

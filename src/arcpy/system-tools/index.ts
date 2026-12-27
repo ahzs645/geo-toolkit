@@ -8,6 +8,7 @@ import { rastersIn } from './calculator.js'
 import { readTopoInputs, readWeightedTable } from './tables-in-text.js'
 import { systemSettings } from './settings.js'
 import { shapeTools } from './shapes.js'
+import { surfaceTools } from './surfaces.js'
 import { tableTools } from './tables.js'
 import { topologyTools } from './topology.js'
 import { travelTools } from './travel.js'
@@ -18,6 +19,7 @@ import { densityTools } from './density.js'
 import { generalizeTools } from './generalize.js'
 import { imageTools } from './images.js'
 import { patternTools } from './patterns.js'
+import { lidarTools } from './lidar.js'
 import { waterTools } from './water.js'
 import type { Job } from '../engine.js'
 import type { MappedField, SystemTool, ToolParameter, ToolValue } from './types.js'
@@ -40,6 +42,7 @@ export const systemTools: readonly SystemTool[] = [
   ...rasterTools,
   ...rasterDataTools,
   ...shapeTools,
+  ...surfaceTools,
   ...tableTools,
   ...topologyTools,
   ...travelTools,
@@ -51,10 +54,14 @@ export const systemTools: readonly SystemTool[] = [
   ...waterTools,
   ...imageTools,
   ...generalizeTools,
+  ...lidarTools,
 ].sort(byTitle)
 const calls = new Map(systemTools.map((tool) => [tool.call.toLowerCase(), tool]))
-/** By the name Python has for it: "analysis.SpatialJoin". */
-export const systemTool = (call: string) => calls.get(call.toLowerCase())
+/** By the name Python has for it: "analysis.SpatialJoin". 3D Analyst and Spatial Analyst have many tools in common. */
+export const systemTool = (call: string) => {
+  const name = call.toLowerCase()
+  return calls.get(name) ?? calls.get(name.replace(/^ddd\./, 'sa.')) ?? calls.get(name.replace(/^sa\./, 'ddd.'))
+}
 
 export type ToolValues = Record<string, ToolValue>
 /** What a form holds when the tool opens. */
@@ -66,7 +73,7 @@ export function applies(p: ToolParameter, values: ToolValues) {
   return !p.when || (typeof value === 'string' && p.when.is.includes(value))
 }
 export const isEmpty = (value: ToolValue | undefined) => value === undefined || value === '' || value.length === 0
-const isRows = (value: ToolValue): value is string[][] => Array.isArray(value) && Array.isArray(value[0])
+export const isRows = (value: ToolValue): value is string[][] => Array.isArray(value) && Array.isArray(value[0])
 const isMap = (value: ToolValue): value is MappedField[] =>
   Array.isArray(value) && typeof value[0] === 'object' && !Array.isArray(value[0])
 const quoted = (text: string) => (/[;, '"]/.test(text) ? '"' + text.replace(/"/g, "'") + '"' : text)
@@ -80,7 +87,7 @@ export const fieldMapText = (fields: readonly MappedField[]) =>
     })
     .join(';')
 /** The value as the tool takes it, or nothing. A check box is its keyword. */
-function sent(p: ToolParameter, values: ToolValues): string | string[] | string[][] | null {
+export function sentValue(p: ToolParameter, values: ToolValues): string | string[] | string[][] | null {
   const value = values[p.name]
   if (value === undefined || isEmpty(value) || p.missing || !applies(p, values)) return null
   if (p.keywords) return p.keywords[value === 'true' ? 0 : 1]
@@ -89,7 +96,7 @@ function sent(p: ToolParameter, values: ToolValues): string | string[] | string[
 }
 /** The layers a parameter names inside its text: those of an expression, or of a table kept as text. */
 export function layersIn(p: ToolParameter, value: ToolValue | undefined): string[] {
-  const column = p.columns?.findIndex((c) => c.type === 'Raster') ?? -1
+  const column = p.columns?.findIndex((c) => c.type === 'Raster' || c.type === 'Layer') ?? -1
   if (column >= 0 && value && isRows(value)) return [...new Set(value.map((row) => row[column]).filter(Boolean))]
   if (typeof value !== 'string') return []
   if (p.type === 'Raster Calculator Expression') return rastersIn(value)
@@ -111,7 +118,7 @@ export function toolJob(tool: SystemTool, values: ToolValues, settings: ToolSett
     type: p.type,
     direction: p.output ? ('Output' as const) : ('Input' as const),
     ...(p.multiple ? { multiple: true } : {}),
-    value: sent(p, values),
+    value: sentValue(p, values),
   }))
   const grids = tool.grids || tool.params.some((p) => p.output && p.type === 'Raster Dataset')
   return {
@@ -142,9 +149,9 @@ export function toolPython(tool: SystemTool, values: ToolValues, settings: ToolS
     : undefined
   const lines = tool.params
     .filter((p) => !p.missing && p !== saved)
-    .map((p) => `    ${p.name}=${literal(p, sent(p, values))}`)
+    .map((p) => `    ${p.name}=${literal(p, sentValue(p, values))}`)
   const run = `arcpy.${tool.call}(\n${lines.join(',\n')}\n)`
-  const call = saved ? `${saved.name} = ${run}\n${saved.name}.save(${literal(saved, sent(saved, values))})` : run
+  const call = saved ? `${saved.name} = ${run}\n${saved.name}.save(${literal(saved, sentValue(saved, values))})` : run
   const set = Object.entries(settings).filter(([, value]) => value)
   if (!set.length) return call
   const written = ([name, value]: [string, string]) => {

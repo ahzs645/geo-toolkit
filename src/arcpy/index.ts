@@ -5,16 +5,10 @@
 export type { CodeParam, ModelPort, ModelVariable, Parameter, Sources, ToolCode, ToolModel } from './code.js'
 export { readToolbox, isToolbox, toolboxName, plainText, sourceText, stable, metadataHelp } from './toolbox.js'
 export type { FoundCode, Toolbox, ToolForm } from './toolbox.js'
-export {
-  madeToolProblem,
-  newScript,
-  newValidation,
-  parameterName,
-  toolNameProblem,
-  writeToolbox,
-} from './make-toolbox.js'
+export { madeToolProblem, newScript, newValidation, toolNameProblem, writeToolbox } from './make-toolbox.js'
 export type { MadeFilter, MadeParameter, MadeTool, MadeToolbox } from './make-toolbox.js'
-export { parameterTypes } from './parameter-types.js'
+export * from './model-builder/index.js'
+export { parameterName, parameterTypes } from './parameter-types.js'
 export { complete, pythonCalls } from './complete.js'
 export type { Completion, Completions, PythonCall } from './complete.js'
 export { linkedScript, linkText, readsFile, repairedToolboxes, sourceCollector } from './sources.js'
@@ -39,6 +33,7 @@ export {
   rastersIn,
   readTopoInputs,
   readTransformation,
+  readInterpolation,
   readWeightedTable,
   systemSettings,
   systemTool,
@@ -50,10 +45,12 @@ export {
   transformations,
   transformationText,
   writeTopoInputs,
+  writeInterpolation,
   writeWeightedTable,
 } from './system-tools/index.js'
 export type {
   CalculatorPart,
+  LasInterpolation,
   LayerField,
   MappedField,
   SystemTool,
