@@ -38,9 +38,10 @@ function eachPosition(geometry: Geometry, visit: (position: Position) => void) {
 
 /**
  * Whether a geometry the server chose for this box is where it should be: `straight` if so, `swapped` if it is
- * only with its axes exchanged (latitude first, as some servers write EPSG:4326), `elsewhere` if neither.
+ * only with its axes exchanged (latitude first, as some servers write EPSG:4326), `elsewhere` if neither. `beside` is
+ * no more than the box's own size away: ArcGIS turns a box into the system of its layer, where it is larger.
  */
-export function axisOrder(geometry: Geometry, box: Box): 'straight' | 'swapped' | 'elsewhere' {
+export function axisOrder(geometry: Geometry, box: Box): 'straight' | 'swapped' | 'beside' | 'elsewhere' {
   const b: Box = [Infinity, Infinity, -Infinity, -Infinity]
   eachPosition(geometry, ([x, y]) => {
     b[0] = Math.min(b[0], x)
@@ -49,10 +50,10 @@ export function axisOrder(geometry: Geometry, box: Box): 'straight' | 'swapped' 
     b[3] = Math.max(b[3], y)
   })
   // Rounding, and the slack between a box and its reprojection.
-  const slack = Math.max(box[2] - box[0], box[3] - box[1]) * 0.05 + 1e-3
-  const meets = (minX: number, minY: number, maxX: number, maxY: number) =>
+  const size = Math.max(box[2] - box[0], box[3] - box[1])
+  const meets = ([minX, minY, maxX, maxY]: Box, slack = size * 0.05 + 1e-3) =>
     maxX >= box[0] - slack && minX <= box[2] + slack && maxY >= box[1] - slack && minY <= box[3] + slack
-  return meets(...b) ? 'straight' : meets(b[1], b[0], b[3], b[2]) ? 'swapped' : 'elsewhere'
+  return meets(b) ? 'straight' : meets([b[1], b[0], b[3], b[2]]) ? 'swapped' : meets(b, size) ? 'beside' : 'elsewhere'
 }
 
 export function swapAxes<G extends Geometry>(geometry: G): G {

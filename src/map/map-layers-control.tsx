@@ -165,8 +165,11 @@ export function MapLayersControl<T extends string = string>({
           id={panelId}
           role="group"
           aria-label={label}
+          // Focusable, so a press on a label or on the panel itself keeps the focus in here. It would go to the page's
+          // nearest focusable ancestor, and `onBlur` would close the panel before the click reached the label's input.
+          tabIndex={-1}
           className={cn(
-            'absolute top-0 w-max min-w-44 max-w-[min(18rem,calc(100vw-1.5rem))] rounded-md border border-border bg-background/95 p-3 text-xs shadow-md backdrop-blur',
+            'absolute top-0 w-max min-w-44 max-w-[min(18rem,calc(100vw-1.5rem))] rounded-md border border-border bg-background/95 p-3 text-xs shadow-md outline-none backdrop-blur',
             edge === 'end' ? 'right-0' : 'left-0',
           )}
         >

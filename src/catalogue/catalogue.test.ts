@@ -619,5 +619,8 @@ describe('geometry', () => {
       expect(inside[3]).toBeLessThanOrEqual(north + 1e-3)
     }
     expect(axisOrder({ type: 'Point', coordinates: [54, -123] }, [-124, 53, -122, 55])).toBe('swapped')
+    // ArcGIS gives a neighbour too, as the box is larger in the system of its layer. Half a world away is a mistake.
+    expect(axisOrder({ type: 'Point', coordinates: [-114.3, 49.1] }, [-112.5, 48.9, -101.2, 55.8])).toBe('beside')
+    expect(axisOrder({ type: 'Point', coordinates: [10, 10] }, [-124, 53, -122, 55])).toBe('elsewhere')
   })
 })
