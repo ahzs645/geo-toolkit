@@ -133,4 +133,15 @@ export const patternTools: SystemTool[] = [
     forShapes,
     { page: 'densitybasedclustering', grids: true },
   ),
+  tool(
+    'stats.CollectEvents',
+    'Collect Events',
+    'Utilities',
+    'Makes one point where several lie, with how many there were in ICOUNT.',
+    [
+      features('Input_Incident_Features', 'Input Incident Features', 'The events, one point each.'),
+      outFeatures('Output_Weighted_Point_Feature_Class', 'Output Weighted Point Feature Class', 'The new points.'),
+    ],
+    forShapes,
+  ),
 ]
