@@ -3130,6 +3130,17 @@ styles and an abortable directions service. Mount it in a sized host and
 call `dispose()` on teardown. The visitor handles plan and 3D camera
 controls, floor switching, selection, highlighting and step focus. The host
 owns the search fields, instructions and presentation of warnings.
+`drawRoute(path, steps)` shows a walk the host planned itself, for example with
+closures the directions service does not know. It returns `show(index, guide)`,
+as `route` does.
+
+**Position on a walk** — `createIndoorTracker(venue, walk, steps)` in `/indoor`
+matches position fixes to one planned walk. `update(fix, now)` returns the
+point on the walk, the step, the metres left and a status. It hides the point
+when a fix is old, vague, off the walk or on a floor the walk has not reached.
+`current(now)` expires a source that went quiet. `replay` and `sample` simulate
+a walker. The limits are a prototype policy: check them on site before guiding
+people. The host supplies the fixes and asks for permission.
 
 Room numbers are drawn wherever they fit. To name rooms and choose among them,
 pass `IndoorRoomLabels` as the scene's `roomLabels` option, or as the last
