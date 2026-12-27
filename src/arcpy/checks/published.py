@@ -412,3 +412,9 @@ def the_validator_of_a_script_tool_answers_a_form_too():
 def a_system_can_go_by_its_number_at_esri():
     said = says("a, b, c = (arcpy.SpatialReference(n) for n in (54032, 102190, '102001'))\nprint(a.name, a.factoryCode, a.type)\nprint(b.factoryCode, c.factoryCode, c.name)")
     assert said[-2:] == ["World_Azimuthal_Equidistant 54032 Projected", "3005 102001 Canada_Albers_Equal_Area_Conic"], said
+
+
+@check
+def an_extent_can_be_recalculated():
+    r = json.loads(run.start(json.dumps({"files": {"t.py": "import arcpy\nprint(arcpy.management.RecalculateFeatureClassExtent('Zones')[0])"}, "main": "t.py", "epsg": 3005, "layers": [layer("Zones", (line((0, 0), (1, 0)), {"KIND": "B"}))], "params": []})))
+    assert r["ok"] and r["messages"][-1][1] == "Zones", r["messages"]
