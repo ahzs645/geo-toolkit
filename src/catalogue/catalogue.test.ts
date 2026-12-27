@@ -245,7 +245,7 @@ describe('WFS', () => {
     })
     expect(layer.fields).toEqual([
       { name: 'PLOT_NAME', type: 'text' },
-      { name: 'OBJECTID', type: 'number' },
+      { name: 'OBJECTID', type: 'integer' },
     ])
     expect(asked).toHaveLength(2)
     expect(Object.fromEntries(asked[1].searchParams)).toMatchObject({

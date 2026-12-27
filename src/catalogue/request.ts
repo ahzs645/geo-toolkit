@@ -44,7 +44,16 @@ export async function requestXml(address: string, options: RequestOptions = {}):
   return (await request(address, options, true)) as string
 }
 
-async function request(address: string, options: RequestOptions, xml: boolean): Promise<unknown> {
+/** The same for a file, such as a GeoTIFF. */
+export async function requestFile(address: string, options: RequestOptions = {}): Promise<ArrayBuffer> {
+  return (await request(address, options, 'file')) as ArrayBuffer
+}
+/** The same for an answer in words of any kind. */
+export async function requestText(address: string, options: RequestOptions = {}): Promise<string> {
+  return (await request(address, options, 'text')) as string
+}
+
+async function request(address: string, options: RequestOptions, xml: boolean | 'file' | 'text'): Promise<unknown> {
   const { access = anyone, signal, timeoutMs = TIMEOUT_MS } = options
   const { host } = new URL(address)
   const stop = new AbortController()
@@ -64,6 +73,9 @@ async function request(address: string, options: RequestOptions, xml: boolean): 
       await pause(1000, stop.signal)
       response = await access.fetch(address, init)
     }
+    // A server says in words what went wrong, under a good status too.
+    if (xml === 'file' && response.ok && !/\b(xml|html|json|text)\b/i.test(response.headers.get('content-type') ?? ''))
+      return await response.arrayBuffer()
     const text = await response.text()
     let body: Record<string, unknown> | undefined
     try {
@@ -84,9 +96,10 @@ async function request(address: string, options: RequestOptions, xml: boolean): 
       )
     }
     if (response.ok && body && typeof body === 'object' && !xml) return body
+    if (response.ok && xml === 'text' && !/ExceptionReport/.test(text.slice(0, 500))) return text
     if (
       response.ok &&
-      xml &&
+      xml === true &&
       /^\s*(<\?xml|<[\w:]*Capabilities)/i.test(text) &&
       !/ExceptionReport/.test(text.slice(0, 500))
     )

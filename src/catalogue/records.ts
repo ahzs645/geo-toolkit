@@ -10,9 +10,14 @@ import { requestJson, type RequestOptions } from './request.js'
 
 export const BC_CATALOGUE = 'https://catalogue.data.gov.bc.ca'
 
+export const WFS_VERSIONS = ['2.0.0', '1.1.0', '1.0.0'] as const
+export type WfsVersion = (typeof WFS_VERSIONS)[number]
 /** Somewhere vector features can be read from. */
 export type LayerSource =
-  | { kind: 'wfs'; url: string; typeName: string }
+  /** `version` is one a server is to be asked in where it does not know the newest. */
+  | { kind: 'wfs'; url: string; typeName: string; version?: WfsVersion }
+  /** A collection of features of a server with the OGC's newer interface, whose address ends before `/collections`. */
+  | { kind: 'ogcapi'; url: string; collection: string }
   /** A service, one of its layers, or the ArcGIS Online item that describes it. */
   | { kind: 'arcgis'; url: string }
 
