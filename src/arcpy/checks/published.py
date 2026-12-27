@@ -323,3 +323,71 @@ def smoothing_keeps_to_the_processing_extent():
 def raster_calculator_takes_its_expression_by_name():
     code = "import numpy\narcpy.NumPyArrayToRaster(numpy.array([[1, 2], [3, 6]]), arcpy.Point(%d, %d), 10, 10).save('dem')\n" % (X, Y)
     assert last(code + "print(arcpy.sa.RasterCalculator(expression='\"dem\" * 2').maximum)") == "12.0"
+
+
+@check
+def a_whole_number_in_a_box_for_a_double_reads_without_its_point():
+    said = says("print(arcpy.GetParameterAsText(0), int(sys.argv[1]), arcpy.GetParameterAsText(1), arcpy.GetParameter(0) / 8)".replace("sys.", "__import__('sys').", 1), params=[{"name": "a", "type": "GPDouble", "value": "100"}, {"name": "b", "type": "GPDouble", "value": "0.5"}])
+    assert said[-1] == "100 100 0.5 12.5", said
+
+
+FORM = """import arcpy
+class Toolbox:
+    def __init__(self): self.tools = [Pick]
+class Pick:
+    def getParameterInfo(self):
+        kinds = [("zones", "GPFeatureLayer"), ("kind", "GPString"), ("wide", "GPBoolean"), ("width", "GPDouble"), ("field", "Field")]
+        ps = [arcpy.Parameter(name=n, displayName=n, datatype=t, parameterType="Optional", direction="Input") for n, t in kinds]
+        ps[3].value = 5
+        ps[4].filter.list = ["Short", "Long"]
+        return ps
+    def updateParameters(self, ps):
+        if ps[0].value:
+            ps[1].filter.list = sorted({k for k, in arcpy.da.SearchCursor(ps[0].valueAsText, ["KIND"])})
+            if ps[0].altered and not ps[0].hasBeenValidated:
+                ps[1].value = ps[1].filter.list[0]
+        ps[3].enabled = bool(ps[2].value)
+        if not ps[3].altered:
+            ps[3].value = 20 if ps[2].value else None
+    def updateMessages(self, ps):
+        if ps[1].valueAsText == "B":
+            ps[1].setWarningMessage("B is rare")
+        if ps[3].value and ps[3].value > 50:
+            ps[3].setErrorMessage("Too wide")
+            missing.name
+    def execute(self, ps, messages):
+        messages.addMessage("ran " + str([p.valueAsText for p in ps]))
+"""
+
+
+@check
+def a_form_that_is_filled_in_asks_the_validation_code():
+    zones = layer("Zones", (line((0, 0), (1, 0)), {"KIND": "B"}), (line((0, 0), (2, 0)), {"KIND": "A"}))
+
+    def looks(changed, altered, *values):
+        names = ("zones", "GPFeatureLayer"), ("kind", "GPString"), ("wide", "GPBoolean"), ("width", "GPDouble"), ("field", "Field")
+        job = {"files": {"a.pyt": FORM}, "main": "a.pyt", "tool": "Pick", "epsg": 3005, "layers": [zones], "check": changed, "altered": altered,
+               "params": [{"name": n, "type": t, "direction": "Input", "value": v} for (n, t), v in zip(names, values)]}
+        r = json.loads(run.start(json.dumps(job)))
+        assert r["ok"] and not r["outputs"] and "ran" not in str(r["messages"]), r
+        return r["form"]
+    # Nothing is chosen: the default of a box that is off goes away.
+    form = looks([], [], None, None, None, None, None)
+    assert form == {"parameters": [{"name": n, "enabled": n != "width", **({"value": ""} if n == "width" else {})} for n in ("zones", "kind", "wide", "width", "field")]}, form
+    # A layer gives the choices, and the first of them goes in the box. What was put in it since then stays.
+    assert looks(["zones"], ["zones"], "Zones", None, None, None, None)["parameters"][1] == {"name": "kind", "enabled": True, "value": "A", "choices": ["A", "B"]}
+    kind, _, width, _ = looks(["wide"], ["zones", "kind", "wide"], "Zones", "B", "true", None, None)["parameters"][1:]
+    assert kind == {"name": "kind", "enabled": True, "choices": ["A", "B"], "message": "B is rare", "level": 1} and width == {"name": "width", "enabled": True, "value": "20"}, (kind, width)
+    # Code that fails says where, with what it had done until then.
+    form = looks(["width"], ["wide", "width"], None, None, "true", "60", None)
+    assert form["parameters"][3]["message"] == "Too wide" and form["wrong"].startswith("Line 24: NameError"), form
+
+
+@check
+def the_validator_of_a_script_tool_answers_a_form_too():
+    code = "class ToolValidator:\n    def __init__(self): self.params = arcpy.GetParameterInfo()\n    def initializeParameters(self): self.params[1].enabled = False\n    def updateParameters(self):\n        if self.params[0].value in self.params[0].filter.list[1:]: self.params[1].enabled = True\n"
+    box = lambda name, value, **more: {"name": name, "type": "GPString", "direction": "Input", "value": value, **more}
+    for value, on in (("a", False), ("b", True)):
+        job = {"files": {"t.py": "raise Exception()", "v.py": code}, "main": "t.py", "validation": "v.py", "epsg": 3005, "layers": [], "check": ["first"], "altered": ["first"], "params": [box("first", value, choices=["a", "b"]), box("second", None)]}
+        r = json.loads(run.start(json.dumps(job)))
+        assert r["ok"] and [p["enabled"] for p in r["form"]["parameters"]] == [True, on], r

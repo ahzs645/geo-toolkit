@@ -2,7 +2,7 @@
 import JSZip from 'jszip'
 import { expect, it } from 'vitest'
 import { compound, hex, modelSteps, parameter, step, text, u32 } from './ole.test.helper.js'
-import { isToolbox, modelFromCode, modelLines, modelTool, readToolbox, sourceCollector } from './index.js'
+import { checksForm, isToolbox, modelFromCode, modelLines, modelTool, readToolbox, sourceCollector } from './index.js'
 
 const script =
   'import arcpy\nimport spacing\narcpy.analysis.Buffer(arcpy.GetParameterAsText(0), "rows", spacing.of(4))\n'
@@ -300,4 +300,15 @@ it('reads the tables and functions of a raster model, and a tool that it runs tw
   // 3D Analyst's Reclassify has the form of Spatial Analyst's.
   expect(modelTool('ddd.Reclassify')?.title).toBe('Reclassify')
   expect(into('Reclassify (2)')).toEqual([['Owner', 'data'], ['Cover cost', 'precondition']])
+}) // prettier-ignore
+
+it('says whether a tool has code that looks at its form', () => {
+  const tool = (body: string) => ({ 'b/a.pyt': 'class Toolbox:\n    pass\n', 'b/one.py': 'class One(object):\n' + body + '\nclass Two:\n    def updateParameters(self, p):\n        p[0].enabled = False\n' })
+  const checks = (body: string) => checksForm({ params: [], main: 'b/a.pyt', tool: 'One' }, tool(body))
+  const idle = '    def updateParameters(self, parameters):\n        """Changes\n        the values."""\n        # nothing\n        return\n    def execute(self, p, m):\n        print(1)\n'
+  expect(checks(idle)).toBe(false)
+  expect(checks(idle.replace('return', 'if parameters[0].value:\n\n            parameters[1].enabled = True\n        return'))).toBe(true)
+  expect(checks(idle + '    def updateMessages(self, parameters):\r\n        parameters[0].clearMessage()\r\n        return\r\n')).toBe(true)
+  expect(checksForm({ params: [], main: 'c.py', validation: 'v.py' }, {})).toBe(true)
+  expect(checksForm({ params: [], main: 'c.py' }, tool(''))).toBe(false)
 }) // prettier-ignore

@@ -517,7 +517,8 @@ class Parameter:
         if isinstance(v, bool): return "true" if v else "false"
         if isinstance(v, ValueTable): return v.exportToString()
         if isinstance(v, (list, tuple)): return ";".join("'%s'" % x if " " in str(x) or ";" in str(x) else str(x) for x in v)
-        return str(v)
+        # A Double of 100 reads "100", as ArcGIS writes it, which scripts give to int().
+        return str(int(v)) if isinstance(v, float) and v.is_integer() and abs(v) < 1e15 else str(v)
 
     values = property(lambda s: list(s.value) if isinstance(s.value, list) else s.value if s.value is None else [s.value], lambda s, v: setattr(s, "value", v))
     def hasError(self): return self._severity == 2

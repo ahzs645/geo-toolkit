@@ -29,7 +29,7 @@ from arcpy.modeltools import ITERATORS, PATH_PARTS, Untold
 from arcpy.state import Unsupported, env, state
 from arcpy.winpaths import accept
 from fixed import geodatabases
-from validation import checked, filled, validator
+from validation import checked, filled, look, validator
 
 GDB = "project.gdb"  # a run can give it another name
 GROUP = "Layers"  # the feature dataset for a tool that asks for one
@@ -505,16 +505,23 @@ def script(job, folder):
             if given["value"] not in (None, "", []):
                 kind = p.datatype[0] if isinstance(p.datatype, (list, tuple)) else p.datatype
                 p.value = [value_of(v, kind, p.direction) for v in given["value"]] if isinstance(given["value"], list) else value_of(given["value"], kind, p.direction, p.columns)
-                p.altered = True
+                p.altered = "altered" not in job or p.name in job["altered"]
+            elif given["value"] is not None:
+                p.value = None  # a box that was emptied
         state.params = params
+        if job.get("check") is not None:
+            return look(t, params, job, params)
         checked(t, params, params, value_of=value_of)
         t.execute(params, arcpy.Messages())
         return
     for given, v in zip(job["params"], values):
         p = arcpy.Parameter(name=given["name"], displayName=given.get("label"), datatype=given["type"], direction=given["direction"], multiValue=bool(given.get("multiple")), parameterType="Required" if given.get("required") else "Optional")
         p.value = v
-        p.altered = v is not None
+        p.altered = v is not None and ("altered" not in job or p.name in job["altered"])
+        p.filter.list = list(given.get("choices") or [])
         state.params.append(p)
+    if job.get("check") is not None:
+        return look(validator(os.path.join(folder, job["validation"])), state.params, job)
     if job.get("validation"):
         checked(validator(os.path.join(folder, job["validation"])), state.params, value_of=value_of)
     filled(state.params)
@@ -783,7 +790,7 @@ def start(job, listen=None, shapes=None, clouds=None):
     modules, paths, argv, stdout = set(sys.modules), list(sys.path), sys.argv, sys.stdout
     before = {(path := os.path.join(at, f)): (os.stat(path).st_mtime_ns, os.stat(path).st_size) for at, _, names in os.walk(folder) for f in names}
     elsewhere = Elsewhere(folder)
-    ok, shown, inputs, outputs, files, values, variables, before_run = True, [], [], [], [], [], {}, None
+    ok, shown, inputs, outputs, files, values, variables, before_run, form = True, [], [], [], [], [], {}, None, None
     try:
         if wrong:
             raise wrong
@@ -825,6 +832,8 @@ def start(job, listen=None, shapes=None, clouds=None):
         elif job.get("model"):
             shown, variables = model(job)
             shown = [find(v)[0] for v in shown]
+        elif job.get("check") is not None:
+            form = script(job, folder)
         else:
             script(job, folder)
             shown = [find(p.value)[0] for p in state.params if p.direction == "Output" and p.value is not None and not isinstance(p.value, (bool, int, float)) and known(p.value if not isinstance(p.value, arcpy.Result) else p.value[0])]
@@ -858,6 +867,8 @@ def start(job, listen=None, shapes=None, clouds=None):
             if (getattr(sys.modules[n], "__file__", None) or "").startswith(folder):
                 del sys.modules[n]
         linecache.clearcache()
+    if job.get("check") is not None:
+        return json.dumps({"ok": ok and form is not None, "messages": state.messages, "calls": [], "missing": [], "outputs": [], "files": [], "form": form}, default=str)
     said = "\n".join(t for _, t in state.messages)
     for what in state.skipped:
         if what not in said:

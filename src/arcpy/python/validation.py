@@ -1,6 +1,7 @@
 """The validation of a tool: code of its author that looks at the parameters before the tool runs.
 
-ArcGIS runs it whenever a box changes. Here the form stands still, so it runs once, when the values are final."""
+ArcGIS runs it whenever a box changes. `look` does so for a form that asks, and `checked` once more when the tool runs,
+where the values are final."""
 import os
 import traceback
 import types
@@ -70,6 +71,39 @@ def checked(tool, params, *given, value_of=None):
             state.say(2 if p.hasError() else 1, "%s: %s" % (p.displayName or p.name, p.message))
     if any(p.hasError() for p in params):
         raise arcpy.ExecuteError("Failed to execute. Parameters are not valid.")
+
+
+def look(tool, params, job, *given):
+    """What the code makes of a form that is being filled in: for each parameter its value, choices, message and whether
+    it is on. The job's `altered` has the names of the parameters the person changed, and its `check` those changed since
+    the last time. ArcGIS runs all of it at every change, and says where the code fails."""
+    for p in params:
+        p.altered, p.hasBeenValidated = p.name in job.get("altered", ()), p.name not in job["check"]
+    was, wrong = [text_of(p) for p in params], None
+    try:
+        t = tool() if callable(tool) else tool
+        for name in ("initializeParameters", "updateParameters", "updateMessages"):
+            step = getattr(t, name, None)
+            if not step or given and name == "initializeParameters":
+                continue
+            kept = [(p.value, p.altered) for p in params]
+            step(*given)
+            if name == "initializeParameters":
+                for p, (value, altered) in zip(params, kept):
+                    if altered:
+                        p.value = value
+    except Exception as e:
+        at = [f.lineno for f in traceback.extract_tb(e.__traceback__) if os.path.basename(f.filename) != "validation.py" and "/arcpy/" not in f.filename.replace(os.sep, "/")]
+        wrong = "%s%s" % ("Line %d: " % at[-1] if at else "", e if isinstance(e, arcpy.ExecuteError) else "%s: %s" % (type(e).__name__, e))
+    form = []
+    for p, text in zip(params, was):
+        now = text_of(p)
+        kind = str(p.datatype[0] if isinstance(p.datatype, (list, tuple)) and p.datatype else p.datatype).lower().replace("gp", "", 1).replace(" ", "")
+        # The filter of a box for a field, a layer or a file has types of data, which are nothing to choose from.
+        listed = p.filter.list if kind in ("string", "long", "double", "sqlexpression") and str(p.filter.type).lower() == "valuelist" else None
+        form.append({"name": p.name, "enabled": bool(p.enabled), **({"value": now or ""} if now != text else {}), **({"choices": [str(v) for v in listed if v is not None]} if listed else {}),
+                     **({"message": p.message, "level": p._severity} if p.message else {})})
+    return {"parameters": form, **({"wrong": wrong} if wrong else {})}
 
 
 def filled(params):

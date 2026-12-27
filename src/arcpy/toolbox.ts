@@ -1,5 +1,5 @@
 import JSZip from 'jszip'
-import type { CodeParam, ToolCode } from './code.js'
+import type { CodeParam, Sources, ToolCode } from './code.js'
 import type { Parameter } from './code.js'
 import { linkText, sourceCollector, type ToolFiles } from './sources.js'
 import { readModel, type ReadModel } from './tool-model.js'
@@ -180,6 +180,22 @@ const validates = (source: string) =>
     .replace(/"{3}[^]*?"{3}|'{3}[^]*?'{3}/g, '')
     .split('\n')
     .some((line) => line.trim() && !/^\s*(class |def |return\s*$|pass\s*$|import |self\.params = )/.test(line))
+/** Whether a tool has code of its own that looks at its form as it is filled in: see `check` of a `Job`. */
+export function checksForm(code: ToolCode, sources: Sources) {
+  if (code.validation) return true
+  if (!code.tool) return false
+  // The class may lie in a file that the toolbox imports.
+  return Object.values(sources).some((text) => {
+    const at = text.search(new RegExp('^class\\s+' + code.tool + '\\b', 'm'))
+    if (at < 0) return false
+    const body = text.slice(at).split(/\n(?=\S)/)[0]
+    return [
+      ...body.matchAll(
+        /^([ \t]+)def (?:updateParameters|updateMessages)\b[^\n]*\n((?:\1[ \t]+[^\n]*\n?|[ \t]*\r?\n)*)/gm,
+      ),
+    ].some((m) => validates(m[2]))
+  })
+}
 /** `.atbx`: a ZIP with JSON definitions for the toolbox and each of its tools. */
 async function readAtbx(bytes: Uint8Array, path: string): Promise<Toolbox> {
   const zip = await JSZip.loadAsync(bytes).catch(() => {

@@ -706,7 +706,10 @@ serveTools({
   and the function whose brackets the caret is in with its parameters.
 - **Validation.** A script tool's `ToolValidator` (`code.validation`) and a Python toolbox's `updateParameters` and
   `updateMessages` run once, before the script. A parameter with an error stops the run, a warning is a message, and a value
-  they set is said. Validation code that fails is left out with a warning.
+  they set is said. Validation code that fails is left out with a warning. For a form that is still being filled in, a `Job`
+  with `check` (the names of the parameters that changed since the last time; `altered` has all the person entered) runs that
+  code alone: `outcome.form` has, for each parameter, whether it is on, its message, the choices of its filter, and its value
+  where the code set one, with `wrong` where the code stopped. `checksForm(code, sources)` says whether a tool has such code.
 - **What a box goes by.** A field's `depends` is the id of the parameter whose layer has the fields.
 - **Problems.** A file that is no toolbox throws an error with the reason; tools that can't be read are named in `problems` while the others still open. What a hidden field holds, such as a password, is not returned; a script's own text is.
 - **Models.** A `ModelDraft` is a model as ModelBuilder shows it: tools and variables with their places. `emptyModel()` starts
