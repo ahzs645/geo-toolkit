@@ -3132,7 +3132,10 @@ controls, floor switching, selection, highlighting and step focus. The host
 owns the search fields, instructions and presentation of warnings.
 `drawRoute(path, steps)` shows a walk the host planned itself, for example with
 closures the directions service does not know. It returns `show(index, guide)`,
-as `route` does.
+as `route` does. `setBearing(degrees)` puts a direction at the top of the view,
+clockwise from the top of the drawing, such as the way somebody at a fixed
+screen faces. A guide's `bearing` does so for one step. Without them the drawing
+has its own orientation, and a step has the way ahead at the top.
 
 **Position on a walk** — `createIndoorTracker(venue, walk, steps)` in `/indoor`
 matches position fixes to one planned walk. `update(fix, now)` returns the

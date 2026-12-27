@@ -105,6 +105,7 @@ export function createIndoorVisitor<F extends string>(options: IndoorVisitorOpti
       return {
         setFloor,
         setPlan: view.setPlan,
+        setBearing: view.setBearing,
         setSteps: view.setSteps,
         zoom: view.zoom,
         tilt: view.tilt,

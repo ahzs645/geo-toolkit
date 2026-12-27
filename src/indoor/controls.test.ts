@@ -9,7 +9,7 @@ describe('the visitor', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('draws a walk the host planned, and follows its steps between floors', () => {
-    const view = { follow: vi.fn(), setRoute: vi.fn(), setFloor: vi.fn(), focusStep: vi.fn() }
+    const view = { setBearing: vi.fn(), follow: vi.fn(), setRoute: vi.fn(), setFloor: vi.fn(), focusStep: vi.fn() }
     const options = {
       directory: { get: () => undefined, search: () => [], pick: () => undefined },
       initial: '1',
@@ -31,6 +31,10 @@ describe('the visitor', () => {
     walk.show()
     expect(view.setRoute).toHaveBeenCalledWith(path)
     expect(view.focusStep).not.toHaveBeenCalled()
+    visitor.setBearing(90)
+    expect(view.setBearing).toHaveBeenCalledWith(90)
+    walk.show(0, { plan: true, bearing: 90 })
+    expect(view.focusStep).toHaveBeenCalledWith(steps[0], { plan: true, bearing: 90 })
     walk.show(1)
     expect(onFloor).toHaveBeenCalledWith('2')
     expect(view.focusStep).toHaveBeenCalledWith(steps[1], undefined)
