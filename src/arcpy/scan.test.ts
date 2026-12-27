@@ -330,9 +330,9 @@ test('what a model leaves unsaid is named, never guessed', () => {
   }
   expect(
     change((m) => {
-      m.environments = { extent: 'x' }
+      m.environments = { extent: { value: 'C:\\work\\area.shp' }, workspace: { value: 'C:\\work' } }
     }),
-  ).toContain('environment settings')
+  ).toBe('the model’s own setting extent, which is data of its author')
   expect(
     change((m) => {
       Object.assign(m.processes[0], { precondition_id: 'gone' })
@@ -350,9 +350,9 @@ test('what a model leaves unsaid is named, never guessed', () => {
   ).toContain('wait for each other')
   expect(
     change((m) => {
-      Object.assign(m.processes[1], { system_tool: undefined, path: 'Other' })
+      Object.assign(m.processes[1], { system_tool: undefined })
     }),
-  ).toContain('another custom tool')
+  ).toContain('the tool of the step')
 })
 test('a model’s names between percent signs, and data on its author’s computer', () => {
   const {

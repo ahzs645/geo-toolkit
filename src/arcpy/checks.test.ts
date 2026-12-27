@@ -23,6 +23,11 @@ it.skipIf(!online)(
     installTools(py as unknown as ToolPyodide, python)
     for (const name of readdirSync(folder).filter((n) => n.endsWith('.py')))
       py.FS.writeFile('/work/' + name, readFileSync(new URL(name, folder), 'utf8'))
+    py.FS.mkdirTree('/model-builder')
+    py.FS.writeFile(
+      '/model-builder/python-helpers.ts',
+      readFileSync(new URL('./model-builder/python-helpers.ts', import.meta.url), 'utf8'),
+    )
     py.runPython(`import runpy, sys
 sys.path.insert(0, "/work")
 try:

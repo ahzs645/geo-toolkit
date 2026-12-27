@@ -5,6 +5,7 @@
  * name the variables they are joined to by those numbers, so nothing has to be told from the words on screen. Whatever
  * does not have the expected form ends the reading: the model is then shown, not run.
  */
+import type { OwnTool } from './code.js'
 import { arrange, type Kept, type Process, type ReadModel } from './tool-model.js'
 
 const id = (hex: string) => Uint8Array.from(hex.match(/../g)!, (v) => parseInt(v, 16))
@@ -17,6 +18,8 @@ const TYPE = id('2ab00c96af8c2b44acf76b6256fc19f9')
 const CONTROL = id('a17fff782ffbd11194a2080009eebecb')
 const MESSAGES = id('7c95596dd2ea1b49963c2c41feb79c2f')
 const TOOLBOX = id('b2def8fd91eb9d47a410854ba8ef6349')
+// A Python toolbox, by its path.
+const PYTHON_BOX = id('545954fde28ce04b875b12e84b80b252')
 const MODEL_ONLY = id('e36f1edafa786049a8f4e3120dff9dfb')
 const SCHEMA = id('5f1a5265a67d9348ae58f70fd3cd1dee')
 const MESSAGE = id('d3b20bfd4e6caf43b084a806a6c8e66e')
@@ -98,6 +101,9 @@ const boxes: Record<string, string> = {
   'Network Analyst Tools': 'na',
   'Multidimension Tools': 'md',
   'Geocoding Tools': 'geocoding',
+  'Image Analyst Tools': 'ia',
+  'Space Time Pattern Mining Tools': 'stpm',
+  'GeoAnalytics Desktop Tools': 'gapro',
 }
 /** Units of length by the number ArcGIS has for them. */
 const units = [
@@ -631,12 +637,14 @@ function read(
     const [name] = b.text(from)
     if (name !== functions[i].name) throw new Unread()
     for (let n = 0; n < 4; n++) from = b.text(from)[1]
-    const box = b.is(from + 4, TOOLBOX)
-      ? boxes[b.text(first(b, from + 4) + 22)[0].replace(/\.tbx$/i, '')]
-      : b.is(from + 4, MODEL_ONLY)
-        ? 'model'
-        : undefined
-    if (!box) problems.add('the toolbox of the step ' + label)
+    const modelOnly = b.is(from + 4, MODEL_ONLY)
+    const python = b.is(from + 4, PYTHON_BOX)
+    const place = !modelOnly && (python || b.is(from + 4, TOOLBOX)) ? b.text(first(b, from + 4) + 22)[0] : ''
+    const system = boxes[place.replace(/^.*[\\/]/, '').replace(/\.(tbx|pyt)$/i, '')]
+    // Merge Branch lay in the Data Management toolbox once.
+    const box = modelOnly || (system === 'management' && name === 'MergeBranch') ? 'mb' : system
+    const custom: OwnTool | undefined = !box && place ? { path: `..\\${place.replace(/^.*[\\/]/, '')}\\${name}`, kind: 'ScriptTool' } : undefined // prettier-ignore
+    if (!box && !custom) problems.add('the toolbox of the step ' + label)
     const slots = b.all(PARAMETER, tool, end)
     // The count before the first parameter has to agree.
     if (!slots.length || b.number(slots[0] - 4) !== slots.length) throw new Unread()
@@ -701,26 +709,11 @@ function read(
     return {
       label,
       call: box ? box + '.' + name : name,
+      ...(custom ? { own: custom } : {}),
       ports,
       ...(own.has(i) ? { settings: own.get(i) } : {}),
       ...(before.length ? { after: before } : {}),
     }
   })
-  const found = arrange(
-    [...shared.values()],
-    processes,
-    new Set(params.filter((p) => p.output).map((p) => p.name)),
-    problems,
-  )
-  return repeated(found)
-}
-/** An iterator comes first: ModelBuilder runs every other step of the model once for each of its values. */
-function repeated(read: ReadModel): ReadModel {
-  const { steps } = read.model
-  const iterators = steps.filter((s) => /^model\.Iterate/.test(s.call))
-  if (!iterators.length) return read
-  const made = new Set(steps.flatMap((s) => s.ports.flatMap((p) => (p.out ? (p.ids ?? []) : []))))
-  if (iterators.length > 1 || iterators[0].ports.some((p) => !p.out && p.ids?.some((v) => made.has(v))))
-    return { ...read, problems: [...read.problems, 'which steps the iterator repeats'] }
-  return { ...read, model: { ...read.model, steps: [...iterators, ...steps.filter((s) => s !== iterators[0])] } }
+  return arrange([...shared.values()], processes, new Set(params.filter((p) => p.output).map((p) => p.name)), problems)
 }

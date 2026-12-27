@@ -20,7 +20,7 @@ const isAbsolute = (path: string) => /^([a-z]:|[\\/])/i.test(path)
 const nameIn = (path: string) => path.split('/').slice(-1)[0]
 const folderOf = (path: string) => path.split('/').slice(0, -1)
 /** How many folders lie between two files. */
-function apart(a: string, b: string) {
+export function apart(a: string, b: string) {
   const [x, y] = [folderOf(a), folderOf(b)].map((path) => path.map((v) => v.toLowerCase()))
   const shared = [...x, ''].findIndex((name, i) => name !== y[i] || i === x.length)
   return x.length + y.length - 2 * shared
@@ -162,10 +162,17 @@ export function sourceCollector(files: ToolFiles) {
         }
     }
   }
-  /** What the manifest keeps of a tool's code. */
-  async function resolve(toolbox: string, { script, validation, ...found }: FoundCode): Promise<ToolCode> {
-    if (!script) return found
+  /** What the manifest keeps of a tool's code, with that of the tools a model runs. */
+  async function resolve(toolbox: string, { script, validation, model, at, ...found }: FoundCode): Promise<ToolCode> {
+    if (at) toolbox = at
+    if (model) {
+      const steps: NonNullable<ToolCode['model']>['steps'] = []
+      for (const { tool, ...step } of model.steps)
+        steps.push(tool ? { ...step, tool: await resolve(toolbox, tool) } : step)
+      return { ...found, model: { ...model, steps } }
+    }
     const code: ToolCode = found
+    if (!script) return code
     const add = async (path: string, text: string) => {
       keep(path, text)
       await helpers(path)

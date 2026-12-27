@@ -1,3 +1,5 @@
+import type { Derived } from './model-builder/tools.js'
+import type { ToolParameter } from './system-tools/index.js'
 /** A parameter as the script counts them: derived outputs have no field in the form, but do have a place in the order. */
 export type CodeParam = {
   name: string
@@ -27,20 +29,36 @@ export type ModelVariable = {
   /** The tool parameter it stands for. */
   param?: string
 }
-export type ToolModel = {
+/** A tool of a toolbox that a model runs: where the toolbox says it is, "Tool" in itself or "..\\Other.atbx\\Tool". */
+export type OwnTool = {
+  path: string
+  kind: 'ModelTool' | 'ScriptTool'
+  /** What its form shows, where that is known. */
+  title?: string
+  about?: string
+  params?: ToolParameter[]
+  gives?: Derived[]
+}
+/** `Code` is how a tool of a toolbox runs that is a step of the model. */
+export type ModelOf<Code> = {
   variables: ModelVariable[]
   /** In the order they run. `settings` are those of arcpy.env for this step only. */
   steps: {
     /** The box it is in ModelBuilder. */ id?: string
     label: string
-    call: string
+    /** A system tool as Python has it, "analysis.Buffer", or one of ModelBuilder's own, "mb.Stop". */ call: string
     ports: ModelPort[]
     settings?: Record<string, string>
     /** Its preconditions: it runs once they are there, and not at all when one is false, 0 or empty. */ after?: string[]
+    /** Set when it is a tool of a toolbox. `call` is then its name. */ own?: OwnTool
+    tool?: Code
   }[]
   /** Variables whose data goes on the map. */
   show: string[]
+  /** Settings of arcpy.env for all of its steps. */
+  settings?: Record<string, string>
 }
+export type ToolModel = ModelOf<ToolCode>
 /** How a tool runs: a script or a model, and its parameters. A tool without this is only a form. */
 export type ToolCode = {
   params: CodeParam[]

@@ -29,6 +29,8 @@ export type ToolType =
   /** Lidar points: `clouds` of a job. */
   | 'LAS Dataset Layer'
   | 'Data Element'
+  /** Data or a value: only the steps of a model take it. */
+  | 'Any Value'
   | 'Feature Class'
   | 'Table'
   | 'Raster Dataset'

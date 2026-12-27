@@ -1,11 +1,14 @@
 import JSZip from 'jszip'
-import type { CodeParam, ToolCode } from './code.js'
+import type { CodeParam, ModelOf, ToolCode } from './code.js'
 import type { Parameter } from './code.js'
-import { linkText } from './sources.js'
+import { linkText, type ToolFiles } from './sources.js'
 import { readModel, type ReadModel } from './tool-model.js'
 
 /** What a toolbox says about how a tool runs. `script` is where it is: in the toolbox itself, or a path from it. */
-export type FoundCode = Omit<ToolCode, 'main' | 'validation'> & {
+export type FoundCode = Omit<ToolCode, 'main' | 'validation' | 'model'> & {
+  model?: ModelOf<FoundCode>
+  /** The toolbox it is in, where that is not the one of the tool that runs it. */
+  at?: string
   script?: { text: string; name: string } | { link: string }
   validation?: { text: string; name: string }
 }
@@ -446,7 +449,15 @@ async function readTbx(bytes: Uint8Array, path: string): Promise<Toolbox> {
   }
   return { title, sections, problems }
 }
-export function readToolbox(bytes: Uint8Array, path: string) {
+function parse(bytes: Uint8Array, path: string) {
   if (/\.pyt$/i.test(path)) return readPyt(new TextDecoder().decode(bytes), path)
   return /\.tbx$/i.test(path) ? readTbx(bytes, path) : readAtbx(bytes, path)
+}
+/**
+ * Reads a toolbox. A model can run tools of its own toolbox, and of others: those are looked for in `files`, all that was
+ * imported with it.
+ */
+export async function readToolbox(bytes: Uint8Array, path: string, files?: ToolFiles): Promise<Toolbox> {
+  const { linkedTools } = await import('./own-tools.js')
+  return linkedTools(await parse(bytes, path), path, files, parse)
 }

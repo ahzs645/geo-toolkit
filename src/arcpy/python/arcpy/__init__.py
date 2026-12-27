@@ -206,12 +206,13 @@ def _inside(top):
 
 
 def Walk(top, topdown=True, onerror=None, followlinks=False, datatype=None, type=None):
-    if type or datatype and str(datatype).upper() not in ("ANY", "FEATURECLASS", "TABLE", "RASTERDATASET"):
-        raise _Unsupported("da.Walk for " + str(type or datatype))
+    shapes = {str(t).upper() for t in (type if isinstance(type, (list, tuple)) else [type]) if t and str(t).upper() not in ("ANY", "ALL")}
+    if not shapes <= {"POINT", "MULTIPOINT", "POLYLINE", "POLYGON"} or datatype and str(datatype).upper() not in ("ANY", "FEATURECLASS", "TABLE", "RASTERDATASET"):
+        raise _Unsupported("da.Walk for " + str(type if shapes else datatype))
     head, kind, places = _inside(top), str(datatype or "ANY").upper(), {}
     for k, d in _state.data.items():
         of = "RASTERDATASET" if getattr(d, "raster", False) else "FEATURECLASS" if d.shape else "TABLE"
-        if k.startswith(head) and kind in ("ANY", of):
+        if k.startswith(head) and kind in ("ANY", of) and (not shapes or of == "FEATURECLASS" and str(d.shape).upper() in shapes):
             places.setdefault(d.path[len(head):].rpartition("/")[0], []).append(d.name)
     # Feature datasets and folders are places of their own, also when they are empty.
     seen = {p.lower() for p in places}

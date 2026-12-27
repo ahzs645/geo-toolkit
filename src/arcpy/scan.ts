@@ -201,24 +201,28 @@ export function scan(code: ToolCode, sources: Sources, has: Supported, app = 'th
             code.wanted.name +
             ', was not in the import. Choose it, or import the folder or ZIP that holds the toolbox and its scripts.',
     )
-  if (code.model)
+  if (code.model) {
+    const inside = code.model.steps.map((step) => (step.tool ? scan(step.tool, sources, has, app) : undefined))
     return {
-      problems,
+      problems: [...problems, ...code.model.steps.flatMap((step, i) => inside[i]?.problems.map((p) => step.label + ': ' + p) ?? [])],
       fields: [],
-      rasters: code.model.steps.some((step) => has.rasters.has(step.call.toLowerCase())),
-      uses: code.model.steps.map((step) => {
+      rasters: code.model.steps.some((step, i) => inside[i]?.rasters ?? has.rasters.has(step.call.toLowerCase())),
+      uses: code.model.steps.flatMap((step, i) => {
+        const own = inside[i]
+        if (own) return own.uses
         const call = step.call.toLowerCase()
         // ModelBuilder's own tools are not in arcpy.
-        return {
-          name: call.startsWith('model.') ? 'ModelBuilder ' + step.call.slice(6) : 'arcpy.' + step.call,
+        return [{
+          name: step.own ? step.call : call.startsWith('mb.') ? 'ModelBuilder ' + step.call.slice(3) : 'arcpy.' + step.call,
           label: step.label,
           ok: has.tools.has(call),
           tool: true,
           lines: [],
           ...(has.skipped.has(call) ? { spare: 'skipped' as const } : {}),
-        }
+        }]
       }),
-    }
+    } // prettier-ignore
+  }
   const uses = new Map<string, Use>()
   let rasters = false
   if (!code.main || sources[code.main] === undefined)

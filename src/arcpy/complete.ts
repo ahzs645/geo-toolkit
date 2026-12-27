@@ -41,7 +41,8 @@ export function pythonCalls(python: Record<string, string>, tools: readonly Syst
   for (const source of Object.values(python))
     for (const found of source.matchAll(/^@tool\(\s*((?:"[\w.]+"\s*,?\s*)+)[^\n]*\n(?:@[^\n]*\n)*(?=def )/gm))
       for (const [, name] of found[1].matchAll(/"([\w.]+)"/g))
-        add({ name, params: signature(source, found.index + found[0].length) })
+        // ModelBuilder's own tools are not in arcpy.
+        if (!name.startsWith('mb.')) add({ name, params: signature(source, found.index + found[0].length) })
   const main = python['arcpy/__init__.py'] ?? ''
   const words = (text = '') => text.split(/\s+/).filter((word) => word && !word.startsWith('_'))
   const own = (name: string, prefix: string) => {

@@ -711,9 +711,19 @@ serveTools({
   one and `editModel(model, edits)` changes it (`tool`, `connect`, `value`, `fill`, `move`…); the edits are plain data, and one
   that cannot be made throws. `modelFromCode` makes a draft of a model that `readToolbox` read, and a `MadeTool` with a `model`
   is written as a model. `modelLines` says what is joined, `lacksOf` why a tool cannot run yet, and `modelRun(model, { done,
-until })` gives the steps still to run as the `model` of a `Job`. `modelPython` and `modelReport` write it out.
-  `toolsForModels` has the tools that can be steps, with ModelBuilder's own iterators and utilities; `missingModelTools` those
-  that cannot, and why. A step does not run when a precondition is false, 0 or empty, nor do the steps that need its results.
+until, tools })` gives the steps still to run as the `model` of a `Job`. `modelReport` lists what is in it.
+  `toolsForModels` has the tools that can be steps, with ModelBuilder's own iterators, utilities and logical tools under the
+  names ArcGIS keeps (`mb.IterateCount`, `mb.Stop`); `missingModelTools` those that cannot, and why. A step does not run when a
+  precondition is false, 0 or empty, nor do the steps that need its results; Merge Branch, Collect Values, If Data Exists and
+  If Value Is always do.
+- **Models in models.** A step can be a tool of a toolbox: `own` of a box says where it is (`path`) and what its form asks for,
+  which `ownForm(params, code.params)` works out. `readToolbox(bytes, path, files)` finds those tools in the same toolbox and in
+  the others of an import, so `model.steps[].tool` has their code. For a draft, give `modelRun` the tools by path.
+  `ownOfMade` describes a `MadeTool` as a step, the `refresh` edit follows a tool that changed, and `copyModel` makes tools to
+  edit of a model with all that it runs.
+- **Models as Python.** `modelPython(model, name, { models })` writes a script that runs. Iterators become loops, If tools and
+  preconditions `if`, and the models in `models` functions of the same file. Other tools of a toolbox are called through
+  `arcpy.ImportToolbox`. ArcGIS Pro's own export leaves all of that out.
 - **Environments.** `environments` of a `Job` holds the project's settings by the names of `systemSettings`. Those of a tool or
   a step go before them. `readArcgisProject` gives those of a project.
 - **Repair.** `repairedToolboxes` gives back `.atbx` files whose links to scripts were made relative again, so they open in

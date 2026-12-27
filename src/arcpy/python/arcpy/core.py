@@ -26,7 +26,8 @@ def tool(*names, fixed=None):
 
     def keep(f):
         signature = inspect.signature(f)
-        by_name = {p.lower(): p for p in signature.parameters}
+        # A name that Python keeps for itself has a "_" after it here: from_.
+        by_name = {p.lower().rstrip("_"): p for p in signature.parameters}
 
         def runner(name):
             @functools.wraps(f)
