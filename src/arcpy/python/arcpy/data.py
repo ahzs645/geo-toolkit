@@ -496,7 +496,7 @@ TYPES = {"TEXT": "String", "STRING": "String", "SHORT": "SmallInteger", "SMALLIN
 
 
 class Field:
-    def __init__(self, name, type="String", length=None, alias=None, editable=True, isNullable=True, required=False, precision=0, scale=0, domain=""):
+    def __init__(self, name="", type="String", length=None, alias=None, editable=True, isNullable=True, required=False, precision=0, scale=0, domain=""):
         self.name, self.baseName, self.type, self.aliasName = name, name, TYPES.get(str(type).upper(), type), alias or name
         self.length = length or {"String": 255, "SmallInteger": 2, "Integer": 4, "Double": 8, "Single": 4, "Date": 8}.get(self.type, 0)
         self.editable, self.isNullable, self.required, self.precision, self.scale, self.domain = editable, isNullable, required, precision, scale, domain

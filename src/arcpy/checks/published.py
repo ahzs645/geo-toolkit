@@ -345,6 +345,9 @@ class Pick:
         kinds = [("zones", "GPFeatureLayer"), ("kind", "GPString"), ("wide", "GPBoolean"), ("width", "GPDouble"), ("field", "Field")]
         ps = [arcpy.Parameter(name=n, displayName=n, datatype=t, parameterType="Optional", direction="Input") for n, t in kinds]
         ps[3].value = 5
+        made = arcpy.Field()
+        made.name, made.type = "NEW", "Double"
+        ps[4].schema.additionalFields = [made]
         ps[4].filter.list = ["Short", "Long"]
         return ps
     def updateParameters(self, ps):
@@ -386,7 +389,7 @@ def a_form_that_is_filled_in_asks_the_validation_code():
     assert kind == {"name": "kind", "enabled": True, "choices": ["A", "B"], "message": "B is rare", "level": 1} and width == {"name": "width", "enabled": True, "value": "20"}, (kind, width)
     # Code that fails says where, with what it had done until then.
     form = looks(["width"], ["wide", "width"], None, None, "true", "60", None)
-    assert form["parameters"][3]["message"] == "Too wide" and form["wrong"].startswith("Line 24: NameError"), form
+    assert form["parameters"][3]["message"] == "Too wide" and form["wrong"].startswith("Line 27: NameError"), form
 
 
 @check
