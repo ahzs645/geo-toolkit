@@ -9,8 +9,9 @@ import type { Feature, Geometry } from 'geojson'
 import { isAbort } from '../credentials/index.js'
 import { ALBERS, type Box, type LayerEpsg } from './boxes.js'
 import { loadLayer, measureLayer, type LayerAbout } from './layers.js'
-import type { LayerSource } from './records.js'
+import type { LayerSource, WfsVersion } from './records.js'
 import type { RequestOptions } from './request.js'
+import { thinned } from './thin.js'
 
 /** What a map shows of the world, in degrees, at a zoom of 512-pixel tiles. */
 export type LiveView = { box: Box; zoom: number }
@@ -32,12 +33,17 @@ export type LiveState = {
   readAt?: number
   /** The query these are the answer to. It lags behind `ask` until the service has answered. */
   where?: string
+  /** The only fields that all of these are sure to have, where not all were asked for. */
+  fields?: readonly string[]
 }
 export type LiveOptions = Pick<RequestOptions, 'access' | 'timeoutMs'> & {
   /** The address of one layer or table, or of a WFS. */
   url: string
-  /** The layer's name in a WFS. */
+  /** The layer's name in a WFS, and the version of the standard to ask it in where that is not the newest. */
   typeName?: string
+  version?: WfsVersion
+  /** Its name among the collections of an OGC API. */
+  collection?: string
   about: LayerAbout
   /** Points 0, lines 1, polygons 2; null for a table. */
   dimension: 0 | 1 | 2 | null
@@ -46,6 +52,13 @@ export type LiveOptions = Pick<RequestOptions, 'access' | 'timeoutMs'> & {
   /** The system its features come in. */
   epsg: LayerEpsg
   where?: string
+  /**
+   * The fields that are of use now, as `need` says later: of a layer read in squares only these are read, with the one
+   * that tells features apart. All when left out.
+   */
+  fields?: readonly string[]
+  /** How many fields the layer has. */
+  width?: number
   /** How many meet `where`, where that is known already. */
   count?: number | null
   /** Around all of it, in degrees. With it a WFS isn't asked for squares that must hold far too many features. */
@@ -62,21 +75,30 @@ export type LiveLimits = {
   wholeRows: number
   /** But not one whose shapes have more corners than this together. */
   wholeCorners: number
-  /** The most points, and the most lines or areas, that are read of one square of the grid. */
+  /**
+   * The most points, and the most lines or areas, that are read of one square of the grid. A square with more is read in
+   * four parts, where that is all it takes.
+   */
   squarePoints: number
   squareShapes: number
+  /** But not more than have this many values in their fields together. */
+  squareValues: number
+  /** The lines or areas of a square with more corners than this lose those that can't be told apart. */
+  squareCorners: number
   /** A square of a WFS is not even counted where it should hold this many times more than is read of one. */
   hopeless: number
   /** What is kept of squares that no map shows any more: their number, and that of all features. */
   squares: number
   features: number
 }
-export const LIVE_LIMITS: LiveLimits = { wholePoints: 5000, wholeShapes: 2000, wholeRows: 20_000, wholeCorners: 200_000, squarePoints: 12_000, squareShapes: 6000, hopeless: 20, squares: 60, features: 40_000 } // prettier-ignore
+export const LIVE_LIMITS: LiveLimits = { wholePoints: 5000, wholeShapes: 2000, wholeRows: 20_000, wholeCorners: 200_000, squarePoints: 12_000, squareShapes: 8000, squareValues: 1_200_000, squareCorners: 100_000, hopeless: 20, squares: 80, features: 60_000 } // prettier-ignore
 
 /** The squares at which every corner is read: they serve every closer zoom too. */
 const CLOSEST = 15
 /** A square is this many levels larger than the usual tile of its zoom, so that a view takes a handful of requests. */
 const LARGER = 1
+/** A square with up to this many times more than is read of one is read in its four parts. */
+const PARTED = 3.5
 /** Rows in one answer, where the service gives as many. */
 const PAGE = 2000
 /** Between two changes that are told, while features arrive. */
@@ -154,14 +176,24 @@ function meet(a: Square, b: Square): boolean {
   const by = 2 ** (b.level - a.level)
   return Math.floor(b.x / by) === a.x && Math.floor(b.y / by) === a.y
 }
+const partsOf = ({ level, x, y }: Square): Square[] => [0, 1, 2, 3].map((i) => ({ level: level + 1, x: 2 * x + (i % 2), y: 2 * y + (i >> 1) })) // prettier-ignore
+const cornersOf = (features: readonly Feature<Geometry>[]) => {
+  const count = (c: unknown): number => (!Array.isArray(c) || typeof c[0] === 'number' ? 1 : c.reduce((n: number, one) => n + count(one), 0)) // prettier-ignore
+  return features.reduce((n, { geometry }) => n + ('coordinates' in geometry ? count(geometry.coordinates) : 0), 0)
+}
 /** The width of a screen's dot at the closest zoom a square is used for, in the units of its system. */
 const dotOf = (level: number, epsg: LayerEpsg) => (level >= CLOSEST ? undefined : (epsg === 4326 ? 360 : 22_000_000) / (512 * 2 ** (level + 1 + LARGER))) // prettier-ignore
 
 type Held = Square & {
   features: Feature<Geometry>[]
   cut: boolean
-  /** It has too many to read any of them: the first few thousand would be a strip or a corner that means nothing. */
-  full?: boolean
+  /** It has too many to read any of them: the first few thousand would be a strip or a corner that means nothing. Or only for a part of a square. */
+  full?: boolean | 'part'
+  /** It is read in its four parts instead. */
+  parted?: true
+  /** The fields that were asked for, where not all were, and whether corners were left out for its zoom. */
+  fields?: readonly string[]
+  thin?: boolean
   where?: string
   /** What it was asked at: `refresh` and another query make it out of date, but it is drawn until then. */
   at: number
@@ -173,6 +205,8 @@ export type LiveLayer = {
   look(who: string, view: LiveView | null): void
   /** Another query. What there is stays until the service has answered. */
   ask(where: string | undefined): void
+  /** Other fields are of use now, or all. What there is stays until those that lack them have been read again. */
+  need(fields: readonly string[] | undefined): void
   /** Reads again what the maps show. */
   refresh(): void
   state(): LiveState
@@ -180,22 +214,21 @@ export type LiveLayer = {
 }
 
 export function createLiveLayer(options: LiveOptions): LiveLayer {
-  const { url, typeName, about, dimension, key, epsg, onChange, access, timeoutMs, extent } = options
+  const { url, typeName, version, collection, about, dimension, key, epsg, onChange, access, timeoutMs, extent } =
+    options
   const limits = { ...LIVE_LIMITS, ...options.limits }
-  // A WFS sends every corner whatever the zoom: reading what is here again would bring nothing new.
-  const alike = dimension === 0 || typeName !== undefined
+  const arcgis = typeName === undefined && collection === undefined
+  // Others than ArcGIS send every corner whatever the zoom: reading what is here again would bring nothing new.
+  const alike = dimension === 0 || !arcgis
   // Without a field that tells its features apart a layer can't be read in parts, so more of it is read whole.
   const mostWhole =
-    dimension === null || (typeName !== undefined && !key)
-      ? limits.wholeRows
-      : dimension
-        ? limits.wholeShapes
-        : limits.wholePoints
+    dimension === null || (!arcgis && !key) ? limits.wholeRows : dimension ? limits.wholeShapes : limits.wholePoints
   const views = new Map<string, LiveView>()
   const held = new Map<string, Held>()
   const asked = new Map<string, AbortController>()
   const failed = new Map<string, { at: number; error: Error }>()
   let where = options.where?.trim() || undefined
+  let fields = options.fields
   let count = options.count ?? null
   let counted = options.count !== undefined
   /** Read whole, in squares, or not known yet. */
@@ -214,26 +247,35 @@ export function createLiveLayer(options: LiveOptions): LiveLayer {
   /** Told apart by what they were made of, so that nothing is told twice. */
   let told = ''
 
-  const wanted = () => {
+  /** Whether what was read has the fields that are of use now, to the query of now. */
+  const covers = (has?: readonly string[]) => !has || (!!fields && fields.every((field) => has.includes(field)))
+  const fresh = (one: Held | undefined): one is Held => one?.at === at && covers(one.fields)
+  /** The squares that the maps show. In place of one that is read in parts, its parts. */
+  const wanted = (whole = false) => {
     const squares = new Map<string, Square>()
-    for (const view of views.values()) for (const square of squaresOf(view, epsg)) squares.set(nameOf(square), square)
+    for (const view of views.values())
+      for (const square of squaresOf(view, epsg)) {
+        const parted = !whole && held.get(nameOf(square))
+        if (!parted || !parted.parted || parted.at !== at) squares.set(nameOf(square), square)
+        else for (const part of partsOf(square)) if (within(boxOfSquare(part), view.box) && (epsg !== 3005 || within(boxOfSquare(part), ALBERS))) squares.set(nameOf(part), part) // prettier-ignore
+      }
     return [...squares.values()]
   }
   /** What answers for a square: itself, or for shapes that are the same at every zoom a larger one with all of it. */
   function answer(square: Square): Held | undefined {
     const same = held.get(nameOf(square))
-    if (same?.at === at || !alike) return same
-    for (const one of held.values()) if (one.at === at && !one.cut && one.level < square.level && meet(one, square)) return one // prettier-ignore
+    if (fresh(same) || !alike) return same
+    for (const one of held.values()) if (fresh(one) && !one.cut && !one.parted && !one.thin && one.level < square.level && meet(one, square)) return one // prettier-ignore
     return same
   }
   function work() {
-    if (way !== 'squares' && all) return { ...all, whole: !all.cut, of: `all ${all.at}` }
+    if (way !== 'squares' && all) return { ...all, fields: undefined, whole: !all.cut, of: `all ${all.at}` }
     const here = way === 'squares' ? wanted() : []
     const used = new Set<Held>()
     const open: Square[] = []
     for (const square of here) {
       const one = answer(square)
-      if (one) used.add(Object.assign(one, { used: ++clock }))
+      if (one && !one.parted) used.add(Object.assign(one, { used: ++clock }))
       else open.push(square)
     }
     const cut = [...used].some((one) => one.cut)
@@ -243,19 +285,28 @@ export function createLiveLayer(options: LiveOptions): LiveLayer {
     const full = here.filter((square) => answer(square)?.full)
     if (full.length) for (const one of held.values()) if (one.at === at && full.some((square) => one.level > square.level && meet(one, square))) used.add(one) // prettier-ignore
     const levels = new Set(here.map((s) => s.level))
-    for (const one of held.values()) if (levels.has(one.level) && one.at === at) used.add(one)
+    for (const one of held.values()) if (levels.has(one.level) && one.at === at && !one.parted) used.add(one)
     if (here.length) drawn = [...used].sort((a, b) => b.level - a.level || b.at - a.at)
     const newest = drawn.reduce<Held | undefined>((a, b) => (a && a.at >= b.at ? a : b), undefined)
     const features = new Map<string | number, Feature<Geometry>>()
     for (const one of drawn) for (const f of one.features) if (!features.has(f.id!)) features.set(f.id!, f)
-    return { features: [...features.values()], rows: [], whole: false, cut, where: newest?.where, of: drawn.map((o) => nameOf(o) + '@' + o.at).join() } // prettier-ignore
+    const lacking = drawn.filter((one) => one.fields).map((one) => one.fields!)
+    const sure = lacking.length ? lacking.reduce((a, b) => (a === b ? a : a.filter((field) => b.includes(field)))) : undefined // prettier-ignore
+    return { features: [...features.values()], rows: [], whole: false, cut, where: newest?.where, fields: sure, of: drawn.map((o) => `${nameOf(o)}@${o.at}${o.fields ? '.' + o.fields.length : ''}`).join() } // prettier-ignore
   }
   function tell() {
     clearTimeout(telling)
     telling = undefined
     if (disposed) return
-    const { of, features, rows, whole, cut, where: answered } = work()
-    const what = { features, rows, whole, cut, ...(answered ? { where: answered } : {}) }
+    const { of, features, rows, whole, cut, where: answered, fields: sure } = work()
+    const what = {
+      features,
+      rows,
+      whole,
+      cut,
+      ...(answered ? { where: answered } : {}),
+      ...(sure ? { fields: sure } : {}),
+    }
     const problem = [...failed.values()].at(-1)?.error
     const reading = asked.size > 0
     const key = JSON.stringify([of, cut, count, reading, problem?.message, readAt])
@@ -294,14 +345,21 @@ export function createLiveLayer(options: LiveOptions): LiveLayer {
   }
   const waits = (name: string) => asked.has(name) || Date.now() - (failed.get(name)?.at ?? -Infinity) < AGAIN_MS
   const same = { epsg, about, access, timeoutMs }
-  const source: LayerSource = typeName === undefined ? { kind: 'arcgis', url } : { kind: 'wfs', url, typeName }
-  const most = dimension ? limits.squareShapes : limits.squarePoints
+  const source: LayerSource =
+    typeName !== undefined
+      ? { kind: 'wfs', url, typeName, ...(version && { version }) }
+      : collection !== undefined
+        ? { kind: 'ogcapi', url, collection }
+        : { kind: 'arcgis', url }
+  /** The most to read of one square: fewer where each brings a long row. */
+  const mostOf = () =>
+    Math.min(dimension ? limits.squareShapes : limits.squarePoints, Math.ceil(limits.squareValues / Math.max(1, fields?.length ?? options.width ?? 1))) // prettier-ignore
   /** Whether a WFS must have far more in a square than is read of one, by how much of the layer's ground it covers. */
   function hopeless(square: Square) {
-    if (typeName === undefined || !extent || !count) return false
+    if (arcgis || !extent || !count) return false
     const both = within(boxOfSquare(square), extent)
     const area = ([west, south, east, north]: Box) => (east - west) * (north - south)
-    return !!both && (count * area(both)) / area(extent) > most * limits.hopeless
+    return !!both && (count * area(both)) / area(extent) > mostOf() * limits.hopeless
   }
 
   /** Asks for whatever the views need that is neither here nor on its way. */
@@ -326,7 +384,7 @@ export function createLiveLayer(options: LiveOptions): LiveLayer {
       if (all?.at === at || waits('all')) return
       const mine = at
       read('all', async (signal) => {
-        const answer = await loadLayer(source, { ...same, where, rows: dimension === null, maxFeatures: mostWhole, pageSize: PAGE, ...(typeName === undefined ? { maxPoints: limits.wholeCorners } : {}), signal }) // prettier-ignore
+        const answer = await loadLayer(source, { ...same, where, rows: dimension === null, maxFeatures: mostWhole, pageSize: PAGE, ...(arcgis ? { maxPoints: limits.wholeCorners } : {}), signal }) // prettier-ignore
         if (answer.truncated && key && dimension !== null) {
           // Too much to hold at full detail. It is read as it is looked at instead, and this shows until then.
           all = { features: answer.features.features, rows: [], cut: true, at: mine, where }
@@ -341,7 +399,10 @@ export function createLiveLayer(options: LiveOptions): LiveLayer {
       })
       return soon()
     }
-    const need = wanted().filter((square) => answer(square)?.at !== at)
+    const wholes = new Set(wanted(true).map(nameOf))
+    // One that had too many as a part of a larger one can be read in parts once it is looked at for itself.
+    for (const name of wholes) if (held.get(name)?.full === 'part') held.delete(name)
+    const need = wanted().filter((square) => !fresh(answer(square)))
     const names = new Set(need.map(nameOf))
     for (const [name, stop] of asked)
       if (!names.has(name)) {
@@ -357,21 +418,33 @@ export function createLiveLayer(options: LiveOptions): LiveLayer {
         continue
       }
       const mine = at
+      const asks = fields
+      const most = mostOf()
+      const part = wholes.has(name) ? undefined : true
       read(name, async (signal) => {
         const box = epsg === 3005 ? within(boxOfSquare(square), ALBERS)! : boxOfSquare(square)
         // A count takes a moment, and thousands of whole shapes many seconds.
-        if (typeName !== undefined && (count === null || count > most)) {
+        if (!arcgis && (count === null || count > most)) {
           const here = await measureLayer(source, { ...same, where, box, boxEpsg: 4326, around: false, signal })
           if (here.count !== null && here.count > most) {
-            held.set(name, { ...square, features: [], cut: true, full: true, at: mine, where, used: ++clock })
+            // A part of a square is not parted again: the view would hold too many.
+            if (!part && here.count <= most * PARTED && square.level < CLOSEST) {
+              held.set(name, { ...square, features: [], cut: false, parted: true, at: mine, where, used: ++clock })
+              return
+            }
+            held.set(name, { ...square, features: [], cut: true, full: part ? 'part' : true, at: mine, where, used: ++clock }) // prettier-ignore
             return
           }
         }
         const detail = dimension ? dotOf(square.level, epsg) : undefined
-        const answer = await loadLayer(source, { ...same, where, box, boxEpsg: 4326, maxFeatures: most, firstOnly: true, pageSize: PAGE, ...(detail ? { detail } : {}), signal }) // prettier-ignore
+        const answer = await loadLayer(source, { ...same, where, box, boxEpsg: 4326, maxFeatures: most, firstOnly: true, pageSize: arcgis ? PAGE : most, ...(asks ? { fields: asks } : {}), ...(detail && arcgis ? { detail } : {}), signal }) // prettier-ignore
+        const got = answer.features.features
+        const thin = !arcgis && !!detail && cornersOf(got) > limits.squareCorners
         held.set(name, {
           ...square,
-          features: answer.features.features,
+          features: thin ? got.map((f) => ({ ...f, geometry: thinned(f.geometry, detail / 2) })) : got,
+          ...(thin ? { thin } : {}),
+          ...(asks ? { fields: asks } : {}),
           cut: answer.truncated,
           at: mine,
           where,
@@ -391,9 +464,10 @@ export function createLiveLayer(options: LiveOptions): LiveLayer {
       ...drawn.filter((one) => open.some((square) => meet(one, square))),
     ])
     let features = [...held.values()].reduce((sum, one) => sum + one.features.length, 0)
+    const parted = new Set(wanted(true).map(nameOf))
     for (const one of [...held.values()].sort((a, b) => a.used - b.used)) {
       if (held.size <= limits.squares && features <= limits.features) return
-      if (keep.has(one)) continue
+      if (keep.has(one) || (one.parted && parted.has(nameOf(one)))) continue
       held.delete(nameOf(one))
       features -= one.features.length
     }
@@ -430,6 +504,15 @@ export function createLiveLayer(options: LiveOptions): LiveLayer {
       way = undefined
       stale()
       go()
+    },
+    need(next) {
+      const before = fields
+      fields = next
+      if (before?.join() === next?.join()) return
+      // One with too many for long rows may not have too many for short ones, nor the other way round.
+      for (const [name, one] of held) if (one.full || one.parted) held.delete(name)
+      go()
+      soon()
     },
     refresh() {
       stale()

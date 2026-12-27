@@ -3,7 +3,7 @@ import type { WebTiles } from '../arcgis-project/layers.js'
 import { ServiceError } from '../credentials/index.js'
 import type { Box } from './boxes.js'
 import { withParams } from './pages.js'
-import { requestXml, type RequestOptions } from './request.js'
+import { requestText, requestXml, type RequestOptions } from './request.js'
 
 export type WmsStyle = {
   name: string
@@ -43,7 +43,12 @@ function read(own: string, parent: WmsLayer | undefined): WmsLayer {
   })
   const head = own.replace(/<(?:\w+:)?(Style|MetadataURL|Attribution)>[\s\S]*?<\/(?:\w+:)?\1>/g, '')
   const sides = ['westBoundLongitude', 'southBoundLatitude', 'eastBoundLongitude', 'northBoundLatitude'].map((side) => inside(head, side)) // prettier-ignore
-  const box = sides.every(Boolean) ? (sides.map(Number) as Box) : undefined
+  const old = /<(?:\w+:)?LatLonBoundingBox([^>]*)>/.exec(head)?.[1]
+  const box = sides.every(Boolean)
+    ? (sides.map(Number) as Box)
+    : old
+      ? (['minx', 'miny', 'maxx', 'maxy'].map((side) => Number(new RegExp(`${side}="([^"]+)"`).exec(old)?.[1])) as Box)
+      : undefined
   const [min, max] = ['MinScaleDenominator', 'MaxScaleDenominator'].map(
     (side) => Number(inside(head, side)) || undefined,
   )
@@ -59,12 +64,15 @@ function read(own: string, parent: WmsLayer | undefined): WmsLayer {
   }
 }
 
-export async function browseWms(url: string, options: RequestOptions = {}): Promise<WmsServer> {
+export const WMS_VERSIONS = ['1.3.0', '1.1.1'] as const
+export type WmsVersion = (typeof WMS_VERSIONS)[number]
+
+export async function browseWms(
+  url: string,
+  { version = '1.3.0', ...options }: RequestOptions & { version?: WmsVersion } = {},
+): Promise<WmsServer> {
   const { host } = new URL(url)
-  const xml = await requestXml(
-    withParams(url, { service: 'WMS', version: '1.3.0', request: 'GetCapabilities' }),
-    options,
-  )
+  const xml = await requestXml(withParams(url, { service: 'WMS', version, request: 'GetCapabilities' }), options)
   const top: WmsLayer[] = []
   const open: { from: number; layer?: WmsLayer }[] = []
   const settle = (to: number) => {
@@ -97,19 +105,20 @@ export function wmsTiles(
   url: string,
   layer: Pick<WmsLayer, 'extent'> & Partial<Pick<WmsLayer, 'scale'>> & { name: string },
   style = '',
+  version: WmsVersion = '1.1.1',
 ): WebTiles {
   const at = new URL(url)
   const own = [...at.searchParams].filter(([name]) => !/^(service|request|version)$/i.test(name))
   const params = {
     ...Object.fromEntries(own),
     service: 'WMS',
-    version: '1.1.1',
+    version,
     request: 'GetMap',
     layers: layer.name,
     styles: style,
     format: 'image/png',
     transparent: 'true',
-    srs: 'EPSG:3857',
+    [version === '1.3.0' ? 'crs' : 'srs']: 'EPSG:3857',
     width: '512',
     height: '512',
   }
@@ -120,5 +129,52 @@ export function wmsTiles(
     from: layer.scale?.max ? Math.min(22, Math.max(0, Math.ceil(Math.log2(WHOLE_WORLD / layer.scale.max)))) : 0,
     to: 22,
     ...(layer.extent ? { bounds: layer.extent } : {}),
+  }
+}
+
+/** What a WMS says of a place: the features it drew there, or its own words where it has no better. */
+export type WmsInfo = { features: { id: string; properties: Record<string, unknown> }[]; text?: string }
+/**
+ * Asks a WMS what its picture shows at a place, `template` being that of its tiles. It is asked at the zoom of the map,
+ * since a server that draws nothing at a scale says nothing there either.
+ */
+export async function wmsInfo(
+  template: string,
+  { lng, lat, zoom, most = 10 }: { lng: number; lat: number; zoom: number; most?: number },
+  options: RequestOptions = {},
+): Promise<WmsInfo> {
+  const at = new URL(template.replace('{bbox-epsg-3857}', '0'))
+  const said = (name: string) => [...at.searchParams].find(([key]) => key.toLowerCase() === name)?.[1] ?? ''
+  const pixels = 101
+  const metre = 40075016.68 / 512 / 2 ** zoom
+  const x = (lng * 20037508.34) / 180
+  const y = Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) * 6378137
+  const reach = (pixels * metre) / 2
+  const middle = String((pixels - 1) / 2)
+  const newer = said('version') === '1.3.0'
+  const ask = (format: string) =>
+    withParams(at.href, {
+      request: 'GetFeatureInfo',
+      query_layers: said('layers'),
+      info_format: format,
+      feature_count: String(most),
+      width: String(pixels),
+      height: String(pixels),
+      bbox: [x - reach, y - reach, x + reach, y + reach].join(','),
+      ...(newer ? { i: middle, j: middle } : { x: middle, y: middle }),
+    })
+  const { signal } = options
+  const answer = await requestText(ask('application/json'), options).catch(() => {
+    signal?.throwIfAborted()
+    return ''
+  })
+  try {
+    const { features = [] } = JSON.parse(answer) as { features?: { id?: string | number; properties?: Record<string, unknown> | null }[] } // prettier-ignore
+    return { features: features.map(({ id, properties }, i) => ({ id: String(id ?? i + 1), properties: properties ?? {} })) } // prettier-ignore
+  } catch {
+    // Not every server can write that; all can write words.
+    const text = (await requestText(ask('text/plain'), options)).trim()
+    const none = !text || /^(no features were found|search returned no results|GetFeatureInfo results:\s*Layer '[^']*'\s*$)/i.test(text) // prettier-ignore
+    return { features: [], ...(none ? {} : { text: plainText(text.replace(/<[^>]*>/g, ' ')) }) }
   }
 }

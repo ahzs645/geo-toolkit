@@ -12,7 +12,8 @@ import { ALBERS, moveBox, type Box, type LayerEpsg } from './boxes.js'
 import { fromEsri, type EsriGeometry, pointsIn } from './esri-geometry.js'
 import { collector, withParams, type Plan } from './pages.js'
 import { requestJson, requestXml, type RequestOptions } from './request.js'
-import type { LayerSource } from './records.js'
+import { collectionsOf, describeCollection, measureCollection, readCollection, type CollectionAbout } from './collections.js' // prettier-ignore
+import type { LayerSource, WfsVersion } from './records.js'
 import { describeWfs, measureWfs, readWfs, type WfsAbout } from './wfs.js'
 import { plainText as plain } from './wms.js'
 
@@ -61,9 +62,13 @@ export type LoadOptions = RequestOptions & {
   firstOnly?: boolean
   /** Features per request. 1,000 when left out, or the service's own limit if lower. */
   pageSize?: number
+  /** Only these fields, and the one that tells features apart: a table of hundreds takes far longer than its shapes. */
+  fields?: readonly string[]
+  /** Without shapes: every feature is then one `withoutShape`, and in `rows` where those are asked for. */
+  shapes?: false
   /**
-   * An ArcGIS service leaves out corners that stray from the line by less than this, in units of `epsg`: for a picture,
-   * not for measuring.
+   * Corners that stray from the line by less than this are left out, in units of `epsg`: for a picture, not for
+   * measuring. An ArcGIS service does that itself; what others send is thinned here.
    */
   detail?: number
   /** What `measureLayer` found the service to say of the layer, so that it is not asked again. */
@@ -98,23 +103,34 @@ const dimensions: Record<string, 0 | 1 | 2 | undefined> = {
   esriGeometryPolygon: 2,
 }
 
+/** The fields to ask for, or none where all are wanted. */
+export function namesOf(fields: readonly ServiceField[], key: string | null, options: Pick<LoadOptions, 'fields'>) {
+  if (!options.fields) return
+  const wanted = new Set([...options.fields, ...(key ? [key] : [])].map((name) => name.toLowerCase()))
+  return fields.map(({ name }) => name).filter((name) => wanted.has(name.toLowerCase()))
+}
+
 /** What a WFS says of its layers. */
-async function wfsLayers(url: string, options: RequestOptions): Promise<ServiceLayer[]> {
+async function wfsLayers(url: string, options: RequestOptions, version?: WfsVersion): Promise<ServiceLayer[]> {
   const xml = await requestXml(
-    withParams(url, { service: 'WFS', version: '2.0.0', request: 'GetCapabilities' }),
+    withParams(url, { service: 'WFS', version: version ?? '2.0.0', request: 'GetCapabilities' }),
     options,
   )
   return [...xml.matchAll(/<(?:\w+:)?FeatureType(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?FeatureType>/g)].flatMap(
     ([, part]) => {
       const inner = (tag: string) => plain(new RegExp(`<(?:\\w+:)?${tag}>([\\s\\S]*?)</`).exec(part)?.[1] ?? '')
       const typeName = inner('Name')
-      const corners = [inner('LowerCorner'), inner('UpperCorner')].flatMap((corner) => corner.split(/\s+/).map(Number))
-      const system = /(\d+)$/.exec(inner('DefaultCRS') || inner('DefaultSRS'))?.[1]
+      // The oldest version writes the box as four attributes.
+      const sides = /<(?:\w+:)?LatLongBoundingBox([^>]*)/.exec(part)?.[1]
+      const corners = sides
+        ? ['minx', 'miny', 'maxx', 'maxy'].map((side) => Number(new RegExp(`${side}="([^"]+)"`).exec(sides)?.[1]))
+        : [inner('LowerCorner'), inner('UpperCorner')].flatMap((corner) => corner.split(/\s+/).map(Number))
+      const system = /(\d+)$/.exec(inner('DefaultCRS') || inner('DefaultSRS') || inner('SRS'))?.[1]
       return typeName
         ? [
             {
               name: inner('Title') || typeName,
-              source: { kind: 'wfs' as const, url, typeName },
+              source: { kind: 'wfs' as const, url, typeName, ...(version && { version }) },
               dimension: null,
               ...(corners.length === 4 && corners.every(Number.isFinite) ? { extent: corners as Box } : {}),
               ...(system === '3005' || system === '4326' ? { epsg: Number(system) as LayerEpsg } : {}),
@@ -133,7 +149,7 @@ export async function serviceLayers(source: LayerSource, options: RequestOptions
   if (source.kind === 'wfs') {
     const plainName = (name: string) => name.replace(/^.*:/, '')
     // Where the layer lies helps, but it can be read without: a server that won't list it may still give it.
-    const listed = await wfsLayers(source.url, options).catch((error: unknown) => {
+    const listed = await wfsLayers(source.url, options, source.version).catch((error: unknown) => {
       if (isAbort(error)) throw error
       return []
     })
@@ -145,6 +161,10 @@ export async function serviceLayers(source: LayerSource, options: RequestOptions
       { name: plainName(source.typeName), source, dimension: null, ...(extent && { extent }), ...(epsg && { epsg }) },
     ]
   }
+  if (source.kind === 'ogcapi')
+    return (await collectionsOf(source.url, options)).filter(
+      (layer) => layer.source.kind === 'ogcapi' && layer.source.collection === source.collection,
+    )
   let address = source.url
   const page = new URL(address)
   if (ITEM.test(page.pathname)) {
@@ -188,10 +208,15 @@ export type ServiceEntry =
 export async function browseServer(server: LayerSource, options: RequestOptions = {}): Promise<ServiceEntry[]> {
   const { host, pathname, origin } = new URL(server.url)
   if (server.kind === 'wfs') {
-    const layers = (await wfsLayers(server.url, options)).map((layer) => ({ kind: 'layer' as const, ...layer }))
+    const layers = (await wfsLayers(server.url, options, server.version)).map((layer) => ({
+      kind: 'layer' as const,
+      ...layer,
+    }))
     if (!layers.length) throw new ServiceError('unsupported', `${host} lists no WFS layers here.`, host)
     return layers
   }
+  if (server.kind === 'ogcapi')
+    return (await collectionsOf(server.url, options)).map((layer) => ({ kind: 'layer', ...layer }))
   const root = /^(.*\/rest\/services)(?:\/|$)/i.exec(pathname)?.[1]
   if (!root) throw new ServiceError('unsupported', 'An ArcGIS Server address has /rest/services in it.', host)
   if (/\/(FeatureServer|MapServer)(\/\d+)?\/?$/i.test(pathname))
@@ -229,17 +254,21 @@ export async function loadLayer(source: LayerSource, options: LoadOptions): Prom
     page: Math.max(1, Math.floor(options.pageSize ?? PAGE)),
     options,
   }
-  if (!box) return source.kind === 'wfs' ? readWfs(source, sizes) : readArcgis(source.url, sizes)
+  const read = (plan: Plan) =>
+    source.kind === 'wfs' ? readWfs(source, plan) : source.kind === 'ogcapi' ? readCollection(source, plan) : readArcgis(source.url, plan) // prettier-ignore
+  if (!box) return read(sizes)
   if (!(box.every(Number.isFinite) && box[0] < box[2] && box[1] < box[3]))
     throw new RangeError('The box needs west, south, east and north, in that order.')
-  if (epsg === 4326 && boxEpsg === 4326 && (source.kind === 'arcgis' || !inAlbers(box))) {
-    const plan = { ...sizes, box, expected: box, boxEpsg }
-    return source.kind === 'wfs' ? readWfs(source, plan) : readArcgis(source.url, plan)
+  // An OGC API is asked in degrees whatever comes of it.
+  if (source.kind === 'ogcapi') {
+    const degrees = moveBox(box, boxEpsg, 4326)
+    return read({ ...sizes, box: degrees, expected: degrees, boxEpsg: 4326 })
   }
+  if (epsg === 4326 && boxEpsg === 4326 && (source.kind === 'arcgis' || !inAlbers(box)))
+    return read({ ...sizes, box, expected: box, boxEpsg })
   const albers = moveBox(box, boxEpsg, 3005)
   if (!albers.every(Number.isFinite)) throw new RangeError('This box has no place in BC Albers.')
-  const plan = { ...sizes, box: albers, expected: moveBox(albers, 3005, epsg), boxEpsg: 3005 as const }
-  return source.kind === 'wfs' ? readWfs(source, plan) : readArcgis(source.url, plan)
+  return read({ ...sizes, box: albers, expected: moveBox(albers, 3005, epsg), boxEpsg: 3005 })
 }
 
 const esriTypes: Record<string, ServiceField['type']> = {
@@ -294,10 +323,12 @@ type EsriAbout = {
   extent?: unknown
 }
 /** A service's own description of a layer, to hand back to `loadLayer`. */
-export type LayerAbout = EsriAbout | WfsAbout
+export type LayerAbout = EsriAbout | WfsAbout | CollectionAbout
 /** What was kept, where it is of a service of this kind. */
 const wfsAbout = (about: LayerAbout | undefined) => (about && 'properties' in about ? about : undefined)
-const esriAbout = (about: LayerAbout | undefined) => (about && 'properties' in about ? undefined : about)
+const collectionAbout = (about: LayerAbout | undefined) => (about && 'queryables' in about ? about : undefined)
+const esriAbout = (about: LayerAbout | undefined) =>
+  about && ('properties' in about || 'queryables' in about) ? undefined : about
 /** Why the features of a layer can't be read, where they can't. */
 function unreadable({ type = '', capabilities = '' }: EsriAbout, host: string, rows?: boolean) {
   const kinds = ['Feature Layer', 'Annotation Layer', ...(rows ? ['Table'] : [])]
@@ -337,6 +368,7 @@ async function readArcgis(url: string, plan: Plan): Promise<LoadedLayer> {
   const columns = about.fields ?? []
   const fields = fieldsOf(about)
   const key = keyOf(about)
+  const wanted = namesOf(fields, key, options)
   const dates = columns.filter(({ type }) => type === 'esriFieldTypeDate').map(({ name }) => name)
   const pages = !!key && !!(about.advancedQueryCapabilities?.supportsPagination ?? about.supportsPagination)
   const ask = (params: Record<string, string>) =>
@@ -368,12 +400,12 @@ async function readArcgis(url: string, plan: Plan): Promise<LoadedLayer> {
   let more = false
   for (;;) {
     const page = (await ask({
-      outFields: '*',
+      outFields: wanted?.join(',') || '*',
       outSR: String(epsg),
       // To a millimetre or less. More digits than that make an answer nearly twice as long.
       geometryPrecision: String(options.detail ? digitsFor(options.detail) : epsg === 4326 ? 8 : 4),
       ...(options.detail ? { maxAllowableOffset: String(options.detail) } : {}),
-      returnGeometry: 'true',
+      returnGeometry: String(options.shapes !== false),
       returnZ: 'false',
       returnM: 'false',
       ...(pages
@@ -392,6 +424,7 @@ async function readArcgis(url: string, plan: Plan): Promise<LoadedLayer> {
     const rows = page.features ?? []
     const said = page.spatialReference
     if (
+      options.shapes !== false &&
       rows.some((row) => row.geometry) &&
       ![said?.latestWkid, said?.wkid].some((id) => id !== undefined && esriSame[epsg].includes(id))
     )
@@ -476,6 +509,8 @@ export async function describeLayer(
 ): Promise<LayerDescription> {
   if (typeof layer !== 'string' && layer.kind === 'wfs')
     return describeWfs(layer, { ...options, about: wfsAbout(options.about) })
+  if (typeof layer !== 'string' && layer.kind === 'ogcapi')
+    return describeCollection(layer, { ...options, about: collectionAbout(options.about) })
   const url = typeof layer === 'string' ? layer : layer.url
   const about = esriAbout(options.about) ?? ((await requestJson(withParams(url, { f: 'json' }), options)) as EsriAbout)
   const problem = unreadable(about, new URL(url).host, true)
@@ -500,8 +535,14 @@ export async function measureLayer(
     } = {},
 ): Promise<LayerMeasure> {
   const { where, box, boxEpsg = 3005, patience = 10_000, around: asks = true, signal } = options
-  if (typeof layer !== 'string' && layer.kind === 'wfs')
-    return measureWfs(layer, { ...options, about: wfsAbout(options.about), box: box && moveBox(box, boxEpsg, 3005) })
+  if (typeof layer !== 'string' && layer.kind === 'wfs') {
+    // The province's own system goes wrong far from it.
+    const degrees = box && moveBox(box, boxEpsg, 4326)
+    const far = degrees && !(degrees[0] >= ALBERS[0] && degrees[1] >= ALBERS[1] && degrees[2] <= ALBERS[2] && degrees[3] <= ALBERS[3]) // prettier-ignore
+    return measureWfs(layer, { ...options, about: wfsAbout(options.about), box: far ? degrees : box && moveBox(box, boxEpsg, 3005), boxEpsg: far ? 4326 : 3005 }) // prettier-ignore
+  }
+  if (typeof layer !== 'string' && layer.kind === 'ogcapi')
+    return measureCollection(layer, { ...options, about: collectionAbout(options.about), box: box && moveBox(box, boxEpsg, 4326) }) // prettier-ignore
   const url = typeof layer === 'string' ? layer : layer.url
   const same = await describeLayer(url, options)
   if (same.unreadable) return { ...same, count: null }

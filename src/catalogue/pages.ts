@@ -40,7 +40,9 @@ export function collector(plan: Plan, key: string | null, host: string, only?: 0
     /** How many of the page were new. */
     add(page: Array<{ geometry: Geometry | null; properties: Record<string, unknown> }>) {
       const before = features.length + withoutShape + others
-      for (const { geometry, properties } of page) {
+      for (const { geometry: sent, properties } of page) {
+        // Some servers send the shapes whether or not they are wanted.
+        const geometry = plan.options.shapes === false ? null : sent
         const id = key ? (properties[key] as string | number | null | undefined) : undefined
         // The server's own ids change from one request to the next; only the key tells features apart.
         if (id !== undefined && id !== null) {

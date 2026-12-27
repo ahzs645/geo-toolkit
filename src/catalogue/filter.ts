@@ -4,6 +4,7 @@
  * value, LIKE, IN, BETWEEN and IS NULL, joined by AND, OR and NOT. Anything else throws, and is for the caller to do.
  */
 import type { Box, LayerEpsg } from './boxes.js'
+import type { WfsVersion } from './records.js'
 
 type Token = { kind: 'number' | 'text' | 'field' | 'name' | 'sign' | 'end'; text: string }
 
@@ -128,9 +129,16 @@ function clauseOf(source: string, fields: readonly string[]): string {
 /** The filter for a clause, and for a box where one is given: a request has room for one of the two alone. */
 export function filterOf(
   where: string,
-  { fields, geometry, box, epsg }: { fields: readonly string[]; geometry?: string; box?: Box; epsg?: LayerEpsg },
+  {
+    fields,
+    geometry,
+    box,
+    epsg,
+    version = '2.0.0',
+  }: { fields: readonly string[]; geometry?: string; box?: Box; epsg?: LayerEpsg; version?: WfsVersion },
 ): string {
   const clause = clauseOf(where, fields)
+  if (version !== '2.0.0') return olderFilter(clause, version, box && geometry ? { geometry, box, epsg } : undefined)
   const corner = (name: string, x: number, y: number) => `<gml:${name}>${x} ${y}</gml:${name}>`
   const within = box
     ? element(
@@ -140,3 +148,25 @@ export function filterOf(
     : ''
   return `<fes:Filter xmlns:fes="http://www.opengis.net/fes/2.0" xmlns:gml="http://www.opengis.net/gml/3.2">${within ? element('And', within + clause) : clause}</fes:Filter>`
 }
+
+/** The same in the words of the standard before: other names for a few things, and a box written another way. */
+function olderFilter(
+  clause: string,
+  version: WfsVersion,
+  within?: { geometry: string; box: Box; epsg?: LayerEpsg },
+): string {
+  const old = clause
+    .replace(/(<\/?)fes:ValueReference>/g, '$1ogc:PropertyName>')
+    .replace(/(<\/?)fes:/g, '$1ogc:')
+    // The oldest calls the letter for an escape by a shorter name.
+    .replace(/ escapeChar=/g, version === '1.0.0' ? ' escape=' : ' escapeChar=')
+  if (!within) return `<ogc:Filter ${OLDER}>${old}</ogc:Filter>`
+  const [west, south, east, north] = within.box
+  const srs = `srsName="EPSG:${within.epsg}"`
+  const area =
+    version === '1.0.0'
+      ? `<gml:Box ${srs}><gml:coordinates>${west},${south} ${east},${north}</gml:coordinates></gml:Box>`
+      : `<gml:Envelope ${srs}><gml:lowerCorner>${west} ${south}</gml:lowerCorner><gml:upperCorner>${east} ${north}</gml:upperCorner></gml:Envelope>`
+  return `<ogc:Filter ${OLDER}><ogc:And><ogc:BBOX><ogc:PropertyName>${escaped(within.geometry)}</ogc:PropertyName>${area}</ogc:BBOX>${old}</ogc:And></ogc:Filter>`
+}
+const OLDER = 'xmlns:ogc="http://www.opengis.net/ogc" xmlns:gml="http://www.opengis.net/gml"'

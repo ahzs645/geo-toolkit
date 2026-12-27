@@ -314,17 +314,23 @@ layer.dispose()
   larger one is read in squares of the web map grid, with the corners that show at that zoom: don't measure those.
 - What is drawn stays until its successor is here, through moves, zooms, `refresh` and failures. A request that no view
   needs any more is stopped, and one site gets at most six at a time.
-- `cut` says that there is more in view than was read: a square gives up to 12,000 points or 6,000 lines or areas. A
-  square of a WFS with more than that is counted and not read, as its first few thousand would be a strip that means
-  nothing; what was read from closer by stays under it. `limits`
-  changes these numbers. `problem` is why something is not here; it is asked again after 20 seconds.
+- `cut` says that there is more in view than was read: a square gives up to 12,000 points or 8,000 lines or areas,
+  and fewer where each has a very long row. A square of a WFS or an OGC API with more than that is read in its four parts;
+  with more than 3.5 times as many it is counted and not read, as its first few thousand would be a strip that means
+  nothing, and what was read from closer by stays under it. `limits` changes these numbers.
+- `fields` (and `need(fields)` later) are the only fields that are of use now, for a layer with very many: DataBC's forest
+  inventory (VRI) has 190, and a square of it comes ten times sooner without them. A state's `fields` are those that all of
+  its features are sure to have. Give the number of the layer's fields as `width`.
+- `problem` is why something is not here; it is asked again after 20 seconds.
 - A layer of a WFS goes the same way: pass its `LayerSource` to `describeLayer`, and `url`, `typeName` and, where its list
   gave one, `extent` to `createLiveLayer`. With `extent`, a square that must hold far more than can be read is not asked for
-  at all: it is `cut` until the map is closer. A WFS sends every corner at any zoom, and dates as days. One without an
-  `OBJECTID` is read whole, up to 20,000 features.
-- `where` is SQL for either kind. For a WFS `filterOf` writes it as a filter of the standard (FES 2.0): comparisons of a
+  at all: it is `cut` until the map is closer. A WFS sends every corner at any zoom, of which very many are thinned here, and
+  dates as days. One without an `OBJECTID` is read whole, up to 20,000 features. A collection of an OGC API goes by `url`
+  and `collection`.
+- `where` is SQL for either kind. For a WFS `filterOf` writes it as a filter of the standard (FES 2.0, or the older one of WFS 1.1.0 and 1.0.0): comparisons of a
   field with a value, `LIKE`, `IN`, `BETWEEN`, `IS NULL`, `AND`, `OR`, `NOT`. It throws a `RangeError` for anything else,
-  such as arithmetic or `UPPER()`; leave `where` out then and filter what was read.
+  such as arithmetic or `UPPER()`; leave `where` out then and filter what was read. Do that too for an OGC API whose
+  `about.filters` is false: it can't be asked by a clause, and throws the same.
 - Call `look` through `createViewWindowScheduler` of `/map` (or something like it), so that a drag asks some times a second and not on every frame.
 
 `/archives` holds the 7z reader on its own:
@@ -857,9 +863,18 @@ if (record.access === 'open') {
   read in a single page. An answer in another coordinate system, or lying elsewhere, is an error.
 - DataBC's servers let a page read them by its `Referer`. The requests here send the page's origin even when the page's
   own policy is `no-referrer`; a browser set to send none is refused, and that comes out as `unreachable`.
-- `browseServer` lists what any WFS or ArcGIS Server address offers, a level at a time, for a connection a person types.
+- `loadLayer` takes `fields` for some of the fields only, `shapes: false` for none of the shapes (with `rows: true`, a
+  table of up to tens of thousands comes in seconds), and `detail` for shapes no finer than that.
+- `browseServer` lists what any WFS, OGC API – Features or ArcGIS Server address offers, a level at a time, for a connection
+  a person types. A WFS source with a `version` is asked in that one (`WFS_VERSIONS`), 2.0.0 otherwise.
 - `browseWms(url)` lists the layers of a WMS in their groups, with their `styles`, the address of each style's `legend` and
   the scales they are drawn at. `wmsTiles(url, layer, style)` gives the template, zooms and bounds for a map's raster source.
+  Both take a version (`WMS_VERSIONS`). `wmsInfo(template, { lng, lat, zoom })` asks what the picture shows at a place, for a
+  pop-up: its features, or the server's own words.
+- `browseWmts(url)` lists the layers of a WMTS with the same kind of `tiles` for each style, and says with `problem` why a
+  web map can't show one, such as a grid in another coordinate system.
+- `browseWcs(url)` lists the rasters of a WCS 2.0, and `readCoverage(url, name, { box, most })` gives the cells of a box in
+  degrees as a GeoTIFF, with larger cells where there would be more than `most` along a side.
 - Failures are a `ServiceError` with a `code` (`sign-in`, `forbidden`, `unreachable`, `timeout`, `service`,
   `unsupported`); a stopped request is an `AbortError`.
 

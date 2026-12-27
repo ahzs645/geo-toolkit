@@ -65,3 +65,13 @@ export function swapAxes<G extends Geometry>(geometry: G): G {
   if (geometry.type === 'GeometryCollection') return { ...geometry, geometries: geometry.geometries.map(swapAxes) }
   return { ...geometry, coordinates: swap(geometry.coordinates) }
 }
+
+/** A geometry in degrees, in another system. */
+export function moveGeometry<G extends Geometry>(geometry: G, to: LayerEpsg): G {
+  if (to === 4326) return geometry
+  const move = (c: unknown): unknown =>
+    Array.isArray(c) ? (typeof c[0] === 'number' ? lngLatToAlbers(c[0], c[1]) : c.map(move)) : c
+  if (geometry.type === 'GeometryCollection')
+    return { ...geometry, geometries: geometry.geometries.map((part) => moveGeometry(part, to)) }
+  return { ...geometry, coordinates: move(geometry.coordinates) }
+}
