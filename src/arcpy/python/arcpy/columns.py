@@ -46,14 +46,21 @@ def TransposeFields(in_table, in_field, out_table, in_transposed_field_name, in_
 # --- classes
 
 
+MOST = 4000
+
+
 def natural(v, k):
-    """Upper limits of the k classes whose values differ least within them (Jenks and Fisher, exact)."""
+    """Upper limits of the k classes whose values differ least within them (Jenks and Fisher, exact up to MOST values)."""
     at, many = np.unique(v, return_counts=True)
     if k >= len(at):
         return at.tolist()
-    if len(at) > 4000:
-        raise ExecuteError("Natural breaks work here on up to 4,000 different values, and the field has %d. Take another method." % len(at))
     x = at - at.mean()
+    if len(at) > MOST:
+        # The work grows with the square of the number of values, so those that lie nearest are taken together.
+        state.say(0, "Natural breaks: the %s different values were taken together in %s steps of equal width, so a break can lie up to one step from the best place." % (format(len(at), ","), format(MOST, ",")))
+        step = np.minimum((at - at[0]) / (at[-1] - at[0]) * MOST, MOST - 1).astype(int)
+        starts = np.flatnonzero(np.diff(step, prepend=-1))
+        many, x, at = np.add.reduceat(many, starts), np.add.reduceat(many * x, starts) / np.add.reduceat(many, starts), at[np.append(starts[1:], len(at)) - 1]
     n, s, q = (np.concatenate([[0.0], np.cumsum(c)]) for c in (many, many * x, many * x * x))
 
     def within(i, j):  # the spread of the values from i up to j, without j

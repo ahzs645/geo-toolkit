@@ -12,6 +12,7 @@ import numpy as np
 import shapely
 
 from . import core as T, grids
+from .columns import natural
 from .core import offer, tool
 from .data import Extent, Field, SpatialReference, _to, length_of
 from .raster import *  # noqa: F403  (the grid of a tool, sampling and map algebra)
@@ -269,6 +270,8 @@ def Slice(in_raster, number_zones=None, slice_type="EQUAL_INTERVAL", base_output
         empty = n - len(np.unique(z))
         if empty:
             note("Slice: %d of the %d zones are empty because many cells share the same height. ArcGIS may place such ties in a neighbouring zone." % (empty, n))
+    elif how == "NATURAL_BREAKS":
+        zone = np.where(ok, np.searchsorted(natural(v[ok], n), v) + 1.0, np.nan)
     else:
         cannot("Slice with the %s method" % how)
     return made(zone - 1 + base, f, True)

@@ -331,6 +331,12 @@ def a_whole_number_in_a_box_for_a_double_reads_without_its_point():
     assert said[-1] == "100 100 0.5 12.5", said
 
 
+@check
+def a_table_of_values_that_the_code_sets_reads_as_one_that_is_typed():
+    code = "p = arcpy.Parameter(name='t', datatype='GPValueTable')\np.value = [['Low point', 1], ['Water', 2.5]]\nprint(p.valueAsText)"
+    assert last(code) == "'Low point' 1;Water 2.5"
+
+
 FORM = """import arcpy
 class Toolbox:
     def __init__(self): self.tools = [Pick]

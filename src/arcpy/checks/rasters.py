@@ -125,6 +125,10 @@ def classes():
     z = Slice("ground", 100, "EQUAL_AREA").nan()
     ok("Slice into equal areas", same(np.unique(z, return_counts=True)[1], np.full(100, 10)) and z[0, 0] == 1 and z[-1, -1] == 100 and (ground[z == 40].min(), ground[z == 40].max()) == (390, 399))
     ok("Slice into equal intervals", same(np.unique(Slice("ground", 3, "EQUAL_INTERVAL").nan(), return_counts=True)[1], [334, 333, 333], 1))
+    ok("Slice at natural breaks", same(Slice(grid("groups", [[1, 2, 9, 10], [30, 31, N, 2]]), 3, "NATURAL_BREAKS", 5).nan(), [[5, 5, 6, 6], [7, 7, N, 5]]))
+    # Many values: two heaps, 0 to 1 and 5 to 6, part between them.
+    heaps = np.concatenate([np.linspace(0, 1, 6000), np.linspace(5, 6, 4000)]).reshape(100, 100)
+    ok("natural breaks of many values", same(Slice(grid("heaps", heaps), 2, "NATURAL_BREAKS").nan(), np.where(heaps > 3, 2, 1)))
     Slice(grid("steps", [[1, 1, 1, 2]]), 4, "EQUAL_AREA")
     ok("Slice says when ties leave zones empty", any(level == 1 and "may place such ties" in text for level, text in state.messages))
 

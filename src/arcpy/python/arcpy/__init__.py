@@ -516,6 +516,7 @@ class Parameter:
         if v is None or v == "": return None
         if isinstance(v, bool): return "true" if v else "false"
         if isinstance(v, ValueTable): return v.exportToString()
+        if isinstance(v, (list, tuple)) and any(isinstance(x, (list, tuple)) for x in v): return ";".join(ValueTable.getRow(v, i) for i in range(len(v)))
         if isinstance(v, (list, tuple)): return ";".join("'%s'" % x if " " in str(x) or ";" in str(x) else str(x) for x in v)
         # A Double of 100 reads "100", as ArcGIS writes it, which scripts give to int().
         return str(int(v)) if isinstance(v, float) and v.is_integer() and abs(v) < 1e15 else str(v)
