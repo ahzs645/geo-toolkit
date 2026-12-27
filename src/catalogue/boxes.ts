@@ -6,6 +6,9 @@ export type LayerEpsg = 3005 | 4326
 /** `[west, south, east, north]`, x before y in either system. */
 export type Box = [number, number, number, number]
 
+/** Where BC Albers has a place for everything, with much room round the province, in degrees. */
+export const ALBERS: Box = [-150, 42, -100, 66]
+
 /** The box in the other system that holds all of this one, whose sides turn into curves on the way. */
 export function moveBox(box: Box, from: LayerEpsg, to: LayerEpsg): Box {
   if (from === to) return box
@@ -61,4 +64,14 @@ export function swapAxes<G extends Geometry>(geometry: G): G {
     Array.isArray(c) ? (typeof c[0] === 'number' ? [c[1], c[0], ...c.slice(2)] : c.map(swap)) : c
   if (geometry.type === 'GeometryCollection') return { ...geometry, geometries: geometry.geometries.map(swapAxes) }
   return { ...geometry, coordinates: swap(geometry.coordinates) }
+}
+
+/** A geometry in degrees, in another system. */
+export function moveGeometry<G extends Geometry>(geometry: G, to: LayerEpsg): G {
+  if (to === 4326) return geometry
+  const move = (c: unknown): unknown =>
+    Array.isArray(c) ? (typeof c[0] === 'number' ? lngLatToAlbers(c[0], c[1]) : c.map(move)) : c
+  if (geometry.type === 'GeometryCollection')
+    return { ...geometry, geometries: geometry.geometries.map((part) => moveGeometry(part, to)) }
+  return { ...geometry, coordinates: move(geometry.coordinates) }
 }
