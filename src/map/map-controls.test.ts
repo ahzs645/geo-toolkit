@@ -38,4 +38,15 @@ describe('MapControls stacking', () => {
     expect(stack.split(' ')).toContain(MAP_CONTROLS_OPEN_Z)
     expect(html).toContain('data-map-layers-control="" data-state="open"')
   })
+
+  it('keeps the focus in the Layers panel when a label in it is pressed, or the press would close it', () => {
+    const html = renderToStaticMarkup(
+      createElement(MapLayersControl, {
+        defaultOpen: true,
+        basemaps: [{ value: 'map', label: 'Map' }],
+        basemap: 'map',
+      }),
+    )
+    expect(html).toMatch(/<div id="[^"]*" role="group" aria-label="Layers" tabindex="-1"/)
+  })
 })
