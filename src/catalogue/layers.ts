@@ -484,7 +484,9 @@ async function readArcgis(url: string, plan: Plan): Promise<LoadedLayer> {
   let matched: number | null = null
   let counting: Promise<void> | undefined
   const collected = collector(plan, key, host)
-  let size = Math.min(plan.page, about.maxRecordCount || PAGE)
+  const most = Math.min(plan.page, about.maxRecordCount || PAGE)
+  // How detailed the shapes are shows in a first short page.
+  let size = options.maxPoints ? Math.min(most, 100) : most
   let retries = 2
   let start = 0
   let points = 0
@@ -534,6 +536,8 @@ async function readArcgis(url: string, plan: Plan): Promise<LoadedLayer> {
       }),
     )
     start += room.length
+    if (options.maxPoints && points && retries === 2)
+      size = Math.min(most, Math.max(1, Math.ceil(((options.maxPoints - points) * start) / points)))
     more = !!page.exceededTransferLimit || room.length < rows.length
     // Counting can take longer than reading, so it is asked for only when one page was not everything, beside
     // the pages that follow. It is a courtesy: if it fails, the layer still loads and still knows there was more.

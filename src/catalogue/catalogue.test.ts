@@ -449,7 +449,8 @@ describe('ArcGIS REST', () => {
     const { access } = arcgis(25)
     const layer = await loadLayer({ kind: 'arcgis', url: service + '/1' }, { ...box, access, maxPoints: 60 })
     expect(layer).toMatchObject({ matched: 25, truncated: true })
-    expect(layer.features.features).toHaveLength(20)
+    // Five points each, so the second page is a short one.
+    expect(layer.features.features).toHaveLength(12)
   })
 
   it('asks for smaller pages where a service fails with long ones, and says why where it fails with those too', async () => {
