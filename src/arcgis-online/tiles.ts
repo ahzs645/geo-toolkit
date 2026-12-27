@@ -25,7 +25,7 @@ export function boxOf(extent: unknown): [number, number, number, number] | undef
  * server does.
  */
 export const isEsriBasemap = (url: string) =>
-  /^https?:\/\/([\w-]+\.)*(arcgisonline\.com|maptiles\.arcgis\.com|(basemaps|basemaps-api|basemapstyles-api|ibasemaps-api|elevation3?d?|landscape\d*|imagery\d*|wayback)\.arcgis\.com)(\/|$)/i.test(
+  /^https?:\/\/([\w-]+\.)*(arcgisonline\.com|maptiles\.arcgis\.com|(basemaps|basemaps-api|basemapstyles-api|ibasemaps-api|elevation3?d?|landscape\d*|wayback)\.arcgis\.com)(\/|$)/i.test(
     url,
   )
 

@@ -489,6 +489,8 @@ async function readArcgis(url: string, plan: Plan): Promise<LoadedLayer> {
     const page = (await ask({
       outFields: '*',
       outSR: String(epsg),
+      // To a millimetre or less. More digits than that make an answer nearly twice as long.
+      geometryPrecision: epsg === 4326 ? '8' : '4',
       returnGeometry: 'true',
       returnZ: 'false',
       returnM: 'false',
