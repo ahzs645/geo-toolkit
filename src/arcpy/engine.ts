@@ -228,7 +228,9 @@ export function createToolRunner({ worker: open, app }: RunnerOptions) {
         else if (data.kind === 'failed') end(() => reject(Error(data.text)))
         else watch.step(data.text)
       }
-      const ask: Ask = { python, app, sources: Object.values(job.files), ...packJob(job), grids: !!job.grids }
+      // The tools of a model can need packages too.
+      const sources = [...Object.values(job.files), ...(job.model ? [JSON.stringify(job.model)] : [])]
+      const ask: Ask = { python, app, sources, ...packJob(job), grids: !!job.grids }
       worker.postMessage(ask, [ask.shapes!.bytes.buffer, ask.shapes!.ends.buffer] as Transferable[])
     })
   }
