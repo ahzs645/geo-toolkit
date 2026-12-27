@@ -418,3 +418,18 @@ def a_system_can_go_by_its_number_at_esri():
 def an_extent_can_be_recalculated():
     r = json.loads(run.start(json.dumps({"files": {"t.py": "import arcpy\nprint(arcpy.management.RecalculateFeatureClassExtent('Zones')[0])"}, "main": "t.py", "epsg": 3005, "layers": [layer("Zones", (line((0, 0), (1, 0)), {"KIND": "B"}))], "params": []})))
     assert r["ok"] and r["messages"][-1][1] == "Zones", r["messages"]
+
+
+@check
+def names_that_numpy_2_took_away():
+    assert last("import numpy as np\nprint(np.NaN, np.product([2, 3]), np.alltrue([1, 0]), np.in1d([1, 5], [5]).tolist(), np.float_(2) / 4)") == "nan 6 False [False, True] 0.5"
+
+
+@check
+def a_point_at_an_angle_and_a_distance():
+    said = says("""p = arcpy.PointGeometry(arcpy.Point(1000000, 500000), arcpy.SpatialReference(3005))
+q = p.pointFromAngleAndDistance(90, 50, "PLANAR")
+print(q.firstPoint.X, round(q.firstPoint.Y, 6), q.spatialReference.factoryCode)
+far = arcpy.PointGeometry(arcpy.Point(-123, 49), arcpy.SpatialReference(4326)).pointFromAngleAndDistance(30, 5000)
+print([round(v, 6) for v in arcpy.PointGeometry(arcpy.Point(-123, 49), arcpy.SpatialReference(4326)).angleAndDistanceTo(far)])""")
+    assert said[-2:] == ["1000050.0 500000.0 3005", "[30.0, 5000.0]"], said

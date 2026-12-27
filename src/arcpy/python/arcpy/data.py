@@ -404,6 +404,19 @@ class Geometry:
         angle, _, distance = GEOD.inv(a.x, a.y, b.x, b.y)
         return angle, distance
 
+    def pointFromAngleAndDistance(self, angle, distance, method="GEODESIC"):
+        """The angle is in degrees from north, the distance in the units of the coordinates, or in metres for longitude and latitude."""
+        p, turn, far = self.shape, float(angle), float(distance)
+        if str(method).upper() == "PLANAR":
+            if self.sr and self.sr.type == "Geographic":
+                raise ExecuteError("A planar measure needs projected data. Project the layer first.")
+            return wrap(SPoint(p.x + far * math.sin(math.radians(turn)), p.y + far * math.cos(math.radians(turn))), self.sr)
+        if str(method).upper() != "GEODESIC":
+            raise Unsupported("pointFromAngleAndDistance with " + str(method))
+        a = _to(p, self.sr, pyproj.CRS(4326))
+        x, y, _ = GEOD.fwd(a.x, a.y, turn, far * (self.sr.metersPerUnit if self.sr else 1))
+        return wrap(_to(SPoint(x, y), SpatialReference(4326), self.sr.crs if self.sr and self.sr.crs else pyproj.CRS(4326)), self.sr)
+
     def projectAs(self, sr, transformation_name=None):
         if transformation_name:
             raise Unsupported("projectAs with the transformation " + str(transformation_name))

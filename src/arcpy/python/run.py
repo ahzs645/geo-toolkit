@@ -27,6 +27,7 @@ from arcpy.core import TOOLS, find, key, known, layer_of, pieces, table_of
 from arcpy.data import Dataset, Field, Layer, SpatialReference, _to
 from arcpy.modeltools import ITERATORS, PATH_PARTS, Untold
 from arcpy.state import Unsupported, env, state
+from arcpy.oldnumpy import accept as old_names
 from arcpy.winpaths import accept
 from fixed import geodatabases
 from validation import checked, filled, look, validator
@@ -42,6 +43,7 @@ LIMIT = 20_000_000  # bytes of files one run gives back
 # from pandas 3 on, an empty cell is no longer None after `df.where(df.notnull(), None)`.
 os.environ.setdefault("PANDAS_FUTURE_INFER_STRING", "0")
 accept()
+old_names()
 SYSTEM = {"OBJECTID", "SHAPE", "SHAPE_LENGTH", "SHAPE_AREA", "FID"}
 
 
