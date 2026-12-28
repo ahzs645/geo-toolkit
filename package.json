@@ -263,8 +263,8 @@
     "@deck.gl/geo-layers": "^9.3.4",
     "@deck.gl/layers": "^9.3.4",
     "@deck.gl/mapbox": "^9.3.4",
-    "three": "^0.185.0 || ^0.186.0",
-    "@types/three": "^0.185.0 || ^0.186.0"
+    "three": "^0.185.0 || ^0.186.0 || ^0.187.0 || ^0.188.0",
+    "@types/three": "^0.185.0 || ^0.186.0 || ^0.187.0 || ^0.188.0"
   },
   "peerDependenciesMeta": {
     "react": {
@@ -320,8 +320,8 @@
     "@types/node": "^20.11.0",
     "@vitejs/plugin-react": "^6.0.1",
     "vite": "^8.0.3",
-    "three": "0.186.1",
-    "@types/three": "0.186.0",
+    "three": "0.188.0",
+    "@types/three": "0.188.0",
     "jsdom": "^31.3.0",
     "laz-perf": "0.0.7",
     "pyodide": "314.0.8"
