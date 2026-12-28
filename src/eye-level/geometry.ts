@@ -2,7 +2,9 @@
  * Geometry of an eye-level camera standing on a line over terrain: placing it along the line, the direction it
  * looks, stepping off the line, and the pitch and roll MapLibre is handed. DOM-free and MapLibre-free.
  */
-import { EARTH_RADIUS_METERS } from '../terrain/terrain.js'
+import { bearingDegrees, haversineMeters } from '../terrain/sightline.js'
+
+export { bearingDegrees, haversineMeters }
 
 export type LngLat = { lng: number; lat: number }
 /** A point of the line the camera stands on, with its distance along the line from the first point, metres. */
@@ -11,30 +13,6 @@ export type PathVertex = { lng: number; lat: number; distanceAlongMeters: number
 export type PathStation = { lng: number; lat: number; groundElevationMeters: number; distanceAlongMeters: number }
 /** A point the camera looks at, with its elevation above sea level, metres. */
 export type LookAt = { lng: number; lat: number; elevationMeters: number }
-
-/** Great-circle distance, metres. */
-export function haversineMeters(a: LngLat, b: LngLat): number {
-  const rad = Math.PI / 180
-  const h =
-    Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 +
-    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lng - a.lng) * rad) / 2) ** 2
-  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(h)))
-}
-
-/** Initial great-circle bearing from `a` to `b`, 0–360° clockwise from north. */
-export function bearingDegrees(a: LngLat, b: LngLat): number {
-  const r = Math.PI / 180,
-    d = (b.lng - a.lng) * r
-  return (
-    (Math.atan2(
-      Math.sin(d) * Math.cos(b.lat * r),
-      Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos(d),
-    ) /
-      r +
-      360) %
-    360
-  )
-}
 
 /**
  * The line's vertices with their distance along it. Repeated points are dropped; a coordinate that is not a finite

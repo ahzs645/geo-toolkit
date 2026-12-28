@@ -6,6 +6,7 @@
  */
 import { formatHatchNumber, organicHatchStrokePath } from './organic-hatch.js'
 import { recipeStrokes, type OrganicHatchRecipe } from './recipe.js'
+import { escapeXml } from '../internal/xml.js'
 
 export interface OrganicHatchSvgLayerOptions {
   recipe: OrganicHatchRecipe
@@ -19,9 +20,6 @@ export interface OrganicHatchSvgLayerOptions {
   id: string
   maxStrokes?: number
 }
-
-const escapeAttribute = (value: string) =>
-  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 /**
  * The layer as one `<g>`: `<defs>` with its clips, then the strokes grouped by width (each stroke
@@ -43,18 +41,18 @@ export function organicHatchSvgLayer({
     list.push(`<path d="${organicHatchStrokePath(stroke)}"/>`)
     byWidth.set(width, list)
   }
-  const safeId = escapeAttribute(id)
+  const safeId = escapeXml(id)
   const defs: string[] = []
   let open = ''
   let close = ''
   if (land) {
-    defs.push(`<clipPath id="${safeId}-land"><path d="${escapeAttribute(land)}" clip-rule="evenodd"/></clipPath>`)
+    defs.push(`<clipPath id="${safeId}-land"><path d="${escapeXml(land)}" clip-rule="evenodd"/></clipPath>`)
     open += `<g clip-path="url(#${safeId}-land)">`
     close = '</g>' + close
   }
   if (coverage?.length) {
     defs.push(
-      `<clipPath id="${safeId}-coverage">${coverage.map((d) => `<path d="${escapeAttribute(d)}"/>`).join('')}</clipPath>`,
+      `<clipPath id="${safeId}-coverage">${coverage.map((d) => `<path d="${escapeXml(d)}"/>`).join('')}</clipPath>`,
     )
     open += `<g clip-path="url(#${safeId}-coverage)">`
     close = '</g>' + close
@@ -66,7 +64,7 @@ export function organicHatchSvgLayer({
   const opacity = recipe.opacity < 1 ? ` opacity="${formatHatchNumber(recipe.opacity)}"` : ''
   return (
     `<g id="${safeId}" data-pattern="${recipe.type}" data-pattern-version="${recipe.version}" ` +
-    `data-recipe="${escapeAttribute(JSON.stringify(recipe))}" data-stroke-count="${strokes.length}">` +
+    `data-recipe="${escapeXml(JSON.stringify(recipe))}" data-stroke-count="${strokes.length}">` +
     (defs.length ? `<defs>${defs.join('')}</defs>` : '') +
     open +
     `<g fill="none" stroke="${recipe.color}" stroke-linecap="round"${opacity}>${groups}</g>` +

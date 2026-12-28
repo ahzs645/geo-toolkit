@@ -166,7 +166,7 @@ describe('filterOf', () => {
   const ref = (name: string) => `<ValueReference>${name}</ValueReference>`
   const value = (text: string) => `<Literal>${text}</Literal>`
   it('writes comparisons, and turns one that starts with its value', () => {
-    expect(inner("name = 'O''Brien & <co>'")).toBe(`<PropertyIsEqualTo>${ref('NAME')}${value("O'Brien &amp; &lt;co&gt;")}</PropertyIsEqualTo>`) // prettier-ignore
+    expect(inner("name = 'O''Brien & <co>'")).toBe(`<PropertyIsEqualTo>${ref('NAME')}${value("O&apos;Brien &amp; &lt;co&gt;")}</PropertyIsEqualTo>`) // prettier-ignore
     expect(inner('HA >= -2.5')).toBe(`<PropertyIsGreaterThanOrEqualTo>${ref('HA')}${value('-2.5')}</PropertyIsGreaterThanOrEqualTo>`) // prettier-ignore
     expect(inner('10 < "HA"')).toBe(inner('HA > 10'))
     expect(inner("SEEN > timestamp '2024-05-31 00:00:00'")).toContain('2024-05-31T00:00:00')

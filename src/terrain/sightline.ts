@@ -44,6 +44,7 @@ export type SightlineResult = {
    */
   occludedBy?: 'terrain' | 'canopy'
 }
+/** Great-circle distance, metres. */
 export function haversineMeters(a: GeoPoint, b: GeoPoint): number {
   const rad = Math.PI / 180
   const h =
@@ -51,6 +52,8 @@ export function haversineMeters(a: GeoPoint, b: GeoPoint): number {
     Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lng - a.lng) * rad) / 2) ** 2
   return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(h)))
 }
+
+/** Initial great-circle bearing from `a` to `b`, 0–360° clockwise from north. */
 export function bearingDegrees(a: GeoPoint, b: GeoPoint): number {
   const r = Math.PI / 180,
     d = (b.lng - a.lng) * r

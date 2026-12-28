@@ -1,17 +1,4 @@
-/** SVG attribute text is escaped even when the caller supplies authored colors. */
-function escapeAttribute(value: string): string {
-  return value.replace(
-    /[&"'<>]/g,
-    (character) =>
-      ({
-        '&': '&amp;',
-        '"': '&quot;',
-        "'": '&apos;',
-        '<': '&lt;',
-        '>': '&gt;',
-      })[character]!,
-  )
-}
+import { escapeXml } from '../internal/xml.js'
 
 /**
  * SVG path for one donut wedge spanning [start, end] (fractions of the circle).
@@ -31,7 +18,7 @@ export function donutSegment(start: number, end: number, r: number, r0: number, 
     `M ${r + r0 * x0} ${r + r0 * y0} L ${r + r * x0} ${r + r * y0} ` +
     `A ${r} ${r} 0 ${largeArc} 1 ${r + r * x1} ${r + r * y1} ` +
     `L ${r + r0 * x1} ${r + r0 * y1} A ${r0} ${r0} 0 ${largeArc} 0 ${r + r0 * x0} ${r + r0 * y0}`
-  const escapedColor = escapeAttribute(color)
+  const escapedColor = escapeXml(color)
   const faded = opacity < 1 ? ` opacity="${Math.max(0, opacity)}"` : ''
   return `<path d="${d}" fill="${escapedColor}" stroke="${escapedColor}" stroke-width="0.75" stroke-linejoin="round"${faded}/>`
 }
@@ -130,18 +117,18 @@ export function renderDonutSvg({
   const isWhiteCenter = centerStyle === 'white'
   const svg =
     `<svg width="${w}" height="${w}" viewBox="0 0 ${w} ${w}" text-anchor="middle" ` +
-    (title ? `role="img" aria-label="${escapeAttribute(title)}" ` : '') +
+    (title ? `role="img" aria-label="${escapeXml(title)}" ` : '') +
     `style="display:block;font:700 ${fontSize}px system-ui,sans-serif;${shadow ? 'filter:drop-shadow(0 1px 2px rgba(0,0,0,0.45));' : ''}">` +
-    (title ? `<title>${escapeAttribute(title)}</title>` : '') +
-    (isWhiteCenter ? `<circle cx="${r}" cy="${r}" r="${r}" fill="${escapeAttribute(centerColor)}"/>` : '') +
+    (title ? `<title>${escapeXml(title)}</title>` : '') +
+    (isWhiteCenter ? `<circle cx="${r}" cy="${r}" r="${r}" fill="${escapeXml(centerColor)}"/>` : '') +
     segments.join('') +
-    (isWhiteCenter ? `<circle cx="${r}" cy="${r}" r="${r0}" fill="${escapeAttribute(centerColor)}"/>` : '') +
+    (isWhiteCenter ? `<circle cx="${r}" cy="${r}" r="${r0}" fill="${escapeXml(centerColor)}"/>` : '') +
     (showCount
-      ? `<text x="${r}" y="${r}" dominant-baseline="central" fill="${escapeAttribute(textColor)}"` +
+      ? `<text x="${r}" y="${r}" dominant-baseline="central" fill="${escapeXml(textColor)}"` +
         (isWhiteCenter
           ? ''
-          : ` stroke="${escapeAttribute(textHaloColor)}" stroke-width="3" paint-order="stroke" stroke-linejoin="round"`) +
-        `>${escapeAttribute(centerText)}</text>`
+          : ` stroke="${escapeXml(textHaloColor)}" stroke-width="3" paint-order="stroke" stroke-linejoin="round"`) +
+        `>${escapeXml(centerText)}</text>`
       : '') +
     '</svg>'
   return { svg, size: w, total }

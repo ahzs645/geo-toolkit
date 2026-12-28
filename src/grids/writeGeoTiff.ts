@@ -1,3 +1,5 @@
+import { escapeXml } from '../internal/xml.js'
+
 /**
  * Writes a GeoTIFF: one or more bands of any whole or floating type, compressed with Deflate, with their place, their
  * coordinate system, the value that stands for no data and the colours of a palette. DOM- and network-free.
@@ -154,7 +156,6 @@ async function deflated(data: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await new Response(stream).arrayBuffer())
 }
 const LITTLE = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1
-const escaped = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 export async function writeGeoTiff(raster: GeoTiffRaster): Promise<Uint8Array> {
   const { width, height, left, top, cellX, cellY, colors } = raster
@@ -210,7 +211,7 @@ export async function writeGeoTiff(raster: GeoTiffRaster): Promise<Uint8Array> {
     if (keys.doubles.length) tags.push([34736, 12, keys.doubles])
     if (keys.text) tags.push([34737, 2, text(keys.text)])
   }
-  const names = raster.bands.flatMap(({ name }, i) => name ? [`<Item name="DESCRIPTION" sample="${i}" role="description">${escaped(name)}</Item>`] : []) // prettier-ignore
+  const names = raster.bands.flatMap(({ name }, i) => name ? [`<Item name="DESCRIPTION" sample="${i}" role="description">${escapeXml(name)}</Item>`] : []) // prettier-ignore
   if (names.length) tags.push([42112, 2, text(`<GDALMetadata>${names.join('')}</GDALMetadata>`)])
   if (nodata !== null) tags.push([42113, 2, text(String(nodata))])
 

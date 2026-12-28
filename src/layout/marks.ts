@@ -1,4 +1,5 @@
 import { fontFamily } from './text.js'
+import { escapeXml } from '../internal/xml.js'
 
 export type Point = readonly [x: number, y: number]
 /** The corners of an area. What is drawn with one as its `clip` shows inside it only. */
@@ -62,14 +63,12 @@ export interface Page {
   height: number
 }
 
-const escape = (text: string) =>
-  text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 const n = (value: number) => String(Math.round(value * 1000) / 1000)
 function paint({ fill, opacity, stroke, strokeWidth = 1, strokeOpacity = 1, dash, cap, join }: Paint) {
   return (
-    ` fill="${fill ? escape(fill) : 'none'}"` +
+    ` fill="${fill ? escapeXml(fill) : 'none'}"` +
     (fill && opacity !== undefined && opacity < 1 ? ` fill-opacity="${n(opacity)}"` : '') +
-    (stroke && strokeWidth > 0 ? ` stroke="${escape(stroke)}" stroke-width="${n(strokeWidth)}"` : '') +
+    (stroke && strokeWidth > 0 ? ` stroke="${escapeXml(stroke)}" stroke-width="${n(strokeWidth)}"` : '') +
     (stroke && strokeOpacity < 1 ? ` stroke-opacity="${n(strokeOpacity)}"` : '') +
     (stroke && dash?.length ? ` stroke-dasharray="${dash.map(n).join(' ')}"` : '') +
     (stroke && cap && cap !== 'butt' ? ` stroke-linecap="${cap}"` : '') +
@@ -98,7 +97,7 @@ export function svgMark(mark: Mark): string {
       return clipped(`<path d="${[mark.points, ...(mark.holes ?? [])].map((line) => `M${line.map((p) => p.map(n).join(' ')).join('L')}${mark.closed ? 'Z' : ''}`).join('')}"${mark.holes ? ' fill-rule="evenodd"' : ''}${paint(mark)}/>`, mark.clip) // prettier-ignore
     case 'text':
       return (
-        `<text x="${n(mark.x)}" y="${n(mark.y)}" font-family="${escape(fontFamily(mark.font))}" font-size="${n(mark.size)}"` +
+        `<text x="${n(mark.x)}" y="${n(mark.y)}" font-family="${escapeXml(fontFamily(mark.font))}" font-size="${n(mark.size)}"` +
         (mark.bold ? ' font-weight="700"' : '') +
         (mark.italic ? ' font-style="italic"' : '') +
         (mark.underline || mark.strike
@@ -106,7 +105,7 @@ export function svgMark(mark: Mark): string {
           : '') +
         (mark.align && mark.align !== 'left' ? ` text-anchor="${mark.align === 'center' ? 'middle' : 'end'}"` : '') +
         (mark.turn ? ` transform="rotate(${n(mark.turn)} ${n(mark.x)} ${n(mark.y)})"` : '') +
-        ` fill="${escape(mark.color ?? '#000000')}" xml:space="preserve">${escape(mark.text)}</text>`
+        ` fill="${escapeXml(mark.color ?? '#000000')}" xml:space="preserve">${escapeXml(mark.text)}</text>`
       )
     case 'image':
       return clipped(
@@ -118,7 +117,7 @@ export function svgMark(mark: Mark): string {
 /** The marks as one SVG file, the size of the page. */
 export const pageSvg = ({ width, height }: Page, marks: readonly Mark[], background: string | null = '#ffffff') =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}pt" height="${n(height)}pt" viewBox="0 0 ${n(width)} ${n(height)}">` +
-  (background ? `<rect width="100%" height="100%" fill="${escape(background)}"/>` : '') +
+  (background ? `<rect width="100%" height="100%" fill="${escapeXml(background)}"/>` : '') +
   marks.map(svgMark).join('') +
   '</svg>'
 

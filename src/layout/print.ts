@@ -1,4 +1,5 @@
 import { svgMark, type Mark, type Page } from './marks.js'
+import { escapeXml } from '../internal/xml.js'
 
 /**
  * How a page goes on paper of another size: at its own size, made to fit, or at its own size over as many sheets
@@ -32,7 +33,6 @@ export function printSheets(page: Page, paper: Page, tiling: PrintTiling = 'actu
 }
 
 const n = (value: number) => String(Math.round(value * 1000) / 1000)
-const plain = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 
 /**
  * A document that prints a page, given as the marks that `pageSvg` draws, on paper of its own size or another. The
@@ -52,7 +52,7 @@ export function printHtml(
       `${i ? '<use href="#printed-page"/>' : `<g id="printed-page">${marks.map(svgMark).join('')}</g>`}</g></svg>`,
   )
   return (
-    `<!doctype html><html><head><meta charset="utf-8"><title>${plain(title)}</title><style>` +
+    `<!doctype html><html><head><meta charset="utf-8"><title>${escapeXml(title)}</title><style>` +
     `@page{size:${width}pt ${height}pt;margin:0}html,body{margin:0;padding:0}` +
     // A sheet as tall as the paper can spill over by a rounding error, onto a blank one.
     `div{width:${width}pt;height:${n(paper.height - 0.5)}pt;overflow:hidden;break-inside:avoid}` +

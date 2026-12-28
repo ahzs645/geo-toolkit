@@ -5,6 +5,7 @@
  */
 import type { Box, LayerEpsg } from './boxes.js'
 import type { WfsVersion } from './records.js'
+import { escapeXml } from '../internal/xml.js'
 
 type Token = { kind: 'number' | 'text' | 'field' | 'name' | 'sign' | 'end'; text: string }
 
@@ -32,10 +33,8 @@ function tokensOf(source: string): Token[] {
 }
 const cannot = (near: string) => new RangeError(`A WFS cannot be asked for “${near.slice(0, 40)}”.`)
 
-const escaped = (text: string) =>
-  text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 const element = (name: string, inside: string, attributes = '') => `<fes:${name}${attributes}>${inside}</fes:${name}>`
-const literal = (value: string) => element('Literal', escaped(value))
+const literal = (value: string) => element('Literal', escapeXml(value))
 
 const signs: Record<string, string> = {
   '=': 'PropertyIsEqualTo',
@@ -62,7 +61,7 @@ function clauseOf(source: string, fields: readonly string[]): string {
     (list[at].kind === 'field' || list[at].kind === 'name') && known.has(list[at].text.toLowerCase())
   const field = () => {
     if (!isField()) throw cannot(list[at].text || source)
-    return element('ValueReference', escaped(known.get(list[at++].text.toLowerCase())!))
+    return element('ValueReference', escapeXml(known.get(list[at++].text.toLowerCase())!))
   }
   const isValue = () => ['number', 'text'].includes(list[at].kind) || is('date') || is('timestamp')
   const value = () => {
@@ -143,7 +142,7 @@ export function filterOf(
   const within = box
     ? element(
         'BBOX',
-        `${geometry ? element('ValueReference', escaped(geometry)) : ''}<gml:Envelope srsName="EPSG:${epsg}">${corner('lowerCorner', box[0], box[1])}${corner('upperCorner', box[2], box[3])}</gml:Envelope>`,
+        `${geometry ? element('ValueReference', escapeXml(geometry)) : ''}<gml:Envelope srsName="EPSG:${epsg}">${corner('lowerCorner', box[0], box[1])}${corner('upperCorner', box[2], box[3])}</gml:Envelope>`,
       )
     : ''
   return `<fes:Filter xmlns:fes="http://www.opengis.net/fes/2.0" xmlns:gml="http://www.opengis.net/gml/3.2">${within ? element('And', within + clause) : clause}</fes:Filter>`
@@ -167,6 +166,6 @@ function olderFilter(
     version === '1.0.0'
       ? `<gml:Box ${srs}><gml:coordinates>${west},${south} ${east},${north}</gml:coordinates></gml:Box>`
       : `<gml:Envelope ${srs}><gml:lowerCorner>${west} ${south}</gml:lowerCorner><gml:upperCorner>${east} ${north}</gml:upperCorner></gml:Envelope>`
-  return `<ogc:Filter ${OLDER}><ogc:And><ogc:BBOX><ogc:PropertyName>${escaped(within.geometry)}</ogc:PropertyName>${area}</ogc:BBOX>${old}</ogc:And></ogc:Filter>`
+  return `<ogc:Filter ${OLDER}><ogc:And><ogc:BBOX><ogc:PropertyName>${escapeXml(within.geometry)}</ogc:PropertyName>${area}</ogc:BBOX>${old}</ogc:And></ogc:Filter>`
 }
 const OLDER = 'xmlns:ogc="http://www.opengis.net/ogc" xmlns:gml="http://www.opengis.net/gml"'

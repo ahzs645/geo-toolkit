@@ -3,6 +3,7 @@ import { rastersIn } from '../system-tools/calculator.js'
 import type { ToolValue } from '../system-tools/types.js'
 import { functionLayers, functionNames, rasterFunction, type FunctionInput, type FunctionStep } from './index.js'
 import { functionForms } from './template-forms.js'
+import { escapeXml } from '../../internal/xml.js'
 
 /** A raster function template (.rft.xml): a chain whose rasters are still to be chosen. */
 export type FunctionTemplate = {
@@ -193,10 +194,9 @@ export function readFunctionTemplate(xml: string): FunctionTemplate {
   }
 }
 
-const escaped = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const node = (tag: string, type: string, inside: string) =>
   `<${tag} xsi:type='${type.includes(':') ? type : 'typens:' + type}'>${inside}</${tag}>`
-const word = (tag: string, value: string) => `<${tag}>${escaped(value)}</${tag}>`
+const word = (tag: string, value: string) => `<${tag}>${escapeXml(value)}</${tag}>`
 const numeric = (value: string) => value.trim() !== '' && Number.isFinite(Number(value))
 
 /**
@@ -208,7 +208,7 @@ export function writeFunctionTemplate(template: Omit<FunctionTemplate, 'asks'>):
   const variable = (name: string, value: string, asks = false) =>
     [`${word('Name', name)}<Description></Description>${value || '<Value></Value>'}`, `<IsDataset>${asks}</IsDataset>`].join('') // prettier-ignore
   const constant = (name: string, type: string, value: string) =>
-    node('AnyType', 'RasterFunctionVariable', variable(name, node('Value', 'xs:' + type, escaped(value))))
+    node('AnyType', 'RasterFunctionVariable', variable(name, node('Value', 'xs:' + type, escapeXml(value))))
   const array = (name: string, type: string, tag: string, all: string[]) =>
     node('AnyType', 'RasterFunctionVariable', variable(name, node('Value', 'ArrayOf' + type, all.map((v) => word(tag, v)).join('')))) // prettier-ignore
 
