@@ -43,6 +43,24 @@ export interface TerrainRaster {
 /** Below this slope (degrees) a cell has no meaningful aspect, which is reported as NaN. */
 export const FLAT_ASPECT_SLOPE_DEGREES = 0.5
 
+/** Part of a raster, in cells. */
+export interface TerrainRasterCrop {
+  col: number
+  row: number
+  width: number
+  height: number
+}
+
+/** The crop asked for, or the whole raster. */
+function cropOf({ width, height }: TerrainRaster, crop?: TerrainRasterCrop): TerrainRasterCrop {
+  if (!crop) return { col: 0, row: 0, width, height }
+  const { col, row } = crop
+  const whole = [col, row, crop.width, crop.height].every((value) => Number.isInteger(value) && value >= 0)
+  if (!whole || col + crop.width > width || row + crop.height > height)
+    throw new Error(`Terrain crop ${crop.width}×${crop.height} at ${col},${row} is not inside ${width}×${height}`)
+  return crop
+}
+
 function cellSizes(raster: TerrainRaster): [x: number, y: number] {
   const size = raster.cellSizeMeters
   const [x, y] = typeof size === 'number' ? [size, size] : size
@@ -72,16 +90,21 @@ function difference(before: number, after: number, centre: number, span: number)
 }
 
 /**
- * Visits every cell with its gradient: `dzdx` metres of rise per metre east, `dzdy` per metre
- * north. Missing cells, and cells with no neighbour on an axis, are visited with NaN.
+ * Visits every cell of `area` (default the whole raster) with its gradient: `dzdx` metres of rise
+ * per metre east, `dzdy` per metre north. Missing cells, and cells with no neighbour on an axis,
+ * are visited with NaN.
  */
-function forEachGradient(raster: TerrainRaster, visit: (index: number, dzdx: number, dzdy: number) => void) {
+function forEachGradient(
+  raster: TerrainRaster,
+  visit: (index: number, dzdx: number, dzdy: number) => void,
+  area = cropOf(raster),
+) {
   const { width, height, elevations: z } = raster
   const [cx, cy] = cellSizes(raster)
   const nan = NaN
-  for (let row = 0; row < height; row++) {
+  for (let row = area.row; row < area.row + area.height; row++) {
     const rowStart = row * width
-    for (let col = 0; col < width; col++) {
+    for (let col = area.col; col < area.col + area.width; col++) {
       const index = rowStart + col,
         centre = z[index]
       if (!Number.isFinite(centre)) {
@@ -231,12 +254,19 @@ const SHADOW_TOLERANCE_METERS = 0.01
  * the height a sun ray grazing the highest terrain so far reaches at each cell. A cell lies in
  * shadow when that surface is above it. Each line of cells along the major axis of the sun's
  * direction reads the previous line one cell up-sun, interpolated linearly across the minor axis.
- * O(n), a few milliseconds for a 514² tile.
+ * O(n), a few milliseconds for a 514² tile. `out` holds the cells of `area`; the sweep still
+ * crosses the whole raster, as terrain outside the area casts shadows into it.
  *
  * The horizon is the raster: terrain outside it casts nothing, so a tile renderer that wants
  * shadows from beyond its edge must pass a raster padded on the sun's side.
  */
-function applyCastShadows(raster: TerrainRaster, sun: SunAngle, zFactor: number, out: Float32Array) {
+function applyCastShadows(
+  raster: TerrainRaster,
+  sun: SunAngle,
+  zFactor: number,
+  out: Float32Array,
+  area: TerrainRasterCrop,
+) {
   const { width, height, elevations: z } = raster
   if (width === 0 || height === 0) return
   const [cx, cy] = cellSizes(raster)
@@ -256,11 +286,19 @@ function applyCastShadows(raster: TerrainRaster, sun: SunAngle, zFactor: number,
     lineLength = byRow ? width : height
   const lineStride = byRow ? width : 1,
     alongStride = byRow ? 1 : width
+  // The area's cells along a line, and the lines it takes in.
+  const first = byRow ? area.col : area.row,
+    last = first + (byRow ? area.width : area.height)
+  const firstLine = byRow ? area.row : area.col,
+    lastLine = firstLine + (byRow ? area.height : area.width)
+  const outStride = byRow ? 1 : area.width
   let previous = new Float64Array(lineLength)
   let current = new Float64Array(lineLength)
   for (let step = 0; step < lines; step++) {
     // Start on the line nearest the sun, whose up-sun neighbour is outside the raster.
     const line = towardSun < 0 ? step : lines - 1 - step
+    const drawn = line >= firstLine && line < lastLine
+    const outStart = (line - firstLine) * (byRow ? area.width : 1)
     for (let k = 0; k < lineLength; k++) {
       const index = line * lineStride + k * alongStride
       let shadow = -Infinity
@@ -276,7 +314,8 @@ function applyCastShadows(raster: TerrainRaster, sun: SunAngle, zFactor: number,
       }
       const ground = z[index] * zFactor
       if (Number.isFinite(ground)) {
-        if (shadow > ground + SHADOW_TOLERANCE_METERS) out[index] = 0
+        if (drawn && k >= first && k < last && shadow > ground + SHADOW_TOLERANCE_METERS)
+          out[outStart + (k - first) * outStride] = 0
         current[k] = shadow > ground ? shadow : ground
       } else current[k] = shadow
     }
@@ -291,35 +330,42 @@ function applyCastShadows(raster: TerrainRaster, sun: SunAngle, zFactor: number,
  * for slopes facing away. 0 everywhere when the sun is at or below the horizon; NaN where the
  * slope cannot be measured (missing data). With `castShadows`, cells shadowed by terrain along
  * the sun ray within the raster are 0 (see the horizon note on the sweep: terrain outside the
- * raster casts nothing). `zFactor` exaggerates heights for both the normal and the shadows.
+ * raster casts nothing). `zFactor` exaggerates heights for both the normal and the shadows. With
+ * `crop`, only those cells are lit and returned (`crop.width` × `crop.height`), under the shadows
+ * of the whole raster: a tile padded toward the sun is lit at its own size.
  */
 export function shadeGrid(
   raster: TerrainRaster,
   sun: SunAngle,
-  options: { castShadows?: boolean; zFactor?: number } = {},
+  options: { castShadows?: boolean; zFactor?: number; crop?: TerrainRasterCrop } = {},
 ): Float32Array {
   checkRaster(raster)
   const zFactor = options.zFactor ?? 1
-  const out = new Float32Array(raster.width * raster.height)
+  const area = cropOf(raster, options.crop)
+  const out = new Float32Array(area.width * area.height)
   const altitude = sun.altitudeDegrees * RAD,
     azimuth = sun.azimuthDegrees * RAD
   const up = altitude > 0
   const sunEast = Math.cos(altitude) * Math.sin(azimuth),
     sunNorth = Math.cos(altitude) * Math.cos(azimuth),
     sunUp = Math.sin(altitude)
-  forEachGradient(raster, (index, dzdx, dzdy) => {
+  // Cells are visited in the order they are kept.
+  let next = 0
+  const light = (_index: number, dzdx: number, dzdy: number) => {
+    const at = next++
     if (!Number.isFinite(dzdx) || !Number.isFinite(dzdy)) {
-      out[index] = NaN
+      out[at] = NaN
       return
     }
     if (!up) return
     const gx = dzdx * zFactor,
       gy = dzdy * zFactor
     // Unit normal (-gx, -gy, 1) / |…| dotted with the unit vector toward the sun.
-    const light = (sunUp - gx * sunEast - gy * sunNorth) / Math.sqrt(gx * gx + gy * gy + 1)
-    out[index] = light > 0 ? (light < 1 ? light : 1) : 0
-  })
-  if (up && options.castShadows) applyCastShadows(raster, sun, zFactor, out)
+    const lit = (sunUp - gx * sunEast - gy * sunNorth) / Math.sqrt(gx * gx + gy * gy + 1)
+    out[at] = lit > 0 ? (lit < 1 ? lit : 1) : 0
+  }
+  forEachGradient(raster, light, area)
+  if (up && options.castShadows) applyCastShadows(raster, sun, zFactor, out, area)
   return out
 }
 
@@ -399,6 +445,8 @@ export interface TerrainAnalysisOptions {
   sun?: SunAngle
   /** 0..1 alpha multiplier, default 1. */
   opacity?: number
+  /** Only these cells are coloured and returned; the rest of the raster is read as their surroundings. */
+  crop?: TerrainRasterCrop
 }
 
 type Rgb = [r: number, g: number, b: number, a: number]
@@ -460,7 +508,7 @@ function rampTable(colors: readonly string[], opacity: number): Uint8ClampedArra
 
 /**
  * RGBA bytes (`width × height × 4`, straight alpha) for one analysis kind; transparent where
- * nothing is highlighted or the data is missing.
+ * nothing is highlighted or the data is missing. With `crop`, the bytes of those cells only.
  *
  * - `slope`: `slopeClasses` (default {@link SLOPE_ANGLE_CLASSES}); slopes in no class are clear.
  * - `aspect`: {@link ASPECT_COLORS}, only the sectors in `filter.aspects` when the caller passes
@@ -480,7 +528,19 @@ export function terrainAnalysisRgba(
   options: TerrainAnalysisOptions = {},
 ): Uint8ClampedArray {
   checkRaster(raster)
-  const count = raster.width * raster.height
+  // The other kinds are padded by a cell at most, so they are coloured whole and cut.
+  if (options.crop && kind !== 'shade') {
+    const area = cropOf(raster, options.crop)
+    const whole = terrainAnalysisRgba(kind, raster, { ...options, crop: undefined })
+    const cut = new Uint8ClampedArray(area.width * area.height * 4)
+    for (let row = 0; row < area.height; row++) {
+      const from = ((row + area.row) * raster.width + area.col) * 4
+      cut.set(whole.subarray(from, from + area.width * 4), row * area.width * 4)
+    }
+    return cut
+  }
+  const { width, height } = cropOf(raster, options.crop)
+  const count = width * height
   const out = new Uint8ClampedArray(count * 4)
   const filter = resolveFilter(options)
   const opacity = resolveOpacity(options)
@@ -506,7 +566,7 @@ export function terrainAnalysisRgba(
     }
     case 'shade': {
       if (!options.sun) throw new Error('The shade analysis needs a sun angle')
-      const light = shadeGrid(raster, options.sun, { castShadows: true })
+      const light = shadeGrid(raster, options.sun, { castShadows: true, crop: options.crop })
       const maxAlpha = 255 * SHADE_MAX_ALPHA * opacity
       for (let i = 0; i < count; i++) {
         const value = light[i]

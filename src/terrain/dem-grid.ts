@@ -125,6 +125,32 @@ export function wrapDemTile(demZoom: number, x: number, y: number): { z: number;
   return { z: demZoom, x: ((x % n) + n) % n, y }
 }
 
+/** `assembleTerrainElevations` where every raster cell is one DEM pixel. */
+function copyElevations(
+  { width, height, originX, originY, demTileSize: T, tiles }: TerrainAnalysisTilePlan,
+  grid: readonly (ArrayLike<number> | null)[],
+): Float32Array {
+  const out = new Float32Array(width * height)
+  const across = tiles.maxX - tiles.minX + 1
+  for (let r = 0; r < height; r++) {
+    const y = originY + r
+    const ty = Math.floor(y / T)
+    for (let c = 0; c < width; ) {
+      const x = originX + c
+      const tx = Math.floor(x / T)
+      const count = Math.min(width - c, (tx + 1) * T - x)
+      const from = (y - ty * T) * T + (x - tx * T)
+      const at = r * width + c
+      const data = grid[(ty - tiles.minY) * across + (tx - tiles.minX)]
+      if (!data) out.fill(NaN, at, at + count)
+      else if (data instanceof Float32Array && data.length >= T * T) out.set(data.subarray(from, from + count), at)
+      else for (let i = 0; i < count; i++) out[at + i] = data[from + i]
+      c += count
+    }
+  }
+  return out
+}
+
 /**
  * The padded grid of elevations for a plan. `tile(x, y)` gives the DEM tile at unwrapped `x`,
  * `y` (null where there is none: off the world, missing or failed). Cells are bilinear between
@@ -140,6 +166,9 @@ export function assembleTerrainElevations(
   const grid: (ArrayLike<number> | null)[] = []
   for (let ty = tiles.minY; ty <= tiles.maxY; ty++)
     for (let tx = tiles.minX; tx <= tiles.maxX; tx++) grid.push(tile(tx, ty))
+
+  // One raster cell to one DEM pixel, as at the DEM's own zooms: nothing to blend, so rows are copied.
+  if (scale === 1 && Number.isInteger(originX) && Number.isInteger(originY)) return copyElevations(plan, grid)
 
   // Per column and row: the tile index and the offset inside it for both pixels, and the weight.
   const axis = (origin: number, count: number, minTile: number, stride: number) => {

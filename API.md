@@ -3467,13 +3467,14 @@ south-based angle plus 180°); `sunAngleAt(date, lat, lng)` returns it as a
   (`FLAT_ASPECT_SLOPE_DEGREES`). `aspectSector(degrees)` names the 45° sector
   centred on each of `ASPECT_SECTORS` (a boundary belongs to the sector
   clockwise of it; `NaN` is `null`).
-- `shadeGrid(raster, sun, { castShadows, zFactor })` gives illumination 0..1,
+- `shadeGrid(raster, sun, { castShadows, zFactor, crop })` gives illumination 0..1,
   the Lambert cosine between the sun and the surface normal, 0 with the sun
   below the horizon, `NaN` where the ground is missing. Cast shadows sweep the
   grid once from the sun's side carrying the grazing-ray height, so they cost
   O(n), not a ray march per cell. Their horizon is the raster: terrain outside
   it casts nothing, so pad a tile on the sun's side when shadows from beyond its
-  edge matter.
+  edge matter, and pass the tile itself as `crop` (`{ col, row, width, height }`):
+  only those cells are lit and returned.
 - `terrainAnalysisRgba(kind, raster, options)` returns straight-alpha RGBA,
   transparent where nothing is highlighted or the ground is missing, for
   `slope` (`SLOPE_ANGLE_CLASSES`: 27–30, 30–35, 35–40, 40–45 and 45°+, under 27°
@@ -3482,7 +3483,8 @@ south-based angle plus 180°); `sunAngleAt(date, lat, lng)` returns it as a
   (`ELEVATION_RAMP` across the band, clear outside it), `flat` (slope at or
   under `flatMaxSlope`), `custom` (elevation, slope and aspect sector all in the
   filter) and `shade` (black, alpha `(1 − light) × SHADE_MAX_ALPHA`, cast
-  shadows on; needs `sun`). `opacity` multiplies every alpha. Filter values not
+  shadows on; needs `sun`). `opacity` multiplies every alpha; `crop` colours and
+  returns those cells only. Filter values not
   passed come from `DEFAULT_TERRAIN_ANALYSIS_FILTER` (500–2000 m, 35–45°, N, NE
   and E, flat under 5°). `terrainAnalysisLegend(kind, options)` lists the
   matching `{ color, label }` entries.
@@ -3510,12 +3512,17 @@ place), `visible`, `beforeId`, `minZoom` (default
   shadow into the tile: about 5.6 km at zoom 12 and 0.7 km at zoom 15 at 54° N.
   The sun is taken at each tile's centre.
 - The worker keeps decoded DEM tiles in an LRU
-  (`TERRAIN_ANALYSIS_DEM_CACHE_TILES`, 40), shares one read between the tiles
-  that want it, aborts it once every one of them is aborted (MapLibre aborts a
-  tile that leaves the view), and keeps at most
+  (`TERRAIN_ANALYSIS_DEM_CACHE_TILES`, 80: a tilted view with a low sun reads
+  about 70), shares one read between the tiles that want it, aborts it
+  `TERRAIN_ANALYSIS_DEM_LINGER_MS` (300) after the last of them is aborted
+  (MapLibre aborts a tile that leaves the view, and every tile at each step of a
+  slider, which asks for the same ground again at once), and keeps at most
   `TERRAIN_ANALYSIS_MAX_DEM_REQUESTS` (6) reads in flight. A DEM tile under the
   analysis tile that fails fails the tile; a neighbour that fails only loses its
   padding. A tile with nothing drawn is returned empty.
+- Tiles are drawn one at a time with the thread given back in between
+  (`createTileTurns`), so a tile dropped while it waited is never drawn: dragging
+  `shadeTime` does not finish the times already passed.
 - What a tile shows is all in its URL,
   `pgmaps-terrain-analysis://tile/<size>/{z}/{x}/{y}?k=<kind>…&d=<dem>`
   (`terrainAnalysisTileUrl`, `parseTerrainAnalysisTileUrl`), holding only what

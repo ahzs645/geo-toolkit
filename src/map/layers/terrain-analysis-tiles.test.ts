@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   SLOPE_ANGLE_CLASSES,
   terrainAnalysisRgba,
@@ -11,6 +11,7 @@ import {
   createDemTileLoader,
   createTerrainAnalysisRenderer,
   createTerrainAnalysisTileHandler,
+  createTileTurns,
   decodeDemPixel,
   decodeTerrainAnalysisParams,
   demTileUrl,
@@ -203,6 +204,15 @@ describe('assembling the padded grid', () => {
       for (let c = 0; c < 10; c++) expect(grid[r * 10 + c]).toBe(linear(base.x - 1 + c, base.y - 1 + r))
   })
 
+  it('copies heights kept in another kind of array, and leaves a missing neighbour empty', () => {
+    const { tile } = syntheticDem(8, linear)
+    const plan = terrainAnalysisTilePlan(10, 100, 200, 8, small, { west: 3, east: 1, north: 1, south: 1 })
+    const whole = assembleTerrainElevations(plan, tile)
+    expect(assembleTerrainElevations(plan, (x, y) => Array.from(tile(x, y)!))).toEqual(whole)
+    const beside = assembleTerrainElevations(plan, (x, y) => (x === 99 ? null : tile(x, y)))
+    whole.forEach((value, i) => expect(beside[i]).toBe(i % plan.width < 3 ? NaN : value))
+  })
+
   it('resamples between DEM pixels past the DEM’s last zoom', () => {
     const { tile } = syntheticDem(8, linear)
     const plan = terrainAnalysisTilePlan(11, 201, 400, 8, small, { west: 1, east: 1, north: 1, south: 1 })
@@ -347,6 +357,51 @@ describe('rendering a tile', () => {
     await expect(renderTerrainAnalysisTile(job('slope', 650), load, abort.signal)).rejects.toMatchObject({
       name: 'AbortError',
     })
+  })
+})
+
+describe('taking turns', () => {
+  it('draws one tile a turn and none that was dropped while it waited', async () => {
+    const resumes: (() => void)[] = []
+    const turns = createTileTurns((resume) => resumes.push(resume))
+    const drawn: string[] = []
+    const draw = (name: string) => () => {
+      drawn.push(name)
+      return name
+    }
+    const old = new AbortController()
+    const first = turns(draw('old 1'), old.signal)
+    const rest = [turns(draw('old 2'), old.signal), turns(draw('old 3'), old.signal)]
+    // Nothing is drawn before the thread has been given back, and it is asked for once.
+    expect(drawn).toEqual([])
+    expect(resumes).toHaveLength(1)
+    resumes.shift()!()
+    expect(await first).toBe('old 1')
+    old.abort()
+    const next = turns(draw('new'))
+    const broken = turns(() => {
+      throw new Error('no ground')
+    })
+    resumes.shift()!()
+    for (const dropped of rest) await expect(dropped).rejects.toMatchObject({ name: 'AbortError' })
+    expect(await next).toBe('new')
+    expect(drawn).toEqual(['old 1', 'new'])
+    resumes.shift()!()
+    await expect(broken).rejects.toThrow('no ground')
+    expect(resumes).toHaveLength(0)
+  })
+
+  it('leaves a tile dropped before its turn undrawn', async () => {
+    const abort = new AbortController()
+    let resume!: () => void
+    const { load } = syntheticDem(8, () => 5)
+    const job = { dem: { ...DEM, tileSize: 8 }, z: 10, x: 3, y: 4, size: 8, params: { kind: 'elevation' as const } }
+    const turns = createTileTurns((go) => (resume = go))
+    const tile = renderTerrainAnalysisTile(job, load, abort.signal, turns)
+    await new Promise((done) => setTimeout(done, 0))
+    abort.abort()
+    resume()
+    await expect(tile).rejects.toMatchObject({ name: 'AbortError' })
   })
 })
 
@@ -529,7 +584,7 @@ describe('loading DEM tiles', () => {
 
   it('aborts a read only when every job waiting for it has gone', async () => {
     const { reads, fetchTile } = host()
-    const load = createDemTileLoader({ fetchTile, decodeImage })
+    const load = createDemTileLoader({ fetchTile, decodeImage, lingerMs: 20 })
     const one = new AbortController(),
       two = new AbortController()
     const a = load(dem, { z: 3, x: 1, y: 2 }, one.signal)
@@ -540,7 +595,9 @@ describe('loading DEM tiles', () => {
     expect(reads[0].signal.aborted).toBe(false)
     two.abort()
     await expect(b).rejects.toMatchObject({ name: 'AbortError' })
-    expect(reads[0].signal.aborted).toBe(true)
+    // Not at once: the next step of a slider asks for the same tile.
+    expect(reads[0].signal.aborted).toBe(false)
+    await vi.waitFor(() => expect(reads[0].signal.aborted).toBe(true))
   })
 
   it('keeps at most `maxRequests` reads in flight, and drops a queued read that is aborted', async () => {

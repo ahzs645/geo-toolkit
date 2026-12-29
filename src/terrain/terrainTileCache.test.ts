@@ -63,6 +63,46 @@ describe('decoded terrain tile cache', () => {
     await cache.get('a', load)
     expect(load).toHaveBeenCalledTimes(3)
   })
+
+  it('gives a load that has begun a moment to be asked for again before it is aborted', async () => {
+    vi.useFakeTimers()
+    try {
+      const cache = createTerrainTileCache(4, { lingerMs: 300 })
+      const signals: AbortSignal[] = []
+      let finish!: (data: Float32Array) => void
+      const load = (signal: AbortSignal, begin: () => void) => {
+        signals.push(signal)
+        begin()
+        return new Promise<Float32Array>((resolve) => (finish = resolve))
+      }
+      const dropped = async (key: string, using = load) => {
+        const abort = new AbortController()
+        const waiting = cache.get(key, using, abort.signal)
+        abort.abort()
+        await expect(waiting).rejects.toMatchObject({ name: 'AbortError' })
+      }
+      await dropped('a')
+      vi.advanceTimersByTime(299)
+      const again = cache.get('a', load)
+      vi.advanceTimersByTime(1000)
+      expect(signals).toHaveLength(1)
+      expect(signals[0].aborted).toBe(false)
+      finish(new Float32Array([700]))
+      expect((await again)[0]).toBe(700)
+
+      await dropped('b')
+      vi.advanceTimersByTime(300)
+      expect(signals[1].aborted).toBe(true)
+      // One still queued has nothing worth keeping.
+      await dropped('c', (signal) => {
+        signals.push(signal)
+        return new Promise(() => {})
+      })
+      expect(signals[2].aborted).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 it('shares stored PNGs across consumers, expires old bytes, and tolerates unavailable storage', async () => {

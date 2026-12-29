@@ -76,10 +76,17 @@ export const TERRAIN_ANALYSIS_PROTOCOL = 'pgmaps-terrain-analysis'
 export const TERRAIN_ANALYSIS_SHADE_MARGIN_TILES = 1
 
 /** Decoded DEM tiles kept in each worker (a 512 px tile is 1 MiB of elevations). */
-export const TERRAIN_ANALYSIS_DEM_CACHE_TILES = 40
+export const TERRAIN_ANALYSIS_DEM_CACHE_TILES = 80
 
 /** DEM requests in flight at once from one worker: the map's own relief reads the same host. */
 export const TERRAIN_ANALYSIS_MAX_DEM_REQUESTS = 6
+
+/**
+ * How long a DEM read under way goes on after the last tile waiting for it is dropped. Each step of a
+ * slider drops its tiles and asks for new ones over the same ground at once; without this every step
+ * cancelled the reads and started them again. Reads still queued are dropped straight away.
+ */
+export const TERRAIN_ANALYSIS_DEM_LINGER_MS = 300
 
 /** Every terrain analysis kind, in the order a picker lists them. */
 export const TERRAIN_ANALYSIS_KINDS: readonly TerrainAnalysisKind[] = Object.freeze([
@@ -128,6 +135,50 @@ export interface TerrainAnalysisRgbaImage {
 }
 
 const abortError = () => Object.assign(new Error('The terrain analysis tile left the view.'), { name: 'AbortError' })
+
+/** Does a tile's arithmetic, now or when its turn comes; rejects if the tile is dropped first. */
+export type TileTurns = <T>(work: () => T, signal?: AbortSignal) => Promise<T>
+
+const atOnce: TileTurns = async (work) => work()
+
+/**
+ * One tile's arithmetic at a time, each after a `yieldThread`, so the messages and DEM reads that
+ * arrived meanwhile are heard in between. Tiles whose heights are at hand would otherwise all be drawn
+ * before the message cancelling them was read: a slider's old positions held up its last one.
+ */
+export function createTileTurns(yieldThread: (resume: () => void) => void): TileTurns {
+  const waiting: { run: () => void; drop: () => void; signal?: AbortSignal }[] = []
+  let booked = false
+  const book = () => {
+    if (booked || !waiting.length) return
+    booked = true
+    yieldThread(next)
+  }
+  const next = () => {
+    booked = false
+    let turn = waiting.shift()
+    while (turn?.signal?.aborted) {
+      turn.drop()
+      turn = waiting.shift()
+    }
+    turn?.run()
+    // Booked after the work, so what came in during it goes first.
+    book()
+  }
+  return (work, signal) =>
+    new Promise((resolve, reject) => {
+      const run = () => {
+        try {
+          resolve(work())
+        } catch (error) {
+          reject(error instanceof Error ? error : new Error(String(error)))
+        }
+      }
+      waiting.push({ run, drop: () => reject(abortError()), signal })
+      book()
+    })
+}
+
 const isAbort = (error: unknown) => (error as { name?: string } | null)?.name === 'AbortError'
 
 // ---------------------------------------------------------------------------------------------
@@ -346,34 +397,51 @@ export function terrainAnalysisTileSun(z: number, x: number, y: number, time: nu
  * `load`), builds the padded grid, colours it and crops the padding. `null` when nothing is drawn
  * (no DEM under the tile, or every pixel clear), which MapLibre draws as an empty tile. A DEM tile
  * under the tile that fails fails the tile; a neighbour that fails only loses the padding it gave.
+ * `turns` says when the arithmetic runs (`createTileTurns`); by default as soon as the heights are in.
  */
 export async function renderTerrainAnalysisTile(
   job: TerrainAnalysisTileJob,
   load: DemTileLoad,
   signal?: AbortSignal,
+  turns: TileTurns = atOnce,
 ): Promise<TerrainAnalysisRgbaImage | null> {
   if (signal?.aborted) throw abortError()
   const { dem, z, x, y, size, params } = job
-  if (params.kind === 'relief') return renderReliefTile(job, params, load, signal)
+  if (params.kind === 'relief') return renderReliefTile(job, params, load, signal, turns)
   const sun = params.kind === 'shade' ? terrainAnalysisTileSun(z, x, y, params.time ?? Date.now()) : null
   const plan = terrainAnalysisTilePlan(z, x, y, size, dem, terrainAnalysisMargins(params.kind, sun, size))
-  const elevations = await loadPlanElevations(plan, dem, load, signal)
-  if (!elevations) return null
-  const rgba = terrainAnalysisRgba(
-    params.kind,
-    { width: plan.width, height: plan.height, elevations, cellSizeMeters: tileCellSizeMeters(z, y, size) },
-    { filter: params.filter, slopeClasses: params.slopeClasses, sun: sun ?? undefined },
-  )
-  return cropTile(rgba, plan)
+  const assemble = await loadPlanElevations(plan, dem, load, signal)
+  if (!assemble) return null
+  return turns(() => {
+    const data = terrainAnalysisRgba(
+      params.kind,
+      {
+        width: plan.width,
+        height: plan.height,
+        elevations: assemble(),
+        cellSizeMeters: tileCellSizeMeters(z, y, size),
+      },
+      {
+        filter: params.filter,
+        slopeClasses: params.slopeClasses,
+        sun: sun ?? undefined,
+        crop: { col: plan.margins.west, row: plan.margins.north, width: size, height: size },
+      },
+    )
+    return drawnTile(data, size)
+  }, signal)
 }
 
-/** The padded grid a plan asks for, or null where the DEM has no tile under the map tile itself. */
+/**
+ * Reads the DEM tiles of a plan. Gives the function that lays them out as the padded grid, for the
+ * tile's turn, or null where the DEM has no tile under the map tile itself.
+ */
 async function loadPlanElevations(
   plan: TerrainAnalysisTilePlan,
   dem: TerrainAnalysisDem,
   load: DemTileLoad,
   signal?: AbortSignal,
-): Promise<Float32Array | null> {
+): Promise<(() => Float32Array) | null> {
   const { tiles, core } = plan
   const loads: Promise<ArrayLike<number> | null>[] = []
   const keys: string[] = []
@@ -399,7 +467,7 @@ async function loadPlanElevations(
   for (let ty = core.minY; ty <= core.maxY; ty++)
     for (let tx = core.minX; tx <= core.maxX; tx++) if (byKey.get(`${tx}/${ty}`)) anyCore = true
   if (!anyCore) return null
-  return assembleTerrainElevations(plan, (tx, ty) => byKey.get(`${tx}/${ty}`) ?? null)
+  return () => assembleTerrainElevations(plan, (tx, ty) => byKey.get(`${tx}/${ty}`) ?? null)
 }
 
 /** Measured relief tiles kept, so a change of contrast or colour only recolours them (about 1 MB each). */
@@ -430,6 +498,7 @@ async function measureReliefTile(
   { settings, quality }: Pick<ReliefTileParams, 'settings' | 'quality'>,
   load: DemTileLoad,
   signal?: AbortSignal,
+  turns: TileTurns = atOnce,
   pad = NO_PAD,
 ): Promise<MeasuredRelief | null> {
   const key = `${dem.tiles[0]}|${size}+${pad.across}/${z}/${x}/${y}|${reliefMeasureKey(settings, quality)}`
@@ -442,22 +511,25 @@ async function measureReliefTile(
       down = reach + pad.down
     const margins = { west: across, east: across, north: down, south: down }
     let plan: TerrainAnalysisTilePlan | null = null
-    let elevations: Float32Array | null = null
-    for (let last = dem.maxZoom; !elevations && last >= (dem.minZoom ?? 0); last = plan.demZoom - 1) {
+    let assemble: (() => Float32Array) | null = null
+    for (let last = dem.maxZoom; !assemble && last >= (dem.minZoom ?? 0); last = plan.demZoom - 1) {
       plan = terrainAnalysisTilePlan(z, x, y, size, { ...dem, maxZoom: last }, margins)
-      elevations = await loadPlanElevations(plan, dem, load, signal)
+      assemble = await loadPlanElevations(plan, dem, load, signal)
     }
-    if (!plan || !elevations) return null
-    const raster = { width: plan.width, height: plan.height, elevations, cellSizeMeters: cell }
-    if (dem.fullPrecisionZoom)
-      raster.elevations = softenRounding(raster, demHeightStep(dem, plan.demZoom), SOFTEN_PASSES)
-    const crop = { col: reach, row: reach, width: size + 2 * pad.across, height: size + 2 * pad.down }
-    const own = new Float32Array(crop.width * crop.height)
-    for (let row = 0; row < crop.height; row++) {
-      const from = (row + reach) * plan.width + reach
-      own.set(raster.elevations.subarray(from, from + crop.width), row * crop.width)
-    }
-    measured = { values: reliefValues(raster, settings, { crop, quality }), elevations: own, demZoom: plan.demZoom }
+    if (!plan || !assemble) return null
+    const { width, height, demZoom } = plan
+    const layOut = assemble
+    measured = await turns(() => {
+      const raster = { width, height, elevations: layOut(), cellSizeMeters: cell }
+      if (dem.fullPrecisionZoom) raster.elevations = softenRounding(raster, demHeightStep(dem, demZoom), SOFTEN_PASSES)
+      const crop = { col: reach, row: reach, width: size + 2 * pad.across, height: size + 2 * pad.down }
+      const own = new Float32Array(crop.width * crop.height)
+      for (let row = 0; row < crop.height; row++) {
+        const from = (row + reach) * width + reach
+        own.set(raster.elevations.subarray(from, from + crop.width), row * crop.width)
+      }
+      return { values: reliefValues(raster, settings, { crop, quality }), elevations: own, demZoom }
+    }, signal)
   }
   measuredRelief.set(key, measured)
   if (measuredRelief.size > RELIEF_MEASURED_TILES) measuredRelief.delete(measuredRelief.keys().next().value!)
@@ -469,12 +541,21 @@ async function renderReliefTile(
   params: ReliefTileParams,
   load: DemTileLoad,
   signal?: AbortSignal,
+  turns: TileTurns = atOnce,
 ): Promise<TerrainAnalysisRgbaImage | null> {
+  const pad = params.look.anaglyph ? ANAGLYPH_PAD : NO_PAD
+  const measured = await measureReliefTile(job, params, load, signal, turns, pad)
+  return measured && turns(() => colourReliefTile(job, params, measured, pad), signal)
+}
+
+function colourReliefTile(
+  job: TerrainAnalysisTileJob,
+  params: ReliefTileParams,
+  measured: MeasuredRelief,
+  pad: typeof NO_PAD,
+): TerrainAnalysisRgbaImage | null {
   const { size } = job
   const { anaglyph } = params.look
-  const pad = anaglyph ? ANAGLYPH_PAD : NO_PAD
-  const measured = await measureReliefTile(job, params, load, signal, pad)
-  if (!measured) return null
   let data = reliefRgba(measured.values, params.look, measured.elevations)
   if (anaglyph) {
     const width = size + 2 * pad.across
@@ -492,8 +573,7 @@ async function renderReliefTile(
       data.set(both.subarray(from, from + size * 4), row * size * 4)
     }
   }
-  for (let i = 3; i < data.length; i += 4) if (data[i]) return { width: size, height: size, data }
-  return null
+  return drawnTile(data, size)
 }
 
 /** The view whose contrast is wanted: what a map shows, and which part of it. */
@@ -529,6 +609,7 @@ export async function measureReliefStretch(
   { dem, settings, quality, zoom, size, bounds, round }: ReliefStretchRequest,
   load: DemTileLoad,
   signal?: AbortSignal,
+  turns: TileTurns = atOnce,
 ): Promise<ReliefStretch | null> {
   const z = Math.max(0, Math.min(dem.maxZoom, Math.round(zoom + Math.log2(512 / size))))
   const across = 2 ** z
@@ -557,7 +638,13 @@ export async function measureReliefStretch(
     demZoom = wantedZoom
   const measured = await Promise.all(
     tiles.map(({ x, y }) =>
-      measureReliefTile({ dem, z, x: ((x % across) + across) % across, y, size }, { settings, quality }, load, signal),
+      measureReliefTile(
+        { dem, z, x: ((x % across) + across) % across, y, size },
+        { settings, quality },
+        load,
+        signal,
+        turns,
+      ),
     ),
   )
   measured.forEach((tile, index) => {
@@ -590,18 +677,10 @@ export async function measureReliefStretch(
   return { range, ground: [low, high], demZoom, wantedZoom }
 }
 
-/** The tile itself out of the padded RGBA, or `null` when every pixel is clear. */
-function cropTile(rgba: Uint8ClampedArray, plan: TerrainAnalysisTilePlan): TerrainAnalysisRgbaImage | null {
-  const { size, width, margins } = plan
-  const out = new Uint8ClampedArray(size * size * 4)
-  let drawn = false
-  for (let row = 0; row < size; row++) {
-    const from = ((row + margins.north) * width + margins.west) * 4
-    const line = rgba.subarray(from, from + size * 4)
-    out.set(line, row * size * 4)
-    for (let i = 3; !drawn && i < line.length; i += 4) if (line[i]) drawn = true
-  }
-  return drawn ? { width: size, height: size, data: out } : null
+/** A tile's picture, or `null` when every pixel is clear. */
+function drawnTile(data: Uint8ClampedArray, size: number): TerrainAnalysisRgbaImage | null {
+  for (let i = 3; i < data.length; i += 4) if (data[i]) return { width: size, height: size, data }
+  return null
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -614,29 +693,33 @@ export interface DemTileLoaderOptions {
   decodeImage: (bytes: Blob | ArrayBuffer) => Promise<ArrayLike<number>>
   cacheTiles?: number
   maxRequests?: number
+  lingerMs?: number
 }
 
 /**
  * Loads DEM tiles for analysis: at most `maxRequests` reads at once, decoded tiles kept in an LRU
  * of `cacheTiles`, one read shared by every job that wants the same tile while it is in flight,
- * and that read aborted once every job waiting for it is. A tile the host does not have is
- * remembered as missing; a failed read is not, so the next job asks again.
+ * and that read aborted once every job waiting for it has been gone for `lingerMs` (at once while it is
+ * still queued). A tile the host does not have is remembered as missing; a failed read is not, so the
+ * next job asks again.
  */
 export function createDemTileLoader({
   fetchTile,
   decodeImage,
   cacheTiles = TERRAIN_ANALYSIS_DEM_CACHE_TILES,
   maxRequests = TERRAIN_ANALYSIS_MAX_DEM_REQUESTS,
+  lingerMs = TERRAIN_ANALYSIS_DEM_LINGER_MS,
 }: DemTileLoaderOptions): DemTileLoad & { requests: () => number } {
-  const cache = createTerrainTileCache(cacheTiles)
+  const cache = createTerrainTileCache(cacheTiles, { lingerMs })
   const slots = createRequestSlots(maxRequests)
   let requests = 0
   const load = async (dem: TerrainAnalysisDem, tile: { z: number; x: number; y: number }, signal?: AbortSignal) => {
     const url = demSourceTileUrl(dem, tile)
     const data = await cache.get(
       `${dem.encoding}|${url}`,
-      async (active) => {
+      async (active, begin) => {
         await slots.acquire(active)
+        begin()
         let bytes: Blob | ArrayBuffer | null
         try {
           requests++
@@ -766,8 +849,10 @@ export function createTerrainAnalysisRenderer(
   }
   let loadHere: DemTileLoad | null = null
   const loader = () => (loadHere ??= createDemTileLoader({ fetchTile: fetchDemTile, decodeImage: decodeDemImage }))
+  // A pause between tiles matters most here, where they hold up the page itself.
+  const turns = createTileTurns((resume) => setTimeout(resume, 0))
   const here = (job: TerrainAnalysisTileJob, signal?: AbortSignal) =>
-    renderHere ? renderHere(job, signal) : renderTerrainAnalysisTile(job, loader(), signal)
+    renderHere ? renderHere(job, signal) : renderTerrainAnalysisTile(job, loader(), signal, turns)
   let nextId = 1
   const pending = new Map<
     number,
@@ -843,7 +928,7 @@ export function createTerrainAnalysisRenderer(
     },
     stretch(request, signal) {
       if (signal?.aborted) return Promise.reject(abortError())
-      if (!worker) return measureReliefStretch(request, loader(), signal)
+      if (!worker) return measureReliefStretch(request, loader(), signal, turns)
       return ask(worker, (id) => ({ type: 'stretch', id, request }), signal).then((reply) => reply.stretch ?? null)
     },
     subscribe(listener) {

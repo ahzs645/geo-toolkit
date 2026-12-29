@@ -209,6 +209,28 @@ describe('shadeGrid', () => {
       expect(Array.from(light).every((value) => value > 0.3)).toBe(true)
     }
   })
+
+  it('lights a crop as it lights the whole raster, under the shadows of the ground outside it', () => {
+    const width = 40,
+      height = 30
+    const elevations = Float32Array.from({ length: width * height }, (_, i) => {
+      const col = i % width,
+        row = Math.floor(i / width)
+      return 100 * Math.sin(col / 4) * Math.cos(row / 3) + (col === 5 && row === 5 ? NaN : 0)
+    })
+    const raster: TerrainRaster = { width, height, elevations, cellSizeMeters: [10, 14] }
+    const crop = { col: 3, row: 4, width: 21, height: 17 }
+    for (const azimuthDegrees of [0, 40, 90, 163, 222, 270, 315])
+      for (const altitudeDegrees of [-5, 6, 30]) {
+        const sun = { azimuthDegrees, altitudeDegrees }
+        const whole = shadeGrid(raster, sun, { castShadows: true })
+        const cut = new Float32Array(crop.width * crop.height).map(
+          (_, i) => whole[(crop.row + Math.floor(i / crop.width)) * width + crop.col + (i % crop.width)],
+        )
+        expect(shadeGrid(raster, sun, { castShadows: true, crop })).toEqual(cut)
+      }
+    expect(() => shadeGrid(raster, sun, { crop: { ...crop, col: 20 } })).toThrow(/not inside/)
+  })
 })
 
 describe('terrainAnalysisRgba', () => {
@@ -293,6 +315,21 @@ describe('terrainAnalysisRgba', () => {
     const facing = terrainAnalysisRgba('shade', plane(90, 50), { sun: { azimuthDegrees: 90, altitudeDegrees: 40 } })
     expect(pixel(facing, 40)).toEqual([0, 0, 0, 0])
     expect(() => terrainAnalysisRgba('shade', plane(90, 10))).toThrow(/sun/)
+  })
+
+  it('colours a crop as it colours the whole raster', () => {
+    const raster = plane(60, 38, { size: 12 })
+    const crop = { col: 2, row: 1, width: 5, height: 7 }
+    const options = { sun: { azimuthDegrees: 200, altitudeDegrees: 20 } }
+    for (const kind of ['slope', 'aspect', 'elevation', 'flat', 'custom', 'shade'] as const) {
+      const whole = terrainAnalysisRgba(kind, raster, options)
+      const cut = terrainAnalysisRgba(kind, raster, { ...options, crop })
+      expect(cut).toHaveLength(5 * 7 * 4)
+      for (let row = 0; row < 7; row++)
+        expect(cut.slice(row * 20, row * 20 + 20)).toEqual(
+          whole.slice(((row + 1) * 12 + 2) * 4, ((row + 1) * 12 + 7) * 4),
+        )
+    }
   })
 
   it('leaves missing data transparent', () => {

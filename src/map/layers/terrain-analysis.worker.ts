@@ -2,11 +2,13 @@
  * Computes terrain analysis tiles off the page's thread (`MapTerrainAnalysis`). Each job loads its
  * DEM tiles through one loader (a decoded-tile LRU, shared reads, a cap on requests), so
  * neighbouring tiles decode each DEM tile once; a cancel aborts the job's reads, and a read every
- * job has given up on is dropped. The answer is an `ImageBitmap`, transferred, so the page only
+ * job has given up on is dropped. The arithmetic goes a tile at a time with a pause between, so a
+ * cancel that came in meanwhile is read before the next tile is drawn. The answer is an `ImageBitmap`, transferred, so the page only
  * hands it to MapLibre.
  */
 import {
   createDemTileLoader,
+  createTileTurns,
   decodeDemImage,
   fetchDemTile,
   measureReliefStretch,
@@ -21,6 +23,19 @@ const scope = globalThis as unknown as {
 }
 
 const load = createDemTileLoader({ fetchTile: fetchDemTile, decodeImage: decodeDemImage })
+
+// A message to itself: behind the messages already waiting, and without a timer's least delay.
+const channel = new MessageChannel()
+let resume: (() => void) | null = null
+channel.port1.onmessage = () => {
+  const go = resume
+  resume = null
+  go?.()
+}
+const turns = createTileTurns((next) => {
+  resume = next
+  channel.port2.postMessage(null)
+})
 const jobs = new Map<number, AbortController>()
 
 async function draw(id: number, message: Exclude<TerrainAnalysisWorkerMessage, { type: 'cancel' }>) {
@@ -28,11 +43,11 @@ async function draw(id: number, message: Exclude<TerrainAnalysisWorkerMessage, {
   jobs.set(id, controller)
   try {
     if (message.type === 'stretch') {
-      const stretch = await measureReliefStretch(message.request, load, controller.signal)
+      const stretch = await measureReliefStretch(message.request, load, controller.signal, turns)
       if (!controller.signal.aborted) scope.postMessage({ id, stretch })
       return
     }
-    const image = await renderTerrainAnalysisTile(message.job, load, controller.signal)
+    const image = await renderTerrainAnalysisTile(message.job, load, controller.signal, turns)
     if (controller.signal.aborted) return
     if (!image) {
       scope.postMessage({ id, image: null })

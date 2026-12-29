@@ -1,16 +1,27 @@
 /** Bounded decoded-tile LRU and shared in-flight requests. Each JS realm owns its
  * decoded arrays; browser Cache Storage (`createTerrainTileStore`) shares validated
- * PNGs between workers, pages and later visits. */
-export function createTerrainTileCache(limit = 128) {
+ * PNGs between workers, pages and later visits.
+ *
+ * A load nobody waits for any more is aborted. With `lingerMs`, one that has said it began
+ * (the second argument of `load`) is given that long first, for a caller that drops a tile and
+ * asks for it again at once, as a slider does at each step. */
+export function createTerrainTileCache(limit = 128, { lingerMs = 0 }: { lingerMs?: number } = {}) {
   const completed = new Map<string, Float32Array>()
-  const pending = new Map<string, { promise: Promise<Float32Array>; controller: AbortController; users: number }>()
+  interface Pending {
+    promise: Promise<Float32Array>
+    controller: AbortController
+    users: number
+    begun: boolean
+    leaving?: ReturnType<typeof setTimeout>
+  }
+  const pending = new Map<string, Pending>()
   return {
     clear() {
       completed.clear()
     },
     async get(
       key: string,
-      load: (signal: AbortSignal) => Promise<Float32Array>,
+      load: (signal: AbortSignal, begin: () => void) => Promise<Float32Array>,
       signal?: AbortSignal,
     ): Promise<Float32Array> {
       if (signal?.aborted) throw new DOMException('Terrain loading cancelled', 'AbortError')
@@ -23,12 +34,16 @@ export function createTerrainTileCache(limit = 128) {
       let entry = pending.get(key)
       if (!entry || entry.controller.signal.aborted) {
         const controller = new AbortController()
-        const next: { controller: AbortController; users: number; promise: Promise<Float32Array> } = {
+        const next: Pending = {
           controller,
           users: 0,
+          begun: false,
           promise: Promise.resolve(new Float32Array()),
         }
-        next.promise = load(controller.signal)
+        const begin = () => {
+          next.begun = true
+        }
+        next.promise = load(controller.signal, begin)
           .then((data) => {
             if (!controller.signal.aborted) {
               completed.set(key, data)
@@ -37,12 +52,14 @@ export function createTerrainTileCache(limit = 128) {
             return data
           })
           .finally(() => {
+            clearTimeout(next.leaving)
             if (pending.get(key) === next) pending.delete(key)
           })
         pending.set(key, next)
         entry = next
       }
       entry.users++
+      clearTimeout(entry.leaving)
       const active = entry
       return new Promise<Float32Array>((resolve, reject) => {
         let settled = false
@@ -51,7 +68,11 @@ export function createTerrainTileCache(limit = 128) {
           settled = true
           signal?.removeEventListener('abort', cancel)
           active.users--
-          if (!active.users && pending.get(key) === active) active.controller.abort()
+          if (!active.users && pending.get(key) === active) {
+            if (lingerMs > 0 && active.begun)
+              active.leaving = setTimeout(() => !active.users && active.controller.abort(), lingerMs)
+            else active.controller.abort()
+          }
           if (error) reject(error)
           else resolve(data!)
         }
