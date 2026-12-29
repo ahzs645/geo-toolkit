@@ -9,6 +9,7 @@ import { cn } from '../utils.js'
 import { MAP_CHROME_SURFACE, MAP_CONTROLS_OPEN_Z, MAP_OVERLAY_Z } from '../ui/map-overlay.js'
 import { useMap } from './map-context.js'
 import { ScaleMark } from './ScaleMark.js'
+import { mapSize } from './map-size.js'
 import { greatCircleMeters, scaleBarFor, type ScaleBar } from './map-scale.js'
 import { MapControlsSideContext } from './map-layers-control.js'
 
@@ -416,7 +417,7 @@ function MapScaleBar({ position = 'bottom-left', maxWidth = 100, hideAbovePitch 
         setBar(null)
         return
       }
-      const y = map.getContainer().clientHeight / 2
+      const y = mapSize(map).height / 2
       const left = map.unproject([0, y])
       const right = map.unproject([maxWidth, y])
       setBar(scaleBarFor(greatCircleMeters(left, right) / maxWidth, maxWidth))

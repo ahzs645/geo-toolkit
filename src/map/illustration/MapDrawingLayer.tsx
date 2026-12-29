@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { useMap } from '../map-context.js'
+import { mapSize } from '../map-size.js'
 import type { DrawingPoint, DrawingView, PlanarCoordinates } from './coordinates.js'
 
 export interface DrawingFrame {
@@ -48,7 +49,6 @@ export function MapDrawingLayer({
     const gl = map.getCanvas()
     // MapLibre projects into the container. Its WebGL canvas can differ
     // by several CSS pixels when the backing buffer uses a low pixel ratio.
-    const container = map.getContainer()
     const canvas = document.createElement('canvas')
     canvas.className = className
     canvas.setAttribute('aria-hidden', 'true')
@@ -75,9 +75,9 @@ export function MapDrawingLayer({
       return coordinates.fromLngLat(lng, lat)
     }
     function paint() {
-      const width = container.clientWidth,
-        height = container.clientHeight
-      if (disposed || !width || !height || !map || !context) return
+      if (disposed || !map || !context) return
+      const { width, height } = mapSize(map)
+      if (!width || !height) return
       const pixelRatio = Math.min(window.devicePixelRatio || 1, Math.max(1, maxPixelRatio))
       const w = Math.round(width * pixelRatio),
         h = Math.round(height * pixelRatio)

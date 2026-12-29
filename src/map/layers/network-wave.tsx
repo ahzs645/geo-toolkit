@@ -6,6 +6,7 @@ import type { NetworkWave } from '../../calculations/road-search.js'
 import { useMediaQuery } from '../../workspace/useMediaQuery.js'
 import { useMap } from '../map-context.js'
 import { registerMapLayerOrder } from '../map-layer-order.js'
+import { mapSize } from '../map-size.js'
 
 export interface MapNetworkWaveProps {
   /** The roads and when each is reached. A new object starts the wave again; null clears the layer. */
@@ -199,7 +200,7 @@ export function MapNetworkWave(props: MapNetworkWaveProps) {
         // The origin goes into the matrix in double precision.
         const m = Float64Array.from(input.defaultProjectionData.mainMatrix)
         for (let row = 0; row < 4; row++) m[12 + row] += m[row] * origin[0] + m[4 + row] * origin[1]
-        const ratio = gl.drawingBufferWidth / Math.max(1, map.getContainer().clientWidth)
+        const ratio = gl.drawingBufferWidth / Math.max(1, mapSize(map).width)
         gl.useProgram(program)
         gl.bindVertexArray(array)
         gl.uniformMatrix4fv(uniform.matrix, false, Float32Array.from(m))

@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef } from 'react'
 import type { CustomLayerInterface } from 'maplibre-gl'
 import { useMap } from '../map-context.js'
 import { registerMapLayerOrder } from '../map-layer-order.js'
+import { mapSize } from '../map-size.js'
 import { PointPlan, PointRenderer, type PointDrawing } from './point-cloud-renderer.js'
 
 export interface MapPointCloudProps extends Omit<PointDrawing, 'limit' | 'zMetres'> {
@@ -75,7 +76,7 @@ export function MapPointCloud({
       render(gl, { defaultProjectionData: data }) {
         const { plan, offset, exaggeration, size, opacity } = now.current
         const terrain = map.getTerrain()
-        const ratio = gl.drawingBufferWidth / Math.max(1, map.getContainer().clientWidth)
+        const ratio = gl.drawingBufferWidth / Math.max(1, mapSize(map).width)
         renderer?.show(plan)
         const { more, ...told } = renderer!.draw({
           // Close to the ground, where points are seen, a globe is as good as flat.

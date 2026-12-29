@@ -1,7 +1,9 @@
 import { useEffect, useId, useMemo, useRef } from 'react'
 import type * as MapLibreGL from 'maplibre-gl'
 import { useMap, dispatchMobileMapFeatureClick } from '../map-context.js'
+import { groundChanges } from '../map-ground.js'
 import { registerMapLayerOrder } from '../map-layer-order.js'
+import { mapSize } from '../map-size.js'
 import { featureClickEvent } from './feature-click.js'
 import { isClickOutranked, registerHoverLayer } from './hover-arbiter.js'
 import {
@@ -285,7 +287,7 @@ export function MapSolidLayer(props: MapSolidLayerProps) {
         const globe = round ? { prelude: shaderData.vertexShaderPrelude, define: shaderData.define } : null
         const [azimuth, altitude] = [light.azimuth, light.altitude].map((v) => (v * Math.PI) / 180)
         const bearing = (map.getBearing() * Math.PI) / 180
-        const ratio = gl.drawingBufferWidth / Math.max(1, map.getContainer().clientWidth)
+        const ratio = gl.drawingBufferWidth / Math.max(1, mapSize(map).width)
         const fallback = round ? fromOrigin(data.fallbackMatrix, [0, 0], unit) : null
         const start = (kind: Kind) => {
           const made = programFor(gl, kind, globe)
@@ -350,9 +352,9 @@ export function MapSolidLayer(props: MapSolidLayerProps) {
       const [x, y] = Array.isArray(point) ? point : [point.x, point.y]
       // The layers under it ask as well, for the same click.
       if (last && last.x === x && last.y === y && last.frame === frame.current) return last.found
-      const { clientWidth, clientHeight } = map.getContainer()
+      const { width, height } = mapSize(map)
       const { mesh } = now.current
-      const pixel = [2 / clientWidth, 2 / clientHeight] as const
+      const pixel = [2 / width, 2 / height] as const
       const found = pickSolid(mesh, projector(frame.current, mesh.origin), x * pixel[0] - 1, 1 - y * pixel[1], pixel)
       last = { x, y, frame: frame.current, found: found < 0 ? null : mesh.solids[found].id }
       return last.found
@@ -406,9 +408,18 @@ export function MapSolidLayer(props: MapSolidLayerProps) {
       next = 0
       follow()
     }
+    // Moving something on the ground repaints the map, which is then idle again with the same ground in the same view.
+    const groundChanged = groundChanges(map)
+    let seen = ''
+    const settled = () => {
+      const view = map.getBounds().toArray().join()
+      const same = !groundChanged() && view === seen
+      seen = view
+      if (!same) start()
+    }
     begin.current = start
     start()
-    map.on('idle', start)
+    map.on('idle', settled)
     map.on('terrain', start)
     const release = registerMapLayerOrder(map, [id], layerOrder)
     return () => {
@@ -418,7 +429,7 @@ export function MapSolidLayer(props: MapSolidLayerProps) {
       unregister()
       try {
         map.off('click', click)
-        map.off('idle', start)
+        map.off('idle', settled)
         map.off('terrain', start)
         if (map.getStyle() && map.getLayer(id)) map.removeLayer(id)
       } catch {

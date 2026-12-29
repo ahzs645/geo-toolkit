@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import { useMap } from './map-context.js'
+import { mapSize } from './map-size.js'
 import { useMediaQuery } from '../workspace/useMediaQuery.js'
 
 export type ScreenPoint = readonly [x: number, y: number]
@@ -67,8 +68,7 @@ export function MapEffects({ effects, paused = false, maxFps = 40, className }: 
       // A tab coming back must not jump the clock by the time it was hidden.
       if (!still) clock.current += Math.min(0.1, (now - last) / 1000)
       last = now
-      const container = map.getContainer()
-      const [width, height] = [container.clientWidth, container.clientHeight]
+      const { width, height } = mapSize(map)
       const ratio = Math.min(2, window.devicePixelRatio || 1)
       if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
         canvas.width = Math.round(width * ratio)

@@ -6,6 +6,7 @@ import type { MapMouseEvent, Map as MapLibreMap } from 'maplibre-gl'
 import { cn } from '../utils.js'
 import { useMap } from './map-context.js'
 import { attachPointerDismiss } from './map-pointer.js'
+import { mapSize } from './map-size.js'
 
 export interface MapCursorPlace {
   lng: number
@@ -105,8 +106,8 @@ export function MapCursorReadout({ read, delayMs = 0, disabled = false, classNam
 
 /** Below and right of the pointer, turned to its other side near the map's right or bottom edge. */
 function pillPlace(x: number, y: number, map: MapLibreMap): string {
-  const { clientWidth, clientHeight } = map.getContainer()
-  const left = x > clientWidth - 200
-  const up = y > clientHeight - 60
+  const { width, height } = mapSize(map)
+  const left = x > width - 200
+  const up = y > height - 60
   return `translate(${x + (left ? -14 : 14)}px, ${y + (up ? -14 : 16)}px) translate(${left ? '-100%' : '0'}, ${up ? '-100%' : '0'})`
 }
