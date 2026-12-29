@@ -140,6 +140,7 @@ function MapSectionLayoutInner({
   const [sidebarResizing, setSidebarResizing] = useState(false)
   const sidebarWrapperRef = useRef<HTMLDivElement>(null)
   const leftToggleRef = useRef<HTMLButtonElement>(null)
+  const gripRef = useRef<HTMLDivElement>(null)
   const rightToggleRef = useRef<HTMLButtonElement>(null)
   const bottomPaneRef = useRef<HTMLDivElement>(null)
   const panePresence = useMotionPresence(Boolean(bottomPane) && !isMobile)
@@ -202,7 +203,7 @@ function MapSectionLayoutInner({
     }
     if (content) {
       if (controlsHidden && content.contains(document.activeElement)) {
-        ;(isMobile ? handleRef.current : leftToggleRef.current)?.focus({ preventScroll: true })
+        ;(isMobile ? gripRef.current : leftToggleRef.current)?.focus({ preventScroll: true })
       }
       content.inert = controlsHidden
     }
@@ -218,7 +219,7 @@ function MapSectionLayoutInner({
       }
       pane.inert = !bottomPane
     }
-  }, [bottomPane, contentRef, controlsHidden, handleRef, isMobile, leftHidden, rightHidden, rightSidebarRef])
+  }, [bottomPane, contentRef, controlsHidden, isMobile, leftHidden, rightHidden, rightSidebarRef])
 
   // ─── Render ──────────────────────────────────────────────────────────────
 
@@ -331,18 +332,7 @@ function MapSectionLayoutInner({
             {/* Drag handle */}
             <div
               ref={handleRef}
-              // Keyboard focus lights up the grip pill rather than boxing the whole strip in a ring.
-              className="group relative flex shrink-0 cursor-grab touch-none flex-col select-none rounded-t-lg active:cursor-grabbing focus-visible:outline-none workspace-desktop:hidden"
-              role="separator"
-              aria-orientation="horizontal"
-              aria-label="Drag to resize sheet"
-              aria-valuemin={0}
-              aria-valuemax={2}
-              aria-valuenow={mobileSheetState === 'collapsed' ? 0 : mobileSheetState === 'half' ? 1 : 2}
-              aria-valuetext={`${mobileSheetState} panel`}
-              tabIndex={0}
-              data-map-mobile-sheet-handle="true"
-              onKeyDown={handleMobileSheetKeyDown}
+              className="relative flex shrink-0 cursor-grab touch-none flex-col select-none rounded-t-lg active:cursor-grabbing workspace-desktop:hidden"
               onPointerDown={startHandlePointerDrag}
               onPointerMove={moveHandlePointerDrag}
               onPointerUp={endHandlePointerDrag}
@@ -353,8 +343,26 @@ function MapSectionLayoutInner({
                 bringControlsToFront()
               }}
             >
-              <div className="flex justify-center py-2" aria-hidden="true">
-                <div className="h-1 w-10 rounded-full bg-muted-foreground/30 transition-[width,background-color] group-focus-visible:w-16 group-focus-visible:bg-cyan-500" />
+              {/* Drag anywhere on the strip. The keyboard separator owns only the grip so
+                  assistive technology can reach the peek actions and chevron independently. */}
+              <div
+                ref={gripRef}
+                className="group flex justify-center py-2 focus-visible:outline-none"
+                role="separator"
+                aria-orientation="horizontal"
+                aria-label="Drag to resize sheet"
+                aria-valuemin={0}
+                aria-valuemax={2}
+                aria-valuenow={mobileSheetState === 'collapsed' ? 0 : mobileSheetState === 'half' ? 1 : 2}
+                aria-valuetext={`${mobileSheetState} panel`}
+                tabIndex={0}
+                data-map-mobile-sheet-handle="true"
+                onKeyDown={handleMobileSheetKeyDown}
+              >
+                <div
+                  aria-hidden="true"
+                  className="h-1 w-10 rounded-full bg-muted-foreground/30 transition-[width,background-color] group-focus-visible:w-16 group-focus-visible:bg-cyan-500"
+                />
               </div>
               {((showMobilePeek && mobileSheetState === 'collapsed') ||
                 (mobileFeatureCardOpen && mobileControlsInFront)) && (

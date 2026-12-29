@@ -37,6 +37,33 @@ async function tapTopStrip(page: Page, locator: Locator) {
   await page.touchscreen.tap(box.x + box.width / 2, box.y + 4)
 }
 
+test('the resize separator and sheet actions have independent focus and keyboard behavior', async ({ browser }) => {
+  const context = await browser.newContext({ ...mobile, reducedMotion: 'reduce' })
+  const page = await context.newPage()
+  try {
+    await ready(page)
+    const grip = page.getByRole('separator', { name: 'Drag to resize sheet' })
+    const hide = page.getByRole('button', { name: 'Hide panel', exact: true })
+    const show = page.getByRole('button', { name: 'Show panel', exact: true })
+    await expect(grip).toHaveAttribute('aria-valuetext', 'half panel')
+    await expect(grip.locator('button, a, [tabindex]')).toHaveCount(0)
+    await grip.press('Tab')
+    await expect(hide).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(show).toBeFocused()
+    await expect(grip).toHaveAttribute('aria-valuetext', 'collapsed panel')
+    await expect(grip.locator('button, a, [tabindex]')).toHaveCount(0)
+    await show.tap()
+    await expect(grip).toHaveAttribute('aria-valuetext', 'half panel')
+    await grip.press('ArrowUp')
+    await expect(grip).toHaveAttribute('aria-valuetext', 'full panel')
+    await grip.press('Home')
+    await expect(grip).toHaveAttribute('aria-valuetext', 'collapsed panel')
+  } finally {
+    await context.close()
+  }
+})
+
 test('a card opened while the controls are in front stacks the earlier card behind it, tap to swap', async ({
   browser,
 }) => {
