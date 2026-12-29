@@ -1958,10 +1958,12 @@ dashed?, extendScale? }`: horizontal threshold lines such as an objective) and
   before paint, so a sibling opening or folding beside the chart never leaves it
   drawn at the old height; `SizedChart` observes width. For custom renderers, `XYPlot` and canvas points
   accept plot insets, including axis sizes, to align pointer and draw coordinates.
-- `captureChartSvg(element, { title?, subtitle?, series? })` resolves theme CSS
+- `captureChartSvg(element, { title?, subtitle?, series?, includeOverlays? })` resolves theme CSS
   and captures SVG plots/axes and canvas observations in a standalone SVG Blob,
-  with its pixel width/height. Canvas points are embedded as PNG; controls and
-  HTML hover cards are excluded. `rasterizeChart(snapshot, mimeType, scale?)`
+  with its pixel width/height. Canvas points are embedded as PNG. By default
+  the snapshot omits GraphKit's temporary SVG overlays. Set `includeOverlays`
+  to retain a controlled cursor and its active points, for example during playback.
+  Controls and HTML hover cards are always excluded. `rasterizeChart(snapshot, mimeType, scale?)`
   returns PNG/JPEG (default scale 2). Hosts own filenames, downloads and PDF
   packaging. These are browser-only helpers in `/visualizations/react`.
 - `FullscreenPanel` accepts opt-in `menuActions` (`id`, `label`, `disabled?`,

@@ -85,6 +85,17 @@ test('canvas hover preserves host metadata and units for a zero-valued observati
   await expect(scatter.getByRole('tooltip')).toHaveCount(0)
 })
 
+test('SVG export can retain playback cursors without including tooltip graphics', async ({ page }) => {
+  await page.goto('/tests/fixtures/chart-export.html')
+  for (const snapshot of ['#default', '#playback']) {
+    await expect(page.locator(snapshot + ' path')).toHaveCount(1)
+    await expect(page.locator(snapshot + ' svg svg')).toHaveCount(1)
+  }
+  await expect(page.locator('#default [data-gk-overlay]')).toHaveCount(0)
+  await expect(page.locator('#playback [data-gk-overlay]')).toHaveCount(1)
+  await expect(page.locator('#plot [data-gk-overlay]')).toHaveCount(1)
+})
+
 test('chart options and SVG/canvas exports work without a PG Maps host', async ({ page }) => {
   await page.goto('/charts')
   const a = page.getByRole('region', { name: 'Energy A', exact: true })

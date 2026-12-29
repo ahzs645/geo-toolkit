@@ -9,7 +9,14 @@ export function captureChartSvg(
     title = '',
     subtitle = '',
     series = [],
-  }: { title?: string; subtitle?: string; series?: readonly ChartSeries[] } = {},
+    includeOverlays = false,
+  }: {
+    title?: string
+    subtitle?: string
+    series?: readonly ChartSeries[]
+    /** Keep GraphKit's SVG overlays when the cursor represents a controlled reading, such as playback time. */
+    includeOverlays?: boolean
+  } = {},
 ) {
   const bounds = element.getBoundingClientRect()
   if (!bounds.width || !bounds.height) throw new Error('The chart is not visible.')
@@ -94,7 +101,7 @@ export function captureChartSvg(
         ])
           (copies[index] as SVGElement).style.setProperty(property, style.getPropertyValue(property))
       })
-      clone.querySelectorAll('[data-gk-overlay]').forEach((node) => node.remove())
+      if (!includeOverlays) clone.querySelectorAll('[data-gk-overlay]').forEach((node) => node.remove())
       clone.setAttribute('x', String(position.left - bounds.left))
       clone.setAttribute('y', String(position.top - bounds.top + header))
       clone.setAttribute('width', String(position.width))
