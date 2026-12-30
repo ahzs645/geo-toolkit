@@ -50,6 +50,13 @@ export interface ContinuousPlaybackControlsProps {
   skip?: number
   /** The skip as read aloud, e.g. "10 m": the buttons are "Back 10 m" and "Forward 10 m". */
   skipLabel?: string
+  /** What the ‹ › buttons are called when "Back 1" says too little, e.g. `['Previous year', 'Next year']`. */
+  skipNames?: readonly [back: string, forward: string]
+  /** Keep the ‹ › buttons on a narrow workspace, where they otherwise give the scrubber their room. */
+  keepSkip?: boolean
+  /** Names of the play button, for a page with more than one thing to play, e.g. "Play years" and "Pause years". */
+  playLabel?: string
+  pauseLabel?: string
   /** Formats a position for the label and the scrubber's spoken value (default: the number). */
   formatValue?: (value: number) => string
   /**
@@ -104,6 +111,10 @@ function ContinuousPlaybackControls({
   canPlay = true,
   skip,
   skipLabel,
+  skipNames,
+  keepSkip = false,
+  playLabel = 'Play',
+  pauseLabel = 'Pause',
   formatValue = String,
   valueLabel,
   valueText,
@@ -123,6 +134,8 @@ function ContinuousPlaybackControls({
     onValueChange(clampPlaybackValue(shown + delta, min, end))
   }
   const skipName = skipLabel ?? (skip === undefined ? '' : formatValue(skip))
+  const [backName, forwardName] = skipNames ?? [`Back ${skipName}`, `Forward ${skipName}`]
+  const skipClass = cn('h-8 w-8 shrink-0 touch:h-10 touch:w-10', !keepSkip && 'workspace-max-sm:hidden')
   return (
     <div className={cn('flex flex-wrap items-center gap-1.5', className)} role="group" aria-label={label}>
       {playButton === 'labelled' ? (
@@ -134,14 +147,15 @@ function ContinuousPlaybackControls({
           onClick={() => onPlayingChange(!playing)}
         >
           {playing ? <Pause /> : <Play />}
-          {playing ? 'Pause' : 'Play'}
+          {playing ? pauseLabel : playLabel}
         </Button>
       ) : (
         <Button
           variant="outline"
           size="icon"
           className="h-8 w-8 shrink-0 touch:h-10 touch:w-10"
-          aria-label={playing ? 'Pause' : 'Play'}
+          aria-label={playing ? pauseLabel : playLabel}
+          title={playing ? pauseLabel : playLabel}
           aria-pressed={playing}
           disabled={inactive || (!playing && !canPlay)}
           onClick={() => onPlayingChange(!playing)}
@@ -153,9 +167,9 @@ function ContinuousPlaybackControls({
         <Button
           variant="ghost"
           size="icon"
-          aria-label={`Back ${skipName}`}
-          title={`Back ${skipName}`}
-          className="h-8 w-8 shrink-0 workspace-max-sm:hidden touch:h-10 touch:w-10"
+          aria-label={backName}
+          title={backName}
+          className={skipClass}
           disabled={inactive || shown <= min}
           onClick={() => stepBy(-skip)}
         >
@@ -181,9 +195,9 @@ function ContinuousPlaybackControls({
         <Button
           variant="ghost"
           size="icon"
-          aria-label={`Forward ${skipName}`}
-          title={`Forward ${skipName}`}
-          className="h-8 w-8 shrink-0 workspace-max-sm:hidden touch:h-10 touch:w-10"
+          aria-label={forwardName}
+          title={forwardName}
+          className={skipClass}
           disabled={inactive || shown >= end}
           onClick={() => stepBy(skip)}
         >

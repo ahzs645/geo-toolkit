@@ -23,6 +23,34 @@ describe('playback controls', () => {
     expect(clampPlaybackValue(50, 10, 5)).toBe(10)
   })
 
+  it('takes names for the play and step buttons, and keeps the steps on a narrow workspace', () => {
+    const props = {
+      mode: 'continuous' as const,
+      value: 2020,
+      min: 2012,
+      max: 2026,
+      skip: 1,
+      onValueChange: () => {},
+      playing: false,
+      onPlayingChange: () => {},
+    }
+    expect(renderToStaticMarkup(createElement(PlaybackControls, props))).toContain('workspace-max-sm:hidden')
+    const named = {
+      ...props,
+      valueLabel: '2020',
+      keepSkip: true,
+      skipNames: ['Previous year', 'Next year'] as const,
+      playLabel: 'Play years',
+      pauseLabel: 'Pause years',
+    }
+    const html = renderToStaticMarkup(createElement(PlaybackControls, named))
+    for (const name of ['Play years', 'Previous year', 'Next year']) expect(html).toContain(`aria-label="${name}"`)
+    expect(html).not.toContain('workspace-max-sm:hidden')
+    expect(renderToStaticMarkup(createElement(PlaybackControls, { ...named, playing: true }))).toContain(
+      'aria-label="Pause years"',
+    )
+  })
+
   it('seeks a continuous position with steps, a formatted label and actions', () => {
     const html = renderToStaticMarkup(
       createElement(PlaybackControls, {

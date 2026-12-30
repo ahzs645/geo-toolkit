@@ -2523,7 +2523,9 @@ advances `value` while `playing`. It takes `value`, `min` (default 0), `max`,
 `step` (the scrubber's granularity), `onValueChange`, `playing` and
 `onPlayingChange`; `canPlay={false}` holds play while keeping pause. `skip`
 adds ‹ › buttons that move by it and pause ("Back {skipLabel}" /
-"Forward {skipLabel}"; hidden on `workspace-max-sm`). `formatValue` formats the
+"Forward {skipLabel}"; hidden on `workspace-max-sm` unless `keepSkip`). `skipNames`,
+`playLabel` and `pauseLabel` name the buttons for what they move ("Previous year",
+"Play years"). `formatValue` formats the
 default "value / max" label (the "/ max" hidden on narrow workspaces) and the
 spoken "value of max"; `valueLabel` and `valueText` replace them. `seekLabel`
 names the scrubber (default "Position"), `pauseOnScrub` (default true) pauses
