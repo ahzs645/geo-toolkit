@@ -2,6 +2,7 @@ import type * as MapLibreGL from 'maplibre-gl'
 import { useEffect, useRef } from 'react'
 
 import { useMap } from '../map-context.js'
+import { lightenMovingGround } from '../moving-ground.js'
 import { useLayerBefore } from './place.js'
 
 export type MapTerrainProps = {
@@ -42,6 +43,11 @@ export type MapTerrainProps = {
   sky?: MapLibreGL.SkySpecification
   /** Replaces the style's background colour while `terrain` is on. */
   terrainGroundColor?: string
+  /**
+   * Draws the ground that comes into view with textures of this many pixels a side while the map moves, and in full
+   * once it rests (`lightenMovingGround`). For a phone, where the full ones can take more memory than a page may have.
+   */
+  movingTextureSize?: number
 }
 
 type TerrainCleanupMap = Pick<
@@ -99,6 +105,7 @@ export function MapTerrain({
   hillshadeHighlightColor,
   sky,
   terrainGroundColor,
+  movingTextureSize,
 }: MapTerrainProps) {
   const { map, isLoaded } = useMap()
   const hillshadeSourceId = `${id}-dem-hillshade`
@@ -183,6 +190,11 @@ export function MapTerrain({
     map.setTerrain(terrain ? { source: terrainSourceId, exaggeration } : null)
     if (!terrainOnly) map.setSky(terrain && sky ? sky : { 'atmosphere-blend': 0 })
   }, [exaggeration, isLoaded, map, reliefOnly, sky, terrain, terrainOnly, terrainSourceId])
+
+  useEffect(() => {
+    if (reliefOnly || !terrain || !movingTextureSize || !isLoaded || !map) return
+    return lightenMovingGround(map, { size: movingTextureSize })
+  }, [isLoaded, map, movingTextureSize, reliefOnly, terrain])
 
   useEffect(() => {
     if (!isLoaded || !map || !map.getLayer(hillshadeLayerId)) return

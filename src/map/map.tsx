@@ -15,6 +15,7 @@ import {
   type ReactNode,
   type HTMLAttributes,
 } from 'react'
+import { flushSync } from 'react-dom'
 
 import { cn } from '../utils.js'
 import { MapLoader, type MapLoaderVariant } from './map-loader.js'
@@ -23,6 +24,7 @@ import { DEFAULT_MAP_CONTROLS } from './map-controls.js'
 import { DEFAULT_RTL_TEXT_PLUGIN_URL, ensureRtlTextPlugin } from './map-rtl-text.js'
 import { MOBILE_MAP_FEATURE_CLICK_EVENT } from '../workspace/workspace-events.js'
 import { useMapLayoutCovers } from '../workspace/map-layout-covers.js'
+import { watchContextLoss, type ContextLossWatch } from './map-context-loss.js'
 import { resizeMap, setMapCoveredBottom, visibleMapBounds } from './map-resize.js'
 import { mapCornerTargets, publishMapCornerHeights } from './map-corners.js'
 import {
@@ -213,6 +215,7 @@ const MapImplementation = forwardRef<MapRef, MapProps>(function Map(
   fallbackRef.current = { fallbackStyles, styleTimeoutMs, onStyleFallback, theme: resolvedTheme }
   const fallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const awaitingStyleRef = useRef(false)
+  const contextLossRef = useRef<ContextLossWatch | null>(null)
 
   const mapStyles = useMemo(
     () => ({
@@ -296,6 +299,14 @@ const MapImplementation = forwardRef<MapRef, MapProps>(function Map(
 
     const unregisterInteractions = registerMapInteractions(map, interactionTarget)
 
+    const contextLoss = watchContextLoss(map, {
+      takeLayersOff: () => {
+        clearStyleTimeout()
+        flushSync(() => setIsStyleLoaded(false))
+      },
+      style: () => currentStyleRef.current,
+    })
+    contextLossRef.current = contextLoss
     const styleLoadHandler = () => {
       clearFallbackTimer()
       awaitingStyleRef.current = false
@@ -303,6 +314,8 @@ const MapImplementation = forwardRef<MapRef, MapProps>(function Map(
       // Delay to ensure style is fully processed before allowing layer operations
       // This is a workaround to avoid race conditions with the style loading
       styleTimeoutRef.current = setTimeout(() => {
+        // Lost again: its event is on the way, and another style.load after that.
+        if (contextLoss.isLost()) return
         setIsStyleLoaded(true)
         if (projection) {
           map.setProjection(projection)
@@ -358,6 +371,8 @@ const MapImplementation = forwardRef<MapRef, MapProps>(function Map(
 
     return () => {
       releaseHost?.()
+      contextLoss.stop()
+      contextLossRef.current = null
       clearStyleTimeout()
       clearFallbackTimer()
       map.off('load', loadHandler)
@@ -526,6 +541,11 @@ const MapImplementation = forwardRef<MapRef, MapProps>(function Map(
       cancelled = true
     }
   }, [mapInstance, requestedStyle, clearStyleTimeout, armStyleFallback, clearFallbackTimer])
+
+  // Runs after the effects of the layers below, so their terrain is on the map again.
+  useEffect(() => {
+    if (isLoaded && isStyleLoaded) contextLossRef.current?.settle()
+  }, [isLoaded, isStyleLoaded])
 
   const isLoading = !isLoaded || (showStyleLoadingOverlay && !isStyleLoaded) || loading
 

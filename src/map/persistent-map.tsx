@@ -15,12 +15,14 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { flushSync } from 'react-dom'
 
 import { cn } from '../utils.js'
 import { MapLoader, type MapLoaderVariant } from './map-loader.js'
 import { MAP_STYLES } from './map-styles.js'
 import { DEFAULT_MAP_CONTROLS, MapContext } from './map.js'
 import { MapOverlayRoot } from '../ui/map-overlays.js'
+import { watchContextLoss, type ContextLossWatch } from './map-context-loss.js'
 import { resizeMap } from './map-resize.js'
 import { mapCornerTargets, publishMapCornerHeights } from './map-corners.js'
 import { MOBILE_MAP_BLANK_CLICK_EVENT, MOBILE_MAP_INTERACTION_EVENT } from '../workspace/workspace-events.js'
@@ -93,6 +95,7 @@ function PersistentMapProviderImplementation({
   themeRef.current = theme
   const currentStyleRef = useRef<MapStyleOption | null>(null)
   const styleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const contextLossRef = useRef<ContextLossWatch | null>(null)
 
   const setStyles = useCallback((next: MapStylePair) => {
     setStylesState((prev) => (prev.light === next.light && prev.dark === next.dark ? prev : next))
@@ -119,8 +122,18 @@ function PersistentMapProviderImplementation({
     const styleDataHandler = () => {
       if (styleTimeoutRef.current) clearTimeout(styleTimeoutRef.current)
       // Mirror the delay used by the standalone Map to avoid layer-op races.
-      styleTimeoutRef.current = setTimeout(() => setIsStyleLoaded(true), 150)
+      styleTimeoutRef.current = setTimeout(() => {
+        if (!contextLoss.isLost()) setIsStyleLoaded(true)
+      }, 150)
     }
+    const contextLoss = watchContextLoss(instance, {
+      takeLayersOff: () => {
+        if (styleTimeoutRef.current) clearTimeout(styleTimeoutRef.current)
+        flushSync(() => setIsStyleLoaded(false))
+      },
+      style: () => currentStyleRef.current,
+    })
+    contextLossRef.current = contextLoss
     const loadHandler = () => setIsLoaded(true)
     const handleUserMapInteraction = (event?: { originalEvent?: Event; defaultPrevented?: boolean }) => {
       if (event && !event.originalEvent) return
@@ -146,6 +159,8 @@ function PersistentMapProviderImplementation({
       if (styleTimeoutRef.current) clearTimeout(styleTimeoutRef.current)
       instance.off('load', loadHandler)
       instance.off('styledata', styleDataHandler)
+      contextLoss.stop()
+      contextLossRef.current = null
       instance.off('click', handleUserMapInteraction)
       instance.off('movestart', handleUserMapInteraction)
       instance.off('dragstart', handleUserMapInteraction)
@@ -174,6 +189,10 @@ function PersistentMapProviderImplementation({
   }, [map, theme, styles])
 
   const ready = isLoaded && isStyleLoaded
+
+  useEffect(() => {
+    if (ready) contextLossRef.current?.settle()
+  }, [ready])
 
   const mapContextValue = useMemo(() => ({ map, isLoaded: ready }), [map, ready])
 

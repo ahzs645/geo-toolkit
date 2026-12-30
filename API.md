@@ -2362,6 +2362,20 @@ While a panel in a `MapControls` stack is open (a `MapLayersControl` sets `data-
 the stack takes `MAP_CONTROLS_OPEN_Z` (`/ui/map-overlay`): over the legend and MapLibre's
 popups, under the overlays, so a long Layers panel is never drawn under the legend.
 
+On 3D ground MapLibre paints the flat layers of every tile into a texture of its own, 2048 px
+square and 21 MB with its mipmaps, and into one more for each label or custom layer that stands
+between two of them. All of them stay until the map rests, so a tilted map can hold some 900 MB
+while a phone zooms, and the phone may take its graphics context away. `movingTextureSize={1024}` draws the
+ones made during a move at a quarter of that; the ground is full size again, tile by tile, 0.2 s
+after the move ends. New ground starts light as well, for its first second. Pass it for touch screens (`(pointer: coarse)`), and keep labels above the flat
+layers of the style. `lightenMovingGround(map, { size })` does the same for a map without `MapTerrain`.
+
+`Map` and `PersistentMapProvider` come through the loss of the graphics context by themselves.
+`isLoaded` turns false at the loss, before MapLibre destroys the style, so every layer comes off as
+for a change of style, and true again on the new one; the view goes back to where it was. A layer
+that builds shaders must not throw when `gl.isContextLost()`: the context can go while the layer is
+being added. A host with a map of its own can use `watchContextLoss`.
+
 `reliefOnly` on `MapTerrain` draws just the hillshade and leaves terrain and sky to whatever
 owns them, and `beforeId` places it under a host's data. `captureMapImage` takes `overlays`,
 a function resolving to copies of canvases drawn separately from the map. Take each copy in
