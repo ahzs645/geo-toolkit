@@ -28,7 +28,7 @@ export function projectOpenIndoorPoint(
 
 // No project, picking or graph deserialization. Each file contains exactly
 // one indexed, pre-coloured campus shell or occupied floor in local metres.
-export function decodeOpenIndoorDrawing(bytes: Uint8Array): IndoorDrawing & { bounds: Float32Array } {
+export function decodeOpenIndoorDrawing(bytes: Uint8Array): IndoorDrawing {
   if (bytes.byteLength < 20) throw new Error('Invalid campus drawing')
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const read = (i: number) => view.getUint32(i * 4, true)
