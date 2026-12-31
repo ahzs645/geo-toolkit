@@ -52,7 +52,7 @@ function restoreCorners(tri: number[], xy: number[], expected: number) {
         const x = xy[2 * j] - xy[2 * a],
           y = xy[2 * j + 1] - xy[2 * a + 1],
           along = x * dx + y * dy
-        if (along > 0 && along < length2 && Math.abs(x * dy - y * dx) <= 1e-10 * Math.sqrt(length2)) {
+        if (along > 0 && along < length2 && x * dy === y * dx) {
           split = j
           break
         }
@@ -71,7 +71,7 @@ function triple(v: unknown): v is Point {
 
 /** Project each polygon onto its most stable coordinate plane. Reuse the original
  * quantized vertices, preserve holes and restore the source ring's orientation. */
-function triangles(polygon: number[][], vertices: Point[], object: string) {
+function triangles(polygon: number[][], vertices: Point[], scale: Point, object: string) {
   if (
     !polygon.length ||
     polygon.some((ring) => ring.length < 3 || ring.some((i) => !Number.isInteger(i) || !vertices[i]))
@@ -89,7 +89,11 @@ function triangles(polygon: number[][], vertices: Point[], object: string) {
       normal[j] += (a[x] - start[x]) * (b[y] - start[y]) - (a[y] - start[y]) * (b[x] - start[x])
     }
   }
-  const axis = normal.map(Math.abs).indexOf(Math.max(...normal.map(Math.abs)))
+  // Choose the dominant axis in physical space, then work entirely in the integer
+  // lattice. Adding a large translation before earcut can turn three exactly
+  // collinear millimetre coordinates into a triangle that collapses in a GLB.
+  const magnitudes = normal.map((n, i) => Math.abs(n / scale[i]))
+  const axis = magnitudes.indexOf(Math.max(...magnitudes))
   if (!normal[axis]) throw Error(`Zero area face in ${object}`)
   const x = (axis + 1) % 3,
     y = (axis + 2) % 3
@@ -99,7 +103,7 @@ function triangles(polygon: number[][], vertices: Point[], object: string) {
   for (const ring of polygon) {
     if (ids.length) holes.push(ids.length)
     for (const i of ring) {
-      flat.push(vertices[i][x], vertices[i][y])
+      flat.push(vertices[i][x] - start[x], vertices[i][y] - start[y])
       ids.push(i)
     }
   }
@@ -118,19 +122,26 @@ function triangles(polygon: number[][], vertices: Point[], object: string) {
   return result.map((i) => ids[i])
 }
 
-function meshParts(feature: string, object: string, solid: Solid, vertices: Point[], options: CitySolidOptions) {
+function meshParts(
+  feature: Feature,
+  object: string,
+  solid: Solid,
+  vertices: Point[],
+  scale: Point,
+  options: CitySolidOptions,
+) {
   if (solid.type !== 'Solid' || solid.boundaries.length !== 1 || !solid.boundaries[0].length)
     throw Error(`Expected a single exterior shell in ${object}`)
   const groups = new Map<string, number[]>()
   const edges = new Set<string>()
   // Verify edge incidence across material boundaries, not just within a single face.
-  const keys = vertices.map((p) => p.join(','))
+  const keys = feature.vertices.map((p) => p.join(','))
   for (const [i, face] of solid.boundaries[0].entries()) {
     const value = solid.semantics?.values[0]?.[i]
     const kind = solid.semantics?.surfaces[value]?.type
     if (typeof kind !== 'string' || !kind) throw Error(`Missing surface semantics in ${object}`)
     const indices = groups.get(kind) ?? []
-    const tris = triangles(face, vertices, object)
+    const tris = triangles(face, feature.vertices, scale, object)
     for (let j = 0; j < tris.length; j++) {
       const from = keys[tris[j]],
         to = keys[tris[j % 3 === 2 ? j - 2 : j + 1]]
@@ -158,7 +169,7 @@ function meshParts(feature: string, object: string, solid: Solid, vertices: Poin
       }
       return j
     })
-    const surface = { feature, object, surface: kind, lod: solid.lod }
+    const surface = { feature: feature.id, object, surface: kind, lod: solid.lod }
     parts.push({
       name: object + '-' + kind,
       positions,
@@ -216,12 +227,12 @@ export function cityJsonSolids(text: string, options: CitySolidOptions): Model3d
     used.add(f.id)
     const vertices = f.vertices.map((p) => {
       if (!triple(p) || !p.every(Number.isSafeInteger)) throw Error(`Invalid vertex in ${f.id}`)
-      return p.map((n, k) => n * scale[k] + translate[k] - offset[k]) as Point
+      return p.map((n, k) => n * scale[k] + (translate[k] - offset[k])) as Point
     })
     const previous = parts.length
     for (const [name, member] of Object.entries(f.CityObjects)) {
       for (const geometry of member.geometry ?? []) {
-        if (geometry.lod === options.lod) parts.push(...meshParts(f.id, name, geometry, vertices, options))
+        if (geometry.lod === options.lod) parts.push(...meshParts(f, name, geometry, vertices, scale, options))
       }
     }
     if (parts.length === previous) throw Error(`No LoD ${options.lod} solid for ${f.id}`)

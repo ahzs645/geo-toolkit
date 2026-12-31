@@ -42,6 +42,10 @@ function feature(id: string, offset = 0) {
     [0, 1, 2, 3, 4],
     [5, 6, 7, 8],
   ]
+  return extrude(id, xy, rings, offset)
+}
+
+function extrude(id: string, xy: number[][], rings: number[][], offset = 0) {
   const n = xy.length
   const floor = rings.map((r) => [...r].reverse())
   const roof = rings.map((r) => r.map((i) => i + n))
@@ -111,6 +115,34 @@ describe('projected CityJSONSequence', () => {
     expect(gltf.nodes[1].extras).toMatchObject({ object: 'a-1', feature: 'a', surface: 'RoofSurface', verified: false })
     expect(gltf.accessors[0]).toMatchObject({ min: [0, 10, -4], max: [4, 10, 0] })
     expect(gltf.materials).toHaveLength(2)
+  })
+  it('triangulates exactly collinear grid corners before a large projected translation', () => {
+    const xy = [
+      [1000, -2000],
+      [3000, -1000],
+      [2000, 1000],
+      [0, 0],
+      [1, -2],
+    ]
+    const solid = extrude(
+      'corner',
+      xy.map(([x, y]) => [x + 650000, y + 680000]),
+      [[0, 1, 2, 3, 4]],
+    )
+    const scaled = { ...header, transform: { ...header.transform, scale: [0.001, 0.001, 0.5] } }
+    const sequence = [scaled, solid].map((v) => JSON.stringify(v)).join('\n')
+    const model = cityJsonSolids(sequence, options)
+    expect(triangleCount(model)).toBe(16)
+    for (const p of model.parts.slice(0, 2)) {
+      const v = Array.from(p.positions, (n) => Math.round(n * 1000))
+      for (let i = 0; i < p.indices.length; i += 3) {
+        const a = p.indices[i] * 3,
+          b = p.indices[i + 1] * 3,
+          c = p.indices[i + 2] * 3
+        const area = (v[b] - v[a]) * (v[c + 1] - v[a + 1]) - (v[b + 1] - v[a + 1]) * (v[c] - v[a])
+        expect(Math.sign(area)).toBe(p.attributes?.surface === 'RoofSurface' ? 1 : -1)
+      }
+    }
   })
   it('requires a complete selection, a matching origin and a watertight solid', () => {
     const sequence = lines(feature('a'), feature('b', 80))
