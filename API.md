@@ -3237,6 +3237,22 @@ clockwise from the top of the drawing, such as the way somebody at a fixed
 screen faces. A guide's `bearing` does so for one step. Without them the drawing
 has its own orientation, and a step has the way ahead at the top.
 
+The scene eases between views and takes over from the last frame when somebody
+drags. It moves at once for a visitor who prefers reduced motion. During a drag
+it shifts the last drawing with a CSS transform and draws again only when that
+no longer covers the view. Its canvas is inside `.scene-surface`. Give that
+element the size of the host and `overflow: hidden`, or the enlarged drawing
+spills over the page. `.scene-lift` buttons hold an SVG that takes the
+button's text colour. Centre it with the host's styles. A lift the walk on show
+uses also has `.scene-transfer`.
+
+`IndoorDrawing.bounds` holds the box round each run of 128 triangles, from
+`blockBounds` in the decoder. With it, only the parts of a floor in view are
+drawn. `decodeOpenIndoorDrawing` supplies it. Without it the whole floor is
+drawn. A route's nodes can carry a `roomKey` and its edges a `kind`: the
+scene's `roomNumber(floor, key)` option then places the two ends' room numbers
+first, and an edge of kind `elevator` marks its lifts.
+
 **Position on a walk** — `createIndoorTracker(venue, walk, steps)` in `/indoor`
 matches position fixes to one planned walk. `update(fix, now)` returns the
 point on the walk, the step, the metres left and a status. It hides the point
@@ -3337,6 +3353,10 @@ function mount(host: HTMLElement, data: LocalMeshData) {
 the desired zoom. `setPlan(true)` switches to an overhead view on the same
 canvas. `project` and `pick` use CSS pixels relative to the canvas. The host
 owns mesh lifetimes, labels, floor selection and routing.
+
+Pass an `input` element when the host transforms the canvas, so that gestures
+are read from one that stays still. `render(view)` and `pick(object, x, y, view)`
+take another orthographic camera, such as one that eases behind the controls.
 
 For a continuous plan-to-relief transition, give `view.seek(stops, progress)`
 an array of `LocalView` objects. Each includes a target, positive zoom, tilt and

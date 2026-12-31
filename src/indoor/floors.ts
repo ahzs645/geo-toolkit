@@ -2,8 +2,8 @@
 // Adapted from OpenIndoorMaps floor projection with caller-defined geometry and level grouping.
 export type IndoorPoint = [number, number, number]
 export interface IndoorRouteShape {
-  nodes: readonly { levelId: number; pointFeet: IndoorPoint }[]
-  edges: readonly { pointsFeet: IndoorPoint[] }[]
+  nodes: readonly { levelId: number; pointFeet: IndoorPoint; roomKey?: string }[]
+  edges: readonly { pointsFeet: IndoorPoint[]; kind?: string }[]
 }
 export interface IndoorProjection<F extends string> {
   floorOf: (level: number) => F
@@ -25,7 +25,9 @@ export function floorJourney<F extends string>(
     const prev = floors[i - 1],
       next = floors[i + 1]
     const label = !prev ? 'A' : !next ? 'B' : next !== floor ? 'To ' + next : prev !== floor ? 'From ' + prev : ''
-    return label ? [{ label, point: project(node.pointFeet, floor) }] : []
+    if (!label) return []
+    const lift = path.edges[i - 1]?.kind === 'elevator' || path.edges[i]?.kind === 'elevator'
+    return [{ label, point: project(node.pointFeet, floor), ...(lift ? { lift: true } : {}) }]
   })
   return { segments, stops }
 }

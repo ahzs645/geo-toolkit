@@ -117,6 +117,8 @@ export function localFitZoom(
 
 export interface LocalSceneOptions {
   label: string
+  /** Stable input area when the drawing canvas is transformed during gestures. */
+  input?: HTMLElement
   onChange: () => void
   near?: number
   far?: number
@@ -162,6 +164,7 @@ export const facing = (x: number, z: number) => Math.atan2(-x, -z)
 /** The host schedules renders and owns the meshes. One canvas serves both plan and oblique views. */
 export function createLocalScene({
   label,
+  input,
   onChange,
   near = 0.1,
   far = 10000,
@@ -173,7 +176,7 @@ export function createLocalScene({
   canvas.setAttribute('aria-label', label)
   const scene = new THREE.Scene()
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, near, far)
-  const controls = new MapControls(camera, canvas)
+  const controls = new MapControls(camera, input ?? canvas)
   controls.zoomToCursor = true
   controls.minPolarAngle = minTilt
   controls.maxPolarAngle = maxTilt
@@ -310,12 +313,12 @@ export function createLocalScene({
       const ndc = new THREE.Vector3(...point).project(camera)
       return [((1 + ndc.x) * width) / 2, ((1 - ndc.y) * height) / 2]
     },
-    pick(object: THREE.Object3D, x: number, y: number): THREE.Vector3 | undefined {
-      ray.setFromCamera(new THREE.Vector2((2 * x) / width - 1, 1 - (2 * y) / height), camera)
+    pick(object: THREE.Object3D, x: number, y: number, view = camera): THREE.Vector3 | undefined {
+      ray.setFromCamera(new THREE.Vector2((2 * x) / width - 1, 1 - (2 * y) / height), view)
       return ray.intersectObject(object, true)[0]?.point
     },
-    render() {
-      renderer.render(scene, camera)
+    render(view = camera) {
+      renderer.render(scene, view)
     },
     /** Two passes with identical framing. Scissoring only affects the pixels drawn. */
     renderComparison(percent: number, prepare: (side: 'left' | 'right') => void) {

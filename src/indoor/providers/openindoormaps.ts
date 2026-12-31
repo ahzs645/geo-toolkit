@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Modified from OpenIndoorMaps scene-data. No bundled drawings or floor registry.
-import type { IndoorDrawing, IndoorLabel } from '../geometry.js'
+import { blockBounds, type IndoorDrawing, type IndoorLabel } from '../geometry.js'
 import type { IndoorPoint } from '../floors.js'
 import { createIndoorDirectory, type IndoorPlace } from '../directory.js'
 
@@ -28,7 +28,7 @@ export function projectOpenIndoorPoint(
 
 // No project, picking or graph deserialization. Each file contains exactly
 // one indexed, pre-coloured campus shell or occupied floor in local metres.
-export function decodeOpenIndoorDrawing(bytes: Uint8Array): IndoorDrawing {
+export function decodeOpenIndoorDrawing(bytes: Uint8Array): IndoorDrawing & { bounds: Float32Array } {
   if (bytes.byteLength < 20) throw new Error('Invalid campus drawing')
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const read = (i: number) => view.getUint32(i * 4, true)
@@ -78,5 +78,5 @@ export function decodeOpenIndoorDrawing(bytes: Uint8Array): IndoorDrawing {
     )
   )
     throw new Error('Invalid campus labels')
-  return { positions, colors, indices, common, solidEnd, labels }
+  return { positions, colors, indices, bounds: blockBounds(positions, indices), common, solidEnd, labels }
 }
