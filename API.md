@@ -517,6 +517,11 @@ verify full checksums and point identity when publishing derivatives.
 `writeGlb(model, generator?)` returns bytes with Y up, one named node for
 each part and origin, metre units, placement and notes in the root extras.
 The model builder supplies sRGB colours. Textures and normals are optional.
+Set a part's `opacity` between zero and one. It defaults to one. A texture's
+`useAlpha` enables image transparency, and `tint` multiplies the texture by
+the part colour in linear light. Parts can share the same image bytes.
+`orient(axis, x, y, z)` returns local Z-up coordinates unchanged for `'Z'`
+or rotates them to `[x, z, -y]` for `'Y'`. Apply it to normals as well as positions.
 For a dependency on only the writer or mesh types, use `/model3d/glb` or
 `/model3d/model`.
 

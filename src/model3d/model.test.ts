@@ -4,6 +4,8 @@ import {
   hexColor,
   modelBounds,
   modelTiles,
+  orient,
+  srgbToLinear,
   triangleCount,
   writeGlb,
   type CitySolidOptions,
@@ -164,6 +166,58 @@ describe('projected CityJSONSequence', () => {
     const model = cityJsonSolids(lines(feature('a')), options)
     expect(() => writeGlb({ ...model, parts: [] })).toThrow(/no triangles/)
     expect(() => writeGlb({ ...model, parts: [{ ...model.parts[0], indices: [1, 2, 800] }] })).toThrow(/outside/)
+  })
+})
+describe('shared model materials and axes', () => {
+  const model = cityJsonSolids(lines(feature('a')), options)
+  const part = { ...model.parts[0], color: hexColor('#639') }
+  it('groups by opacity as well as colour and preserves the opaque default', () => {
+    const { gltf } = read(writeGlb({ ...model, parts: [part, { ...part, opacity: 0.5 }, { ...part, opacity: 1 }] }))
+    expect(gltf.materials).toHaveLength(2)
+    const linear = part.color.map(srgbToLinear)
+    expect(gltf.materials[0].alphaMode).toBeUndefined()
+    expect(gltf.materials[0].pbrMetallicRoughness.baseColorFactor).toEqual([...linear, 1])
+    expect(gltf.materials[1]).toMatchObject({
+      alphaMode: 'BLEND',
+      pbrMetallicRoughness: { baseColorFactor: [...linear, 0.5] },
+    })
+    for (const opacity of [-0.01, NaN, Infinity, 1.01])
+      expect(() => writeGlb({ ...model, parts: [{ ...part, opacity }] })).toThrow(/opacity/)
+  })
+  it('shares an image across untinted, transparent and tinted surfaces', () => {
+    const texture = {
+      uvs: new Float32Array((part.positions.length / 3) * 2),
+      mime: 'image/png' as const,
+      image: Uint8Array.from(
+        atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4XmNwOPC/AQAFwwKARG++RQAAAABJRU5ErkJggg=='),
+        (c) => c.charCodeAt(0),
+      ),
+    }
+    const { gltf } = read(
+      writeGlb({
+        ...model,
+        parts: [
+          { ...part, texture },
+          { ...part, texture: { ...texture, useAlpha: true } },
+          { ...part, opacity: 0.25, texture: { ...texture, tint: true } },
+        ],
+      }),
+    )
+    expect(gltf.images).toHaveLength(1)
+    expect(gltf.materials[0].alphaMode).toBeUndefined()
+    expect(gltf.materials[0].pbrMetallicRoughness.baseColorFactor).toBeUndefined()
+    expect(gltf.materials[1].alphaMode).toBe('BLEND')
+    expect(gltf.materials[2]).toMatchObject({
+      alphaMode: 'BLEND',
+      pbrMetallicRoughness: {
+        baseColorTexture: { index: 0 },
+        baseColorFactor: [...part.color.map(srgbToLinear), 0.25],
+      },
+    })
+  })
+  it('keeps Z up on request and rotates north to negative Z for Y up', () => {
+    expect(orient('Z', 3, 4, 5)).toEqual([3, 4, 5])
+    expect(orient('Y', 3, 4, 5)).toEqual([3, 5, -4])
   })
 })
 describe('3D Tiles 1.1', () => {

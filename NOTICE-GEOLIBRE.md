@@ -5,7 +5,8 @@ PGMaps project (Copyright © 2026 PGMaps contributors). They include code
 adapted from [GeoLibre](https://github.com/opengeos/GeoLibre), in
 `apps/geolibre-desktop/src/lib/extrusion-model.ts`. These adaptations cover
 the binary layout, coordinate frames, colour conversion, material grouping
-and metadata. The writer supports indexed, named parts and optional textures.
+and metadata. The writer supports indexed, named parts, opacity, tinted
+textures and image transparency.
 The host can supply its own generator name.
 
 ```
