@@ -63,7 +63,18 @@ export function MapModelTiles({ id, tiles, enabled = true, onProgress, onError }
         core: { fetch: read },
         tileset: { throttleRequests: true, maxRequests: 4, maximumMemoryUsage: 64 },
       },
-      onTilesetLoad: progress,
+      onTilesetLoad: (tileset) => {
+        if (!active) return
+        progress()
+        // deck.gl 9.3 can consume the first viewport while the manifest is
+        // loading. Its initial selection then receives an empty list and an
+        // unchanged camera never triggers another selection.
+        const { activeViewports, lastUpdatedViewports } = layer.state
+        if (Object.keys(activeViewports).length || !lastUpdatedViewports) return
+        const viewports = Object.values(lastUpdatedViewports)
+        if (viewports.length)
+          void tileset.selectTiles(viewports).catch(() => report('The initial model tiles could not be selected.'))
+      },
       onTileLoad: (tile) => {
         loaded.add(tile.id)
         progress()
