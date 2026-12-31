@@ -10,6 +10,7 @@
     "API.md",
     "RELEASING.md",
     "LICENSE",
+    "NOTICE-GEOLIBRE.md",
     "NOTICE-LIDAR-LENS.md",
     "NOTICE-OKHSV.md",
     "NOTICE-OpenIndoorMaps.md",
@@ -38,6 +39,10 @@
     "./calculations": {
       "types": "./dist/calculations/index.d.ts",
       "default": "./dist/calculations/index.js"
+    },
+    "./model3d": {
+      "types": "./dist/model3d/index.d.ts",
+      "default": "./dist/model3d/index.js"
     },
     "./point-clouds": {
       "types": "./dist/point-clouds/index.d.ts",

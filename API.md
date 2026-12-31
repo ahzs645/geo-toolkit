@@ -484,6 +484,65 @@ terrain heights are above the sea; `offset` moves a cloud whose heights are not,
 <MapPointCloud cloud={cloud} toLngLat={system.toLngLat} zMetres={1} paint={paint} passes={passes} size={2} />
 ```
 
+### Survey checks and COPC block indexes
+
+`/point-clouds` provides read-only checks for a survey. Pass `groundCoverage` the
+measured and interpolated cell counts and the observed footprint. A cell outside
+the footprint contributes to none of the three categories. For an older product
+with only a combined supported percentage, the missing count stays unknown.
+`groundCoverageFromGrids(distance, terrain)` takes aligned arrays with no-data
+mapped to NaN. A finite non-negative distance marks the observed footprint.
+Zero distance and finite terrain indicate a measured cell. A positive distance
+and finite terrain indicate interpolation. Missing terrain inside the footprint
+is a gap, including when a distance was recorded there.
+
+`surveyPlan(evidence, goal)` returns ordered checks and steps for `terrain`,
+`canopy`, `buildings` or `streaming`. Give it only known evidence. `surveyClasses`
+checks the full class histogram against the point count. A header or thinned
+preview alone cannot establish which classes are absent.
+
+`parseCopcIndex(json)` reads version 1 per-sheet and regional block manifests.
+Each source has a SHA-256, point count, CRS and a complete set of disjoint
+grid entries. Each entry identifies original points by source SHA-256 and
+zero-based `original_row`. The reader checks names, totals, grid bounds and
+identity declarations before opening any block. `matchCopcFiles(index, files)`
+matches a local subset by relative path and size. `checkCopcBlock(block, header)`
+checks COPC, count, size, extent and the declared EPSG codes. This bounded
+check cannot authenticate the bytes or verify every row. Keep the source and
+verify full checksums and point identity when publishing derivatives.
+
+### Mesh export and 3D Tiles
+
+`/model3d` contains a local, Z-up mesh model and binary glTF 2.0 writer.
+`writeGlb(model, generator?)` returns bytes with Y up, one named node for
+each part and origin, metre units, placement and notes in the root extras.
+The model builder supplies sRGB colours. Textures and normals are optional.
+For a dependency on only the writer or mesh types, use `/model3d/glb` or
+`/model3d/model`.
+
+`cityJsonSolids(text, options)` reads CityJSON 2.0 sequences in a projected
+metre CRS with a quantizing transform. Supply `name`, a grid `origin`, a
+string `lod`, a surface `color` function and optionally `attributes` and a
+`selected` set of feature IDs. Each selected feature must have a single-shell
+Solid at that level with surface semantics. The reader triangulates holes,
+checks directed edge pairs, and computes bounds from decoded coordinates.
+Paired edges do not prove a real building or rule out self-intersections.
+
+`modelTiles(model, options)` groups flat-shaded parts by `objectId` into a
+single level of 3D Tiles 1.1. The caller supplies `cellMetres`, an `anchor`
+and a `geographic(x, y, z, part)` transformation from local model coordinates
+to WGS84 longitude, latitude and ellipsoid height. Document any display-only
+offsets in `placement`. The result holds `tileset` for serialization as
+`tileset.json` and a map of relative GLB filenames to byte-producing functions.
+No reprojection or vertical datum conversion is assumed by the writer.
+
+Import `MapModelTiles` from `/map/map-model-tiles` inside a toolkit map with
+the optional deck.gl peers installed. Give it a unique `id`, the stable
+`tiles` result and optional `enabled`, `onProgress(loaded, total)` and
+`onError(message)`. Its deck.gl layer requests the local leaves in view.
+The reader serves only the supplied manifest and its registered GLBs in memory.
+The host owns downloads, persistent storage and any external publication.
+
 ### Coordinate systems
 
 `coordinateSystem(epsgOrWkt)` from `/coordinate-systems` turns coordinates into and out of longitude and latitude,
