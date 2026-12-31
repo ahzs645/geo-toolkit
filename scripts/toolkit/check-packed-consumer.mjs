@@ -63,7 +63,7 @@ try {
     [
       '--input-type=module',
       '-e',
-      "await Promise.all(['editing','calculations','catalogue','credentials','hydrology','hydrology-analysis','indoor','index-lab','scales','grids','visualizations','projects','export','format','map/raster-snapshot','map/open-basemaps','map/layer-blend','stories/scrollTrack'].map(name => import('@pgmaps/geo-toolkit/' + name))); console.log('Pure toolkit imports passed with rendering peers omitted.')",
+      "await Promise.all(['editing','calculations','catalogue','credentials','hydrology','hydrology-analysis','analysis/whitebox','indoor','index-lab','scales','grids','visualizations','projects','export','format','map/raster-snapshot','map/open-basemaps','map/layer-blend','stories/scrollTrack'].map(name => import('@pgmaps/geo-toolkit/' + name))); console.log('Pure toolkit imports passed with rendering peers omitted.')",
     ],
     { cwd: pure, stdio: 'inherit' },
   )

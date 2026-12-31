@@ -909,6 +909,33 @@ await credentials.forget(server) // also stops requests still using it
 
 ## Hydrology analysis
 
+### Whitebox terrain and drainage
+
+`@pgmaps/geo-toolkit/analysis/whitebox` has no runtime dependency on Whitebox.
+Supply a `WhiteboxCommand` callback that maps each input flag to its working
+file, applies the requested options and writes the output as `<id>.tif`.
+Keep the original square-cell, projected elevation grid in `dem.tif` and the
+aligned outlet raster in `pour.tif`. The host chooses the runner, checks
+units and grid alignment, handles errors and records the arguments.
+
+```ts
+import { terrainDerivatives, drainageNetwork, drainageBasin } from '@pgmaps/geo-toolkit/analysis/whitebox'
+
+await terrainDerivatives(run) // slope in degrees, aspect, two curvatures and hillshade
+await drainageNetwork(run, Math.ceil(areaHa * 10000 / cellM ** 2))
+await drainageBasin(run)
+```
+
+The drainage sequence fills depressions with flat correction, computes the
+default Whitebox D8 pointers and accumulation in cells, extracts streams
+and assigns Strahler orders. `whiteboxDirections(pointer, dem)` translates
+these pointers for `/analysis/flow`. Use NaN for missing DEM and accumulation
+cells. `streamThresholdCounts(grid, accumulation, streams, thresholdCells, areasHa)`
+checks the stream mask against accumulation and returns counts for each area.
+Check upstream coverage at edges and gaps before interpreting any watershed.
+
+### Local grid calculations
+
 The pure calculations take local metres. Supply square cells in row-major order with x increasing to the right and y down. Index zero is the top left cell. Its centre is half a cell in each direction from the origin. Project all assets into that same frame. The host owns the projection, validity checks against the site, data licences and workload limits.
 
 ```ts
