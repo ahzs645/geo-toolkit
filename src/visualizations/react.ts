@@ -28,3 +28,5 @@ export { ReportDesigner, type ReportDesignerProps, type ReportPreset } from './r
 export { ReportChart, type ReportChartProps } from './reports/ReportChart.js'
 export { ReportTable } from './reports/ReportTable.js'
 export { ChartMarksProvider, type ChartMarks } from '../ui/chart-marks.js'
+export { PointScene } from './scene/PointScene.js'
+export type { SceneCamera, SceneGeometry, PointSceneProps, PointSceneHandle } from './scene/types.js'

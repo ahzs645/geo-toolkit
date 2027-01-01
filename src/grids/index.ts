@@ -7,3 +7,6 @@ export * from './rasterValues.js'
 export * from './writeGeoTiff.js'
 export * from './bandCombinations.js'
 export * from './georeference.js'
+
+export { aggregatePointGrid } from './point-grid.js'
+export type { PointGrid } from './point-grid.js'

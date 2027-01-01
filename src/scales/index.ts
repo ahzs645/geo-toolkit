@@ -9,3 +9,6 @@ export * from './upperBreaks.js'
 export * from './colorRamps.js'
 export * from './customRamps.js'
 export * from './toneAdjust.js'
+
+export * from './continuous.js'
+export * from './spatialCategories.js'

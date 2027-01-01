@@ -63,12 +63,19 @@ export function TabBar<T extends string>({
 }: TabBarProps<T>) {
   const listRef = useRef<HTMLDivElement>(null)
   const enabled = options.filter((option) => !option.disabled)
+  // A host can show another panel or disable the current one. Keep the list
+  // reachable without announcing a different tab as selected.
+  const tabStop = enabled.find((option) => option.value === value) ?? enabled[0]
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const keys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']
     if (!keys.includes(event.key) || enabled.length === 0) return
     event.preventDefault()
-    const index = enabled.findIndex((option) => option.value === value)
+    const focused = event.target instanceof HTMLButtonElement ? event.target.dataset.tabValue : value
+    const index = Math.max(
+      0,
+      enabled.findIndex((option) => option.value === focused),
+    )
     const next =
       event.key === 'Home'
         ? 0
@@ -111,7 +118,7 @@ export function TabBar<T extends string>({
             aria-controls={idPrefix ? `${idPrefix}-panel-${option.value}` : undefined}
             aria-selected={selected}
             aria-label={option.ariaLabel}
-            tabIndex={selected ? 0 : -1}
+            tabIndex={option === tabStop ? 0 : -1}
             disabled={option.disabled}
             data-tab-value={option.value}
             onClick={() => onChange(option.value)}
