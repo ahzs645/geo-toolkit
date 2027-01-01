@@ -384,6 +384,7 @@ function AtlasStory() {
   )
 }
 
+const SceneExperience = lazy(() => import('./SceneExperience'))
 const FlightProject = lazy(() => import('./FlightProject'))
 const PosterStudio = lazy(() => import('./PosterStudio'))
 
@@ -403,6 +404,9 @@ function App() {
       </a>{' '}
       <a className="project-link" href="/projects/city-poster">
         Make a city poster · Prints, wallpapers and 6 layers ↗
+      </a>{' '}
+      <a className="project-link" href="/scene">
+        Explore Willow Ridge · 3D terrain ↗
       </a>
       <IndexWorkspace />
       <HabitatWorkspace />
@@ -434,6 +438,10 @@ createRoot(document.getElementById('root')!).render(
       <DashboardExperience />
     ) : window.location.pathname === '/charts' ? (
       <ChartExperience />
+    ) : window.location.pathname.replace(/\/$/, '') === '/scene' ? (
+      <Suspense fallback={<p>Loading Willow Ridge…</p>}>
+        <SceneExperience />
+      </Suspense>
     ) : window.location.pathname === '/watch' ? (
       <WatchExperience />
     ) : window.location.pathname === '/timeline' ? (

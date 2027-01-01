@@ -29,10 +29,10 @@ not a promise that every historical module is stable.
 | `/calculations`                      | `scoreRecords`, `normalizeValues`, coverage, drivers, sensitivity, geographic (`haversineKm`, `greatCircleArc`; on the ellipsoid, `/calculations/geodesic` has `geodesicDistance`, `geodesicLength`, `geodesicRingArea`; `geometryBounds`, `featureCollectionBounds`), timeline and join helpers (`crosswalkResolver`, `groupByJoin`, `groupValue`, `joinDiagnostics`, `canEncodeAsArea`); sun and moon (`sunPosition`, `solarEvents`, `skyLightAt`, `moonPhase`, `moonPosition`, `moonTimes`, `zonedTime`, `zonedClock`); GPS tracks (`parseTrackFile`, `parseGpx`, `parseTcx`, `parseFit`, `trackStats`, `trackProgress`, `simplifyTrack`, `trackToGpx`); magnetic declination (`magneticField`, `magneticDeclination`), bearings (`normalizeBearing`, `trueToMagnetic`, `magneticToTrue`, `bearingInReference`, `formatBearing`, `cardinalDirection`) and Munter travel times (`munterHours`, `profileTravelTime`, `calibrateMunterRate`, `formatDuration`); their configuration/result types | None                                                                                                                     |
 | `/index-lab`                         | Index Lab state/results, normalization/coverage and spatial/derived recipes; their types                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | None                                                                                                                     |
 | `/index-lab/react`                   | `IndexLab`, `useIndexLabController`, controls, result lists/cards and metric library components                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | React, React DOM                                                                                                         |
-| `/scales`                            | `resolvePaletteScale`, `samplePalette`, `paletteInterpolator`, `paletteContrast`, color helpers, `createScaleLegend`, `areaRadiusScale`, `cohortRows`; their options and legend types                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | None                                                                                                                     |
+| `/scales`                            | `numericDomain`, `resolveContinuousScale`, `spatialCategorySlots`, `resolvePaletteScale`, `samplePalette`, `paletteInterpolator`, `paletteContrast`, color helpers, `createScaleLegend`, `areaRadiusScale`, `cohortRows`; their options and legend types                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | None                                                                                                                     |
 | `/visualizations`                    | `renderDonutSvg`, `DonutOptions` (count-sized or fixed `radius`, centre `label`, `emphasizedBand`); `layoutDonutRing`, `assignRing`, `ringSlots`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | None                                                                                                                     |
-| `/visualizations/react`              | `TimeSeriesChart`, `LineBandChart`, `ScatterPlot`, `ChartViewport`, `XYPlot`, `SizedChart`, `DonutRingMap`, canvas points and typed series/axis contracts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | React, React DOM                                                                                                         |
-| `/grids`                             | `decodePngPixels`, `reconstructImageClassGrid`, `rasterGridCellRing`, `hillshadeGrid`; the names and colours of a raster's values: `tiffColorMap`, `auxiliaryValues` (`.aux.xml`), `dbfValues` (`.vat.dbf`), `rasterValueTable` (rows of any table); `writeGeoTiff` (several bands, any type, no-data value, coordinate system, colours); grid constants and data types                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | None                                                                                                                     |
+| `/visualizations/react`              | `TimeSeriesChart`, `LineBandChart`, `ScatterPlot`, `ChartViewport`, `XYPlot`, `SizedChart`, `DonutRingMap`, canvas points, `PointScene` (WebGL 2) and typed series/axis contracts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | React, React DOM                                                                                                         |
+| `/grids`                             | `aggregatePointGrid`, `PointGrid`, `decodePngPixels`, `reconstructImageClassGrid`, `rasterGridCellRing`, `hillshadeGrid`; the names and colours of a raster's values: `tiffColorMap`, `auxiliaryValues` (`.aux.xml`), `dbfValues` (`.vat.dbf`), `rasterValueTable` (rows of any table); `writeGeoTiff` (several bands, any type, no-data value, coordinate system, colours); grid constants and data types                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | None                                                                                                                     |
 | `/grids/map-raster-grid`             | `createRasterGridLayer`, `RasterGridPick`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `@deck.gl/core`, `@deck.gl/geo-layers`, `@deck.gl/layers`                                                                |
 | `/point-clouds`                      | [Lidar files](#lidar-point-clouds): `readPointCloud`, `createPointCloudReader`, `servePointClouds`, `readLasHeader`, `filesOfLasd`, `writeLas`; `pointTest`, `presetFilters`, `pointStatistics`, `lasClasses`; `pointSurface`, `surfaceAngles`, `pointPainter`, `pointTiles`, `nearestPoint`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `laz-perf`, which the application's worker loads, for LAZ                                                                |
 | `/terrain`                           | Terrarium DEM tiles: `ElevationGrid` (bilinear, `NaN` for missing ground), `loadElevationGrid` with an injectable decoder and `createTerrainTileStore`, `createTerrainTileCache`, tile ranges, Web Mercator and pixel conversions, `ElevationSource`, `CanopySource`; DOM-free terrain analysis (`slopeAspectGrid`, `aspectSector`, `shadeGrid`, `sunAngleAt`, `terrainAnalysisRgba`, `terrainAnalysisLegend`, `tileCellSizeMeters`, slope-class and aspect colours); relief views, skyline, landform, water level, ground block and red-cyan pictures                                                                                                                                                                                                                                                                                                                                                                                                                                           | None; `slopeAspectGrid` (`method: 'horn'` matches ArcGIS); `testSightline`, `computeViewshed`, `computeCombinedViewshed` |
@@ -48,7 +48,7 @@ not a promise that every historical module is stable.
 | `/map/persistent-map`                | `PersistentMapProvider`, `PersistentMapHost`, `SharedMap`, `usePersistentMap`, `useMapBasemap`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | React, React DOM, MapLibre                                                                                               |
 | `/map/map-deck`                      | Shared deck.gl overlay integration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | React, React DOM, MapLibre, `@deck.gl/core`, `@deck.gl/mapbox`                                                           |
 | `/workspace`                         | `WorkspaceProvider`, `MapSectionLayout`, responsive media hooks and `requestMapSearch`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | React, React DOM                                                                                                         |
-| `/ui`                                | Sidebar, list, dialog, feature-card, legend, tab, statistic and control components; `ScaleLegend`; `PlaybackControls`; `MapTimeline`; form and numeric-range fields; clipboard controls/state; floating notifications (`NotificationProvider`, `Notification`, `useNotifications`, `NotificationCard`, `createNotificationStore`); `ScrubNumberField` and its pure `snapScrubValue`/`scrubDragValue`/`parseScrubInput` helpers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | React, React DOM                                                                                                         |
+| `/ui`                                | Sidebar, list, dialog, feature-card, legend, tab, statistic and control components; `ScaleLegend`; `PlaybackControls`; `MapTimeline`; `Slider` with optional `thumbLabels`; form and numeric-range fields; clipboard controls/state; floating notifications (`NotificationProvider`, `Notification`, `useNotifications`, `NotificationCard`, `createNotificationStore`); `ScrubNumberField` and its pure `snapScrubValue`/`scrubDragValue`/`parseScrubInput` helpers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | React, React DOM                                                                                                         |
 | `/projects`                          | Scene/layer types, codecs, repositories and JSON import/export/share ports                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | None                                                                                                                     |
 | `/export`                            | `toCsv`, `csvRows`, `csvCell`, `downloadBlob`, `downloadText`, `createZip`, `zipBlob`, `crc32`; `CsvColumn`, `CsvOptions`, `ZipEntry`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | None; downloads need a browser DOM                                                                                       |
 | `/format`                            | `formatMeasure`, `formatNumber`, `formatPercent`, currency/date/byte/length/area formatters                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | None                                                                                                                     |
@@ -1190,6 +1190,62 @@ the palette scale's boundaries. For such a class list, `/scales` has:
   `{ by: 'percent-of-total' }` or `{ by: 'log' }` (base 10). What has no answer is
   `null`, never zero.
 
+### Spatial category colors
+
+Use `spatialCategorySlots(positions, labels, slots, stride = 3)` from `/scales` for
+a categorical scene. Supply planar XY or XYZ coordinates (stride 2 or 3) and one
+numeric label per point. The returned map associates each non-negative safe integer
+label, including zero, with an index in a palette of 1–256 colours. It prefers
+different slots for Delaunay neighbours of the XY centroids and for coincident
+groups. Reuse the mapping across filters and in legends. Labels and measured colour
+channels remain unchanged. Colours can repeat and do not establish group identity.
+Negative or invalid labels and non-finite XY observations are skipped.
+
+```ts
+import { spatialCategorySlots } from '@pgmaps/geo-toolkit/scales'
+
+const xy = new Float32Array([0, 0, 2, 0, 1, 3, 0, 1])
+const labels = new Int32Array([0, 17, 29, -1])
+const palette = ['#225ea8', '#00a676', '#ef8354']
+const slots = spatialCategorySlots(xy, labels, palette.length, 2)
+const colors = Array.from(labels, (id) => {
+  const slot = slots.get(id)
+  return slot === undefined ? '#94a3b8' : palette[slot]
+})
+```
+
+### Continuous color and packed RGB
+
+Use `numericDomain(values)` from `/scales` to get the finite minimum and maximum
+of an array or typed array. It returns `null` when there are no finite numbers.
+For a display range less sensitive to extremes, supply two ordered probabilities
+in [0, 1], such as `[0.02, 0.98]`. This computes exact linearly interpolated
+quantiles (R-7) on a copy. Neither choice changes the observations.
+
+```ts
+import { numericDomain, resolveContinuousScale } from '@pgmaps/geo-toolkit/scales'
+
+const readings = [0, 2, null, 4, 80]
+const domain = numericDomain(readings, [0, 0.75])
+if (domain) {
+  const scale = resolveContinuousScale({ domain, colors: ['#124e76', '#38baa6', '#ffe498'] })
+  const rgb = new Uint8Array(readings.length * 3)
+  readings.forEach((value, i) => scale.writeRgb(rgb, 3 * i, value))
+  // Apply scale.gradient as a CSS background and label its ends with scale.domain.
+  // The missing sample uses scale.missingColor and needs a separate legend swatch.
+}
+```
+
+`resolveContinuousScale(options: ContinuousScaleOptions)` returns a
+`ContinuousScale`. Provide a finite, ordered domain and at least one opaque
+color. Stops are evenly spaced in sRGB. `reverse` reverses the palette.
+`colorForValue(value)` returns a hex color from the same lookup table as
+`writeRgb(target, byteOffset, value)`, which requires three available bytes
+at a nonnegative integer offset. Reuse the scale across a whole buffer.
+Finite values clamp at the ends. A constant domain uses the middle color.
+`null`, `undefined`, `NaN` and infinities use `missingColor` (default
+`#94a3b8`). Changing the display range preserves all samples and their statistics.
+
 ### Proportional symbols and joins
 
 `areaRadiusScale(values, { maxRadius, minRadius })` returns `{ maximum, radius }`
@@ -1312,6 +1368,121 @@ export function Crossing({ flatten = 0 }) {
   Keep important information available separately on unsupported browsers.
 
 See `/projects/flight-paths` in the standalone example for a working project.
+
+## Point grids and interactive 3D scenes
+
+Use `aggregatePointGrid` from `/grids` with a packed `Float32Array` of XYZ
+triples. Subtract a local origin from large projected coordinates **before**
+converting to Float32. Keep the transform in the host for reporting source
+coordinates. All axes, the grid origin and cell size must share a unit.
+
+```ts
+import { aggregatePointGrid } from '@pgmaps/geo-toolkit/grids'
+
+const xyz = new Float32Array([0.2, 0.1, 0.4, 0.3, 0.1, 1.2, 0.3, 0.1, -0.1])
+const cells = { origin: [0, 0, 0], size: 1 } as const
+const surface = aggregatePointGrid(xyz, { ...cells, dimensions: 2 })
+const voxels = aggregatePointGrid(xyz, { ...cells, dimensions: 3 })
+// surface.counts is [3]. voxels.assignments is [0, 1, -1].
+```
+
+Cells start at the finite XYZ `origin` and extend by multiples of a positive
+finite `size`. The lower edge belongs to the cell, the upper edge to the next.
+X and Y can extend below the origin. In 2D each occupied square has its centre
+at the origin Z and includes all finite heights. In 3D voxels begin at the
+origin Z and have centres half a cell above their lower faces.
+
+The returned `PointGrid` stores only occupied cells in first-observation order.
+
+- `centers` contains packed XYZ triples. `counts`, `minZ`, `maxZ` and `meanZ`
+  describe the contributing samples in the input coordinate frame.
+- `assignments[i]` gives the cell for input point `i`, or `-1` for an excluded
+  point. `firstIndices[cell]` gives a representative input point. Both use
+  zero-based point indices, so multiply by three to address an XYZ buffer.
+- `negative` counts finite points below the Z origin in both modes. `excluded`
+  counts nonfinite triples plus those below the Z origin in 3D. If the input
+  is a display sample, the counts and statistics describe that sample.
+
+### Render and inspect
+
+`PointScene` in `/visualizations/react` renders a 3D scene in a
+browser with WebGL 2. Give the parent a height. The host controls the camera
+and selection. React and React DOM are the only peer dependencies for this
+entry point. The renderer accepts local Cartesian metres, with X east, Y north
+and Z up. Supply one RGB byte triple per vertex and replace changed buffers
+so the renderer knows which data to upload.
+
+```tsx
+import { useState } from 'react'
+import { PointScene, type SceneCamera } from '@pgmaps/geo-toolkit/visualizations/react'
+
+const positions = new Float32Array([0, 0, 0, 4, 2, 3, 6, 1, 2])
+const colors = new Uint8Array([18, 78, 118, 56, 186, 166, 255, 228, 152])
+
+export function Samples() {
+  const [camera, setCamera] = useState<SceneCamera>({
+    azimuth: -30, elevation: 28, zoom: 1, panX: 0, panY: 0,
+  })
+  const [pick, setPick] = useState<number | null>(null)
+  return (
+    <div style={{ height: 360 }}>
+      <PointScene label="Three survey samples" positions={positions} colors={colors}
+        bounds={[0, 0, 0, 6, 2, 3]} camera={camera} onCameraChange={setCamera}
+        pointSize={12} selected={pick} onPick={setPick} />
+    </div>
+  )
+}
+```
+
+`PointSceneProps` describes these options.
+
+- `bounds` is `[minX, minY, minZ, maxX, maxY, maxZ]` for the scene and its
+  overlays. Camera azimuth and elevation are degrees, zoom is a multiplier,
+  and pan offsets are CSS pixels. Drag or use arrows to orbit. Add Shift to
+  pan. Scroll, pinch or use + and − to zoom. Home resets the camera.
+  Set `requireZoomModifier` on small previews to keep plain scrolling on the
+  page. Hold Control or Command while scrolling to zoom inside the scene.
+- The default projection is orthographic. With points, lines or meshes, set
+  `fieldOfView={60}` for a 60° vertical perspective at zoom 1. Values from 10°
+  to 100° are supported. A value of 0 restores orthographic projection.
+  In perspective, size refers to the centre of the scene and nearby points
+  appear larger. Labels, eye-dome shading and picking follow the same
+  projection. Voxels and columns require orthographic projection.
+- `background` sets the canvas colour. Add `backgroundTop` for a vertical
+  gradient fading into that colour. PNG captures include both colours.
+- For points, choose `shape="circle"` or `"square"` and optionally set the
+  diameter `pointSize` in CSS pixels. For cubes, pass occupied voxel centres
+  as `positions` and the grid size as `voxelSize`. For columns, also supply a
+  `Float32Array` of positive `columnHeights` and set each centre Z to
+  `base + height / 2`. Include bases and tops in the Z bounds.
+- `overlayPoints`, `lines` and `triangles` each accept a `SceneGeometry` with
+  matching XYZ and RGB buffers. Overlay points stay as points even when the
+  primary geometry is cubes or columns. They use the same `pointSize`, `shape`
+  and depth buffer, so a surface can hide samples behind it. Consecutive
+  vertex pairs form segments and triples form double-sided triangles.
+- To make overlays selectable, pass `pickIndices`, an `Int32Array` with one
+  index per overlay point, segment or triangle. Use `-1` for a visible
+  primitive that cannot be picked. All picks share an index space. For
+  example, with 100 columns, reserve 0–99 for column picks and start the
+  overlay indices at 100.
+- A click, tap or Enter at the centre invokes `onPick` with an index. A miss
+  or Escape returns `null`. `selected` highlights a primary point, cube or
+  column. Use the overlay color buffers to highlight overlay picks.
+  `pickRadius` controls the search radius in CSS pixels, from 0 to 12.
+  Defaults are 4 for mouse and keyboard, and 10 for touch. Use zero for
+  exact surface inspection. In this mode a missing cell remains a miss
+  and guide lines without `pickIndices` allow picking the surface below.
+- `gesturePreview` can temporarily draw fewer centres while moving.
+  `eyeDomeLighting` enhances depth edges. `edlStrength` ranges from 0 to 4
+  (default 1) and `edlRadius` from 0.5 to 5 CSS pixels (default 1.4).
+- A React ref typed as `PointSceneHandle` exposes `capture(): Promise<Blob>`
+  for a PNG of the canvas, including the background and selection. Host HTML
+  controls are separate. Handle a rejected capture if the view is unavailable.
+  `project([x, y, z])` gives scene-relative CSS pixels or `null` outside the
+  view or while unavailable. It does not test for occlusion.
+
+Run `npm run example` and visit `/scene` to compare the same picked point
+across raw samples, occupied voxels and columns.
 
 ## Embed a responsive workspace
 
@@ -3038,6 +3209,40 @@ label/help/value-text associations. `renderControl(controlProps)` adapts a custo
 slider while retaining the same numeric, disabled and accessibility contract.
 The host decides when a change triggers expensive work. Its props and
 `NumericRangeControlProps` are exported from `/ui`.
+
+### Two-thumb intervals
+
+`Slider` from `/ui` accepts Radix slider props. For a single thumb, supply
+`aria-label` or `aria-labelledby`. For a controlled interval, supply two values
+and `thumbLabels` in lower, upper order. Each thumb gets its own accessible
+name. A visible group label can describe their shared purpose.
+
+```tsx
+import { useState } from 'react'
+import { Slider } from '@pgmaps/geo-toolkit/ui'
+import '@pgmaps/geo-toolkit/styles.css'
+
+export function HeightRange() {
+  const [range, setRange] = useState([2, 18])
+  return (
+    <Slider min={0} max={30} step={0.5} minStepsBetweenThumbs={1}
+      thumbLabels={['Minimum height in metres', 'Maximum height in metres']}
+      value={range} onValueChange={setRange} />
+  )
+}
+```
+
+Use the slider inside a themed toolkit workspace. `onValueChange` updates
+the interval as it moves. Use `onValueCommit` to defer expensive work until
+the gesture ends.
+
+### Keyboard navigation between panels
+
+`TabBar` from `/ui` uses the controlled `value` for selection. When the host
+shows a panel outside `options` or disables the selected option, Tab reaches
+the first enabled tab without changing the selected panel. Arrow keys move
+from the focused tab, skipping disabled options and wrapping at either end.
+Home and End select the first and last enabled tabs.
 
 ## Share bars and gradient ticks
 

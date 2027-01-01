@@ -46,6 +46,38 @@ The packed-consumer check replaces that link with a tarball and builds outside
 this repository. No source imports need to change.
 
 
+## Linked 3D terrain at `/scene`
+
+[SceneExperience.tsx](src/SceneExperience.tsx) generates 16,896 samples at
+half-metre spacing in local XYZ coordinates. Open `/scene` in a WebGL 2 browser
+or follow the **Explore Willow Ridge** link on the atlas home page.
+
+1. Choose **Top view** and press Enter on the focused canvas to inspect the
+   centre sample. **Inspect summit** selects the highest point directly.
+2. Switch to **1 m voxels**. The inspector shows the count and mean height of
+   the samples in that cube. **Columns** groups all heights over each 1 m²
+   square and draws a column from zero up to their mean. Both use
+   `aggregatePointGrid` and the same controlled camera.
+3. Return to **Points** to see the original pick. Picking a new cube or column
+   selects its first contributing sample via `firstIndices`. Moving from a
+   point to its containing cell uses `assignments`.
+4. Move either slider thumb with the arrow keys. Its name comes from
+   `Slider.thumbLabels`. The initial range rounds `numericDomain` out to whole
+   metres. `resolveContinuousScale` updates the RGB buffer and gradient together.
+   Heights outside the range retain the endpoint colors and stay in the counts.
+5. In **Points**, choose **Perspective** for a 60° field of view. Voxels and
+   columns use an orthographic camera. Returning to **Points** restores the
+   perspective setting.
+6. Toggle **Eye-dome lighting** to see depth edges. **Save PNG** captures the
+   scene and current selection. The toolbar and HTML inspector stay outside
+   the image.
+
+Run the [focused browser checks](tests/scene.spec.ts) after building the toolkit.
+
+```sh
+npm --prefix examples/toolkit-consumer run test:browser -- tests/scene.spec.ts
+```
+
 ## Flight paths
 
 Open `/projects/flight-paths` or follow the link on the atlas home page.

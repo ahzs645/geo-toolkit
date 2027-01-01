@@ -1,0 +1,30 @@
+import { expect, test } from '@playwright/test'
+
+test('a missing or disabled selection keeps one enabled tab in the keyboard order', async ({ page }) => {
+  await page.goto('/tests/fixtures/tab-bar.html')
+  const map = page.getByRole('tab', { name: 'Map' })
+  const chart = page.getByRole('tab', { name: 'Chart' })
+  const table = page.getByRole('tab', { name: 'Table' })
+  const archive = page.getByRole('button', { name: 'Show archive' })
+
+  await archive.focus()
+  await page.keyboard.press('Tab')
+  await expect(map).toBeFocused()
+  await expect(page.getByRole('tab', { selected: true })).toHaveCount(0)
+  await page.keyboard.press('ArrowRight')
+  await expect(chart).toBeFocused()
+  await expect(chart).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Show overview' })).toBeFocused()
+
+  await archive.click()
+  await page.keyboard.press('Tab')
+  await expect(map).toBeFocused()
+  await expect(map).toHaveAttribute('aria-selected', 'false')
+  await expect(page.getByRole('tab', { selected: true })).toBeDisabled()
+  await page.keyboard.press('ArrowLeft')
+  await expect(table).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(map).toBeFocused()
+  await expect(map).toHaveAttribute('aria-selected', 'true')
+})

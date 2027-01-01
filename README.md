@@ -69,10 +69,10 @@ provider automatically. Host a persistent map above the views that share it.
 | `/calculations`         | Generic scoring, geometry and timeline changes; no React or map engine                                                                                                                     |
 | `/index-lab`            | Live Index Lab normalization, weighting, coverage and spatial/derived metric recipes                                                                                                       |
 | `/index-lab/react`      | Configurable metric library, weight controls, ranked results and isolated state/controller                                                                                                 |
-| `/scales`               | Palette sampling, classification, colors and exact serializable legend definitions                                                                                                         |
+| `/scales`               | Palette sampling, classification, continuous RGB buffers and exact serializable legend definitions                                                                                                         |
 | `/visualizations`       | Donut SVG generation independent of a map                                                                                                                                                  |
-| `/visualizations/react` | Linked timelines, range bands, scatter plots and chart panels                                                                                                                              |
-| `/grids`                | Source-pixel decoding, grid classification and optional deck.gl grid rendering                                                                                                             |
+| `/visualizations/react` | Linked timelines, range bands, scatter plots, chart panels and WebGL 2 point, voxel and column scenes                                                                                                                              |
+| `/grids`                | Source-pixel decoding, grid classification, sparse 2D or 3D point aggregation and optional deck.gl grid rendering                                                                                                             |
 | `/map`                  | MapLibre rendering, layers, markers, controls, source ownership and camera helpers                                                                                                         |
 | `/map/persistent-map`   | Optional persistent canvas/provider integration                                                                                                                                            |
 | `/map/map-deck`         | Optional deck.gl integration                                                                                                                                                               |
@@ -80,7 +80,7 @@ provider automatically. Host a persistent map above the views that share it.
 | `/indoor/rendering`     | [Plan and 3D views, camera controls, floor switching, selection and route display](API.md#indoor-maps-and-directions) with the optional Three.js peer                                      |
 | `/local-scene`          | [Orthographic 3D and plan views](API.md#local-3d-scenes) of local meshes with the optional Three.js peer                                                                                   |
 | `/workspace`            | Responsive layout, scoped events, card stacks and media-query hooks                                                                                                                        |
-| `/ui`                   | Sidebars, legends, dialogs, lists, tooltips, tabs and supporting controls                                                                                                                  |
+| `/ui`                   | Sidebars, legends, dialogs, lists, tooltips, tabs, sliders and supporting controls                                                                                                                  |
 | `/projects`             | Serializable scene/layer contracts, validated JSON import/export and injectable repositories/share/export ports                                                                            |
 | `/projects/react`       | Scene story rendering through supplied layer, map and host adapters                                                                                                                        |
 | `/qgis`                 | [QGIS plugins in the page, unmodified](API.md#running-qgis-plugins), with the application's own map and data behind them                                                                   |
@@ -112,6 +112,12 @@ The Index Lab adapter preserves its existing tie, coverage and method behavior;
 the generic record scorer is a separate API. They are not silently substituted
 for each other. Domain methods and source-specific catalogs remain host-owned.
 
+For [3D scenes](API.md#point-grids-and-interactive-3d-scenes), supply XYZ
+coordinates in local metres. A point grid keeps the original point-to-cell
+assignments, so the host can follow the same sample between views. The
+[continuous scale](API.md#continuous-color-and-packed-rgb) provides packed RGB
+bytes and a CSS gradient for the same display range.
+
 ## Current extraction boundary
 
 PG Maps still owns datasets, specialized formulas, full application navigation,
@@ -134,7 +140,7 @@ use a modern browser with `@scope` support. See API.md for responsive options.
 
 The package source and tests are at the repository root. The standalone Vite
 consumer lives in `examples/toolkit-consumer`. Run `npm run example` and open
-`/projects/flight-paths` for the interactive globe or `/charts` for the chart toolkit. CI checks source boundaries, unit tests, builds, watch recovery,
+`/projects/flight-paths` for the interactive globe, `/charts` for the chart toolkit or `/scene` for synthetic terrain. CI checks source boundaries, unit tests, builds, watch recovery,
 browser interactions and a packed consumer outside this repository.
 
 The toolkit's original package history was extracted from PG Maps, preserving

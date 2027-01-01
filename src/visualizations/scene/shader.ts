@@ -1,0 +1,137 @@
+// A texture row is also one instanced box batch. A 512-wide layout holds over
+// a million centres on WebGL 2's minimum 2048² textures. Each row uses only
+// 6144 vertices (three faces per cube), safely inside the Uint16 index range.
+export const batchSize = 512
+
+export function sceneTextureRows(count: number, maxTextureSize: number) {
+  const rows = Math.max(1, Math.ceil(count / batchSize))
+  if (rows > maxTextureSize || batchSize > maxTextureSize)
+    throw Error('Too many points for this device. Try a smaller area.')
+  return rows
+}
+
+// Kinds: 0 points, 1 instanced boxes, 2 mesh/lines, 3 selection ring, 4 gesture preview, 5 overlay points, 6 exposed voxel faces.
+const vertex = `#version 300 es
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 color;
+layout(location=2) in vec4 corner;
+layout(location=3) in uint primitiveId;
+
+uniform highp sampler2D centres, colors, walls;
+uniform bool useWalls;
+uniform mat4 projection;
+uniform vec4 exposedCorners[12];
+uniform vec3 origin, faces;
+uniform float voxelSize, diameter, previewStride;
+uniform int kind;
+flat out uint id;
+out vec3 rgb;
+out vec2 box;
+
+void main() {
+  vec3 p = position - origin;
+  rgb = color;
+  box = vec2(0.);
+  id = primitiveId;
+  gl_PointSize = diameter;
+  if (kind != 2 && kind != 5) {
+    int index = gl_VertexID;
+    if (kind == 1) index = gl_InstanceID * ${batchSize} + gl_VertexID / 12;
+    if (kind == 6) index = gl_VertexID / 12;
+    if (kind == 4) {
+      // Jitter within each stratum so regular grids do not collapse into stripes while orbiting.
+      float fraction = .05 + .9 * float((index * 4051) % 8192) / 8192.;
+      index = int((float(index) + fraction) * previewStride);
+    }
+    ivec2 uv = ivec2(index % ${batchSize},index / ${batchSize});
+    vec4 source = texelFetch(centres, uv, 0);
+    if (source.w < 0.) { gl_Position = vec4(2.,2.,2.,1.); return; }
+    p = source.xyz - origin;
+    rgb = texelFetch(colors, uv, 0).rgb;
+    id = 1u + uint(index);
+    if (kind == 1 || kind == 6) {
+      vec4 localCorner = kind == 1 ? corner : exposedCorners[gl_VertexID % 12];
+      float height = source.w > 0. ? source.w : voxelSize;
+      vec3 offset = localCorner.xyz * faces * vec3(voxelSize, voxelSize, height);
+      int axis = (gl_VertexID / 4) % 3;
+      if (axis < 2 && useWalls) {
+        int edge = 2 * axis + (faces[axis] > 0. ? 1 : 0);
+        float cut = texelFetch(walls, uv, 0)[edge];
+        offset.z += offset.z < 0. ? max(cut, 0.) : min(cut, 0.);
+      }
+      p += offset;
+      rgb *= localCorner.w;
+      box = vec2(gl_VertexID & 1,(gl_VertexID >> 1) & 1) - .5;
+    } else if (kind == 4) {
+      p.z += source.w * .5 * faces.z;
+    }
+  }
+  gl_Position = projection * vec4(p, 1.);
+  // Clip w is eye depth relative to the scene centre, or 1 for orthographic views.
+  // Never shrink a selection ring on distant returns.
+  float scale = 1. / max(.25, gl_Position.w);
+  gl_PointSize = max(1., diameter * (kind == 3 ? max(1., scale) : scale));
+}`
+
+const fragment = `#version 300 es
+precision highp float;
+precision highp int;
+
+uniform int kind;
+uniform bool picking, roundPoints;
+uniform uint selected;
+flat in uint id;
+in vec3 rgb;
+in vec2 box;
+out vec4 result;
+
+void main() {
+  if ((kind == 0 || kind == 5) && roundPoints && distance(gl_PointCoord, vec2(.5)) > .5) discard;
+  if (picking) {
+    result = vec4((uvec4(id) >> uvec4(0, 8, 16, 24)) & uvec4(255u)) / 255.;
+    return;
+  }
+  vec3 tint = rgb;
+  if (kind == 1 || kind == 6) {
+    if (id == selected && max(abs(box.x), abs(box.y)) > .42) tint = vec3(1., .84, .27);
+  } else if (kind == 3) {
+    float r = distance(gl_PointCoord, vec2(.5));
+    if (r > .5 || r < .23) discard;
+    tint = (r < .29 || r > .43) ? vec3(.04, .07, .09) : vec3(1.);
+  }
+  result = vec4(tint, 1.);
+}`
+
+export function sceneProgram(gl: WebGL2RenderingContext) {
+  return linkProgram(gl, vertex, fragment)
+}
+
+export function linkProgram(gl: WebGL2RenderingContext, vertex: string, fragment: string) {
+  const program = gl.createProgram()
+  if (!program) throw Error('Could not allocate a WebGL shader program.')
+  const shaders: WebGLShader[] = []
+  try {
+    for (const [kind, code] of [
+      [gl.VERTEX_SHADER, vertex],
+      [gl.FRAGMENT_SHADER, fragment],
+    ] as const) {
+      const shader = gl.createShader(kind)
+      if (!shader) throw Error('Could not allocate a WebGL shader.')
+      shaders.push(shader)
+      gl.shaderSource(shader, code)
+      gl.compileShader(shader)
+      gl.attachShader(program, shader)
+    }
+    gl.linkProgram(program)
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      const error = shaders.map((s) => gl.getShaderInfoLog(s)).find(Boolean) || gl.getProgramInfoLog(program)
+      throw Error(error || 'Could not link the WebGL shaders.')
+    }
+    return program
+  } catch (e) {
+    gl.deleteProgram(program)
+    throw e
+  } finally {
+    for (const shader of shaders) gl.deleteShader(shader)
+  }
+}
