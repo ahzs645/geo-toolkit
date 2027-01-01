@@ -27,6 +27,9 @@ test('building dimensions update site measures and the rendered 3D height on one
   await expect(tooltip).toContainText('12 m')
   await surface.click()
   await expect(inspection).toHaveValue('proposal')
+  // Selection dismisses the hover card. Move over the same building to inspect it again.
+  await expect(tooltip).toHaveCount(0)
+  await surface.hover({ position: { x: bounds.width / 2 + 2, y: bounds.height / 2 } })
   await expect(tooltip).toContainText('12 m')
   await page.getByRole('slider', { name: 'Floors' }).press('ArrowRight')
   await expect(state).toHaveAttribute('data-rendered-height', '15')

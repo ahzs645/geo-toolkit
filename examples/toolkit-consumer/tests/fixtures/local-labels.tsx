@@ -1,3 +1,4 @@
+import '../../src/maplibreWorker'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Map, MapLabelLayer, MapLineLayer, useMap } from '@pgmaps/geo-toolkit/map'

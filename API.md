@@ -76,17 +76,17 @@ locally, run `npm install --no-save maplibre-gl@^6.0.0`, then `npm run check`,
 
 MapLibre 6 ships its worker separately. If your bundler moves the main module
 away from its worker, provide the worker URL once in your application before
-mounting any map. In Vite with MapLibre 6.23.1, use the following imports and
+mounting any map. In Vite with MapLibre 6, use the following imports and
 enable `vite/client` types in TypeScript.
 
 ```ts
 import { setWorkerUrl } from 'maplibre-gl'
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 
 setWorkerUrl(workerUrl)
 ```
 
-The standalone example uses MapLibre 5, which bundles its worker.
+The standalone example imports [its worker setup](examples/toolkit-consumer/src/maplibreWorker.ts) first in each entry point. MapLibre 5 bundles its worker.
 
 Other wildcard subpaths exist so PG Maps' old file paths can reexport the moved
 implementations. They are **compatibility surfaces**, not additional supported
