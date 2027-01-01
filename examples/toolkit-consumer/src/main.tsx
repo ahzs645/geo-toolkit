@@ -1,5 +1,6 @@
 import { ChartExperience } from './ChartExperience'
 import { ControlExperience } from './ControlExperience'
+import { PlanningExperience } from './PlanningExperience'
 import { TimelineExperience } from './TimelineExperience'
 import { StrictMode, useCallback, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -404,6 +405,8 @@ createRoot(document.getElementById('root')!).render(
       <ControlExperience />
     ) : window.location.pathname === '/charts' ? (
       <ChartExperience />
+    ) : window.location.pathname === '/planning' ? (
+      <PlanningExperience />
     ) : window.location.pathname === '/timeline' ? (
       <TimelineExperience />
     ) : (

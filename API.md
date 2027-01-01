@@ -13,21 +13,22 @@ not a promise that every historical module is stable.
 
 | Entry point                          | Supported capability                                                                                                                                 | Additional runtime peers                                       |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `/calculations`                      | `scoreRecords`, `normalizeValues`, coverage, drivers, sensitivity, geographic (`haversineKm`, `greatCircleArc`, `geometryBounds`, `featureCollectionBounds`), timeline and join helpers (`crosswalkResolver`, `groupByJoin`, `groupValue`, `joinDiagnostics`, `canEncodeAsArea`); their configuration/result types | None                                                           |
+| `/calculations`                      | `scoreRecords`, `normalizeValues`, coverage, drivers, sensitivity, geographic (`haversineKm`, `greatCircleArc`, `geometryBounds`, `featureCollectionBounds`), [polygon and drawing measurements](#local-polygon-geometry), timeline and join helpers (`crosswalkResolver`, `groupByJoin`, `groupValue`, `joinDiagnostics`, `canEncodeAsArea`); their configuration/result types | None                                                           |
+| `/planning` | Local sites, building metrics, transforms and sections, sightlines, clipped line lengths, sun angles, shadow sweeps and street cross-sections | None |
 | `/index-lab`                         | Index Lab state/results, normalization/coverage and spatial/derived recipes; their types                                                             | None                                                           |
 | `/index-lab/react`                   | `IndexLab`, `useIndexLabController`, controls, result lists/cards and metric library components                                                      | React, React DOM                                               |
 | `/scales`                            | `resolvePaletteScale`, `samplePalette`, `paletteInterpolator`, `paletteContrast`, color helpers, `createScaleLegend`, `areaRadiusScale`, `cohortRows`; their options and legend types | None                                                           |
 | `/visualizations`                    | `renderDonutSvg`, `DonutOptions` (count-sized or fixed `radius`, centre `label`, `emphasizedBand`); `layoutDonutRing`, `assignRing`, `ringSlots`                                                                                                                    | None                                                           |
 | `/visualizations/react` | `TimeSeriesChart`, `LineBandChart`, `ScatterPlot`, `ChartViewport`, `XYPlot`, `SizedChart`, `DonutRingMap`, canvas points and typed series/axis contracts | React, React DOM |
-| `/grids`                             | `decodePngPixels`, `reconstructImageClassGrid`, `rasterGridCellRing`, grid constants and data types                                                  | None                                                           |
+| `/grids`                             | `decodePngPixels`, `reconstructImageClassGrid`, `rasterGridCellRing`, grid constants, `buildTerrainDisplay`, `sampleElevationProfile`, [surface drainage](#surface-drainage) and data types                                                  | None                                                           |
 | `/grids/map-raster-grid`             | `createRasterGridLayer`, `RasterGridPick`                                                                                                            | `@deck.gl/core`, `@deck.gl/geo-layers`, `@deck.gl/layers`      |
-| `/map`                               | `Map`, markers/popups, `MapDonutMarker`, controls, routes, layer components, `MapStory` composition, camera/scale helpers (`pointBounds`, `fitMapToPoints`), `resizeMap`, settled viewport observation and screen-point clustering, `captureMapImage`, offline `geojsonBasemapStyle`/`graticuleLines` and shared map style constants               | React, React DOM, MapLibre                                     |
+| `/map`                               | `Map`, markers/popups, `MapDonutMarker`, controls, routes, `MapExtrusionLayer`, `MapLabelLayer`, other layer components, `MapStory` composition, camera/scale helpers (`pointBounds`, `fitMapToPoints`), `resizeMap`, settled viewport observation and screen-point clustering, `captureMapImage`, offline `geojsonBasemapStyle`/`graticuleLines` and shared map style constants               | React, React DOM, MapLibre                                     |
 | `/map/persistent-map`                | `PersistentMapProvider`, `PersistentMapHost`, `SharedMap`, `usePersistentMap`, `useMapBasemap`                                                       | React, React DOM, MapLibre                                     |
 | `/map/map-deck`                      | Shared deck.gl overlay integration                                                                                                                   | React, React DOM, MapLibre, `@deck.gl/core`, `@deck.gl/mapbox` |
 | `/workspace`                         | `WorkspaceProvider`, `MapSectionLayout`, responsive media hooks and `requestMapSearch`                                                               | React, React DOM                                               |
 | `/ui`                                | Sidebar, list, dialog, feature-card, legend, tab, statistic and control components; `ScaleLegend`; `PlaybackControls`; `MapTimeline`; form and numeric-range fields; clipboard controls/state; `ScrubNumberField` and its pure `snapScrubValue`/`scrubDragValue`/`parseScrubInput` helpers                                                    | React, React DOM                                               |
-| `/projects`                          | Scene/layer types, codecs, repositories and JSON import/export/share ports                                                                           | None                                                           |
-| `/export`                            | `toCsv`, `csvRows`, `csvCell`, `downloadBlob`, `downloadText`; `CsvColumn`, `CsvOptions`                                                             | None; downloads need a browser DOM                             |
+| `/projects`                          | Scene/layer types, codecs, repositories, edit history and JSON import/export/share ports                                                                           | None                                                           |
+| `/export`                            | `toCsv`, `csvRows`, `csvCell`, `downloadBlob`, `downloadText`, `toWavefrontObj`, `CsvColumn`, `CsvOptions`, `ObjObject`, `ObjVertex`, `ObjOptions`, [print sheets](#print-sheets)                                                             | None; downloads need a browser DOM                             |
 | `/format`                            | `formatMeasure`, `formatNumber`, `formatPercent`, currency/date/byte/length/area formatters                                                          | None                                                           |
 | `/stories/model/types`               | Native editorial document types                                                                                                                      | None; type-only                                                |
 | `/stories/model/validate.mjs`        | `parseEditorialDocument`, `validateEditorialDocument`                                                                                                | None                                                           |
@@ -35,7 +36,7 @@ not a promise that every historical module is stable.
 | `/styles.css`, `/stories/styles.css` | Compiled, scoped component and editorial CSS                                                                                                         | None                                                           |
 
 React and map-engine peers are optional at installation time. Install them when
-using a corresponding entry point. Pure calculations, scales, donuts and grid
+using a corresponding entry point. Pure calculations, planning, scales, donuts and grid
 decoding do not import those peers. Importing `/map` requires a browser-capable
 bundler because MapLibre's stylesheet is imported by the module. Deck.gl modules
 remain separate from the normal map and pure-grid entry points.
@@ -45,6 +46,20 @@ through namespace and named imports only, since MapLibre 6 has no default
 export. CI typechecks, tests and builds against both majors; to check MapLibre 6
 locally, run `npm install --no-save maplibre-gl@^6.0.0`, then `npm run check`,
 `npm test` and `npm run build`, and restore with `npm ci`.
+
+MapLibre 6 ships its worker separately. If your bundler moves the main module
+away from its worker, provide the worker URL once in your application before
+mounting any map. In Vite with MapLibre 6.23.1, use the following imports and
+enable `vite/client` types in TypeScript.
+
+```ts
+import { setWorkerUrl } from 'maplibre-gl'
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
+
+setWorkerUrl(workerUrl)
+```
+
+The standalone example uses MapLibre 5, which bundles its worker.
 
 Other wildcard subpaths exist so PG Maps' old file paths can reexport the moved
 implementations. They are **compatibility surfaces**, not additional supported
@@ -253,6 +268,263 @@ It fetches 256×256 XYZ source tiles and retains tile/cell metadata when picked.
 Preserved source RGBA takes precedence over restyling; disable source-pixel
 preservation explicitly when classification colors should be rendered. Styling
 or zooming never creates additional source detail.
+
+### Terrain displays and elevation profiles
+
+`/grids` accepts an `ElevationSource` with `elevationAt(longitude, latitude)` in
+metres. Return `NaN` for missing ground. The host supplies the geographic
+extent, data transport, vertical reference and original resolution.
+
+`buildTerrainDisplay(source, [west, south, east, north], resolution?, options?)`
+samples one north-up preview. The longer side defaults to 160 cells and is
+bounded to 32–384. It returns elevation, slope, aspect and hillshade PNG URLs
+with corners for `MapImageLayer`, plus stitched GeoJSON contours. Supply
+`encodeImage(rgba, width, height)` to run without a browser canvas. The same
+data is available as row-major `grid.values` in metres and `pixels` RGBA buffers.
+Unknown cells remain transparent. `coveredCells` and `totalCells` describe
+preview coverage. Check `coveredCells` before reading `elevationRange`.
+`resolutionM` describes the coarser preview axis at the centre of the extent.
+
+- `sunAzimuth` runs clockwise from north and `sunElevation` runs from 0° to
+  90°. Defaults are 315° and 45°. Illumination affects only the hillshade.
+- `contourInterval` defaults to 1 m and doubles as needed to stay within
+  60,000 segments. Use the returned interval in legends. If the zero contour
+  alone exceeds the budget, `contoursOmitted` is true.
+- `waterLevel` adds a mask of measured cells at or below the given elevation
+  and a `submergedCells` count. This threshold does not model flow or flooding.
+
+`sampleElevationProfile(source, coordinates, stepMeters, maxSamples = 1200)`
+samples the original source along a local polyline of longitude/latitude pairs.
+It uses great-circle segment lengths and straight geographic interpolation,
+preserving both endpoints and each bend that fits the sample budget (2–65,536).
+Map each point's `distance` and `elevation` to `x` and `y` in a `LineBandChart`.
+A missing elevation is `null`. `coverage` is the fraction of finite samples.
+`coveredDistance`, `ascent` and `descent` include only adjacent valid samples,
+in metres.
+
+### Surface drainage
+
+Use the pure `@pgmaps/geo-toolkit/grids` exports with a north-up `DrainageSurface`. The origin is the centre of the first cell in local ground metres, `cellM` is its width and optional `cellHeightM` its height. Omit the height for square cells. The `Float64Array` stores elevations in metres, west to east then north to south. Use `NaN` for unsupported cells. Projections are caller-supplied and the calculations need no browser or network access.
+
+```ts
+import {
+  fillDepressions, flowDirections, flowAccumulation, extractStreams,
+  delineateCatchment, delineateWatersheds, type DrainageSurface,
+} from '@pgmaps/geo-toolkit/grids'
+
+// surface is a DrainageSurface. toGrid and toLonLat convert between
+// [longitude, latitude] and [east, north] in local ground metres.
+const { filled, depth } = fillDepressions(surface)
+const directions = flowDirections(filled)
+const areaM2 = flowAccumulation(directions, surface)
+const paths = extractStreams(areaM2, directions, surface, toLonLat, { thresholdM2: 1000 })
+const selected = delineateCatchment(
+  surface, directions, areaM2,
+  { coordinate: point, snapRadiusM: 0, surface: 'existing' },
+  toGrid, toLonLat,
+)
+const basins = delineateWatersheds(surface, directions, toLonLat,
+  { minAreaHa: 0.1, surface: 'existing' })
+```
+
+- `fillDepressions` uses Priority-Flood and a default 0.00001 m gradient per cell to route flats. The returned depth is the numerical adjustment to the original surface. It does not estimate flood depth. Edges and cells adjacent to gaps seed the fill. They can still drain towards a lower supported cell.
+- `flowDirections` chooses one steepest downhill neighbour. Indices 0–7 run clockwise from east. `OUTLET` (−1) means no lower supported neighbour and `MISSING` (−2) means no data. `downstream` returns −1 for either. `flowAccumulation` includes each cell's own area and returns zero for missing cells. Handle those cells using the direction mask.
+- `extractStreams` creates GeoJSON lines split at confluences, reporting `areaHa` at the downstream end and `lengthM`. By default it omits first-order stubs shorter than five times the larger cell spacing when ending at a confluence. Set `minLengthM: 0` to include them.
+- `snapPourPoint` uses the containing cell at zero radius. Within a positive radius of at most 2,000 m it chooses the greatest contributing area, breaking ties by distance then cell ID. `upstreamMask` and `catchmentPolygon` are the lower-level operations behind `delineateCatchment`. Returned polygons retain holes and separate diagonal components. `delineateWatersheds` partitions by terminal outlet and filters by minimum area. A catchment or basin touching a grid edge or gap has `truncated: true`, signalling possible missing upstream area.
+- `drainageCellCentre`, `drainageCellIndexAt` and `cloneDrainageSurface` provide grid transforms and copying. Limits remain 4,194,304 cells, 200,000 raw polygon boundary edges per basin, 200,000 combined watershed vertices and 1,000 qualifying outlet basins.
+- Surface routes are sensitive to sampling, interpolation, flat areas and clipping. They do not account for rain, storm drains, infiltration or storage.
+
+### Local polygon geometry
+
+`/calculations` exports `PolygonGeometry` (GeoJSON Polygon or MultiPolygon),
+`GeoPoint` (`{ lng, lat }`) and `polygonParts` for iterating components in
+source order. Every component starts with an exterior ring followed by its
+holes. Supply valid, local WGS84 geometries. Split antimeridian crossings first.
+
+- `polygonBounds(geometry)` returns `[west, south, east, north]` and rejects
+  nonfinite coordinates, longitudes outside ±180° and latitudes outside ±85°.
+  Empty input has no finite extrema. Use `geometryBounds` for a nullable result
+  across mixed geometry types.
+- `metersPerDegree(latitude)` uses the mean Earth radius of 6,371,008.8 m
+  (`MEAN_EARTH_RADIUS_METERS`). `polygonAreaMeters(geometry)` applies this scale
+  at the mid-latitude of the bounds and subtracts holes regardless of winding.
+  For area shares, pass the same `referenceLatitude` in decimal degrees as
+  the second argument to each call. It must be finite and within ±85°.
+  The result is approximate square metres for neighbourhood-scale geometry.
+- `polygonEdgesIntersect(polygon)` checks closed rings for crossings, touches
+  and collinear overlaps, including contacts between rings. Adjacent edges may
+  share a corner. Reversing direction along the same edge counts as an overlap.
+  Check containment and area separately.
+- `polygonInteriorsMayOverlap(a, b)` rules out positive-area overlap between
+  valid polygons when it returns `false`. A `true` result can include boundary
+  contacts. Measure the intersection before concluding the interiors overlap.
+- `distanceToPolygon(point, geometry, metric = 'local')` measures metres to
+  occupied polygon area. It projects onto finite edges in a local frame at the
+  query latitude, including hole edges. Use `'haversine'` for spherical distance
+  to the projected point. Inside or on the boundary, the distance is zero.
+- `nearestFeature(point, source)` returns `{ feature, metres }` for the nearest
+  point or polygon, or `null` for no result. Supply a list or an index callback
+  returning all candidates intersecting each requested west/south/east/north
+  bounding box. Supply query points as `{ lng, lat }`.
+- `guessField(fields, guesses)` selects a column name from a host-supplied
+  alias list or returns `null`. It checks all exact matches before trying
+  case-insensitive matches. The source field's spelling is preserved.
+- `pointInPolygon(geometry, longitude, latitude)` uses a half-open crossing
+  rule. `polygonInteriorPoint(geometry)` finds an interior scanline point
+  avoiding holes and gaps, or returns `null` for an empty or degenerate polygon.
+
+### Drawing measurements
+
+`/calculations` accepts GeoJSON-order `[longitude, latitude]` pairs. Use
+`lineLengthKm(points)` for a path, `lineLengthKm(closeRing(points))` for its perimeter
+and `measurementCanClose(points)` to enable finishing at three vertices. The last
+helper checks the count only. Validate coordinates and polygon topology separately.
+`closeRing` leaves an already closed path and the original draft intact.
+
+`circleMeasurementStats(center, edge)` returns `null` until both points exist.
+Its `radius` and `perimeter` are kilometres and its approximate planar `area` is in m².
+`circleCoordinates(center, radiusKm, steps = 96)` produces a closed clockwise
+ring starting north on a sphere of radius 6,371.0088 km. The length helpers retain
+the existing `distanceKm` convention of 6,371 km. Nonpositive or nonfinite radii
+give an empty ring. Pass at least three whole steps. Longitudes wrap to
+[-180°, 180°), so split date-line crossings before planar operations.
+
+## Site planning
+
+The `@pgmaps/geo-toolkit/planning` entry point works in Node and in browsers.
+Supply local, non-wrapping WGS84 positions in longitude, latitude order. The
+host chooses data, polygon intersection engine, source resolution and assumptions.
+
+### Sites and scenarios
+
+- `localPoint(origin, position)` returns east and north offsets in metres.
+  `offsetPoint(origin, eastM, northM)` reverses this equirectangular projection
+  at the same origin. Both use the origin latitude for longitude scaling.
+- `siteRectangle(center, widthM, heightM, bearingDeg = 0)` returns a closed
+  GeoJSON polygon. Positive bearings rotate clockwise from north.
+- A `SiteBuilding` has a stable string `id`, `name`, `source`, Polygon or
+  MultiPolygon `geometry`, nullable `heightM`, `floors` and `use`, and optional
+  `groundM` and `year`. `buildingChange(before, after)` compares records paired
+  by ID, including source attributes and exact coordinate order. Omit either
+  record to mark an addition or removal.
+- `clipFootprints(buildings, site, intersectionAreaM2)` tests bounds first.
+  Supply a `FootprintArea` function taking a building geometry, the site polygon
+  and the bounding box of the site. Return
+  finite, nonnegative square metres. The result contains `StudyBuilding` records
+  with positive `footprintM2` intersections and their original whole geometries.
+- `createFootprintClipper(intersectionAreaM2)` returns a function of
+  `(buildings, site)` for repeated edits. Keep one instance per area policy.
+  It reuses areas by site and geometry identity and records by inventory identity.
+  Treat the inputs and results as immutable. Replace the inventory on edits and
+  replace a changed geometry or boundary with a new object.
+- `polygonBoxCoverage(polygon, box)` from `/calculations` returns `inside` or
+  `outside` for whole boxes with no possible boundary contact. Pass `unknown`
+  cases to a clipping engine. A hole or island inside a box needs clipping too.
+- `buildingHeightM(building, floorHeightM)` prefers a supplied positive height.
+  Otherwise it multiplies a positive whole floor count by the supplied metres
+  per floor. It returns `null` when neither is usable.
+- `streetBandPolygons(start, end, bands)` follows a straight centreline with
+  contiguous, positive-width polygons in band order from left to right looking
+  toward the endpoint. The occupied width is centred on the line. Extra land
+  in the right-of-way stays unallocated.
+
+### Plans, transforms and sections
+
+For a valid, non-wrapping WGS84 polygon or multipolygon, `footprintPlan(geometry)`
+projects rings into metres east and north of their common bounding-box centre.
+It returns `origin`, `polygons`, `west`, `south`, `width` and `depth`. Pass
+`sectionSpans(plan.polygons, northing)` a cut in those local metres. It returns
+west-to-east pairs of interior eastings, preserving holes and gaps between
+parts. At a vertex, a crossing includes its lower endpoint only.
+`transformFootprint(geometry, clockwiseDeg, destination?)` rotates about that
+centre and optionally relocates it to a longitude/latitude pair. Local dimensions
+and extra ordinates survive the move. The caller validates rings, topology and
+site containment. These local projections are for neighbourhood-scale design.
+
+### Building and network metrics
+
+`buildingFloorCount(building, floorHeightM)` uses a positive whole floor count when supplied. Otherwise it rounds a positive height divided by the host’s floor height to the nearest whole floor, with a minimum of one. Missing or invalid inputs yield `null`. It leaves the source record unchanged.
+
+`summarizeBuildings(buildings, areaM2, floorHeightM)` accepts `StudyBuilding` records with their in-site footprint areas. It returns a `BuildingSummary`. Every positive finite intersection counts once. `coverage` is the sum of those areas divided by site area, so overlapping inputs can exceed 1. `floorAreaM2` sums footprints times floors for the records with supplied or estimated floors. Check `knownFloors`, `estimatedFloors` and `missingFloors` before presenting this subtotal or comparing scenarios. `far` divides it by site area. Both ratios require a positive finite site area. An empty inventory gives a floor area ratio of zero, while an inventory entirely missing usable floors gives `null`. `layers` is the footprint-weighted mean over supported records. Height statistics include supplied positive heights only.
+
+`byUse` returns `BuildingUseSummary` groups sorted by decreasing footprint, matching trimmed use labels without regard to case and retaining an unlabelled group. `mix` is the Shannon entropy of supported floor space normalized by the logarithm of the number of represented named uses. It is 0 for one use, 1 for equal shares among multiple uses and `null` if no use has floor space. A new category changes the denominator.
+
+`siteLineLengthM(site, lines)` sums WGS84 LineString and MultiLineString feature lengths within a local polygon in metres. It cuts each segment at exterior and hole crossings, includes ring edges, and measures each retained interval by great-circle distance. Repeated or coincident features contribute separately. Use valid closed rings in a non-wrapping extent.
+
+### Street cross-sections
+
+Import from `@pgmaps/geo-toolkit/planning`. The functions accept one consistent
+linear unit throughout. Supply your own limits, utility footprints and margins.
+They make no code-compliance assumptions.
+
+- `layoutStreetBands(bands, targetWidth?)` preserves order and widths, returning
+  the occupied `width`, signed `remaining` space and `positions`. The `start`,
+  `center` and `end` of each band are measured from the left. Its `offset` is
+  measured from the occupied centreline, negative on the left looking forward.
+- `fitStreetBands(bands, targetWidth, step?)` respects each `StreetBand`'s
+  `minWidth`, `maxWidth` and `locked` settings. It allocates changes proportionally
+  to current width and redistributes unmet changes at bounds. Supplying a step
+  uses whole increments and largest remainders. Inputs must then lie on the same
+  step grid. Check `fits` before accepting the returned `widths`. Infeasible
+  targets leave a positive surplus or negative shortfall in `remaining`.
+- `moveStreetDivider(bands, leftIndex, delta)` returns new widths. Positive
+  movement widens the left band and narrows the right one equally. Either
+  band's limits can stop the divider.
+- `findStreetSlot(width, radius, reserved)` returns the centre of the widest
+  available horizontal gap, or `null` if none fits. `streetClearance(width,
+  candidate, reserved)` gives the smallest signed gap to an edge or reserved
+  interval. A `StreetReservation` is a `center` and `radius` including any
+  margins. Negative clearance indicates overlap. Depth and vertical separation
+  are outside this one-dimensional check.
+
+```ts
+import { fitStreetBands, layoutStreetBands } from '@pgmaps/geo-toolkit/planning'
+
+const section = [{ width: 2 }, { width: 3, locked: true }, { width: 2 }]
+const fit = fitStreetBands(section, 8, 0.01)
+const layout = layoutStreetBands(fit.widths.map((width) => ({ width })), 8)
+```
+
+### Sightline geometry in `/planning`
+
+`sightlineSection(observer, target)` accepts two distinct, local WGS84 `[longitude, latitude]` positions. It returns `lengthM`, `headingDeg` clockwise from north, `pointAt(metres)`, and `spans(geometry)` for a Polygon or MultiPolygon. The straight segment uses local metres at the midpoint latitude. Distances run from the observer, bounded by the segment endpoints. Use closed, valid rings away from the antimeridian.
+
+Each `SightlineSpan` has `fromM`, `toM` and `boundary`. The section rotates the rings to the ray axes and reuses `sectionSpans` to intersect their edges analytically. Courtyards and gaps between parts stay open. Runs along a boundary have an explicit flag. Isolated point contacts have no length and are omitted.
+
+### Sun and shade
+
+- `dateTimeInZone(isoDate, minutesIntoDay, timeZone)` resolves an IANA wall clock to a UTC instant using the browser’s timezone data. Nonexistent dates, daylight saving gaps and minutes outside 0–1439 return null.
+- `solarPosition(date, { lng, lat })` returns the geometric solar centre in degrees. Azimuth is clockwise from true north. Altitude is elevation above the geometric horizon. This is an approximate ephemeris without refraction.
+- `shadowSweep(geometry, heightM, { azimuth, altitude })` accepts local WGS84 polygons and multipolygons. It returns the horizontal roof-edge displacement in metres and a list of projected down-sun wall faces, each in polygon coordinate format. Displacement is height divided by the tangent of elevation, directed away from the sun. Ring winding determines which edges to project, including courtyard edges. Faces may overlap. Consumers should dissolve them and subtract occupied ground before measuring area.
+
+### Independent example
+
+The standalone consumer’s `/planning` route allows the reader to change a building’s width and floor count, compare a 2D plan with a pitched 3D model on the same map, and inspect coverage, height, floor area and floor area ratio. The surrounding buildings belong to the synthetic map only. The host supplies its own site dimensions and assumption of 3 m per storey.
+
+```tsx
+import { MapExtrusionLayer } from '@pgmaps/geo-toolkit/map'
+import { buildingHeightM, siteRectangle, summarizeBuildings, type StudyBuilding } from '@pgmaps/geo-toolkit/planning'
+
+const building: StudyBuilding = {
+  id: 'proposal', name: 'Orchard Lane', source: 'Example', use: 'Housing',
+  geometry: siteRectangle([-2.75, 50.95], 24, 20),
+  footprintM2: 24 * 20, floors: 4, heightM: null,
+}
+const summary = summarizeBuildings([building], 60 * 40, 3)
+const height = buildingHeightM(building, 3)
+
+export function Proposal() {
+  if (height === null) return null
+  return <MapExtrusionLayer
+    data={{ type: 'FeatureCollection', features: [
+      { type: 'Feature', geometry: building.geometry, properties: { id: building.id } },
+    ] }}
+    color="#048575" height={height}
+  />
+}
+```
+
+Use `Proposal` inside a toolkit `Map` with a nonzero pitch. The example footprint lies entirely within the site. For arbitrary geometry, supply the intersected area in square metres before calling `summarizeBuildings`. The proposed footprint covers 20% of the parcel, its floor area is 1,920 m², and the floor area ratio is 0.8. The estimated height is 12 m. The Playwright case in `examples/toolkit-consumer/tests/planning.spec.ts` inspects the evaluated MapLibre extrusion height.
 
 ## Embed a responsive workspace
 
@@ -512,11 +784,15 @@ Typed layers use `MapStyleValue<T>` for literals or MapLibre expressions,
 `MapFeatureId` for string/numeric selection IDs and `MapFeatureClickHandler` for
 typed selection callbacks. `selectedIds` accepts readonly lists; `filter={null}`
 clears a layer filter. Focused supported layer subpaths under `/map/layers/`
-are `fill`, `circle`, `line`, `geojson`, `canvas`, `raster`, `heatmap`, `pie-cluster` and `pmtiles-fill`.
+are `fill`, `circle`, `line`, `extrusion`, `geojson`, `canvas`, `raster`, `heatmap`, `pie-cluster` and `pmtiles-fill`.
 Use `PieClusterPointProperties` to describe category counts in point GeoJSON.
 `MapCircleLayer` accepts `hoverEnabled={false}` to dismiss hover cards during
 external interactions such as marker dragging; cards also dismiss while the
 map moves or a pointer button is held.
+
+Use `CollapsibleSection` from `/ui/map-panels` for optional controls. Pass an
+icon component through `icon` to put a decorative symbol before its label.
+The accessible label, keyboard handling and controlled open state stay the same.
 
 ## Theme and styling
 
@@ -570,7 +846,11 @@ exported transport forms. `createMemoryProjectRepository` supplies an in-memory
 adapter; `createWebStorageProjectRepository` accepts a host storage port and
 explicit key. Repository `list/get/save/remove` operations are asynchronous and
 accept optional cancellation. The synchronous `createProjectCollectionStore`
-adapter supports apps with existing synchronous lists.
+adapter supports apps with existing synchronous lists. Its `inspect()` method
+returns `{ projects, invalidCount }` without changing storage. Set
+`skipInvalid: false` to reject a read, save or removal that would discard an
+unreadable entry. Inspection still recovers valid siblings. An unreadable
+collection envelope fails inspection. An explicit `write` replaces the list.
 
 `importProjectFile` accepts any object with an asynchronous `text()` method.
 `exportProject` and `shareProject` require host-provided export/share ports;
@@ -618,6 +898,22 @@ current extraction provides validated JSON authoring and reusable rendering;
 a visual project editor remains a separate capability. ArcGIS source-graph
 adapters and PG Maps' full catalog orchestration stay host-owned.
 
+### Edit history
+
+`editHistory(initial)` from `/projects` starts an independent `EditHistory<T>`.
+Call `commitEdit(history, next)` for the first change in a gesture, then
+`commitEdit(history, next, { coalesce: true })` for its remaining changes.
+This keeps the state from before the gesture as the undo target. A new change
+clears redo. Commits retain up to 50 previous snapshots by default. Pass a
+non-negative integer `limit` on each commit to set a different budget.
+
+`undoEdit(history)` and `redoEdit(history)` return the updated history. Use
+`history.current` for the editor and the lengths of `past` and `future` to
+enable its controls. An unavailable action or a commit of the same value
+(`Object.is`) returns the original history. Snapshots are shared by reference,
+so update their contents immutably. Start fresh with `editHistory` when opening
+a different project.
+
 ## Exports and display formatting
 
 `/export` serializes tables and saves files. `toCsv(columns, rows, options)`
@@ -648,6 +944,52 @@ unit, options)` attaches `%`/`percent` without a space, formats `CAD`/`$` as
 Canadian dollars, and places any other unit after a space, rounding to one
 decimal unless `Intl.NumberFormatOptions` say otherwise. Hosts own unit
 vocabulary, such as which units are bare counts.
+
+### Wavefront OBJ geometry
+
+`toWavefrontObj(objects, options)` writes named objects, polygon faces and
+polylines as plain text. Supply a sequence of `ObjObject` values. Each
+`ObjVertex` is a finite `[x, y, z]` tuple in the host's coordinate system.
+Keep faces in winding order and omit the closing vertex. Repeat the starting
+vertex to close a polyline. The host supplies units, elevation reference and
+any triangulation.
+
+```ts
+import { toWavefrontObj, type ObjVertex } from '@pgmaps/geo-toolkit/export'
+
+const a: ObjVertex = [0, 0, 3]
+const b: ObjVertex = [4, 0, 3]
+const c: ObjVertex = [4, 5, 3]
+const obj = toWavefrontObj(
+  [{ name: 'Roof', faces: [[a, b, c]], lines: [[a, b, c, a]] }],
+  { comments: ['Local metres, Z up'] },
+)
+```
+
+The writer assigns one-based indices across the file and reuses equal output
+positions within each object. `reuseVertices: false` keeps each occurrence
+separate. Set `precision` to a fixed number of decimal places (0–100) when
+needed. The default keeps the original numeric precision. Pass file or object
+`comments` without a leading `#`. The writer keeps each comment on one line
+and converts object names to single tokens. Faces with missing coordinates,
+coincident vertices or collinear vertices after rounding are rejected.
+
+### Print sheets
+
+`paperSizeMm(format, orientation)` returns a `SheetSize` with `widthMm` and
+`heightMm`. `PaperFormat` accepts A1 through A4, Letter, Legal or Tabloid.
+Use `'portrait'` or `'landscape'`.
+
+`fitSheetDrawing({ widthM, heightM }, frame, denominator, maxBarMm = 50)`
+centres an orthographic drawing at a scale of 1 to `denominator`. Pass the
+printable frame after reserving space for margins and legends. Check `fits`
+before using the offset, dimensions and scale bar in paper millimetres.
+Oversized drawings keep the requested scale.
+
+`printSheetHtml(title, paper, pages)` accepts complete SVG page strings with
+the paper aspect ratio. It returns a standalone document with one image per
+page, physical print dimensions and no scripts. Set the browser to 100%,
+disable fitting and headers, and verify the printed bar before measuring.
 
 ## Versions and reuse
 
@@ -754,7 +1096,14 @@ fullscreen/zoom preservation, container resizing and independent workspace state
 
 ## Clicks, draw order and host-painted rasters
 
-`onFeatureClick` on `MapFillLayer`, `MapCircleLayer` and `MapLineLayer`
+`MapFillLayer` and `MapCircleLayer` support `interactive={false}` for background
+polygons, markers and drawing tools. It leaves the data, styling and controlled
+selection in place while releasing hover highlights, tooltips, click popups
+and the pointer cursor. Fill layers also release zoom gestures. Interaction
+defaults to enabled. On circles, `hoverEnabled={false}` only suspends hover
+and preserves clicks.
+
+`onFeatureClick` on `MapFillLayer`, `MapCircleLayer`, `MapExtrusionLayer` and `MapLineLayer`
 receives the feature id, a `MapFeatureClickEvent` (modifier keys plus the
 clicked `lngLat`, null for synthetic clicks) and the feature's properties. For a
 plain HTML popup at the click, pass `clickHtml` instead; it mirrors `hoverHtml`
@@ -762,7 +1111,7 @@ and, like it, inserts the returned string as HTML, so escape interpolated data
 (`escapeHtml` or `mapTooltipHtml` from `/ui`).
 
 `layerOrder` places a layer's group among the other ordered layers (higher draws
-on top) whatever order their data arrives in. Fill, circle, line, raster,
+on top) whatever order their data arrives in. Fill, circle, line, extrusion, raster,
 heatmap, canvas and image layers all accept it; layers without it draw where
 they were added. `MapLineLayer` also takes a `filter` and a URL for `data`.
 
@@ -780,6 +1129,67 @@ pixels, or set `animate` for a canvas that changes every frame.
 <MapCanvasLayer canvas={canvas} coordinates={boundsToQuad(grid.bounds)} revision={grid} layerOrder={1} />
 <MapCircleLayer data={sensors} color={['get', 'color']} layerOrder={2} clickHtml={sensorPopupHtml} />
 ```
+
+### Point and line labels
+
+`MapLabelLayer` places native MapLibre text on point or line features. A
+matching `sourceKey` and identical data share a source with `MapCircleLayer`
+for point labels, or with `MapLineLayer` for line labels. Match source tolerance
+and identity settings. The default placement is `point`. Supply a literal or
+expression for `textField`. Line spacing is in pixels.
+
+```tsx
+<MapLabelLayer
+  data={roads}
+  sourceKey="roads"
+  placement="line"
+  textField={['get', 'name']}
+  font={['Arial', 'sans-serif']}
+  minZoom={13}
+  size={12}
+  spacing={320}
+  color="#264355"
+  haloColor="#ffffff"
+  haloWidth={1.5}
+  layerOrder={16}
+/>
+```
+
+Use a local style without a glyphs URL for system-font rendering in
+MapLibre 5.16. Styles with a glyphs URL need matching font stacks at the
+provider. Native labels appear in canvas captures.
+
+### Extruded footprints
+
+`MapExtrusionLayer` renders GeoJSON Polygon and MultiPolygon footprints in one
+MapLibre layer. Supply `data` as a FeatureCollection or URL, a `color`, and a
+`height` in metres above ground. `base` is the bottom elevation above the same
+ground (default 0). Supply finite values with `0 ≤ base ≤ height`. The host
+decides which heights are valid and how to show missing values.
+
+```tsx
+<MapExtrusionLayer
+  data={footprints}
+  idProperty="buildingId"
+  color={['get', 'color']}
+  height={['get', 'heightM']}
+  filter={['>', ['get', 'heightM'], 0]}
+  hoverColor="#78cbc4"
+  selectedId={selection}
+  onFeatureClick={(id) => setSelection(id)}
+/>
+```
+
+`color`, `height` and `base` accept literals or MapLibre expressions.
+`opacity` is layer-wide (default 1), because MapLibre ignores alpha in
+extrusion colours. `verticalGradient` defaults to true. `filter={null}` restores
+all footprints. `selectedId` and `selectedIds` select by `idProperty` (default
+`id`) as strings, including numeric IDs. Selection takes precedence over
+`hoverColor`. `interactive={false}` disables hit handling and
+`hoverEnabled={false}` suspends hover while retaining clicks. Escape any
+untrusted data in `hoverHtml` and `clickHtml`. `visible`, `layerOrder` and
+`sourceKey` follow the vector layer conventions. Share a key only across
+extrusion layers with identical data and ID properties.
 
 ## Map lifecycle helpers
 

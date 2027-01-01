@@ -53,12 +53,18 @@ test('mobile cards and sheets belong to their embedded workspace', async ({ page
   await expect(index.getByRole('button', { name: 'Close feature card' })).toHaveCount(0)
   await expect(habitat.getByRole('button', { name: 'Close feature card' })).toBeVisible()
   // A viewport-positioned card would extend outside this scrolling embedded host.
-  const frame = await habitat.boundingBox()
-  const card = await habitat.getByRole('button', { name: 'Close feature card' }).boundingBox()
-  expect(frame).not.toBeNull()
-  expect(card).not.toBeNull()
-  expect(card!.y).toBeGreaterThanOrEqual(frame!.y)
-  expect(card!.y + card!.height).toBeLessThanOrEqual(frame!.y + frame!.height)
+  // Sliding sheets are visible to Playwright before their entrance animation finishes.
+  await expect
+    .poll(() =>
+      habitat.getByRole('button', { name: 'Close feature card' }).evaluate((button) => {
+        const frame = button.closest('[data-testid="habitat-workspace"]')!.getBoundingClientRect()
+        const card = button.getBoundingClientRect()
+        return (
+          card.top >= frame.top && card.bottom <= frame.bottom && card.left >= frame.left && card.right <= frame.right
+        )
+      }),
+    )
+    .toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 

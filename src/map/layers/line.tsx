@@ -1,7 +1,12 @@
 import { useEffect, useId, useRef } from 'react'
 import { useMap, dispatchMobileMapFeatureClick } from '../map-context.js'
 import { registerMapLayerOrder } from '../map-layer-order.js'
-import { retainGeoJsonSource, updateGeoJsonSource, releaseGeoJsonSource } from '../map-shared-source.js'
+import {
+  geoJsonSourceId,
+  retainGeoJsonSource,
+  updateGeoJsonSource,
+  releaseGeoJsonSource,
+} from '../map-shared-source.js'
 import { attachPointerDismiss } from '../map-pointer.js'
 import { SELECTION_COLOR } from '../map-styles.js'
 import { createClickPopup, featureClickEvent } from './feature-click.js'
@@ -83,7 +88,7 @@ export function MapLineLayer({
 }: MapLineLayerProps) {
   const { map, isLoaded } = useMap()
   const uid = useId().replace(/:/g, '')
-  const sourceId = sourceKey ? `line-shared-${sourceKey}` : `line-src-${uid}`
+  const sourceId = geoJsonSourceId('line', uid, sourceKey)
   const layerId = `line-layer-${uid}`
   const selectedLayerId = `line-sel-${uid}`
 

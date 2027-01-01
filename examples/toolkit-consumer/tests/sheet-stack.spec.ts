@@ -152,6 +152,9 @@ test('a card drags from its body as well as its grip, and shows its body while d
       for (let step = 1; step <= 6; step++)
         await finger.move(grip.x + grip.width / 2, grip.y + grip.height / 2 - step * 25)
       await expect(body).not.toHaveAttribute('inert', '')
+      // End with zero vertical velocity. A fast final upward move is a fling
+      // whose projected destination depends on the browser's frame rate.
+      await finger.move(grip.x + grip.width / 2 + 5, grip.y + grip.height / 2 - 150)
       await finger.end()
     } finally {
       await finger.dispose()

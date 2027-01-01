@@ -1,11 +1,10 @@
 import { useEffect, useId, useRef } from 'react'
-import { useMap, dispatchMobileMapFeatureClick } from '../map-context.js'
+import { useMap } from '../map-context.js'
 import { registerMapLayerOrder } from '../map-layer-order.js'
 import { retainGeoJsonSource, updateGeoJsonSource, releaseGeoJsonSource } from '../map-shared-source.js'
 import { syncFeatureState, type MapFeatureStateById } from '../map-feature-state.js'
-import { attachPointerDismiss } from '../map-pointer.js'
 import { SELECTION_COLOR, SELECTION_WIDTH, BORDER_COLOR } from '../map-styles.js'
-import { createClickPopup, featureClickEvent } from './feature-click.js'
+import { useFeaturePointer } from './feature-pointer.js'
 import {
   EMPTY_SELECTED_IDS,
   type MapStyleExpression,
@@ -14,10 +13,10 @@ import {
   type MapFeatureClickHandler,
   type MapFeatureHtml,
 } from './types.js'
-import type * as MapLibreGL from 'maplibre-gl'
-import * as MapLibreGLRuntime from 'maplibre-gl'
 
 export type MapFillLayerProps = {
+  /** Disable pointer, hover and click handling for background or drawing layers. */
+  interactive?: boolean
   /**
    * GeoJSON FeatureCollection data or a URL MapLibre can fetch. A new object
    * re-sends and re-tiles every shape, so keep it the same object (or pass a
@@ -86,6 +85,7 @@ export type MapFillLayerProps = {
 }
 
 export function MapFillLayer({
+  interactive = true,
   layerOrder,
   data,
   sourceKey,
@@ -117,29 +117,16 @@ export function MapFillLayer({
   const lineLayerId = `fill-line-${uid}`
   const selectedLayerId = `fill-sel-${uid}`
 
-  const onClickRef = useRef(onFeatureClick)
-  onClickRef.current = onFeatureClick
-  const hoverHtmlRef = useRef(hoverHtml)
-  hoverHtmlRef.current = hoverHtml
-  const clickHtmlRef = useRef(clickHtml)
-  clickHtmlRef.current = clickHtml
-  const idPropRef = useRef(idProperty)
-  idPropRef.current = idProperty
-  const filterRef = useRef(filter)
-  filterRef.current = filter
-  const tooltipRef = useRef<MapLibreGLRuntime.Popup | null>(null)
-  const boxZoomWasEnabledRef = useRef(false)
-  const doubleClickZoomWasEnabledRef = useRef(false)
-  const hoveredIdRef = useRef<string | number | null>(null)
-  const usesFeatureStateRef = useRef(featureState !== undefined)
   const appliedStateRef = useRef<MapFeatureStateById | undefined>(undefined)
 
   const hoverEnabled = hoverFillOpacity !== undefined
+  const promoteId = hoverEnabled || featureState !== undefined ? idProperty : undefined
   // Wrapping the caller's opacity in a feature-state case leaves their
   // expression intact for every feature that is not hovered.
-  const resolvedFillOpacity: MapStyleValue<number> = hoverEnabled
-    ? ['case', ['boolean', ['feature-state', 'hover'], false], hoverFillOpacity, fillOpacity]
-    : fillOpacity
+  const resolvedFillOpacity: MapStyleValue<number> =
+    interactive && hoverEnabled
+      ? ['case', ['boolean', ['feature-state', 'hover'], false], hoverFillOpacity, fillOpacity]
+      : fillOpacity
   const fadeEnabled = typeof fadeMs === 'number' && fadeMs > 0
   // With fade enabled, a hidden layer's target opacity is 0; layout visibility
   // only flips after the opacity transition has finished.
@@ -150,14 +137,14 @@ export function MapFillLayer({
   useEffect(() => {
     if (!isLoaded || !map) return
 
-    retainGeoJsonSource(map, sourceId, hoverEnabled || usesFeatureStateRef.current ? idPropRef.current : undefined)
+    retainGeoJsonSource(map, sourceId, promoteId)
     appliedStateRef.current = undefined
 
     map.addLayer({
       id: fillLayerId,
       type: 'fill',
       source: sourceId,
-      ...(filterRef.current && { filter: filterRef.current as never }),
+      ...(filter && { filter: filter as never }),
       paint: {
         'fill-color': fillColor as never,
         'fill-opacity': effectiveFillOpacity as never,
@@ -169,7 +156,7 @@ export function MapFillLayer({
       id: lineLayerId,
       type: 'line',
       source: sourceId,
-      ...(filterRef.current && { filter: filterRef.current as never }),
+      ...(filter && { filter: filter as never }),
       paint: {
         'line-color': lineColor as never,
         'line-width': lineWidth as never,
@@ -183,7 +170,7 @@ export function MapFillLayer({
         id: selectedLayerId,
         type: 'line',
         source: sourceId,
-        filter: ['==', ['get', idPropRef.current], ''] as never,
+        filter: ['==', ['get', idProperty], ''] as never,
         paint: {
           'line-color': selectionColor,
           'line-width': selectionWidth,
@@ -195,7 +182,7 @@ export function MapFillLayer({
         id: selectedLayerId,
         type: 'fill',
         source: sourceId,
-        filter: ['==', ['get', idPropRef.current], -1] as never,
+        filter: ['==', ['get', idProperty], -1] as never,
         paint: {
           'fill-color': fillColor as never,
           'fill-opacity': selectionFillOpacity,
@@ -203,119 +190,8 @@ export function MapFillLayer({
       })
     }
 
-    const clickPopup = createClickPopup(map, () => clickHtmlRef.current)
-    const handleClick = (event: unknown) => {
-      const e = event as Parameters<typeof featureClickEvent>[0] & { preventDefault?: () => void }
-      const properties = e.features?.[0]?.properties
-      if (clickHtmlRef.current) {
-        tooltipRef.current?.remove()
-        clickPopup.open(e)
-      }
-      const id = properties?.[idPropRef.current]
-      if (id != null) {
-        e.preventDefault?.()
-        e.originalEvent?.preventDefault()
-        dispatchMobileMapFeatureClick(map)
-        onClickRef.current?.(String(id), featureClickEvent(e), properties ?? {})
-      }
-    }
-
-    const handleMouseEnter = () => {
-      map.getCanvas().style.cursor = 'pointer'
-      boxZoomWasEnabledRef.current = map.boxZoom.isEnabled()
-      if (boxZoomWasEnabledRef.current) map.boxZoom.disable()
-      doubleClickZoomWasEnabledRef.current = map.doubleClickZoom.isEnabled()
-      if (doubleClickZoomWasEnabledRef.current) map.doubleClickZoom.disable()
-    }
-
-    const removeTooltip = () => {
-      tooltipRef.current?.remove()
-    }
-
-    const clearHoverState = () => {
-      if (hoveredIdRef.current === null) return
-      map.setFeatureState({ source: sourceId, id: hoveredIdRef.current }, { hover: false })
-      hoveredIdRef.current = null
-    }
-
-    const handleMouseMove = (event: unknown) => {
-      const e = event as {
-        features?: Array<{ id?: string | number; properties?: Record<string, unknown> }>
-        lngLat?: MapLibreGL.LngLatLike
-      }
-
-      if (hoverEnabled) {
-        const nextId = e.features?.[0]?.id ?? null
-        if (nextId !== hoveredIdRef.current) {
-          clearHoverState()
-          if (nextId !== null) {
-            map.setFeatureState({ source: sourceId, id: nextId }, { hover: true })
-            hoveredIdRef.current = nextId
-          }
-        }
-      }
-
-      const formatter = hoverHtmlRef.current
-      if (!formatter) return
-      const properties = e.features?.[0]?.properties
-      const html = properties ? formatter(properties) : null
-      if (!html || !e.lngLat) {
-        removeTooltip()
-        return
-      }
-      if (!tooltipRef.current) {
-        tooltipRef.current = new MapLibreGLRuntime.Popup({
-          closeButton: false,
-          closeOnClick: false,
-          className: 'mapcn-tooltip pointer-events-none',
-          offset: 12,
-        })
-      }
-      tooltipRef.current.setLngLat(e.lngLat).setHTML(html).addTo(map)
-    }
-
-    const handleMouseLeave = () => {
-      map.getCanvas().style.cursor = ''
-      if (boxZoomWasEnabledRef.current) {
-        map.boxZoom.enable()
-        boxZoomWasEnabledRef.current = false
-      }
-      if (doubleClickZoomWasEnabledRef.current) {
-        map.doubleClickZoom.enable()
-        doubleClickZoomWasEnabledRef.current = false
-      }
-      clearHoverState()
-      removeTooltip()
-    }
-
-    map.on('click', fillLayerId, handleClick as never)
-    map.on('mouseenter', fillLayerId, handleMouseEnter)
-    map.on('mousemove', fillLayerId, handleMouseMove as never)
-    map.on('mouseleave', fillLayerId, handleMouseLeave)
-    const detachPointerDismiss = attachPointerDismiss(map, removeTooltip)
-
-    const releaseOrder = registerMapLayerOrder(map, [fillLayerId, lineLayerId, selectedLayerId], layerOrder)
-
     return () => {
-      releaseOrder()
       try {
-        map.off('click', fillLayerId, handleClick as never)
-        map.off('mouseenter', fillLayerId, handleMouseEnter)
-        map.off('mousemove', fillLayerId, handleMouseMove as never)
-        map.off('mouseleave', fillLayerId, handleMouseLeave)
-        detachPointerDismiss()
-        if (boxZoomWasEnabledRef.current) {
-          map.boxZoom.enable()
-          boxZoomWasEnabledRef.current = false
-        }
-        if (doubleClickZoomWasEnabledRef.current) {
-          map.doubleClickZoom.enable()
-          doubleClickZoomWasEnabledRef.current = false
-        }
-        removeTooltip()
-        clickPopup.dispose()
-        tooltipRef.current = null
-
         if (!map.getStyle()) return
         if (map.getLayer(selectedLayerId)) map.removeLayer(selectedLayerId)
         if (map.getLayer(lineLayerId)) map.removeLayer(lineLayerId)
@@ -326,14 +202,24 @@ export function MapFillLayer({
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoaded, map, sourceId, layerOrder])
+  }, [isLoaded, map, sourceId, promoteId])
+
+  useEffect(() => {
+    if (isLoaded && map) return registerMapLayerOrder(map, [fillLayerId, lineLayerId, selectedLayerId], layerOrder)
+  }, [isLoaded, map, sourceId, promoteId, fillLayerId, lineLayerId, selectedLayerId, layerOrder])
+
+  useFeaturePointer(
+    isLoaded && visible && interactive ? map : null,
+    fillLayerId,
+    { data, filter, idProperty, onFeatureClick, hoverHtml, clickHtml, fill: true },
+    hoverEnabled ? sourceId : undefined,
+  )
 
   // Update source data
   useEffect(() => {
     if (!isLoaded || !map) return
     updateGeoJsonSource(map, sourceId, data)
-    // A layerOrder change rebuilds the source, which then needs the data again.
-  }, [data, isLoaded, map, sourceId, layerOrder])
+  }, [data, isLoaded, map, sourceId, promoteId])
 
   // Update per-feature values without re-sending the shapes. Runs after the
   // mount effect, which clears the record when the source is rebuilt.
@@ -341,7 +227,7 @@ export function MapFillLayer({
     if (!isLoaded || !map || !featureState || !map.getSource(sourceId)) return
     syncFeatureState(map, sourceId, appliedStateRef.current, featureState)
     appliedStateRef.current = featureState
-  }, [featureState, isLoaded, map, sourceId, layerOrder])
+  }, [featureState, isLoaded, map, sourceId, promoteId])
 
   // Update the optional base-layer filter without rebuilding the source.
   useEffect(() => {
@@ -367,7 +253,7 @@ export function MapFillLayer({
     setVis([selectedLayerId], 'none')
     const timer = setTimeout(() => setVis([fillLayerId, lineLayerId], 'none'), fadeMs)
     return () => clearTimeout(timer)
-  }, [visible, fadeEnabled, fadeMs, isLoaded, map, fillLayerId, lineLayerId, selectedLayerId])
+  }, [visible, fadeEnabled, fadeMs, isLoaded, map, fillLayerId, lineLayerId, selectedLayerId, sourceId, promoteId])
 
   // Update paint when caller changes choropleth styling without remounting the layer.
   useEffect(() => {
@@ -381,8 +267,9 @@ export function MapFillLayer({
       map.setPaintProperty(lineLayerId, 'line-width', lineWidth as never)
       map.setPaintProperty(lineLayerId, 'line-opacity', effectiveLineOpacity as never)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- effectiveFillOpacity/effectiveLineOpacity are derived from fillOpacity + hoverFillOpacity + lineOpacity + visible + fadeMs
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- effectiveFillOpacity/effectiveLineOpacity are derived from interactive + fillOpacity + hoverFillOpacity + lineOpacity + visible + fadeMs
   }, [
+    interactive,
     fillColor,
     fillOpacity,
     hoverFillOpacity,
@@ -407,7 +294,7 @@ export function MapFillLayer({
         ? (['in', ['get', idProperty], ['literal', selectedValues]] as never)
         : (['==', ['get', idProperty], ''] as never),
     )
-  }, [isLoaded, map, selectedLayerId, selectedId, selectedIds, idProperty])
+  }, [isLoaded, map, selectedLayerId, selectedId, selectedIds, idProperty, sourceId, promoteId])
 
   return null
 }

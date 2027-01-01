@@ -60,21 +60,22 @@ provider automatically. Host a persistent map above the views that share it.
 
 | Entry | Responsibility |
 | --- | --- |
-| `/calculations` | Generic scoring, geometry and timeline changes; no React or map engine |
+| `/calculations` | Generic scoring, local polygon geometry, nearest points and polygons, field matching, drawing measurements and timeline changes |
+| `/planning` | Site geometry, building and network metrics, section cuts, sightlines, sunlight and street cross-sections |
 | `/index-lab` | Live Index Lab normalization, weighting, coverage and spatial/derived metric recipes |
 | `/index-lab/react` | Configurable metric library, weight controls, ranked results and isolated state/controller |
 | `/scales` | Palette sampling, classification, colors and exact serializable legend definitions |
 | `/visualizations` | Donut SVG generation independent of a map |
 | `/visualizations/react` | Linked timelines, range bands, scatter plots and chart panels |
-| `/grids` | Source-pixel decoding, grid classification and optional deck.gl grid rendering |
-| `/map` | MapLibre rendering, layers, markers, controls, source ownership and camera helpers |
+| `/grids` | Source-pixel decoding, terrain displays, elevation profiles, flow paths, catchments, grid classification and optional deck.gl grid rendering |
+| `/map` | MapLibre rendering, extrusions, labels, markers, controls, source ownership and camera helpers |
 | `/map/persistent-map` | Optional persistent canvas/provider integration |
 | `/map/map-deck` | Optional deck.gl integration |
 | `/workspace` | Responsive layout, scoped events, card stacks and media-query hooks |
 | `/ui` | Sidebars, legends, dialogs, lists, tooltips, tabs and supporting controls |
-| `/projects` | Serializable scene/layer contracts, validated JSON import/export and injectable repositories/share/export ports |
+| `/projects` | Edit history, serializable scene/layer contracts, validated JSON import/export and injectable repositories/share/export ports |
 | `/projects/react` | Scene story rendering through supplied layer, map and host adapters |
-| `/export` | CSV serialization with spreadsheet-formula guarding, and browser file downloads |
+| `/export` | CSV with spreadsheet-formula guarding, Wavefront OBJ geometry, print sheets and browser file downloads |
 | `/format` | Pinned-locale number, unit, currency, date, size and area formatters |
 | `/stories` | Complete native editorial presentation through supplied map/comparison adapters, reusable components and diagrams |
 
@@ -83,6 +84,11 @@ provisional; prefer documented entry points in new consumers. Install the option
 React, MapLibre or deck.gl peers when using the corresponding modules.
 See [API.md](API.md) for the supported surface, examples, styling and dependency
 boundaries, and [RELEASING.md](RELEASING.md) for versioning and release checks.
+
+The [planning example](examples/toolkit-consumer/src/PlanningExperience.tsx)
+uses the public API to edit a building, select neighbouring footprints and
+compare a flat plan with an extruded view. Run `npm run example` and open
+`/planning`. See [Site planning](API.md#site-planning) for the calculations.
 
 ## Semantics
 

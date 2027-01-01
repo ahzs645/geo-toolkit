@@ -22,6 +22,13 @@ uncertain cells), reusable donuts, map donut markers, category diagrams and
 carousel slots. Map workspaces own their mobile feature cards, respond to their
 container widths and support theme changes without replacing their map canvases.
 
+Visit `/planning` to resize a fictional building on a 60 × 40 m parcel. Switch
+between the flat plan and the 3D map, then adjust the width and floor count.
+The example uses `/planning` to generate local footprints and calculate site
+measures. The map draws the same features with `MapFillLayer` and
+`MapExtrusionLayer`. Surrounding buildings provide context and do not enter
+the parcel totals.
+
 The scene-project example uses `SceneStoryRenderer` with a host-owned inline-data
 map adapter. Its repository and JSON export transport are injected; switch
 between the provided memory and browser-storage adapters to save/load a title,

@@ -1,18 +1,20 @@
-import { useEffect, useId, useRef } from 'react'
-import { useMap, dispatchMobileMapFeatureClick } from '../map-context.js'
+import { useEffect, useId } from 'react'
+import { useMap } from '../map-context.js'
 import { registerMapLayerOrder } from '../map-layer-order.js'
-import { retainGeoJsonSource, updateGeoJsonSource, releaseGeoJsonSource } from '../map-shared-source.js'
-import { attachPointerDismiss } from '../map-pointer.js'
+import {
+  geoJsonSourceId,
+  retainGeoJsonSource,
+  updateGeoJsonSource,
+  releaseGeoJsonSource,
+} from '../map-shared-source.js'
 import { SELECTION_COLOR } from '../map-styles.js'
-import { createClickPopup, featureClickEvent } from './feature-click.js'
+import { useFeaturePointer } from './feature-pointer.js'
 import {
   type MapStyleExpression,
   type MapStyleValue,
   type MapFeatureClickHandler,
   type MapFeatureHtml,
 } from './types.js'
-import type * as MapLibreGL from 'maplibre-gl'
-import * as MapLibreGLRuntime from 'maplibre-gl'
 
 export type MapCircleLayerProps = {
   data: GeoJSON.FeatureCollection | string
@@ -28,6 +30,8 @@ export type MapCircleLayerProps = {
   selectedId?: string | number | null
   selectionColor?: string
   visible?: boolean
+  /** Disable pointer, hover and click handling for background markers. */
+  interactive?: boolean
   /** Receives the feature id, modifier keys with the clicked `lngLat`, and its properties. */
   onFeatureClick?: MapFeatureClickHandler
   hoverHtml?: (properties: Record<string, unknown>) => string | null
@@ -51,6 +55,7 @@ export function MapCircleLayer({
   selectedId = null,
   selectionColor = SELECTION_COLOR,
   visible = true,
+  interactive = true,
   onFeatureClick,
   hoverHtml,
   clickHtml,
@@ -59,28 +64,9 @@ export function MapCircleLayer({
 }: MapCircleLayerProps) {
   const { map, isLoaded } = useMap()
   const uid = useId().replace(/:/g, '')
-  const sourceId = sourceKey ? `circle-shared-${sourceKey}` : `circle-src-${uid}`
+  const sourceId = geoJsonSourceId('circle', uid, sourceKey)
   const layerId = `circle-layer-${uid}`
   const selectedLayerId = `circle-sel-${uid}`
-  const onClickRef = useRef(onFeatureClick)
-  const hoverHtmlRef = useRef(hoverHtml)
-  const clickHtmlRef = useRef(clickHtml)
-  const idPropRef = useRef(idProperty)
-  const filterRef = useRef(filter)
-  const tooltipRef = useRef<MapLibreGLRuntime.Popup | null>(null)
-  const hoverEnabledRef = useRef(hoverEnabled)
-
-  useEffect(() => {
-    hoverEnabledRef.current = hoverEnabled
-    if (!hoverEnabled) tooltipRef.current?.remove()
-  }, [hoverEnabled])
-
-  onClickRef.current = onFeatureClick
-  hoverHtmlRef.current = hoverHtml
-  clickHtmlRef.current = clickHtml
-  idPropRef.current = idProperty
-  filterRef.current = filter
-
   useEffect(() => {
     if (!isLoaded || !map) return
     retainGeoJsonSource(map, sourceId)
@@ -88,7 +74,7 @@ export function MapCircleLayer({
       id: layerId,
       type: 'circle',
       source: sourceId,
-      ...(filterRef.current && { filter: filterRef.current as never }),
+      ...(filter && { filter: filter as never }),
       paint: {
         'circle-color': color as never,
         'circle-radius': radius as never,
@@ -101,7 +87,7 @@ export function MapCircleLayer({
       id: selectedLayerId,
       type: 'circle',
       source: sourceId,
-      filter: ['==', ['get', idPropRef.current], ''] as never,
+      filter: ['==', ['get', idProperty], ''] as never,
       paint: {
         'circle-color': 'rgba(0,0,0,0)',
         'circle-radius': typeof radius === 'number' ? radius + 4 : 10,
@@ -110,78 +96,8 @@ export function MapCircleLayer({
       },
     })
 
-    const removeTooltip = () => tooltipRef.current?.remove()
-    const clickPopup = createClickPopup(map, () => clickHtmlRef.current)
-    const handleClick = (event: unknown) => {
-      const e = event as Parameters<typeof featureClickEvent>[0] & { preventDefault?: () => void }
-      const properties = e.features?.[0]?.properties
-      if (clickHtmlRef.current) {
-        removeTooltip()
-        clickPopup.open(e)
-      }
-      const id = properties?.[idPropRef.current]
-      if (id == null) return
-      e.preventDefault?.()
-      e.originalEvent?.preventDefault()
-      dispatchMobileMapFeatureClick(map)
-      onClickRef.current?.(String(id), featureClickEvent(e), properties ?? {})
-    }
-    const handleMouseEnter = () => {
-      if (!hoverEnabledRef.current || map.isMoving()) return
-      map.getCanvas().style.cursor = 'pointer'
-    }
-    const handleMouseMove = (event: unknown) => {
-      const e = event as {
-        features?: Array<{ properties?: Record<string, unknown> }>
-        lngLat?: MapLibreGL.LngLatLike
-        originalEvent?: MouseEvent
-      }
-      if (!hoverEnabledRef.current || e.originalEvent?.buttons || map.isMoving()) {
-        removeTooltip()
-        return
-      }
-      const properties = e.features?.[0]?.properties
-      const html = properties ? hoverHtmlRef.current?.(properties) : null
-      if (!html || !e.lngLat) {
-        removeTooltip()
-        return
-      }
-      if (!tooltipRef.current) {
-        tooltipRef.current = new MapLibreGLRuntime.Popup({
-          closeButton: false,
-          closeOnClick: false,
-          className: 'mapcn-tooltip pointer-events-none',
-          offset: 12,
-        })
-      }
-      tooltipRef.current.setLngLat(e.lngLat).setHTML(html).addTo(map)
-    }
-    const handleMouseLeave = () => {
-      map.getCanvas().style.cursor = ''
-      removeTooltip()
-    }
-
-    map.on('click', layerId, handleClick as never)
-    map.on('mouseenter', layerId, handleMouseEnter)
-    map.on('mousemove', layerId, handleMouseMove as never)
-    map.on('mouseleave', layerId, handleMouseLeave)
-    map.on('movestart', removeTooltip)
-    const detachPointerDismiss = attachPointerDismiss(map, removeTooltip)
-
-    const releaseOrder = registerMapLayerOrder(map, [layerId, selectedLayerId], layerOrder)
-
     return () => {
-      releaseOrder()
       try {
-        map.off('click', layerId, handleClick as never)
-        map.off('mouseenter', layerId, handleMouseEnter)
-        map.off('mousemove', layerId, handleMouseMove as never)
-        map.off('mouseleave', layerId, handleMouseLeave)
-        map.off('movestart', removeTooltip)
-        detachPointerDismiss()
-        removeTooltip()
-        clickPopup.dispose()
-        tooltipRef.current = null
         if (!map.getStyle()) return
         if (map.getLayer(selectedLayerId)) map.removeLayer(selectedLayerId)
         if (map.getLayer(layerId)) map.removeLayer(layerId)
@@ -191,13 +107,16 @@ export function MapCircleLayer({
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoaded, map, sourceId, layerOrder])
+  }, [isLoaded, map, sourceId])
+
+  useEffect(() => {
+    if (isLoaded && map) return registerMapLayerOrder(map, [layerId, selectedLayerId], layerOrder)
+  }, [isLoaded, map, sourceId, layerId, selectedLayerId, layerOrder])
 
   useEffect(() => {
     if (!isLoaded || !map) return
     updateGeoJsonSource(map, sourceId, data)
-    // A layerOrder change rebuilds the source, which then needs the data again.
-  }, [data, isLoaded, map, sourceId, layerOrder])
+  }, [data, isLoaded, map, sourceId])
 
   useEffect(() => {
     if (!isLoaded || !map) return
@@ -209,7 +128,7 @@ export function MapCircleLayer({
     const visibility = visible ? 'visible' : 'none'
     if (map.getLayer(layerId)) map.setLayoutProperty(layerId, 'visibility', visibility)
     if (map.getLayer(selectedLayerId)) map.setLayoutProperty(selectedLayerId, 'visibility', visibility)
-  }, [isLoaded, layerId, map, selectedLayerId, visible])
+  }, [isLoaded, layerId, map, selectedLayerId, visible, sourceId])
 
   useEffect(() => {
     if (!isLoaded || !map || !map.getLayer(layerId)) return
@@ -228,7 +147,16 @@ export function MapCircleLayer({
         ? (['==', ['get', idProperty], selectedId] as never)
         : (['==', ['get', idProperty], ''] as never),
     )
-  }, [idProperty, isLoaded, map, selectedId, selectedLayerId])
+  }, [idProperty, isLoaded, map, selectedId, selectedLayerId, sourceId])
 
+  useFeaturePointer(isLoaded && visible && interactive ? map : null, layerId, {
+    data,
+    filter,
+    idProperty,
+    onFeatureClick,
+    hoverHtml,
+    clickHtml,
+    hoverEnabled,
+  })
   return null
 }
