@@ -133,7 +133,8 @@ function aspectColor(degrees: number): Color {
     b = aspectColors[index + 1]
   return mix(a.rgb, b.rgb, (degrees - a.value) / (b.value - a.value))
 }
-function encodePng(pixels: Uint8ClampedArray, width: number, height: number): string {
+/** Encode a row-major RGBA terrain layer in a browser, using the preview's pixel dimensions. */
+export function encodeTerrainPng(pixels: Uint8ClampedArray, width: number, height: number): string {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
@@ -204,7 +205,7 @@ export function buildTerrainDisplay(
     bounds[3] > 85
   )
     throw Error('Terrain display requires a finite, non-wrapping geographic extent.')
-  const { sunAzimuth = 315, sunElevation = 45, waterLevel, encodeImage = encodePng } = options
+  const { sunAzimuth = 315, sunElevation = 45, waterLevel, encodeImage = encodeTerrainPng } = options
   let contourInterval = options.contourInterval ?? 1
   if (!Number.isFinite(contourInterval) || contourInterval <= 0)
     throw new RangeError('Contour spacing must be a positive number of metres.')

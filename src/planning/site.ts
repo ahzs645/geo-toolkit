@@ -93,6 +93,8 @@ export function buildingChange(before?: SiteBuilding, after?: SiteBuilding): Bui
     before.floors === after.floors &&
     before.name === after.name &&
     before.use === after.use &&
+    (before.floorUses === after.floorUses ||
+      JSON.stringify(before.floorUses ?? []) === JSON.stringify(after.floorUses ?? [])) &&
     before.source === after.source &&
     (before.groundM ?? null) === (after.groundM ?? null) &&
     (before.year ?? null) === (after.year ?? null) &&

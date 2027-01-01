@@ -14,13 +14,13 @@ not a promise that every historical module is stable.
 | Entry point                          | Supported capability                                                                                                                                 | Additional runtime peers                                       |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
 | `/calculations`                      | `scoreRecords`, `normalizeValues`, coverage, drivers, sensitivity, geographic (`haversineKm`, `greatCircleArc`, `geometryBounds`, `featureCollectionBounds`), [polygon and drawing measurements](#local-polygon-geometry), timeline and join helpers (`crosswalkResolver`, `groupByJoin`, `groupValue`, `joinDiagnostics`, `canEncodeAsArea`); their configuration/result types | None                                                           |
-| `/planning` | Local sites, building metrics, transforms and sections, sightlines, clipped line lengths, sun angles, shadow sweeps and street cross-sections | None |
+| `/planning` | Local sites, building metrics, floor uses, timelines, transforms and sections, sightlines, clipped line lengths, sun angles, solar days, shadow sweeps and street cross-sections | None |
 | `/index-lab`                         | Index Lab state/results, normalization/coverage and spatial/derived recipes; their types                                                             | None                                                           |
 | `/index-lab/react`                   | `IndexLab`, `useIndexLabController`, controls, result lists/cards and metric library components                                                      | React, React DOM                                               |
 | `/scales`                            | `resolvePaletteScale`, `samplePalette`, `paletteInterpolator`, `paletteContrast`, color helpers, `createScaleLegend`, `areaRadiusScale`, `cohortRows`; their options and legend types | None                                                           |
 | `/visualizations`                    | `renderDonutSvg`, `DonutOptions` (count-sized or fixed `radius`, centre `label`, `emphasizedBand`); `layoutDonutRing`, `assignRing`, `ringSlots`                                                                                                                    | None                                                           |
 | `/visualizations/react` | `TimeSeriesChart`, `LineBandChart`, `ScatterPlot`, `ChartViewport`, `XYPlot`, `SizedChart`, `DonutRingMap`, canvas points and typed series/axis contracts | React, React DOM |
-| `/grids`                             | `decodePngPixels`, `reconstructImageClassGrid`, `rasterGridCellRing`, grid constants, `buildTerrainDisplay`, `sampleElevationProfile`, [surface drainage](#surface-drainage) and data types                                                  | None                                                           |
+| `/grids`                             | `decodePngPixels`, `reconstructImageClassGrid`, `rasterGridCellRing`, grid constants, terrain position, depression storage, `buildTerrainDisplay`, `sampleElevationProfile`, [surface drainage](#surface-drainage) and data types                                                  | None                                                           |
 | `/grids/map-raster-grid`             | `createRasterGridLayer`, `RasterGridPick`                                                                                                            | `@deck.gl/core`, `@deck.gl/geo-layers`, `@deck.gl/layers`      |
 | `/map`                               | `Map`, markers/popups, `MapDonutMarker`, controls, routes, `MapExtrusionLayer`, `MapLabelLayer`, other layer components, `MapStory` composition, camera/scale helpers (`pointBounds`, `fitMapToPoints`), `resizeMap`, settled viewport observation and screen-point clustering, `captureMapImage`, offline `geojsonBasemapStyle`/`graticuleLines` and shared map style constants               | React, React DOM, MapLibre                                     |
 | `/map/persistent-map`                | `PersistentMapProvider`, `PersistentMapHost`, `SharedMap`, `usePersistentMap`, `useMapBasemap`                                                       | React, React DOM, MapLibre                                     |
@@ -28,7 +28,7 @@ not a promise that every historical module is stable.
 | `/workspace`                         | `WorkspaceProvider`, `MapSectionLayout`, responsive media hooks and `requestMapSearch`                                                               | React, React DOM                                               |
 | `/ui`                                | Sidebar, list, dialog, feature-card, legend, tab, statistic and control components; `ScaleLegend`; `PlaybackControls`; `MapTimeline`; form and numeric-range fields; clipboard controls/state; `ScrubNumberField` and its pure `snapScrubValue`/`scrubDragValue`/`parseScrubInput` helpers                                                    | React, React DOM                                               |
 | `/projects`                          | Scene/layer types, codecs, repositories, edit history and JSON import/export/share ports                                                                           | None                                                           |
-| `/export`                            | `toCsv`, `csvRows`, `csvCell`, `downloadBlob`, `downloadText`, `toWavefrontObj`, `CsvColumn`, `CsvOptions`, `ObjObject`, `ObjVertex`, `ObjOptions`, [print sheets](#print-sheets)                                                             | None; downloads need a browser DOM                             |
+| `/export`                            | `toCsv`, `csvRows`, `csvCell`, `toKml`, `toDxf`, `downloadBlob`, `downloadText`, `toWavefrontObj`, `CsvColumn`, `CsvOptions`, `ObjObject`, `ObjVertex`, `ObjOptions`, [print sheets](#print-sheets)                                                             | None; downloads need a browser DOM                             |
 | `/format`                            | `formatMeasure`, `formatNumber`, `formatPercent`, currency/date/byte/length/area formatters                                                          | None                                                           |
 | `/stories/model/types`               | Native editorial document types                                                                                                                      | None; type-only                                                |
 | `/stories/model/validate.mjs`        | `parseEditorialDocument`, `validateEditorialDocument`                                                                                                | None                                                           |
@@ -302,6 +302,13 @@ A missing elevation is `null`. `coverage` is the fraction of finite samples.
 `coveredDistance`, `ascent` and `descent` include only adjacent valid samples,
 in metres.
 
+### Terrain position and storage
+
+- `terrainPositionIndex(grid, radiusM)` uses the metre spacing of a `DrainageSurface`. Each finite result is the elevation at a cell centre minus the mean of the other centres within a circular neighbourhood. A missing sample, incomplete edge or radius too small for a two-dimensional comparison leaves `NaN`. The result is a row-major `Float64Array`.
+- `classifyTerrainPosition(indexM, thresholdM)` assigns `ridge` at or above a positive threshold and `hollow` at or below its negative. Other finite cells are `neutral`. Missing values return `no-data`.
+- `depressionStorage(grid)` returns `depthM`, `coveredCells`, `areaM2`, `volumeM3` and `maxDepthM`. It fills closed depressions to their spill level with no artificial downhill gradient. The grid edges and gaps drain freely. A static volume is sensitive to the surveyed extent, vertical accuracy and grid spacing.
+- `encodeTerrainPng(pixels, width, height)` uses the terrain preview’s browser encoder to turn RGBA samples into a PNG data URL. A caller can compute or classify a grid without a DOM.
+
 ### Surface drainage
 
 Use the pure `@pgmaps/geo-toolkit/grids` exports with a north-up `DrainageSurface`. The origin is the centre of the first cell in local ground metres, `cellM` is its width and optional `cellHeightM` its height. Omit the height for square cells. The `Float64Array` stores elevations in metres, west to east then north to south. Use `NaN` for unsupported cells. Projections are caller-supplied and the calculations need no browser or network access.
@@ -449,6 +456,10 @@ site containment. These local projections are for neighbourhood-scale design.
 
 `byUse` returns `BuildingUseSummary` groups sorted by decreasing footprint, matching trimmed use labels without regard to case and retaining an unlabelled group. `mix` is the Shannon entropy of supported floor space normalized by the logarithm of the number of represented named uses. It is 0 for one use, 1 for equal shares among multiple uses and `null` if no use has floor space. A new category changes the denominator.
 
+Optional `SiteBuilding.floorUses` are ordered, disjoint `FloorUse` records with inclusive `first`, `last` and a nonempty `use`. The ground floor is 1. Call `validateFloorUses(floors, ranges)` to check bounds and ordering. Invalid assignments throw a `RangeError`. A range requires an explicit count, so changing an assumed floor height cannot move its levels. Unassigned floors retain the building use. For a four-storey residential block with `[{ first: 1, last: 1, use: 'Shop' }]`, `groundUse(building)` returns `Shop`, the shop receives the footprint and one floor of space, and housing receives three floors of space. Each use counts the record once. The overall building count, floor area and footprint still count it once.
+
+`buildingTimeline(records)` groups positive clipped footprint areas by source year from 1 through 9999. It returns ordered `cohorts` with individual and cumulative counts and areas, `undatedCount`, total `footprintM2` and `datedShare`. The share uses area including overlaps. It is `null` without valid footprints. Missing or invalid years remain undated. Hosts choose the coverage threshold and explain what the dates mean.
+
 `siteLineLengthM(site, lines)` sums WGS84 LineString and MultiLineString feature lengths within a local polygon in metres. It cuts each segment at exterior and hole crossings, includes ring edges, and measures each retained interval by great-circle distance. Repeated or coincident features contribute separately. Use valid closed rings in a non-wrapping extent.
 
 ### Street cross-sections
@@ -495,6 +506,7 @@ Each `SightlineSpan` has `fromM`, `toM` and `boundary`. The section rotates the 
 
 - `dateTimeInZone(isoDate, minutesIntoDay, timeZone)` resolves an IANA wall clock to a UTC instant using the browser’s timezone data. Nonexistent dates, daylight saving gaps and minutes outside 0–1439 return null.
 - `solarPosition(date, { lng, lat })` returns the geometric solar centre in degrees. Azimuth is clockwise from true north. Altitude is elevation above the geometric horizon. This is an approximate ephemeris without refraction.
+- `solarDay(isoDate, timeZone, { lng, lat })` returns five-minute `samples` across the local civil day, including shorter and longer days at clock changes. Each sample retains `utcMs`, `wallMinutes`, `azimuth` and `altitude`. The first geometric `rise` and `set` are rounded to the minute and can be `null`. `peak` is the highest sample. `daylightMinutes` counts positive-altitude minute midpoints. Invalid inputs and skipped civil dates return `null`.
 - `shadowSweep(geometry, heightM, { azimuth, altitude })` accepts local WGS84 polygons and multipolygons. It returns the horizontal roof-edge displacement in metres and a list of projected down-sun wall faces, each in polygon coordinate format. Displacement is height divided by the tangent of elevation, directed away from the sun. Ring winding determines which edges to project, including courtyard edges. Faces may overlap. Consumers should dissolve them and subtract occupied ground before measuring area.
 
 ### Independent example
@@ -946,6 +958,10 @@ decimal unless `Intl.NumberFormatOptions` say otherwise. Hosts own unit
 vocabulary, such as which units are bare counts.
 
 ### Wavefront OBJ geometry
+
+`toDxf(entities, { comments })` writes 2D ASCII AutoCAD 2000 DXF in local metres. Each `DxfEntity` supplies a layer and either a polyline (`points` and optional `closed`) or a circle (`center` and `radius`). Supply one outline per ring. The writer normalizes layer names to uppercase and accepts ASCII letters, digits, underscores and hyphens. The host chooses the origin, projects the points and identifies hole layers.
+
+`toKml(collection, { name, placemarkName })` writes KML 2.2 for a 2D WGS84 GeoJSON FeatureCollection. Each point, line, polygon or multipart equivalent gets one placemark. Simple properties become XML-escaped ExtendedData. The optional callback receives a feature and index. Use GeoJSON to retain nested attributes. Inputs must avoid longitude wrapping. Limits include 10,000 features and 250,000 positions.
 
 `toWavefrontObj(objects, options)` writes named objects, polygon faces and
 polylines as plain text. Supply a sequence of `ObjObject` values. Each

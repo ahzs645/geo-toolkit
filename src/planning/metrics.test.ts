@@ -223,3 +223,45 @@ describe('siteLineLengthM', () => {
     expect(siteLineLengthM(site, [])).toBe(0)
   })
 })
+
+describe('level allocations', () => {
+  it('assigns the ground once, attributes every floor and counts each use once per building', () => {
+    const records = [
+      building({
+        floors: 6,
+        use: 'Residential',
+        floorUses: [
+          { first: 1, last: 1, use: 'Shop' },
+          { first: 3, last: 4, use: 'shop' },
+        ],
+      }),
+    ]
+    const study = summarizeBuildings(records, 200, 3)
+    expect(study).toMatchObject({ count: 1, footprintM2: 100, floorAreaM2: 600, far: 3, mix: 1 })
+    expect(study.byUse).toEqual([
+      { use: 'Shop', count: 1, footprintM2: 100, floorAreaM2: 300, missingFloors: 0 },
+      { use: 'Residential', count: 1, footprintM2: 0, floorAreaM2: 300, missingFloors: 0 },
+    ])
+  })
+  it('keeps unassigned levels distinct from explicitly allocated levels', () => {
+    const records = [building({ floors: 3, floorUses: [{ first: 2, last: 3, use: 'Office' }] })]
+    const study = summarizeBuildings(records, 500, 4)
+    expect(study.byUse).toMatchObject([
+      { use: null, footprintM2: 100, floorAreaM2: 100 },
+      { use: 'Office', footprintM2: 0, floorAreaM2: 200 },
+    ])
+  })
+  it('rejects overlaps, negative and out-of-range levels and assignments based on estimated counts', () => {
+    const range = { first: 1, last: 2, use: 'Shop' }
+    for (const floorUses of [
+      [range, range],
+      [{ ...range, first: 0 }],
+      [{ ...range, last: 2.5 }],
+      [{ ...range, last: 4 }],
+      [{ ...range, use: ' ' }],
+    ]) {
+      expect(() => summarizeBuildings([building({ floors: 3, floorUses })], 100, 3)).toThrow(RangeError)
+    }
+    expect(() => summarizeBuildings([building({ heightM: 12, floorUses: [range] })], 100, 3)).toThrow(/floor count/)
+  })
+})

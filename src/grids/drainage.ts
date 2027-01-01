@@ -136,6 +136,41 @@ export function fillDepressions(grid: DrainageSurface, { epsilon = 1e-5 }: { eps
 }
 
 /**
+ * Static capacity to the spill surface under eight-way connectivity. Edges
+ * and gaps are open outlets. No routing gradient, storm, infiltration or
+ * pipe network is included. Missing depths and unsupported totals are NaN.
+ */
+export function depressionStorage(grid: DrainageSurface) {
+  const { depth: depthM } = fillDepressions(grid, { epsilon: 0 })
+  const cellArea = grid.cellM * (grid.cellHeightM ?? grid.cellM)
+  let coveredCells = 0
+  let storedCells = 0
+  let maxDepthM = 0
+  let sum = 0
+  for (let i = 0; i < depthM.length; i++) {
+    const depth = depthM[i]
+    if (!Number.isFinite(depth)) continue
+    coveredCells++
+    // Even a constant raster can vary by a few ulps after bilinear sampling.
+    // Ignore only floating-point noise so it cannot inflate the wetted area.
+    if (depth <= 8 * Number.EPSILON * Math.max(1, Math.abs(grid.values[i]))) {
+      depthM[i] = 0
+      continue
+    }
+    storedCells++
+    sum += depth
+    maxDepthM = Math.max(maxDepthM, depth)
+  }
+  return {
+    depthM,
+    coveredCells,
+    areaM2: coveredCells ? storedCells * cellArea : NaN,
+    volumeM3: coveredCells ? sum * cellArea : NaN,
+    maxDepthM: coveredCells ? maxDepthM : NaN,
+  }
+}
+
+/**
  * Each cell drains to the neighbour with the steepest drop per ground distance.
  * Ties follow the documented D8 order. Boundary cells may still drain inwards.
  * {@link OUTLET} where no neighbour is lower — on a filled surface, only cells on the grid edge or

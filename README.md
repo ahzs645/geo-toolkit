@@ -61,13 +61,13 @@ provider automatically. Host a persistent map above the views that share it.
 | Entry | Responsibility |
 | --- | --- |
 | `/calculations` | Generic scoring, local polygon geometry, nearest points and polygons, field matching, drawing measurements and timeline changes |
-| `/planning` | Site geometry, building and network metrics, section cuts, sightlines, sunlight and street cross-sections |
+| `/planning` | Site geometry, building metrics, floor uses, timelines, networks, section cuts, sightlines, sunlight and street cross-sections |
 | `/index-lab` | Live Index Lab normalization, weighting, coverage and spatial/derived metric recipes |
 | `/index-lab/react` | Configurable metric library, weight controls, ranked results and isolated state/controller |
 | `/scales` | Palette sampling, classification, colors and exact serializable legend definitions |
 | `/visualizations` | Donut SVG generation independent of a map |
 | `/visualizations/react` | Linked timelines, range bands, scatter plots and chart panels |
-| `/grids` | Source-pixel decoding, terrain displays, elevation profiles, flow paths, catchments, grid classification and optional deck.gl grid rendering |
+| `/grids` | Source-pixel decoding, terrain displays, elevation profiles, flow paths, catchments, depression storage, terrain position, grid classification and optional deck.gl grid rendering |
 | `/map` | MapLibre rendering, extrusions, labels, markers, controls, source ownership and camera helpers |
 | `/map/persistent-map` | Optional persistent canvas/provider integration |
 | `/map/map-deck` | Optional deck.gl integration |
@@ -75,7 +75,7 @@ provider automatically. Host a persistent map above the views that share it.
 | `/ui` | Sidebars, legends, dialogs, lists, tooltips, tabs and supporting controls |
 | `/projects` | Edit history, serializable scene/layer contracts, validated JSON import/export and injectable repositories/share/export ports |
 | `/projects/react` | Scene story rendering through supplied layer, map and host adapters |
-| `/export` | CSV with spreadsheet-formula guarding, Wavefront OBJ geometry, print sheets and browser file downloads |
+| `/export` | CSV with spreadsheet-formula guarding, KML, 2D DXF, Wavefront OBJ geometry, print sheets and browser file downloads |
 | `/format` | Pinned-locale number, unit, currency, date, size and area formatters |
 | `/stories` | Complete native editorial presentation through supplied map/comparison adapters, reusable components and diagrams |
 

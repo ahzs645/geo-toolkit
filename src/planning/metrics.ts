@@ -1,3 +1,4 @@
+import { buildingProgram } from './program.js'
 import type { SiteBuilding, StudyBuilding } from './types.js'
 
 export { siteLineLengthM } from './metricsLines.js'
@@ -39,6 +40,7 @@ export interface BuildingSummary extends Omit<BuildingUseSummary, 'use'> {
   heightCount: number
   meanHeightM: number | null
   maxHeightM: number | null
+  /** A record contributes once per use, and its footprint only to the ground use. */
   byUse: BuildingUseSummary[]
   /** Normalized Shannon entropy among the named uses with positive floor area. */
   mix: number | null
@@ -77,26 +79,23 @@ export function summarizeBuildings(
   for (const building of buildings) {
     const { footprintM2: area, heightM } = building
     if (!positive(area)) continue
-    const use = building.use?.trim() || null
-    const key = use?.toLowerCase() ?? null
-    let group = uses.get(key)
-    if (!group) {
-      group = { use, count: 0, footprintM2: 0, floorAreaM2: 0, missingFloors: 0 }
+    count++
+    footprintM2 += area
+    const floors = buildingFloorCount(building, floorHeightM)
+    for (const part of buildingProgram(building, floors)) {
+      const key = part.use?.toLowerCase() ?? null
+      const group = uses.get(key) ?? { use: part.use, count: 0, footprintM2: 0, floorAreaM2: 0, missingFloors: 0 }
+      group.count++
+      if (part.ground) group.footprintM2 += area
+      if (part.floors === null) group.missingFloors++
+      else group.floorAreaM2 += area * part.floors
       uses.set(key, group)
     }
-    count++
-    group.count++
-    footprintM2 += area
-    group.footprintM2 += area
-    const floors = buildingFloorCount(building, floorHeightM)
     if (floors !== null) {
       if (positive(building.floors) && Number.isInteger(building.floors)) knownFloors++
       else estimatedFloors++
       supportedM2 += area
       floorAreaM2 += area * floors
-      group.floorAreaM2 += area * floors
-    } else {
-      group.missingFloors++
     }
     if (positive(heightM)) {
       heightCount++
