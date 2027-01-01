@@ -66,14 +66,15 @@ provider automatically. Host a persistent map above the views that share it.
 
 | Entry                   | Responsibility                                                                                                                                                                             |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/calculations`         | Generic scoring, geometry and timeline changes; no React or map engine                                                                                                                     |
+| `/calculations` | Generic scoring, local polygon geometry, nearest points and polygons, field matching, drawing measurements and timeline changes |
+| `/planning` | Site geometry, building metrics, floor uses, timelines, networks, section cuts, sightlines, sunlight and street cross-sections |
 | `/index-lab`            | Live Index Lab normalization, weighting, coverage and spatial/derived metric recipes                                                                                                       |
 | `/index-lab/react`      | Configurable metric library, weight controls, ranked results and isolated state/controller                                                                                                 |
 | `/scales`               | Palette sampling, classification, continuous RGB buffers and exact serializable legend definitions                                                                                                         |
 | `/visualizations`       | Donut SVG generation independent of a map                                                                                                                                                  |
 | `/visualizations/react` | Linked timelines, range bands, scatter plots, chart panels and WebGL 2 point, voxel and column scenes                                                                                                                              |
-| `/grids`                | Source-pixel decoding, grid classification, sparse 2D or 3D point aggregation and optional deck.gl grid rendering                                                                                                             |
-| `/map`                  | MapLibre rendering, layers, markers, controls, source ownership and camera helpers                                                                                                         |
+| `/grids`                | Source-pixel decoding, terrain displays, elevation profiles, drainage, terrain position, storage, grid classification, sparse 2D or 3D point aggregation and optional deck.gl grid rendering                                                                                                             |
+| `/map`                  | MapLibre rendering, extrusions, labels, layers, markers, controls, source ownership and camera helpers                                                                                                         |
 | `/map/persistent-map`   | Optional persistent canvas/provider integration                                                                                                                                            |
 | `/map/map-deck`         | Optional deck.gl integration                                                                                                                                                               |
 | `/indoor`               | [Place directories, public walking graphs, floor projection and indoor–outdoor directions](API.md#indoor-maps-and-directions) without rendering peers                                      |
@@ -81,7 +82,7 @@ provider automatically. Host a persistent map above the views that share it.
 | `/local-scene`          | [Orthographic 3D and plan views](API.md#local-3d-scenes) of local meshes with the optional Three.js peer                                                                                   |
 | `/workspace`            | Responsive layout, scoped events, card stacks and media-query hooks                                                                                                                        |
 | `/ui`                   | Sidebars, legends, dialogs, lists, tooltips, tabs, sliders and supporting controls                                                                                                                  |
-| `/projects`             | Serializable scene/layer contracts, validated JSON import/export and injectable repositories/share/export ports                                                                            |
+| `/projects`             | Edit history, serializable scene/layer contracts, validated JSON import/export and injectable repositories/share/export ports                                                                            |
 | `/projects/react`       | Scene story rendering through supplied layer, map and host adapters                                                                                                                        |
 | `/qgis`                 | [QGIS plugins in the page, unmodified](API.md#running-qgis-plugins), with the application's own map and data behind them                                                                   |
 | `/qgis/react`           | The panel, hook and places that add those plugins to a React application                                                                                                                   |
@@ -89,7 +90,7 @@ provider automatically. Host a persistent map above the views that share it.
 | `/arcpy`                | [ArcGIS toolboxes](API.md#reading-and-running-arcgis-toolboxes): read their forms and calls, and run their scripts and models in the page                                                  |
 | `/layout`               | Print layouts: page sizes, a legend, scale bar, north arrow and text, drawn alike to SVG and a PDF with real text                                                                          |
 | `/poster`               | Print, wallpaper and social size presets, poster frames and titles painted on a canvas, and an exploded map-layer stack (stack, cascade, unfold) shared by CSS previews and canvas exports |
-| `/export`               | CSV serialization with spreadsheet-formula guarding, and browser file downloads                                                                                                            |
+| `/export`               | CSV with spreadsheet-formula guarding, KML, 2D DXF, Wavefront OBJ, print sheets and browser downloads                                                                                                            |
 | `/format`               | Pinned-locale number, unit, currency, date, size and area formatters                                                                                                                       |
 | `/stories`              | Complete native editorial presentation through supplied map/comparison adapters, reusable components and diagrams                                                                          |
 
@@ -98,6 +99,11 @@ provisional; prefer documented entry points in new consumers. Install the option
 React, MapLibre or deck.gl peers when using the corresponding modules.
 See [API.md](API.md) for the supported surface, examples, styling and dependency
 boundaries, and [RELEASING.md](RELEASING.md) for versioning and release checks.
+
+The [planning example](examples/toolkit-consumer/src/PlanningExperience.tsx)
+uses the public API to edit a building, select neighbouring footprints and
+compare a flat plan with an extruded view. Run `npm run example` and open
+`/planning`. See [Site planning](API.md#site-planning) for the calculations.
 
 ## Semantics
 

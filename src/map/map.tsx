@@ -251,7 +251,12 @@ const MapImplementation = forwardRef<MapRef, MapProps>(function Map(
       const fallback = theme === 'dark' ? (fallbacks?.dark ?? fallbacks?.light) : (fallbacks?.light ?? fallbacks?.dark)
       if (!fallback) return
       awaitingStyleRef.current = false
-      map.setStyle(fallback)
+      // A timed-out request can still resolve. Its transform must retain the
+      // fallback and its attached layers instead of committing the late style.
+      currentStyleRef.current = fallback
+      // The failed style may have left this exact basemap in place. A no-op
+      // diff emits no style.load, leaving the loader up and child layers detached.
+      map.setStyle(fallback, { diff: false })
       notify?.()
     },
     [clearFallbackTimer],
@@ -524,7 +529,7 @@ const MapImplementation = forwardRef<MapRef, MapProps>(function Map(
     mapInstance.setStyle(newStyle, {
       diff: true,
       transformStyle: (previous, next) => {
-        if (currentStyleRef.current !== newStyle) return previous ?? next
+        if (cancelled || currentStyleRef.current !== newStyle) return previous ?? next
         // A structurally identical style diff emits no style.load. This runs
         // after the requested JSON arrives, including that no-op case.
         clearFallbackTimer()

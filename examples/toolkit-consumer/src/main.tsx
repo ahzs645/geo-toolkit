@@ -5,6 +5,7 @@ import { DrawingExperience } from './DrawingExperience'
 import { ChartExperience } from './ChartExperience'
 import { ControlExperience } from './ControlExperience'
 import { EyeLevelExperience } from './EyeLevelExperience'
+import { PlanningExperience } from './PlanningExperience'
 import { TimelineExperience } from './TimelineExperience'
 import { WatchExperience } from './WatchExperience'
 import { PluginExperience } from './PluginExperience'
@@ -444,6 +445,8 @@ createRoot(document.getElementById('root')!).render(
       </Suspense>
     ) : window.location.pathname === '/watch' ? (
       <WatchExperience />
+    ) : window.location.pathname === '/planning' ? (
+      <PlanningExperience />
     ) : window.location.pathname === '/timeline' ? (
       <TimelineExperience />
     ) : window.location.pathname === '/eye-level' ? (

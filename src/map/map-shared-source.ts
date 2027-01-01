@@ -1,5 +1,10 @@
 import type * as MapLibreGL from 'maplibre-gl'
 
+/** Labels use the same optional source key as their matching point or line geometry. */
+export function geoJsonSourceId(kind: 'line' | 'circle', uid: string, key?: string) {
+  return key ? `${kind}-shared-${key}` : `${kind}-src-${uid}`
+}
+
 const sources = new WeakMap<
   MapLibreGL.Map,
   Map<string, { owners: number; data?: GeoJSON.FeatureCollection | string }>
