@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toWavefrontObj, type ObjObject, type ObjVertex } from './index.js'
+import { toObjMaterials, toWavefrontObj, type ObjObject, type ObjVertex } from './index.js'
 
 const a: ObjVertex = [0, 0, 1]
 const b: ObjVertex = [4, 0, 1]
@@ -75,6 +75,38 @@ describe('toWavefrontObj', () => {
     })
     expect(text).toBe('# Source  v 1 2 3 \no Roof_1_f_1_2_3\n# Málaga o other \no object_2\n')
     expect(toWavefrontObj([])).toBe('')
+  })
+
+  it('writes indexed meshes with materials, numbering normals apart from vertices', () => {
+    const positions = [0, 0, 0, 1, 0, -0.0001, 0, 1, 0]
+    const indices = [0, 1, 2]
+    const text = toWavefrontObj(
+      [
+        { name: 'Flat', mesh: { positions, indices }, material: 'light grey' },
+        { name: 'Smooth', mesh: { positions, indices, normals: [0, 0, 1, 0, 0, 1, 0, 0, 1] }, comments: ['round'] },
+        { name: 'Edge', lines: [[a, b]] },
+      ],
+      { precision: 3, materialLibrary: 'my model.mtl' },
+    )
+    const vertices = 'v 0.000 0.000 0.000\nv 1.000 0.000 0.000\nv 0.000 1.000 0.000\n'
+    expect(text).toBe(
+      'mtllib my_model.mtl\n' +
+        `o Flat\nusemtl light_grey\n${vertices}s off\nf 1 2 3\n` +
+        `o Smooth\n# round\n${vertices}${'vn 0.0000 0.0000 1.0000\n'.repeat(3)}s 1\nf 4//1 5//2 6//3\n` +
+        'o Edge\nv 0.000 0.000 1.000\nv 4.000 0.000 1.000\nl 7 8\n',
+    )
+    expect(toObjMaterials([{ name: 'light grey', color: [0.5, 1, 0], opacity: 0.25 }], { comments: ['Roof'] })).toBe(
+      '# Roof\nnewmtl light_grey\nKa 0 0 0\nKd 0.5000 1.0000 0.0000\nKs 0 0 0\nd 0.25\nillum 1\n\n',
+    )
+    for (const mesh of [
+      { positions: [0, 0], indices },
+      { positions, indices: [0, 1] },
+      { positions, indices: [0, 1, 3] },
+      { positions, indices, normals: [0, 0, 1] },
+      { positions: [0, 0, 0, 1, 0, NaN, 0, 1, 0], indices },
+    ])
+      expect(() => toWavefrontObj([{ name: 'x', mesh }])).toThrow(RangeError)
+    expect(() => toObjMaterials([{ name: 'x', color: [2, 0, 0] }])).toThrow(/0 to 1/)
   })
 
   it('rejects malformed geometry and invalid decimal precision', () => {

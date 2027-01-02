@@ -1,3 +1,4 @@
+import { sunPosition } from '../calculations/astronomy.js'
 import {
   EARTH_CIRCUMFERENCE_METERS,
   EARTH_RADIUS_METERS,
@@ -233,27 +234,9 @@ export function computeViewshed(
   }
 }
 
-/** Low-order solar ephemeris: geometric solar centre, true-north azimuth clockwise. */
-export function solarPosition(date: Date, observer: GeoPoint): { azimuth: number; altitude: number } {
-  const r = Math.PI / 180
-  const days = date.getTime() / 86400000 - 10957.5 // Days from J2000, noon Jan 1 2000 UTC.
-  const anomaly = r * (357.5291 + 0.98560028 * days)
-  const centre = r * (1.9148 * Math.sin(anomaly) + 0.02 * Math.sin(2 * anomaly) + 0.0003 * Math.sin(3 * anomaly))
-  const longitude = anomaly + centre + r * 102.9372 + Math.PI
-  const obliquity = r * 23.4397
-  const declination = Math.asin(Math.sin(longitude) * Math.sin(obliquity))
-  const ascension = Math.atan2(Math.sin(longitude) * Math.cos(obliquity), Math.cos(longitude))
-  const hour = r * (280.16 + 360.9856235 * days + observer.lng) - ascension
-  const lat = observer.lat * r
-  return {
-    azimuth:
-      (Math.atan2(Math.sin(hour), Math.cos(hour) * Math.sin(lat) - Math.tan(declination) * Math.cos(lat)) / r +
-        180 +
-        360) %
-      360,
-    altitude:
-      Math.asin(Math.sin(lat) * Math.sin(declination) + Math.cos(lat) * Math.cos(declination) * Math.cos(hour)) / r,
-  }
+/** The sun from an observer: its geometric centre, with the azimuth clockwise from true north. */
+export function solarPosition(date: Date, { lat, lng }: GeoPoint): { azimuth: number; altitude: number } {
+  return sunPosition(date, lat, lng)
 }
 
 export function sunVisibility(result: ViewshedResult, sun: { azimuth: number; altitude: number }, height: 'A' | 'B') {
