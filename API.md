@@ -1512,7 +1512,12 @@ export function Samples() {
 - `fillGaps` lets every point grow until it meets its neighbours, by the density
   of points around it, up to 36 CSS pixels. Grown points are drawn as balls, and
   where they overlap each pixel goes to the nearest one, so a sparse crown reads
-  as a solid shape. Real gaps in the cloud can be covered.
+  as a solid shape. With `fillGaps="flat"` they stay flat tiles in one colour.
+  `fillScale` makes them larger or smaller, and `pointSize` is the least
+  diameter. Real gaps in the cloud can be covered.
+- `edlStyle="outline"` with `eyeDomeLighting` draws dark lines round whatever
+  stands in front of something farther away, in place of soft shading. Lines and
+  guides get none of their own.
 - `tiles` draws more points in pieces, such as the parts of a large file that
   were read for the current view. Each `SceneTile` has `positions`, `colors` and
   the `firstIndex` that its picks count from. Keep the identity of a tile's

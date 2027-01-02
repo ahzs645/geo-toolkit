@@ -6,8 +6,10 @@ type Box = PointSceneProps['bounds']
 const ALONG = 64
 /** Stored in a byte per cell: the doublings of the count. A million returns in one cell is the most. */
 const DOUBLINGS = 20
-/** A lone return in an empty place counts as part of a sixteenth of the usual density, so it stays a dot. */
+/** The thinnest part of a crown counts as a sixteenth of the usual density. */
 const SPARSEST = 1 / 16
+/** With no more points than this in a cell and all round it, they are strays. They stay as small as most points. */
+const STRAYS = 2
 
 export interface SpacingGrid {
   /** Columns, rows and layers. Columns are a multiple of four. */
@@ -90,7 +92,15 @@ function encode(counts: Uint32Array, [nx, ny, nz]: SpacingGrid['size']) {
     for (let y = 0; y < ny; y++)
       for (let x = 0; x < nx; x++, i++) {
         if (!counts[i]) continue
-        const value = (values[i] = doublings(counts[i]))
+        let about = counts[i]
+        if (about <= STRAYS)
+          for (let c = Math.max(0, z - 1); c <= Math.min(nz - 1, z + 1); c++)
+            for (let b = Math.max(0, y - 1); b <= Math.min(ny - 1, y + 1); b++)
+              for (let a = Math.max(0, x - 1); a <= Math.min(nx - 1, x + 1); a++) {
+                const k = (c * ny + b) * nx + a
+                if (k !== i) about += counts[k]
+              }
+        const value = (values[i] = doublings(about <= STRAYS ? usual : counts[i]))
         for (let c = Math.max(0, z - 1); c <= Math.min(nz - 1, z + 1); c++)
           for (let b = Math.max(0, y - 1); b <= Math.min(ny - 1, y + 1); b++)
             for (let a = Math.max(0, x - 1); a <= Math.min(nx - 1, x + 1); a++) {

@@ -161,10 +161,12 @@ function needsFrame(a: PointSceneProps, b: PointSceneProps) {
     a.eyeDomeLighting !== b.eyeDomeLighting ||
     a.edlStrength !== b.edlStrength ||
     a.edlRadius !== b.edlRadius ||
+    a.edlStyle !== b.edlStyle ||
     a.pointSize !== b.pointSize ||
     a.fieldOfView !== b.fieldOfView ||
     a.shape !== b.shape ||
     a.fillGaps !== b.fillGaps ||
+    a.fillScale !== b.fillScale ||
     !sameTiles(a.tiles, b.tiles) ||
     a.voxelSize !== b.voxelSize ||
     a.selected !== b.selected ||
@@ -226,9 +228,8 @@ export const PointScene = forwardRef<PointSceneHandle, PointSceneProps>(function
           outlineOffset: -3,
           backgroundColor: props.background ?? '#101827',
           color: props.backgroundTop,
-          backgroundImage: props.backgroundTop
-            ? `linear-gradient(currentColor, ${props.background ?? '#101827'})`
-            : undefined,
+          // A plain colour is a gradient too. Chrome does not repaint a canvas that gets its first gradient later.
+          backgroundImage: `linear-gradient(${props.backgroundTop ?? props.background ?? '#101827'}, ${props.background ?? '#101827'})`,
         }}
       />
       <span id={help} hidden>

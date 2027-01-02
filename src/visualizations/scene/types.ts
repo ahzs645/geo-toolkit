@@ -43,9 +43,12 @@ export interface PointSceneProps extends Pick<SceneGeometry, 'positions' | 'colo
   shape?: 'circle' | 'square'
   /**
    * Let each point grow until it meets the ones around it, so a sparse crown looks solid up close. Where points are
-   * dense they stay small. pointSize is then the least diameter.
+   * dense they stay small. pointSize is then the least diameter. Points that grow are rounded like balls, or stay flat
+   * tiles in one colour with 'flat'.
    */
-  fillGaps?: boolean
+  fillGaps?: boolean | 'flat'
+  /** Times the size that closes the gaps, from 0.25 to 4. Defaults to 1. */
+  fillScale?: number
   /** More points with the same size, shape and index space, in pieces that come and go with the view. */
   tiles?: readonly SceneTile[]
   /** A positive edge length in metres switches from point sprites to solid, centred cubes. */
@@ -60,6 +63,9 @@ export interface PointSceneProps extends Pick<SceneGeometry, 'positions' | 'colo
   eyeDomeLighting?: boolean
   /** Shadow strength in [0, 4]. Defaults to 1. */
   edlStrength?: number
+  /** 'soft' darkens folds and edges. 'outline' draws a dark line round whatever stands in front of something farther
+   * away or of nothing. Defaults to 'soft'. */
+  edlStyle?: 'soft' | 'outline'
   /** Neighbourhood radius in CSS pixels in [0.5, 5]. Defaults to 1.4. */
   edlRadius?: number
   /** Solid CSS background, or bottom colour of a gradient when backgroundTop is set. */

@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { orbit, projectPoint, sceneView, translate, zoomAt } from './camera.js'
 import { keyboardCamera } from './interactions.js'
-import { nearestId, pickRadiusPixels, pointPreviewLimit, previewIndices, primitiveIds } from './renderer.js'
+import {
+  filledPreviewLimit,
+  isDense,
+  nearestId,
+  pickRadiusPixels,
+  pointPreviewLimit,
+  previewIndices,
+  primitiveIds,
+} from './renderer.js'
 import { batchSize, sceneTextureRows } from './shader.js'
 import { coveredWalls } from './walls.js'
 import type { SceneCamera, PointSceneProps } from './types.js'
@@ -188,8 +196,15 @@ describe('overlay primitive indices', () => {
     expect([...ids]).toEqual([80001, 0, 80011])
   })
 
+  it('draws more points during a gesture where they fill their gaps', () => {
+    const positions = new Float32Array(3 * 50000)
+    expect(isDense({ positions })).toBe(true)
+    expect(isDense({ positions, fillGaps: 'flat' })).toBe(false)
+    expect(isDense({ positions: new Float32Array(3 * 200000), fillGaps: true })).toBe(true)
+  })
   it('bounds dense overlay previews and covers the full source extent with no duplicate points', () => {
     expect([...previewIndices(3)]).toEqual([0, 1, 2])
+    expect(previewIndices(200000, filledPreviewLimit)).toHaveLength(filledPreviewLimit)
     for (const count of [pointPreviewLimit + 1, 200000, 750000]) {
       const indices = previewIndices(count)
       expect(indices.length).toBe(pointPreviewLimit)

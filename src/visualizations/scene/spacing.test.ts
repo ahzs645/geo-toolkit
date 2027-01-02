@@ -21,10 +21,12 @@ describe('point spacing', () => {
     expect(read(grid, 8.5, 8.5)).toBeCloseTo(1 / 20, 2)
     expect(read(grid, 40.5, 40.5)).toBeCloseTo(1 / 10, 2)
   })
-  it('gives an empty neighbour the density beside it, and a lone point a sixteenth of the usual', () => {
+  it('gives an empty neighbour the density beside it, and keeps a stray as small as the rest', () => {
     const grid = pointSpacing()(bounds, [square(8, 8, 20), Float32Array.of(50.5, 50.5, 0.5)])
     expect(read(grid, 9.5, 8.5)).toBeCloseTo(read(grid, 8.5, 8.5), 5)
-    expect(read(grid, 50.5, 50.5)).toBeCloseTo(4 / 20, 1)
+    expect(read(grid, 50.5, 50.5)).toBeCloseTo(1 / 20, 2)
+    const thin = pointSpacing()(bounds, [square(8, 8, 20), square(50, 50, 2)])
+    expect(read(thin, 50.5, 50.5)).toBeCloseTo(4 / 20, 1)
     expect(read(grid, 30.5, 30.5)).toBe(1)
   })
   it('adds and removes sets without counting the rest again, and keeps the grid while nothing changes', () => {

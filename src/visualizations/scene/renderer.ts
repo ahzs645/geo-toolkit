@@ -39,6 +39,8 @@ const faceIndices = [0, 1, 3, 0, 3, 2]
 const indices = Uint16Array.from({ length: batchSize * 18 }, (_, i) => faceIndices[i % 6] + Math.floor(i / 6) * 4)
 
 export const pointPreviewLimit = 16000
+/** Points that fill their gaps would jump to a larger size with so few, so more of them stay. */
+export const filledPreviewLimit = 6 * pointPreviewLimit
 
 /** A point this many times as wide as its distance to the next covers nearly all of what is behind it. */
 const OVERLAP = 1.7
@@ -46,6 +48,7 @@ const OVERLAP = 1.7
 const WIDEST = 36
 /** One in so many points of a tile is drawn during a gesture. A vertex array steps 255 bytes at the most. */
 const TILE_PREVIEW = 21
+const FILLED_TILE_PREVIEW = 4
 
 /** Whether a scene has so many points that only some are drawn during a gesture. */
 export function isDense({
@@ -53,8 +56,9 @@ export function isDense({
   voxelSize,
   overlayPoints,
   tiles,
-}: Pick<PointSceneProps, 'positions' | 'voxelSize' | 'overlayPoints' | 'tiles'>) {
-  const limit = 3 * pointPreviewLimit
+  fillGaps,
+}: Pick<PointSceneProps, 'positions' | 'voxelSize' | 'overlayPoints' | 'tiles' | 'fillGaps'>) {
+  const limit = 3 * (fillGaps ? filledPreviewLimit : pointPreviewLimit)
   return (
     positions.length > (voxelSize ? 3 * 4000 : limit) ||
     (overlayPoints?.positions.length ?? 0) > limit ||
@@ -68,8 +72,8 @@ export type PaintedScene = Omit<PointSceneProps, 'camera' | 'onCameraChange' | '
 }
 
 /** One repeatable sample per interval of the original attribute buffers. Vary the phase on regular grids. */
-export function previewIndices(count: number) {
-  const shown = Math.min(count, pointPreviewLimit)
+export function previewIndices(count: number, limit = pointPreviewLimit) {
+  const shown = Math.min(count, limit)
   return Uint32Array.from({ length: shown }, (_, i) => {
     const lo = Math.floor((i * count) / shown)
     const hi = Math.floor(((i + 1) * count) / shown)
@@ -176,6 +180,8 @@ export function scenePainter(gl: WebGL2RenderingContext, onMap = false) {
       diameter: uniform('diameter'),
       voxelSize: uniform('voxelSize'),
       round: uniform('roundPoints'),
+      rounded: uniform('rounded'),
+      thinned: uniform('thinned'),
       kind: uniform('kind'),
       picking: uniform('picking'),
       behind: uniform('behind'),
@@ -257,7 +263,14 @@ export function scenePainter(gl: WebGL2RenderingContext, onMap = false) {
       }
       gl.uniform3fv(uniforms.spacingLow, grid.low)
       gl.uniform3fv(uniforms.spacingScale, grid.scale)
-      gl.uniform3f(uniforms.grow, OVERLAP * grid.cell, pixelsPerMetre(view) * ratio, Math.min(maxPoint, WIDEST * ratio))
+      const scale = Math.min(4, Math.max(0.25, props.fillScale || 1))
+      gl.uniform1i(uniforms.rounded, +(props.fillGaps !== 'flat'))
+      gl.uniform3f(
+        uniforms.grow,
+        OVERLAP * scale * grid.cell,
+        pixelsPerMetre(view) * ratio,
+        Math.min(maxPoint, WIDEST * ratio),
+      )
     }
     let lastRelief: Float32Array | undefined
     const standOn = (relief: SceneRelief | undefined) => {
@@ -433,6 +446,7 @@ export function scenePainter(gl: WebGL2RenderingContext, onMap = false) {
     let points: ReturnType<typeof geometry> | undefined
     let sampleElements: WebGLBuffer | undefined
     let sampledCount = 0
+    let sampledMost = 0
     const tileBuffers = new Map<Float32Array, { position: WebGLBuffer; color: WebGLBuffer; colors?: Uint8Array }>()
     const dropTile = (positions: Float32Array) => {
       const held = tileBuffers.get(positions)
@@ -464,11 +478,10 @@ export function scenePainter(gl: WebGL2RenderingContext, onMap = false) {
       }
       return held
     }
-    const drawTiles = (tiles: readonly SceneTile[], preview: boolean) => {
+    const drawTiles = (tiles: readonly SceneTile[], step: number) => {
       const wanted = new Set(tiles.map((tile) => tile.positions))
       for (const positions of tileBuffers.keys()) if (!wanted.has(positions)) dropTile(positions)
       if (!tiles.length) return
-      const step = preview ? TILE_PREVIEW : 1
       gl.enableVertexAttribArray(0)
       gl.enableVertexAttribArray(1)
       gl.uniform1i(uniforms.kind, 7)
@@ -519,6 +532,7 @@ export function scenePainter(gl: WebGL2RenderingContext, onMap = false) {
     }
     const draw = (props: PaintedScene, view: SceneView, picking: boolean, preview = false, clear = true) => {
       const voxel = props.voxelSize ?? 0
+      const most = props.fillGaps ? filledPreviewLimit : pointPreviewLimit
       const ratio = canvas.width / view.width
       const diameter = Math.max(1, Math.min(maxPoint, view.diameter * ratio))
       gl.bindVertexArray(vao)
@@ -531,6 +545,7 @@ export function scenePainter(gl: WebGL2RenderingContext, onMap = false) {
       gl.uniform4f(uniforms.eye, ...(view.viewpoint ?? [0, 0, 0]), view.viewpoint ? 1 : 0)
       standOn(props.relief)
       growPoints(props, view, ratio)
+      gl.uniform1f(uniforms.thinned, 1)
       gl.uniform1f(uniforms.voxelSize, voxel)
       gl.uniform1f(uniforms.diameter, diameter)
       gl.uniform1i(uniforms.picking, +picking)
@@ -556,12 +571,14 @@ export function scenePainter(gl: WebGL2RenderingContext, onMap = false) {
       const selected = props.selected ?? -1
       const valid = Number.isInteger(selected) && selected >= 0 && selected < count
       gl.uniform1ui(uniforms.selected, valid ? selected + 1 : 0)
-      if (preview && count > (voxel ? 4000 : pointPreviewLimit)) {
-        const shown = Math.min(count, pointPreviewLimit)
+      if (preview && count > (voxel ? 4000 : most)) {
+        const shown = Math.min(count, voxel ? pointPreviewLimit : most)
         gl.uniform1i(uniforms.kind, 4)
         gl.uniform1f(uniforms.previewStride, count / shown)
+        gl.uniform1f(uniforms.thinned, Math.sqrt(count / shown))
         gl.uniform1f(uniforms.diameter, Math.min(maxPoint, Math.max(2 * ratio, Math.min(5 * ratio, diameter * 1.5))))
         gl.drawArrays(gl.POINTS, 0, shown)
+        gl.uniform1f(uniforms.thinned, 1)
       } else if (voxel && count) {
         if (view.viewpoint || !drawSurface(props, view, voxel)) {
           gl.uniform1i(uniforms.kind, 1)
@@ -583,14 +600,17 @@ export function scenePainter(gl: WebGL2RenderingContext, onMap = false) {
           gl.enableVertexAttribArray(1)
           gl.uniform1i(uniforms.kind, 5)
           gl.uniform1f(uniforms.diameter, diameter)
-          if (preview && extra > pointPreviewLimit) {
+          if (preview && extra > most) {
             sampleElements ??= buffer()
             gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, sampleElements)
-            if (sampledCount !== extra) {
-              gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, previewIndices(extra), gl.STATIC_DRAW)
+            if (sampledCount !== extra || sampledMost !== most) {
+              gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, previewIndices(extra, most), gl.STATIC_DRAW)
               sampledCount = extra
+              sampledMost = most
             }
-            gl.drawElements(gl.POINTS, pointPreviewLimit, gl.UNSIGNED_INT, 0)
+            gl.uniform1f(uniforms.thinned, Math.sqrt(extra / most))
+            gl.drawElements(gl.POINTS, most, gl.UNSIGNED_INT, 0)
+            gl.uniform1f(uniforms.thinned, 1)
             gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, boxElements)
           } else gl.drawArrays(gl.POINTS, 0, extra)
           gl.disableVertexAttribArray(0)
@@ -603,7 +623,9 @@ export function scenePainter(gl: WebGL2RenderingContext, onMap = false) {
           uniforms.diameter,
           preview ? Math.min(maxPoint, Math.max(2 * ratio, Math.min(5 * ratio, diameter * 1.5))) : diameter,
         )
-        drawTiles(props.tiles ?? [], preview)
+        const step = preview ? (props.fillGaps ? FILLED_TILE_PREVIEW : TILE_PREVIEW) : 1
+        gl.uniform1f(uniforms.thinned, Math.sqrt(step))
+        drawTiles(props.tiles ?? [], step)
       }
       if (valid && !picking) {
         gl.disable(gl.DEPTH_TEST)
@@ -627,15 +649,17 @@ export function scenePainter(gl: WebGL2RenderingContext, onMap = false) {
           lighting.release()
           lighting = undefined
         }
-        if (lit && !preview) {
+        // Points that fill their gaps keep their look during a gesture.
+        if (lit && (!preview || props.fillGaps)) {
           lighting ??= sceneLighting(gl, onMap)
           lighting.render(
-            () => draw(props, view, false),
+            () => draw(props, view, false, preview),
             canvas.width / view.width,
             view.pixelsPerDepth,
             props.edlStrength,
             props.edlRadius,
             view.perspective,
+            props.edlStyle === 'outline',
           )
         } else draw(props, view, false, preview, !onMap)
       } finally {

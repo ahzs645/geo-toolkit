@@ -24,6 +24,10 @@ uniform vec3 spacingLow, spacingScale;
 // Diameter in metres where a cell of that grid holds one point, 0 to leave all points the same size. Then pixels per
 // metre and the largest diameter in pixels.
 uniform vec3 grow;
+// Times that size, where only some of the points are drawn.
+uniform float thinned;
+// Grown points are balls rather than tiles.
+uniform bool rounded;
 // One-based id of a tile's first point.
 uniform uint firstId;
 uniform bool useWalls, onRelief;
@@ -105,10 +109,11 @@ void main() {
   // Never shrink a selection ring on distant returns.
   float scale = 1. / max(.25, gl_Position.w);
   gl_PointSize = max(1., diameter * (kind == 3 ? max(1., scale) : scale));
-  if (grow.x > 0. && (kind == 0 || kind == 5 || kind == 7)) {
+  if (grow.x > 0. && (kind == 0 || kind == 4 || kind == 5 || kind == 7)) {
     float density = texture(spacing, (place - spacingLow) * spacingScale).r;
     float pixels = grow.y * scale;
-    gl_PointSize = max(gl_PointSize, min(grow.z, grow.x * pixels * exp2(-10. * density)));
+    gl_PointSize = max(gl_PointSize, min(grow.z, grow.x * thinned * pixels * exp2(-10. * density)));
+    if (!rounded) return;
     // How much deeper its rim lies than its middle, as on a ball. Away from the eye is along w, or z without perspective.
     vec4 row = vec4(projection[0].w, projection[1].w, projection[2].w, 0.);
     vec3 deep = vec3(projection[0].z, projection[1].z, projection[2].z);
@@ -137,7 +142,7 @@ void main() {
   float rim = bulge > 0. ? 4. * dot(gl_PointCoord - .5, gl_PointCoord - .5) : 0.;
   // A depth written here may leave out a polygon offset, so a filled surface steps behind its own lines by itself.
   gl_FragDepth = gl_FragCoord.z + bulge * rim + behind * (fwidth(gl_FragCoord.z) + 2e-7);
-  if ((kind == 0 || kind == 5 || kind == 7) && roundPoints && distance(gl_PointCoord, vec2(.5)) > .5) discard;
+  if ((kind == 0 || kind == 4 || kind == 5 || kind == 7) && roundPoints && distance(gl_PointCoord, vec2(.5)) > .5) discard;
   if (picking) {
     result = vec4((uvec4(id) >> uvec4(0, 8, 16, 24)) & uvec4(255u)) / 255.;
     return;
@@ -150,7 +155,8 @@ void main() {
     if (r > .5 || r < .23) discard;
     tint = (r < .29 || r > .43) ? vec3(.04, .07, .09) : vec3(1.);
   }
-  result = vec4(tint, 1.);
+  // Lines are not outlined. They are told apart by an alpha that nobody sees.
+  result = vec4(tint, kind == 2 && behind == 0. ? 254. / 255. : 1.);
 }`
 
 export function sceneProgram(gl: WebGL2RenderingContext) {

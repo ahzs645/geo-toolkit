@@ -8,12 +8,17 @@ void main() {
 }`
 
 /** Over a map the shaded scene takes its own depth along, so hills hide it and it hides what is behind it. */
+/** How dark an outline is for a step in depth. A step of a tenth of the distance is black on all but the thinnest rim. */
+const INK = '22.'
+
 const fragment = (onMap: boolean) => `#version 300 es
 precision highp float;
 precision highp int;
 
 uniform highp sampler2D sceneColor, sceneDepth;
 uniform float radius, strength, depthScale, depthOrigin;
+// Turns a step in depth into a share of the distance to the eye at zoom 1, or 0 for soft shading.
+uniform float outline;
 out vec4 result;
 
 const vec2 directions[8] = vec2[8](
@@ -25,20 +30,34 @@ void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   result = texelFetch(sceneColor, p, 0);
   float z = texelFetch(sceneDepth, p, 0).r;
-  ${onMap ? 'if (result.a == 0.) discard; gl_FragDepth = z < 1. ? z : 0.;' : ''}
-  if (z >= 1.) return;
+  ${onMap ? 'if (result.a == 0. && outline == 0.) discard; gl_FragDepth = z < 1. ? z : 0.;' : ''}
+  if (z >= 1. && outline == 0.) return;
   // Compare depth in projected radii. Perspective depth z = A - B/d gives
   // (z - sampleZ)/(A - sampleZ) = (d - sampleDistance)/d.
   ivec2 limit = textureSize(sceneDepth, 0) - 1;
-  float response = 0.;
+  float response = 0., nearest = 1.;
   for (int i = 0; i < 8; i++) {
     ivec2 q = clamp(p + ivec2(round(directions[i] * radius)), ivec2(0), limit);
     float sampleZ = texelFetch(sceneDepth, q, 0).r;
+    if (outline > 0. && z >= 1.) {
+      // Lines are told apart by their alpha.
+      if (sampleZ < nearest && texelFetch(sceneColor, q, 0).a == 1.) nearest = sampleZ;
+      continue;
+    }
     float dz = z - sampleZ;
     if (depthOrigin > 0.) dz /= max(depthOrigin - sampleZ, 1e-7);
-    response += smoothstep(.6, 4., dz * depthScale);
+    response += outline > 0. ? max(0., dz * outline) : smoothstep(.6, 4., dz * depthScale);
   }
-  result.rgb *= exp(-.145 * strength * response);
+  if (z >= 1.) {
+    if (nearest == 1.) {
+      ${onMap ? 'if (result.a == 0.) discard;' : ''}
+      return;
+    }
+    ${onMap ? 'gl_FragDepth = nearest;' : ''}
+    result = vec4(0., 0., 0., 1.);
+    return;
+  }
+  result.rgb *= exp(-(outline > 0. ? ${INK} : .145) * strength * response);
 }`
 
 /** Eye-dome lighting uses a sampled depth texture only when enabled. Picking always uses the geometry pass. */
@@ -62,7 +81,8 @@ export function sceneLighting(gl: WebGL2RenderingContext, onMap = false) {
   const radius = uniform('radius'),
     strength = uniform('strength'),
     depthScale = uniform('depthScale'),
-    depthOrigin = uniform('depthOrigin')
+    depthOrigin = uniform('depthOrigin'),
+    outlineScale = uniform('outline')
   gl.useProgram(program)
   const texture = (name: string, unit: number, target: WebGLTexture) => {
     gl.activeTexture(gl.TEXTURE0 + unit)
@@ -98,6 +118,7 @@ export function sceneLighting(gl: WebGL2RenderingContext, onMap = false) {
       amount = 1,
       distance = 1.4,
       perspective?: SceneView['perspective'],
+      outline = false,
     ) {
       if (!Number.isFinite(amount) || !Number.isFinite(distance)) throw Error('Invalid eye-dome lighting settings.')
       gl.bindFramebuffer(gl.FRAMEBUFFER, frame)
@@ -123,7 +144,11 @@ export function sceneLighting(gl: WebGL2RenderingContext, onMap = false) {
       gl.uniform1f(radius, r)
       gl.uniform1f(strength, Math.max(0, Math.min(4, amount)))
       gl.uniform1f(depthOrigin, perspective?.depthOrigin ?? 0)
-      gl.uniform1f(depthScale, ((perspective?.focalPixels ?? pixelsPerDepth) * deviceScale) / r)
+      const pixels = perspective?.focalPixels ?? pixelsPerDepth
+      // Distance to the middle of a scene that a 60° lens fits, so a flat projection is inked like the others.
+      const fitted = (gl.drawingBufferHeight / deviceScale) * (Math.sqrt(3) / 2)
+      gl.uniform1f(outlineScale, outline ? pixels / fitted : 0)
+      gl.uniform1f(depthScale, (pixels * deviceScale) / r)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
     },
     release,
