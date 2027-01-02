@@ -55,6 +55,10 @@ export interface ProjectCollectionStore<T> {
   save(project: T): T[]
   remove(id: string): T[]
 }
+export interface InspectableProjectCollectionStore<T> extends ProjectCollectionStore<T> {
+  /** Read valid records and count rejected entries without modifying the collection or weakening strict writes. */
+  inspect(): { projects: T[]; invalidCount: number }
+}
 /** Synchronous adapter also supports existing apps that expose synchronous local lists. */
 export function createProjectCollectionStore<T>(
   codec: ProjectCodec<T>,
@@ -65,13 +69,13 @@ export function createProjectCollectionStore<T>(
     /** Ignore obsolete/broken individual records without losing valid siblings. */
     skipInvalid?: boolean
   } = {},
-): ProjectCollectionStore<T> {
+): InspectableProjectCollectionStore<T> {
   const limit = options.limit ?? Infinity
   if (!(limit >= 0) || (Number.isFinite(limit) && !Number.isInteger(limit)))
     throw new Error('Project limit must be a non-negative integer.')
-  const read = () => {
+  const scan = (strict: boolean) => {
     const raw = storage.getItem(key)
-    if (!raw) return []
+    if (!raw) return { projects: [], invalidCount: 0 }
     const values: unknown = JSON.parse(raw)
     if (!Array.isArray(values)) throw new Error('Project storage must contain an array.')
     const projects: T[] = []
@@ -79,11 +83,12 @@ export function createProjectCollectionStore<T>(
       try {
         projects.push(codec.parse(value))
       } catch (error) {
-        if (options.skipInvalid === false) throw error
+        if (strict) throw error
       }
     }
-    return projects
+    return { projects, invalidCount: values.length - projects.length }
   }
+  const read = () => scan(options.skipInvalid === false).projects
   const write = (projects: readonly T[]) => {
     const validated = projects.slice(0, limit).map((project) => codec.parse(project))
     storage.setItem(key, JSON.stringify(validated))
@@ -91,6 +96,7 @@ export function createProjectCollectionStore<T>(
   }
   return {
     read,
+    inspect: () => scan(false),
     write,
     save: (project) => {
       const validated = codec.parse(project)

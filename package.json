@@ -48,6 +48,10 @@
       "types": "./dist/point-clouds/index.d.ts",
       "default": "./dist/point-clouds/index.js"
     },
+    "./planning": {
+      "types": "./dist/planning/index.d.ts",
+      "default": "./dist/planning/index.js"
+    },
     "./index-lab": {
       "types": "./dist/index-lab/index.d.ts",
       "default": "./dist/index-lab/index.js"

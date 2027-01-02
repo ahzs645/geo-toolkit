@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { canEncodeAsArea, crosswalkResolver, groupByJoin, groupValue, joinDiagnostics } from './joins.js'
+import { canEncodeAsArea, guessField, crosswalkResolver, groupByJoin, groupValue, joinDiagnostics } from './joins.js'
+
+describe('guessField', () => {
+  it('tries all exact aliases in order before case-insensitive matches and returns the source key', () => {
+    expect(guessField(['HEIGHT_M', 'height'], ['height_m', 'height'])).toBe('height')
+    expect(guessField(['HEIGHT_M', 'HEIGHT'], ['height_m', 'height'])).toBe('HEIGHT_M')
+    expect(guessField(['FloorCount', 'FLOORCOUNT'], ['floorcount'])).toBe('FLOORCOUNT')
+    expect(guessField(['OTHER'], ['height'])).toBeNull()
+  })
+})
 
 describe('crosswalkResolver', () => {
   it('prefers reviewed links, falls back to native codes and rejects the rest', () => {

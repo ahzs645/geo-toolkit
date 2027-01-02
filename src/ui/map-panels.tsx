@@ -1640,6 +1640,8 @@ export function MapLegendNote({ tone = 'muted', className, ...props }: MapLegend
 }
 
 type CollapsibleSectionProps = {
+  /** Optional decorative icon before the heading. */
+  icon?: ElementType
   /** Heading on the toggle row, e.g. "Map options" or "Factor weights". */
   label: ReactNode
   /** One line naming the current settings, shown beside the label while collapsed. */
@@ -1669,6 +1671,7 @@ type CollapsibleSectionProps = {
  * ChevronDown that rotates), with aria-expanded and a finger-sized row.
  */
 export function CollapsibleSection({
+  icon: Icon,
   label,
   summary,
   collapseOn = 'always',
@@ -1703,6 +1706,7 @@ export function CollapsibleSection({
           aria-controls={contentId}
           className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left touch:min-h-11"
         >
+          {Icon && <Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />}
           <span className="shrink-0 text-xs font-medium text-foreground">{label}</span>
           {summary && !(summaryWhenCollapsedOnly && open) && (
             <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{summary}</span>

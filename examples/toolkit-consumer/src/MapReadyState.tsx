@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMap } from '@pgmaps/geo-toolkit/map'
 
 // Observe actual map state so consumer smoke checks cannot pass on UI text alone.
-export function MapReadyState() {
+export function MapReadyState({ buildingId }: { buildingId?: string }) {
   const { map, isLoaded } = useMap()
   const [state, setState] = useState({
     layers: 0,
@@ -11,12 +11,19 @@ export function MapReadyState() {
     width: 0,
     riversideScore: '',
     zoom: 0,
+    pitch: 0,
+    height: '',
   })
   useEffect(() => {
     if (!isLoaded || !map) return
     const sample = () => {
       const style = map.getStyle()
       const layers = style.layers.filter((layer) => layer.type === 'fill')
+      const solid = buildingId
+        ? map
+            .queryRenderedFeatures()
+            .find(({ layer, properties }) => layer.type === 'fill-extrusion' && properties.id === buildingId)
+        : undefined
       let riversideScore = ''
       for (const source of Object.values(style.sources)) {
         if (source.type !== 'geojson' || typeof source.data !== 'object' || source.data.type !== 'FeatureCollection')
@@ -31,6 +38,8 @@ export function MapReadyState() {
         width: map.getContainer().clientWidth,
         riversideScore,
         zoom: map.getZoom(),
+        pitch: map.getPitch(),
+        height: solid?.layer.type === 'fill-extrusion' ? String(solid.layer.paint?.['fill-extrusion-height']) : '',
       })
     }
     sample()
@@ -40,7 +49,7 @@ export function MapReadyState() {
       map.off('idle', sample)
       map.off('resize', sample)
     }
-  }, [map, isLoaded])
+  }, [map, isLoaded, buildingId])
   return (
     <span
       hidden
@@ -52,6 +61,8 @@ export function MapReadyState() {
       data-map-width={state.width}
       data-riverside-score={state.riversideScore}
       data-map-zoom={state.zoom}
+      data-map-pitch={state.pitch}
+      data-rendered-height={state.height}
     />
   )
 }

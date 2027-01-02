@@ -1,3 +1,14 @@
+/** The first guess present in `fields`, matched exactly and then case-insensitively. */
+export function guessField(fields: readonly string[], guesses: readonly string[]): string | null {
+  for (const guess of guesses) if (fields.includes(guess)) return guess
+  const lower = new Map(fields.map((field) => [field.toLowerCase(), field]))
+  for (const guess of guesses) {
+    const hit = lower.get(guess.toLowerCase())
+    if (hit) return hit
+  }
+  return null
+}
+
 export type JoinCode = string
 
 export type JoinOf<TRow> = (row: TRow) => JoinCode | null

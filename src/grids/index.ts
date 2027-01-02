@@ -10,3 +10,18 @@ export * from './georeference.js'
 
 export { aggregatePointGrid } from './point-grid.js'
 export type { PointGrid } from './point-grid.js'
+export * from './terrainDisplay.js'
+export * from './terrainPosition.js'
+export * from './elevationProfile.js'
+export {
+  MAX_CATCHMENT_CELLS,
+  cloneDrainageSurface,
+  drainageCellCentre,
+  drainageCellIndexAt,
+  type DrainageGrid,
+  type DrainageSurface,
+  type DrainageCoordinate,
+  type DrainageToLonLat,
+} from './drainageGrid.js'
+export * from './drainage.js'
+export * from './drainageCatchments.js'

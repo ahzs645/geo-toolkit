@@ -65,6 +65,20 @@ describe('portable project storage and transport', () => {
     ])
     expect(() => createProjectCollectionStore(codec, port, 'projects', { limit: -1 })).toThrow()
   })
+  it('recovers readable records while protecting a damaged strict collection from edits', () => {
+    const port = storage()
+    const good = { id: 'one', title: 'First' }
+    const raw = JSON.stringify([null, good, { id: 'other' }])
+    port.setItem('projects', raw)
+    const store = createProjectCollectionStore(codec, port, 'projects', { skipInvalid: false })
+    expect(store.inspect()).toEqual({ projects: [good], invalidCount: 2 })
+    expect(() => store.read()).toThrow()
+    expect(() => store.save(good)).toThrow()
+    expect(() => store.remove('one')).toThrow()
+    expect(port.getItem('projects')).toBe(raw)
+    port.setItem('projects', '{}')
+    expect(() => store.inspect()).toThrow(/array/)
+  })
   it('does not persist invalid imports or imports cancelled while reading', async () => {
     const repository = createMemoryProjectRepository(codec)
     await expect(importProjectFile({ text: async () => '{bad' }, codec, repository)).rejects.toThrow(

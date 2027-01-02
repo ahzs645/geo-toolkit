@@ -2,7 +2,12 @@ import { syncLayerZoomRange, type MapLayerZoomRange } from './zoom.js'
 import { useEffect, useId, useRef } from 'react'
 import { useMap, dispatchMobileMapFeatureClick } from '../map-context.js'
 import { registerMapLayerOrder } from '../map-layer-order.js'
-import { retainGeoJsonSource, updateGeoJsonSource, releaseGeoJsonSource } from '../map-shared-source.js'
+import {
+  geoJsonSourceId,
+  retainGeoJsonSource,
+  updateGeoJsonSource,
+  releaseGeoJsonSource,
+} from '../map-shared-source.js'
 import { attachPointerDismiss } from '../map-pointer.js'
 import { useSelectionColor } from '../selection-color.js'
 import { isClickOutranked, isTopHoverLayer, registerHoverLayer } from './hover-arbiter.js'
@@ -99,7 +104,7 @@ export function MapLineLayer({
   const { map, isLoaded } = useMap()
   const selectionColor = useSelectionColor(selectionColorProp)
   const uid = useId().replace(/:/g, '')
-  const sourceId = sourceKey ? `line-shared-${sourceKey}` : `line-src-${uid}`
+  const sourceId = geoJsonSourceId('line', uid, sourceKey)
   const layerId = `line-layer-${uid}`
   const selectedLayerId = `line-sel-${uid}`
 
