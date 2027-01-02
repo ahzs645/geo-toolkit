@@ -32,6 +32,54 @@ describe('toDxf', () => {
     expect(text).toContain('AcDbCircle\r\n10\r\n4.25\r\n20\r\n-1.5\r\n30\r\n0\r\n40\r\n0.25\r\n')
   })
 
+  it('draws lines in space as 3D polylines that own their vertices, with heights in the extents', () => {
+    const text = toDxf([
+      {
+        layer: 'Sun',
+        path: [
+          [0, 0, 5],
+          [0, 0, 5],
+          [0, 0, 9],
+          [3, 4, -2],
+        ],
+      },
+      {
+        layer: 'Roof',
+        path: [
+          [0, 0, 6],
+          [2, 0, 6],
+          [2, 3, 7],
+          [0, 0, 6],
+        ],
+        closed: true,
+      },
+    ])
+    const open =
+      /POLYLINE\r\n5\r\n(\w+)\r\n330\r\n\w+\r\n100\r\nAcDbEntity\r\n8\r\nSUN\r\n100\r\nAcDb3dPolyline\r\n.*?70\r\n8\r\n/s.exec(
+        text,
+      )!
+    const owned = `330\r\n${open[1]}\r\n100\r\nAcDbEntity\r\n8\r\nSUN\r\n`
+    expect(text.split('VERTEX\r\n').filter((part) => part.includes(owned + '100\r\nAcDbVertex'))).toHaveLength(3)
+    expect(text.match(/SEQEND/g)).toHaveLength(2)
+    expect(text).toContain('10\r\n3\r\n20\r\n4\r\n30\r\n-2\r\n70\r\n32\r\n')
+    expect(text).toContain('30\r\n0\r\n70\r\n9\r\n')
+    expect(text.match(/AcDb3dPolylineVertex/g)).toHaveLength(6)
+    expect(text).toContain('$EXTMIN\r\n10\r\n0\r\n20\r\n0\r\n30\r\n-2\r\n')
+    expect(text).toContain('$EXTMAX\r\n10\r\n3\r\n20\r\n4\r\n30\r\n9\r\n')
+    for (const path of [
+      [[0, 0, 1]],
+      [
+        [0, 0, 1],
+        [0, 0, NaN],
+      ],
+      [
+        [0, 0],
+        [1, 1],
+      ],
+    ])
+      expect(() => toDxf([{ layer: 'x', path: path as never }])).toThrow(RangeError)
+  })
+
   it('deduplicates repeated vertices and layer definitions while retaining open and closed geometry', () => {
     const points = [a, a, b, c, a]
     const text = toDxf([line, { layer: 'PATH', points, closed: true }])

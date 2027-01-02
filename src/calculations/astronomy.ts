@@ -1,7 +1,7 @@
 /**
  * Sun and moon positions, solar events and the moon's phase for a place and time. Pure maths
- * (the low-precision formulas of the Astronomical Almanac, good to a minute or so for the sun and
- * a few minutes for the moon); no network and no time-zone data. Angles are in degrees: altitude
+ * (NOAA's equations for the sun, good to about 0.01°, and the low-precision formulas of the
+ * Astronomical Almanac for the moon, good to a few minutes); no network and no time-zone data. Angles are in degrees: altitude
  * above the horizon, azimuth clockwise from north. Times are `Date` instants; format them in a
  * time zone with `Intl.DateTimeFormat` (see `zonedTime` to build an instant from local time).
  */
@@ -13,7 +13,6 @@ const J2000 = 2451545
 const OBLIQUITY = RAD * 23.4397
 
 const toJulian = (date: Date) => date.getTime() / DAY_MS - 0.5 + J1970
-const fromJulian = (julian: number) => new Date((julian + 0.5 - J1970) * DAY_MS)
 const toDays = (date: Date) => toJulian(date) - J2000
 
 const rightAscension = (l: number, b: number) =>
@@ -31,17 +30,36 @@ function refraction(altitude: number) {
   return 0.0002967 / Math.tan(h + 0.00312536 / (h + 0.08901179))
 }
 
-const solarMeanAnomaly = (days: number) => RAD * (357.5291 + 0.98560028 * days)
-
-function eclipticLongitude(meanAnomaly: number) {
+/**
+ * The sun's place on the celestial sphere and the equation of time, from NOAA's solar equations (after Meeus,
+ * *Astronomical Algorithms*): good to about 0.01° between 1800 and 2100. Every sun figure in the toolkit starts here.
+ */
+function sunCoords(ms: number) {
+  const T = (ms / DAY_MS + J1970 - 0.5 - J2000) / 36_525
+  const L = RAD * (280.46646 + T * (36_000.76983 + T * 0.0003032))
+  const M = RAD * (357.52911 + T * (35_999.05029 - 0.0001537 * T))
+  const eccentricity = 0.016708634 - T * (0.000042037 + 0.0000001267 * T)
   const centre =
-    RAD * (1.9148 * Math.sin(meanAnomaly) + 0.02 * Math.sin(2 * meanAnomaly) + 0.0003 * Math.sin(3 * meanAnomaly))
-  return meanAnomaly + centre + RAD * 102.9372 + Math.PI
-}
-
-function sunCoords(days: number) {
-  const longitude = eclipticLongitude(solarMeanAnomaly(days))
-  return { dec: declination(longitude, 0), ra: rightAscension(longitude, 0) }
+    Math.sin(M) * (1.914602 - T * (0.004817 + 0.000014 * T)) +
+    Math.sin(2 * M) * (0.019993 - 0.000101 * T) +
+    Math.sin(3 * M) * 0.000289
+  const omega = RAD * (125.04 - 1934.136 * T)
+  const longitude = L + RAD * (centre - 0.00569 - 0.00478 * Math.sin(omega))
+  const obliquity =
+    RAD * (23 + (26 + (21.448 - T * (46.815 + T * (0.00059 - T * 0.001813))) / 60) / 60 + 0.00256 * Math.cos(omega))
+  const y = Math.tan(obliquity / 2) ** 2
+  return {
+    dec: Math.asin(Math.sin(obliquity) * Math.sin(longitude)),
+    ra: Math.atan2(Math.cos(obliquity) * Math.sin(longitude), Math.cos(longitude)),
+    /** True solar time minus mean solar time. */
+    equationOfTimeMs:
+      (240_000 / RAD) *
+      (y * Math.sin(2 * L) -
+        2 * eccentricity * Math.sin(M) +
+        4 * eccentricity * y * Math.sin(M) * Math.cos(2 * L) -
+        0.5 * y * y * Math.sin(4 * L) -
+        1.25 * eccentricity * eccentricity * Math.sin(2 * M)),
+  }
 }
 
 /** Degrees clockwise from north, 0–360. */
@@ -54,16 +72,16 @@ export interface SkyPosition {
   azimuth: number
 }
 
-/** Where the sun is in the sky. */
+/** Where the sun's centre is in the sky, without refraction. */
 export function sunPosition(date: Date, lat: number, lng: number): SkyPosition {
-  const lw = RAD * -lng
+  const ms = date.getTime()
   const phi = RAD * lat
-  const days = toDays(date)
-  const coords = sunCoords(days)
-  const hourAngle = siderealTime(days, lw) - coords.ra
+  const { dec, equationOfTimeMs } = sunCoords(ms)
+  // Milliseconds past midnight by the sun, as an angle from its noon.
+  const hourAngle = RAD * ((((ms % DAY_MS) + equationOfTimeMs) / DAY_MS) * 360 + lng - 180)
   return {
-    altitude: altitudeOf(hourAngle, phi, coords.dec) / RAD,
-    azimuth: compass(azimuthOf(hourAngle, phi, coords.dec)),
+    altitude: altitudeOf(hourAngle, phi, dec) / RAD,
+    azimuth: compass(azimuthOf(hourAngle, phi, dec)),
   }
 }
 
@@ -105,30 +123,34 @@ export interface SolarEvents {
   noonAltitude: number
 }
 
-const J0 = 0.0009
-
 /**
  * The solar day nearest `date` at this longitude: pass local noon of the day you want (for a
  * city's day, `zonedTime(day, '12:00', timeZone)`).
  */
 export function solarEvents(date: Date, lat: number, lng: number): SolarEvents {
-  const lw = RAD * -lng
   const phi = RAD * lat
-  const days = toDays(date)
-  const cycle = Math.round(days - J0 - lw / (2 * Math.PI))
-  const approx = (hourAngle: number) => J0 + (hourAngle + lw) / (2 * Math.PI) + cycle
-  const ds = approx(0)
-  const meanAnomaly = solarMeanAnomaly(ds)
-  const longitude = eclipticLongitude(meanAnomaly)
-  const dec = declination(longitude, 0)
-  const transit = (a: number) => J2000 + a + 0.0053 * Math.sin(meanAnomaly) - 0.0069 * Math.sin(2 * longitude)
-  const noon = transit(ds)
+  // Mean solar noon nearest the date, then the sun's own by the equation of time at that moment.
+  const offset = (0.5 - lng / 360) * DAY_MS
+  const meanNoon = Math.round((date.getTime() - offset) / DAY_MS) * DAY_MS + offset
+  const noon = meanNoon - sunCoords(meanNoon).equationOfTimeMs
+  const { dec } = sunCoords(noon)
 
+  /** When the sun crosses an altitude before (-1) or after (1) noon. It moves a little between the two, so ask twice. */
+  const crossing = (altitude: number, side: -1 | 1) => {
+    let ms = noon
+    for (let i = 0; i < 3; i++) {
+      const sun = sunCoords(ms)
+      const cosine =
+        (Math.sin(RAD * altitude) - Math.sin(phi) * Math.sin(sun.dec)) / (Math.cos(phi) * Math.cos(sun.dec))
+      if (!(cosine >= -1 && cosine <= 1)) return null
+      ms = meanNoon - sun.equationOfTimeMs + (side * Math.acos(cosine) * DAY_MS) / (2 * Math.PI)
+    }
+    return new Date(ms)
+  }
   const pair = (altitude: number): [Date | null, Date | null] => {
-    const cosine = (Math.sin(RAD * altitude) - Math.sin(phi) * Math.sin(dec)) / (Math.cos(phi) * Math.cos(dec))
-    if (!(cosine >= -1 && cosine <= 1)) return [null, null]
-    const set = transit(approx(Math.acos(cosine)))
-    return [fromJulian(noon - (set - noon)), fromJulian(set)]
+    const before = crossing(altitude, -1)
+    const after = crossing(altitude, 1)
+    return before && after ? [before, after] : [null, null]
   }
   const [sunrise, sunset] = pair(SOLAR_ALTITUDES.sunrise)
   const [civilDawn, civilDusk] = pair(SOLAR_ALTITUDES.civil)
@@ -140,8 +162,8 @@ export function solarEvents(date: Date, lat: number, lng: number): SolarEvents {
   const polar = sunrise ? null : noonAltitude > SOLAR_ALTITUDES.sunrise ? 'day' : 'night'
   const daylightMs = sunrise && sunset ? sunset.getTime() - sunrise.getTime() : polar === 'day' ? DAY_MS : 0
   return {
-    solarNoon: fromJulian(noon),
-    nadir: fromJulian(noon - 0.5),
+    solarNoon: new Date(noon),
+    nadir: new Date(noon - DAY_MS / 2),
     sunrise,
     sunset,
     civilDawn,
@@ -231,7 +253,7 @@ const SYNODIC_DAYS = 29.530588853
 export function moonPhase(date: Date): MoonPhase {
   if (Number.isNaN(date.getTime())) throw new RangeError('Moon phase needs a valid instant')
   const days = toDays(date)
-  const sun = sunCoords(days)
+  const sun = sunCoords(date.getTime())
   const moon = moonCoords(days)
   const sunDistance = 149598000
   const elongation = Math.acos(

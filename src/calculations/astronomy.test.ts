@@ -26,6 +26,27 @@ describe('sun', () => {
     expect(events.blueHourEveningStart!.getTime()).toBeGreaterThan(events.sunset!.getTime())
     expect(events.blueHourEveningStart!.getTime()).toBeLessThan(events.civilDusk!.getTime())
   })
+  it('matches published positions to a fiftieth of a degree', () => {
+    // NREL's SPA report, table A5.1 (Golden, Colorado, 2003-10-17 12:30:30 -7): topocentric azimuth 194.340°,
+    // zenith 50.088° before refraction.
+    const golden = sunPosition(new Date('2003-10-17T19:30:30Z'), 39.742476, -105.1786)
+    expect(Math.abs(golden.azimuth - 194.34)).toBeLessThan(0.02)
+    expect(Math.abs(90 - golden.altitude - 50.088)).toBeLessThan(0.05)
+  })
+  it('puts the sun on each event’s altitude at the time it gives', () => {
+    for (const [lat, lng] of [
+      [53.9, -122.8],
+      [-33.9, 151.2],
+      [1.3, 103.8],
+    ])
+      for (const day of ['2026-01-05', '2026-03-20', '2026-06-21', '2026-11-03']) {
+        const events = solarEvents(new Date(day + 'T12:00:00Z'), lat, lng)
+        expect(sunPosition(events.sunrise!, lat, lng).altitude).toBeCloseTo(-0.833, 2)
+        expect(sunPosition(events.sunset!, lat, lng).altitude).toBeCloseTo(-0.833, 2)
+        expect(sunPosition(events.civilDusk!, lat, lng).altitude).toBeCloseTo(-6, 2)
+        expect(sunPosition(events.solarNoon, lat, lng).altitude).toBeCloseTo(events.noonAltitude, 3)
+      }
+  })
   it('reports polar night and polar day', () => {
     const winter = solarEvents(new Date('2026-12-21T12:00:00Z'), 69.65, 18.96)
     expect(winter.polar).toBe('night')
