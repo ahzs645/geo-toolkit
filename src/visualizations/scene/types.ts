@@ -17,19 +17,6 @@ export interface SceneGeometry {
   pickIndices?: Int32Array
 }
 
-/** An image draped over a mesh. Replace the arrays or the image to change them: each is uploaded once. */
-export interface SceneGround {
-  /** Local Cartesian metres. Each group of three vertices is a triangle, counterclockwise when seen from above. */
-  positions: Float32Array
-  /** One pair per vertex. (0, 0) is the image's top left corner and (1, 1) its bottom right. */
-  uvs: Float32Array
-  /** Transparent pixels show the background. Keep it usable while mounted: it is uploaded again if the
-   * graphics context is restored, so do not close an ImageBitmap early. */
-  image: TexImageSource
-  /** Strength over the background in [0, 1]. Defaults to 1. */
-  opacity?: number
-}
-
 export interface PointSceneProps extends Pick<SceneGeometry, 'positions' | 'colors'> {
   /** [minX, minY, minZ, maxX, maxY, maxZ] for the entire scene, including overlays. */
   bounds: [number, number, number, number, number, number]
@@ -73,11 +60,6 @@ export interface PointSceneProps extends Pick<SceneGeometry, 'positions' | 'colo
   lines?: SceneGeometry
   /** Each group of three vertices forms a triangle, drawn on both sides. */
   triangles?: SceneGeometry
-  /** Textured scenery below everything else. It is never picked or lit, and may reach far outside `bounds`:
-   * it never changes the fit. Ground standing between the viewer and `bounds` is left out. */
-  ground?: SceneGround
-  /** Metres added to the ground's Z. Cheap to change. Defaults to 0. */
-  groundHeight?: number
   className?: string
 }
 
