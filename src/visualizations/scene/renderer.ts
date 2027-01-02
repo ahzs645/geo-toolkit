@@ -1,3 +1,4 @@
+import { groundLayer } from './ground.js'
 import { sceneLighting } from './lighting.js'
 import { coveredWalls } from './walls.js'
 import { voxelSurface } from './surface.js'
@@ -313,14 +314,25 @@ export function sceneRenderer(canvas: HTMLCanvasElement) {
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, boxElements)
       }
     }
-    const draw = (props: PointSceneProps, view: SceneView, picking: boolean, preview = false) => {
+    let ground: ReturnType<typeof groundLayer> | undefined
+    cleanup.push(() => ground?.release())
+    const draw = (props: PointSceneProps, view: SceneView, picking: boolean, preview = false, lit = false) => {
       const voxel = props.voxelSize ?? 0
       const ratio = canvas.width / view.width
       const diameter = Math.max(1, Math.min(maxPoint, view.diameter * ratio))
-      gl.bindVertexArray(vao)
-      gl.useProgram(program)
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
       gl.enable(gl.DEPTH_TEST)
+      if (props.ground?.positions.length) {
+        ground ??= groundLayer(gl)
+        const mode = picking ? 'picking' : lit ? 'lit' : 'plain'
+        ground.draw(props.ground, props.groundHeight ?? 0, props.bounds, view, mode)
+      } else if (ground) {
+        // An image and its mipmaps are the largest thing on the GPU. Do not keep a hidden one.
+        ground.release()
+        ground = undefined
+      }
+      gl.bindVertexArray(vao)
+      gl.useProgram(program)
       gl.uniformMatrix4fv(uniforms.projection, false, view.matrix)
       gl.uniform3fv(uniforms.origin, view.origin)
       gl.uniform3fv(uniforms.faces, view.faces)
@@ -425,7 +437,7 @@ export function sceneRenderer(canvas: HTMLCanvasElement) {
       if (lit && !preview) {
         lighting ??= sceneLighting(gl)
         lighting.render(
-          () => draw(props, view, false),
+          () => draw(props, view, false, false, true),
           w / width,
           view.pixelsPerDepth,
           props.edlStrength,

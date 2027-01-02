@@ -4,7 +4,7 @@ import { sceneInteractions } from './interactions.js'
 import { pointPreviewLimit, sceneRenderer } from './renderer.js'
 import type { PointSceneHandle, PointSceneProps } from './types.js'
 
-export type { PointSceneHandle, PointSceneProps, SceneCamera, SceneGeometry } from './types.js'
+export type { PointSceneHandle, PointSceneProps, SceneCamera, SceneGeometry, SceneGround } from './types.js'
 
 const unavailable = 'The 3D view is not ready.'
 const message = (error: unknown) => (error instanceof Error ? error.message : 'Unable to render the 3D view.')
@@ -153,6 +153,11 @@ function needsFrame(a: PointSceneProps, b: PointSceneProps) {
     a.triangles?.positions !== b.triangles?.positions ||
     a.triangles?.colors !== b.triangles?.colors ||
     a.triangles?.pickIndices !== b.triangles?.pickIndices ||
+    a.ground?.positions !== b.ground?.positions ||
+    a.ground?.uvs !== b.ground?.uvs ||
+    a.ground?.image !== b.ground?.image ||
+    a.ground?.opacity !== b.ground?.opacity ||
+    a.groundHeight !== b.groundHeight ||
     a.eyeDomeLighting !== b.eyeDomeLighting ||
     a.edlStrength !== b.edlStrength ||
     a.edlRadius !== b.edlRadius ||

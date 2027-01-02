@@ -1,3 +1,4 @@
+import { groundBox } from './ground.js'
 import type { PointSceneProps, SceneCamera } from './types.js'
 
 type XYZ = [number, number, number]
@@ -12,6 +13,8 @@ export interface SceneView {
   diameter: number
   /** CSS pixels per unit of window depth at the scene centre. */
   pixelsPerDepth: number
+  /** Homogeneous position of the eye relative to origin. W is 0 for an orthographic view's direction. */
+  eye: [number, number, number, number]
   /** Focal length in CSS pixels and the window depth at infinite distance, far / (far - near). */
   perspective?: { focalPixels: number; depthOrigin: number }
 }
@@ -29,16 +32,29 @@ export function sceneView(
     columnHeights,
     pointSize,
     fieldOfView = 0,
+    ground,
+    groundHeight = 0,
   }: Pick<
     PointSceneProps,
-    'camera' | 'bounds' | 'positions' | 'overlayPoints' | 'voxelSize' | 'columnHeights' | 'pointSize' | 'fieldOfView'
+    | 'camera'
+    | 'bounds'
+    | 'positions'
+    | 'overlayPoints'
+    | 'voxelSize'
+    | 'columnHeights'
+    | 'pointSize'
+    | 'fieldOfView'
+    | 'ground'
+    | 'groundHeight'
   >,
   width: number,
   height: number,
 ): SceneView {
   const { azimuth, elevation, zoom, panX, panY } = camera
   if (
-    ![width, height, azimuth, elevation, zoom, panX, panY, voxelSize, pointSize ?? 1].every(Number.isFinite) ||
+    ![width, height, azimuth, elevation, zoom, panX, panY, voxelSize, groundHeight, pointSize ?? 1].every(
+      Number.isFinite,
+    ) ||
     width <= 0 ||
     height <= 0 ||
     voxelSize < 0 ||
@@ -68,6 +84,23 @@ export function sceneView(
   const toward: XYZ = [-sa * ce, -ca * ce, se]
   const extent = (axis: XYZ, minimum = 1e-5) =>
     Math.max(minimum, Math.abs(axis[0]) * span[0] + Math.abs(axis[1]) * span[1] + Math.abs(axis[2]) * span[2])
+  // Ground reaches far outside the scene's box. It may only widen the depth range, never the fit.
+  const surroundings = ground?.positions.length ? groundBox(ground.positions) : null
+  /** Farthest and nearest reach of the scene and its ground toward the eye, in metres from the origin. */
+  const reach = (half: number): [number, number] => {
+    if (!surroundings) return [-half, half]
+    let far = 0,
+      near = 0
+    for (let i = 0; i < 3; i++) {
+      const lift = (i === 2 ? groundHeight : 0) - origin[i]
+      const a = toward[i] * (surroundings[i] + lift),
+        b = toward[i] * (surroundings[i + 3] + lift)
+      far += Math.min(a, b)
+      near += Math.max(a, b)
+    }
+    const spare = 0.005 * (near - far)
+    return [Math.min(-half, far - spare), Math.max(half, near + spare)]
+  }
   const magnification = clampZoom(zoom)
   const extra = (overlayPoints?.positions.length ?? 0) / 3
   const sprites = extra && voxelSize ? extra : extra + positions.length / 3
@@ -111,17 +144,23 @@ export function sceneView(
     // Symmetric clip planes d ± depth give zClip = depth/d - z/depth and
     // w = 1 - z/d. This avoids subtracting nearly equal distances on flat sheets.
     const ratio = depth / distance
+    // Depth of the clip planes before the eye. Ground may widen the range, and then it is no longer symmetric.
+    const [behind, ahead] = reach(depth)
+    const far = distance - behind
+    const near = surroundings ? Math.min(distance - depth, Math.max(0.05 * distance, distance - ahead)) : 0
+    const zScale = surroundings ? (far + near) / ((far - near) * distance) : 1 / depth
+    const zCentre = surroundings ? (distance * (far + near) - 2 * far * near) / ((far - near) * distance) : ratio
     const focalPixels = focal * magnification
     const px = (2 * panX) / width,
       py = (-2 * panY) / height
     const matrix = new Float32Array(16)
-    matrix.set([px, py, ratio, 1], 12)
+    matrix.set([px, py, zCentre, 1], 12)
     for (let i = 0; i < 3; i++) {
       const j = 4 * i
       const w = -toward[i] / distance
       matrix[j] = (2 * focalPixels * right[i]) / (width * distance) + px * w
       matrix[j + 1] = (2 * focalPixels * up[i]) / (height * distance) + py * w
-      matrix[j + 2] = -toward[i] / depth
+      matrix[j + 2] = -toward[i] * zScale
       matrix[j + 3] = w
       for (let k = 0; k < 4; k++) matrix[12 + k] += matrix[j + k] * offset[i]
     }
@@ -132,8 +171,11 @@ export function sceneView(
       width,
       height,
       diameter,
-      pixelsPerDepth: (2 * focalPixels * ratio) / (1 - ratio * ratio),
-      perspective: { focalPixels, depthOrigin: (1 + 1 / ratio) / 2 },
+      eye: [toward[0] * distance, toward[1] * distance, toward[2] * distance, 1],
+      pixelsPerDepth: surroundings
+        ? (focalPixels * distance * (far - near)) / (far * near)
+        : (2 * focalPixels * ratio) / (1 - ratio * ratio),
+      perspective: { focalPixels, depthOrigin: surroundings ? far / (far - near) : (1 + 1 / ratio) / 2 },
     }
   }
   // Fit the projected *box*, including the half-cubes on its edges, never just its diagonal or its XY footprint.
@@ -141,7 +183,9 @@ export function sceneView(
     magnification * Math.min((width - 2 * margin) / extent(right), (height - 2 * margin) / extent(up))
   const sx = (2 * pixelsPerMetre) / width,
     sy = (2 * pixelsPerMetre) / height,
-    sz = -1.98 / extent(toward)
+    half = extent(toward) / 2
+  const [behind, ahead] = reach(half)
+  const sz = -1.98 / (ahead - behind)
   const matrix = new Float32Array([
     right[0] * sx,
     up[0] * sy,
@@ -157,7 +201,7 @@ export function sceneView(
     0,
     (2 * panX) / width,
     (-2 * panY) / height,
-    0,
+    (-sz * (ahead + behind)) / 2,
     1,
   ])
   return {
@@ -167,6 +211,7 @@ export function sceneView(
     width,
     height,
     diameter,
+    eye: [...toward, 0],
     pixelsPerDepth: (-2 * pixelsPerMetre) / sz,
   }
 }

@@ -1,4 +1,5 @@
 import type { SceneView } from './camera.js'
+import { groundAlpha } from './ground.js'
 import { linkProgram } from './shader.js'
 
 const vertex = `#version 300 es
@@ -23,6 +24,11 @@ const vec2 directions[8] = vec2[8](
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   result = texelFetch(sceneColor, p, 0);
+  // Ground already has its own light and shade. A slope seen at a low angle would read as one dark edge.
+  if (result.a < 1.) {
+    result /= ${groundAlpha};
+    return;
+  }
   float z = texelFetch(sceneDepth, p, 0).r;
   if (z >= 1.) return;
   // Compare depth in projected radii. Perspective depth z = A - B/d gives

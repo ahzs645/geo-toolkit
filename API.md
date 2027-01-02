@@ -1472,6 +1472,20 @@ export function Samples() {
   Defaults are 4 for mouse and keyboard, and 10 for touch. Use zero for
   exact surface inspection. In this mode a missing cell remains a miss
   and guide lines without `pickIndices` allow picking the surface below.
+- `ground` drapes an image over a mesh as scenery, for example an air photo on
+  the terrain round a plot. Pass a `SceneGround`: `positions` (local metres,
+  three vertices a triangle, counterclockwise seen from above), `uvs` (one pair
+  per vertex, `(0, 0)` at the image's top left) and `image` (any
+  `TexImageSource`; transparent pixels show the background). `groundHeight`
+  moves it up or down and `opacity` fades it without a new upload. Arrays and
+  images are uploaded only when they are replaced, and again after a lost
+  graphics context, so do not close an `ImageBitmap` while it is in use. The
+  image must fit the device's texture limit, at least 2048 pixels a side.
+  Ground is drawn first, is seen only from above and is never picked, though it
+  hides what is below it from picks too. Eye-dome lighting leaves it alone. It
+  may reach far outside `bounds`: only the depth range follows it, never the
+  fit or the zoom. Ground standing between the viewer and `bounds` is left out,
+  so a hill beside the plot never covers the plot.
 - `gesturePreview` can temporarily draw fewer centres while moving.
   `eyeDomeLighting` enhances depth edges. `edlStrength` ranges from 0 to 4
   (default 1) and `edlRadius` from 0.5 to 5 CSS pixels (default 1.4).
