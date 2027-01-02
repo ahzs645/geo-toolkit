@@ -13,16 +13,19 @@ export interface SizedMap {
  *
  * Reading `clientWidth` there makes the browser bring its styles up to date in the middle of the frame, because
  * markers and labels have just been moved, and once more at its end if anything moves after that. MapLibre keeps the
- * size it last drew at on its camera's transform, which costs nothing to read. `project`, `unproject` and the WebGL
- * canvas go by that size too, and it has changed by the time `resize` is fired, so a drawing over the map is never a
- * frame out of step with it.
+ * size it last drew at with its camera, which costs nothing to read. `project`, `unproject` and the WebGL canvas go by
+ * that size too, and it has changed by the time `resize` is fired, so a drawing over the map is never a frame out of
+ * step with it.
  *
- * MapLibre 5 has the transform on the map and 6 on its camera (see `exposeMapTransform`). Where there is neither, the
- * container is measured.
+ * MapLibre 6.19 has it in the camera's rendered state, earlier 6 on the camera's transform and 5 on the map's. Where
+ * there is none of them, the container is measured.
  */
 export function mapSize(map: SizedMap): Size {
-  const { transform, _camera } = map as { transform?: Size; _camera?: { transform?: Size } }
-  const drawn = transform ?? _camera?.transform
+  const { transform, _camera } = map as {
+    transform?: Size
+    _camera?: { renderedState?: Size; transform?: Size }
+  }
+  const drawn = _camera?.renderedState ?? _camera?.transform ?? transform
   if (drawn && drawn.width > 0 && drawn.height > 0) return { width: drawn.width, height: drawn.height }
   const { clientWidth, clientHeight } = map.getContainer()
   return { width: clientWidth, height: clientHeight }

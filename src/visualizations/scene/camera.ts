@@ -12,6 +12,8 @@ export interface SceneView {
   diameter: number
   /** CSS pixels per unit of window depth at the scene centre. */
   pixelsPerDepth: number
+  /** Where the eye is relative to origin, in a view from a map: near boxes do not all show it the same faces. */
+  viewpoint?: XYZ
   /** Focal length in CSS pixels and the window depth at infinite distance, far / (far - near). */
   perspective?: { focalPixels: number; depthOrigin: number }
 }

@@ -1,9 +1,8 @@
 import { useEffect, useRef, type RefObject } from 'react'
-import { MapboxOverlay } from '@deck.gl/mapbox'
+import { MapLibreOverlay } from '@deck.gl/maplibre'
 import type * as MapLibreGL from 'maplibre-gl'
 import { useMap } from './map-context.js'
 import { attachPointerDismiss } from './map-pointer.js'
-import { exposeMapTransform } from './map-transform.js'
 
 export interface UseDeckOverlayOptions {
   /** Skip attaching while false, e.g. a layer the user has toggled off. Defaults to true. */
@@ -14,7 +13,7 @@ export interface UseDeckOverlayOptions {
    */
   onDismiss?: () => void
   /** Runs once the overlay is attached — the hook's cue to render the first layer set. */
-  onAttach?: (overlay: MapboxOverlay, map: MapLibreGL.Map) => void
+  onAttach?: (overlay: MapLibreOverlay, map: MapLibreGL.Map) => void
   /** Runs before the overlay is detached, for anything added alongside it. */
   onDetach?: (map: MapLibreGL.Map) => void
 }
@@ -27,10 +26,10 @@ export interface UseDeckOverlayOptions {
  * layers })`) rather than passed in, because every caller rebuilds its layer
  * list on a different set of dependencies.
  */
-export function useDeckOverlay(options: UseDeckOverlayOptions = {}): RefObject<MapboxOverlay | null> {
+export function useDeckOverlay(options: UseDeckOverlayOptions = {}): RefObject<MapLibreOverlay | null> {
   const { enabled = true, onDismiss, onAttach, onDetach } = options
   const { map, isLoaded } = useMap()
-  const overlayRef = useRef<MapboxOverlay | null>(null)
+  const overlayRef = useRef<MapLibreOverlay | null>(null)
 
   // Read through refs so a caller redefining these inline does not re-attach
   // the overlay on every render. useRef seeds them with the first render's
@@ -47,9 +46,8 @@ export function useDeckOverlay(options: UseDeckOverlayOptions = {}): RefObject<M
   useEffect(() => {
     if (!isLoaded || !map || !enabled) return
 
-    exposeMapTransform(map)
-    const overlay = new MapboxOverlay({ interleaved: true, layers: [] })
-    map.addControl(overlay as unknown as MapLibreGL.IControl)
+    const overlay = new MapLibreOverlay({ interleaved: true, layers: [] })
+    map.addControl(overlay)
     overlayRef.current = overlay
     onAttachRef.current?.(overlay, map)
 
@@ -61,7 +59,7 @@ export function useDeckOverlay(options: UseDeckOverlayOptions = {}): RefObject<M
       dismiss()
       onDetachRef.current?.(map)
       try {
-        map.removeControl(overlay as unknown as MapLibreGL.IControl)
+        map.removeControl(overlay)
       } catch {
         // MapLibre can throw during style teardown.
       }

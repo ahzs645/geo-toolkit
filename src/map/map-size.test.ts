@@ -9,7 +9,8 @@ const container = (read: () => void) => () => {
 describe('mapSize', () => {
   it.each([
     ['MapLibre 5', { transform: { width: 800, height: 600 } }],
-    ['MapLibre 6', { _camera: { transform: { width: 800, height: 600 } } }],
+    ['MapLibre 6.19', { _camera: { renderedState: { width: 800, height: 600 } } }],
+    ['MapLibre 6.0', { _camera: { transform: { width: 800, height: 600 } } }],
   ])('takes the size %s drew at, without measuring the page', (_, map) => {
     let measured = 0
     const size = mapSize({ ...map, getContainer: container(() => measured++) })

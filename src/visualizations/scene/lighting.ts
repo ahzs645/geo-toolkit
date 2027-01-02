@@ -7,7 +7,8 @@ void main() {
   gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1., 0., 1.);
 }`
 
-const fragment = `#version 300 es
+/** Over a map the shaded scene takes its own depth along, so hills hide it and it hides what is behind it. */
+const fragment = (onMap: boolean) => `#version 300 es
 precision highp float;
 precision highp int;
 
@@ -24,6 +25,7 @@ void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   result = texelFetch(sceneColor, p, 0);
   float z = texelFetch(sceneDepth, p, 0).r;
+  ${onMap ? 'if (result.a == 0.) discard; gl_FragDepth = z < 1. ? z : 0.;' : ''}
   if (z >= 1.) return;
   // Compare depth in projected radii. Perspective depth z = A - B/d gives
   // (z - sampleZ)/(A - sampleZ) = (d - sampleDistance)/d.
@@ -40,8 +42,8 @@ void main() {
 }`
 
 /** Eye-dome lighting uses a sampled depth texture only when enabled. Picking always uses the geometry pass. */
-export function sceneLighting(gl: WebGL2RenderingContext) {
-  const program = linkProgram(gl, vertex, fragment)
+export function sceneLighting(gl: WebGL2RenderingContext, onMap = false) {
+  const program = linkProgram(gl, vertex, fragment(onMap))
   const frame = gl.createFramebuffer()
   const color = gl.createTexture()
   const depth = gl.createTexture()
@@ -76,9 +78,11 @@ export function sceneLighting(gl: WebGL2RenderingContext) {
   function resize(w: number, h: number) {
     if (w === width && h === height) return
     gl.activeTexture(gl.TEXTURE3)
+    gl.bindTexture(gl.TEXTURE_2D, color)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, color, 0)
     gl.activeTexture(gl.TEXTURE4)
+    gl.bindTexture(gl.TEXTURE_2D, depth)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, w, h, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null)
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0)
     if (gl.getError() !== gl.NO_ERROR || gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
@@ -104,7 +108,16 @@ export function sceneLighting(gl: WebGL2RenderingContext) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, null)
       }
       gl.bindVertexArray(null)
-      gl.disable(gl.DEPTH_TEST)
+      if (onMap) {
+        gl.enable(gl.DEPTH_TEST)
+        for (const [unit, target] of [
+          [3, color],
+          [4, depth],
+        ] as const) {
+          gl.activeTexture(gl.TEXTURE0 + unit)
+          gl.bindTexture(gl.TEXTURE_2D, target)
+        }
+      } else gl.disable(gl.DEPTH_TEST)
       gl.useProgram(program)
       const r = Math.max(1, Math.min(5, Math.max(0.5, distance)) * deviceScale)
       gl.uniform1f(radius, r)

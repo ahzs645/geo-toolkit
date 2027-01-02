@@ -39,6 +39,11 @@ const indices = Uint16Array.from({ length: batchSize * 18 }, (_, i) => faceIndic
 
 export const pointPreviewLimit = 16000
 
+/** What a painter needs to know of a scene. The camera is in the view. */
+export type PaintedScene = Omit<PointSceneProps, 'camera' | 'onCameraChange' | 'label' | 'fieldOfView'> & {
+  relief?: SceneRelief
+}
+
 /** One repeatable sample per interval of the original attribute buffers. Vary the phase on regular grids. */
 export function previewIndices(count: number) {
   const shown = Math.min(count, pointPreviewLimit)
@@ -79,13 +84,58 @@ export function nearestId(pixels: Uint8Array, radius: number): number | null {
   return hit
 }
 
+/** Ground heights on a grid, row by row from the south-west corner. What is drawn stands on it. */
+export interface SceneRelief {
+  /** Metres. Replace the array when they change. */
+  heights: Float32Array
+  columns: number
+  rows: number
+  /** Where the first and last cells' centres are, in local metres: west, south, east, north. */
+  box: readonly [number, number, number, number]
+}
+
 export function sceneRenderer(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, depth: true })
   if (!gl) throw Error('This 3D view needs WebGL 2. Enable hardware acceleration or try another browser.')
+  const painter = scenePainter(gl)
+  const maxSize = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_TEXTURE_SIZE))
+  return {
+    render(props: PointSceneProps, preview = false) {
+      const width = canvas.clientWidth,
+        height = canvas.clientHeight
+      if (!width || !height || gl.isContextLost()) return null
+      const density = Math.min(
+        window.devicePixelRatio || 1,
+        2,
+        maxSize / Math.max(width, height),
+        Math.sqrt(8_000_000 / (width * height)),
+      )
+      const w = Math.max(1, Math.round(width * density)),
+        h = Math.max(1, Math.round(height * density))
+      if (canvas.width !== w) canvas.width = w
+      if (canvas.height !== h) canvas.height = h
+      const view = sceneView(props, width, height)
+      gl.viewport(0, 0, w, h)
+      painter.render(props, view, preview)
+      return view
+    },
+    pick: painter.pick,
+    release: painter.release,
+  }
+}
+
+/**
+ * Draws a scene from any view. With `onMap` the context belongs to a map: it is asked for only while the map draws, sets
+ * all the state it relies on, and leaves what the map has drawn in place.
+ */
+export function scenePainter(gl: WebGL2RenderingContext, onMap = false) {
+  const canvas = gl.canvas
   const cleanup: (() => void)[] = []
   const release = () => {
-    gl.bindVertexArray(null)
-    gl.useProgram(null)
+    if (!onMap) {
+      gl.bindVertexArray(null)
+      gl.useProgram(null)
+    }
     for (const remove of cleanup.splice(0).reverse()) remove()
   }
   function retain<T>(resource: T | null, free: (value: T) => void) {
@@ -107,8 +157,10 @@ export function sceneRenderer(canvas: HTMLCanvasElement) {
       picking: uniform('picking'),
       selected: uniform('selected'),
       previewStride: uniform('previewStride'),
+      eye: uniform('eye'),
+      onRelief: uniform('onRelief'),
+      reliefFrame: uniform('reliefFrame'),
     }
-    const maxSize = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_TEXTURE_SIZE))
     const maxPoint = (gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE) as Float32Array)[1]
     const vao = retain(gl.createVertexArray(), (a) => gl.deleteVertexArray(a))
     const buffer = () => retain(gl.createBuffer(), (b) => gl.deleteBuffer(b))
@@ -119,15 +171,16 @@ export function sceneRenderer(canvas: HTMLCanvasElement) {
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer())
     gl.bufferData(gl.ARRAY_BUFFER, corners, gl.STATIC_DRAW)
     gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 0, 0)
-    gl.vertexAttribI4ui(3, 0, 0, 0, 0)
+    const noId = () => gl.vertexAttribI4ui(3, 0, 0, 0, 0)
+    noId()
     gl.useProgram(program)
     gl.uniform4fv(uniform('exposedCorners[0]'), faceVertices)
+    const textures: [unit: number, texture: WebGLTexture][] = []
     const bindTexture = (unit: number, name: string) => {
+      const texture = retain(gl.createTexture(), (t) => gl.deleteTexture(t))
+      textures.push([unit, texture])
       gl.activeTexture(gl.TEXTURE0 + unit)
-      gl.bindTexture(
-        gl.TEXTURE_2D,
-        retain(gl.createTexture(), (t) => gl.deleteTexture(t)),
-      )
+      gl.bindTexture(gl.TEXTURE_2D, texture)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
@@ -136,6 +189,35 @@ export function sceneRenderer(canvas: HTMLCanvasElement) {
     bindTexture(0, 'centres')
     bindTexture(1, 'colors')
     bindTexture(2, 'walls')
+    // The lighting uses units 3 and 4.
+    bindTexture(5, 'relief')
+    let lastRelief: Float32Array | undefined
+    const standOn = (relief: SceneRelief | undefined) => {
+      gl.uniform1i(uniforms.onRelief, +!!relief)
+      if (!relief) return
+      const { heights, columns, rows, box } = relief
+      if (heights.length !== columns * rows || columns < 2 || rows < 2 || !heights.every(Number.isFinite))
+        throw Error('Provide one finite ground height per cell, on two rows and columns at least.')
+      const [west, south, east, north] = box
+      gl.uniform4f(uniforms.reliefFrame, west, south, (columns - 1) / (east - west), (rows - 1) / (north - south))
+      if (heights === lastRelief) return
+      gl.activeTexture(gl.TEXTURE5)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, columns, rows, 0, gl.RED, gl.FLOAT, heights)
+      lastRelief = heights
+    }
+    const ownState = () => {
+      for (const [unit, texture] of textures) {
+        gl.activeTexture(gl.TEXTURE0 + unit)
+        gl.bindTexture(gl.TEXTURE_2D, texture)
+      }
+      for (const feature of [gl.BLEND, gl.CULL_FACE, gl.STENCIL_TEST, gl.DITHER]) gl.disable(feature)
+      gl.colorMask(true, true, true, true)
+      gl.depthMask(true)
+      gl.depthFunc(gl.LEQUAL)
+      gl.clearColor(0, 0, 0, 0)
+      gl.clearDepth(1)
+      noId()
+    }
     const useWalls = uniform('useWalls')
     let lastSize: number | undefined
     let surface: ReturnType<typeof voxelSurface> | undefined
@@ -143,7 +225,7 @@ export function sceneRenderer(canvas: HTMLCanvasElement) {
     let previousFaces: Uint32Array | undefined
     const maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number
     let lastPosition: Float32Array | undefined, lastHeight: Float32Array | undefined, lastColor: Uint8Array | undefined
-    const upload = ({ positions, colors, columnHeights, voxelSize }: PointSceneProps) => {
+    const upload = ({ positions, colors, columnHeights, voxelSize }: PaintedScene) => {
       const count = positions.length / 3
       if (!Number.isInteger(count) || positions.length !== colors.length)
         throw Error('Provide one XYZ and one RGB triplet per point.')
@@ -151,6 +233,8 @@ export function sceneRenderer(canvas: HTMLCanvasElement) {
       if (columnHeights && (!voxelSize || columnHeights.length !== count))
         throw Error('Columns need a voxel size and one height per centre.')
       if (positions !== lastPosition || columnHeights !== lastHeight || voxelSize !== lastSize) {
+        // An error that something else on the map left behind is not about this upload.
+        if (onMap) gl.getError()
         surface = undefined
         if (exposed && previousFaces) {
           gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, exposed)
@@ -228,9 +312,7 @@ export function sceneRenderer(canvas: HTMLCanvasElement) {
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
       throw Error('WebGL could not prepare point selection.')
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-    gl.disable(gl.DITHER)
-    gl.depthFunc(gl.LEQUAL)
-    gl.clearColor(0, 0, 0, 0)
+    ownState()
 
     type VertexData = Float32Array | Uint8Array | Uint32Array
     const attribute = (slot: number) => {
@@ -282,7 +364,7 @@ export function sceneRenderer(canvas: HTMLCanvasElement) {
     let points: ReturnType<typeof geometry> | undefined
     let sampleElements: WebGLBuffer | undefined
     let sampledCount = 0
-    const drawSurface = (props: PointSceneProps, view: SceneView, size: number) => {
+    const drawSurface = (props: PaintedScene, view: SceneView, size: number) => {
       if (surface === undefined) surface = props.columnHeights ? null : voxelSurface(props.positions, size)
       const visible = surface?.(view.matrix, props.bounds)
       if (!visible) return false
@@ -313,17 +395,19 @@ export function sceneRenderer(canvas: HTMLCanvasElement) {
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, boxElements)
       }
     }
-    const draw = (props: PointSceneProps, view: SceneView, picking: boolean, preview = false) => {
+    const draw = (props: PaintedScene, view: SceneView, picking: boolean, preview = false, clear = true) => {
       const voxel = props.voxelSize ?? 0
       const ratio = canvas.width / view.width
       const diameter = Math.max(1, Math.min(maxPoint, view.diameter * ratio))
       gl.bindVertexArray(vao)
       gl.useProgram(program)
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+      if (clear) gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
       gl.enable(gl.DEPTH_TEST)
       gl.uniformMatrix4fv(uniforms.projection, false, view.matrix)
       gl.uniform3fv(uniforms.origin, view.origin)
       gl.uniform3fv(uniforms.faces, view.faces)
+      gl.uniform4f(uniforms.eye, ...(view.viewpoint ?? [0, 0, 0]), view.viewpoint ? 1 : 0)
+      standOn(props.relief)
       gl.uniform1f(uniforms.voxelSize, voxel)
       gl.uniform1f(uniforms.diameter, diameter)
       gl.uniform1i(uniforms.picking, +picking)
@@ -357,7 +441,7 @@ export function sceneRenderer(canvas: HTMLCanvasElement) {
         gl.uniform1f(uniforms.diameter, Math.min(maxPoint, Math.max(2 * ratio, Math.min(5 * ratio, diameter * 1.5))))
         gl.drawArrays(gl.POINTS, 0, shown)
       } else if (voxel && count) {
-        if (!drawSurface(props, view, voxel)) {
+        if (view.viewpoint || !drawSurface(props, view, voxel)) {
           gl.uniform1i(uniforms.kind, 1)
           gl.enableVertexAttribArray(2)
           gl.drawElementsInstanced(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0, rows)
@@ -401,41 +485,35 @@ export function sceneRenderer(canvas: HTMLCanvasElement) {
     }
     let lighting: ReturnType<typeof sceneLighting> | undefined
     cleanup.push(() => lighting?.release())
-    const render = (props: PointSceneProps, preview = false) => {
-      const width = canvas.clientWidth,
-        height = canvas.clientHeight
-      if (!width || !height || gl.isContextLost()) return null
-      const density = Math.min(
-        window.devicePixelRatio || 1,
-        2,
-        maxSize / Math.max(width, height),
-        Math.sqrt(8_000_000 / (width * height)),
-      )
-      const w = Math.max(1, Math.round(width * density)),
-        h = Math.max(1, Math.round(height * density))
-      if (canvas.width !== w) canvas.width = w
-      if (canvas.height !== h) canvas.height = h
-      const view = sceneView(props, width, height)
-      gl.viewport(0, 0, w, h)
-      const lit = props.eyeDomeLighting && props.edlStrength !== 0
-      if (!lit && lighting) {
-        lighting.release()
-        lighting = undefined
+    /**
+     * The value of an attribute without an array belongs to the context, not to a vertex array. Left as an integer it
+     * stops the map's own shaders from drawing.
+     */
+    const giveBack = () => gl.vertexAttrib4f(3, 0, 0, 0, 1)
+    const render = (props: PaintedScene, view: SceneView, preview = false) => {
+      if (onMap) ownState()
+      try {
+        const lit = props.eyeDomeLighting && props.edlStrength !== 0
+        if (!lit && lighting) {
+          lighting.release()
+          lighting = undefined
+        }
+        if (lit && !preview) {
+          lighting ??= sceneLighting(gl, onMap)
+          lighting.render(
+            () => draw(props, view, false),
+            canvas.width / view.width,
+            view.pixelsPerDepth,
+            props.edlStrength,
+            props.edlRadius,
+            view.perspective,
+          )
+        } else draw(props, view, false, preview, !onMap)
+      } finally {
+        if (onMap) giveBack()
       }
-      if (lit && !preview) {
-        lighting ??= sceneLighting(gl)
-        lighting.render(
-          () => draw(props, view, false),
-          w / width,
-          view.pixelsPerDepth,
-          props.edlStrength,
-          props.edlRadius,
-          view.perspective,
-        )
-      } else draw(props, view, false, preview)
-      return view
     }
-    const pick = (props: PointSceneProps, view: SceneView, x: number, y: number, touch: boolean) => {
+    const pick = (props: PaintedScene, view: SceneView, x: number, y: number, touch: boolean) => {
       if (gl.isContextLost() || x < 0 || y < 0 || x >= view.width || y >= view.height) return null
       const ratio = canvas.width / view.width
       const radius = pickRadiusPixels(props.pickRadius, touch, ratio),
@@ -443,6 +521,7 @@ export function sceneRenderer(canvas: HTMLCanvasElement) {
       const pixels = new Uint8Array(side * side * 4)
       const px = Math.floor(x * ratio),
         py = canvas.height - 1 - Math.floor((y * canvas.height) / view.height)
+      if (onMap) ownState()
       gl.bindFramebuffer(gl.FRAMEBUFFER, target)
       try {
         gl.viewport(radius - px, radius - py, canvas.width, canvas.height)
@@ -452,6 +531,7 @@ export function sceneRenderer(canvas: HTMLCanvasElement) {
       } finally {
         gl.bindFramebuffer(gl.FRAMEBUFFER, null)
         gl.viewport(0, 0, canvas.width, canvas.height)
+        if (onMap) giveBack()
       }
     }
     return { render, pick, release }

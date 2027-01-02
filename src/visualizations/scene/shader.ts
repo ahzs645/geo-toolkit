@@ -17,8 +17,12 @@ layout(location=1) in vec3 color;
 layout(location=2) in vec4 corner;
 layout(location=3) in uint primitiveId;
 
-uniform highp sampler2D centres, colors, walls;
-uniform bool useWalls;
+uniform highp sampler2D centres, colors, walls, relief;
+uniform bool useWalls, onRelief;
+// West and south edge of the relief, and its cells per metre.
+uniform vec4 reliefFrame;
+// Position relative to origin. W is 1 where each box has its own faces toward the eye, as on a map.
+uniform vec4 eye;
 uniform mat4 projection;
 uniform vec4 exposedCorners[12];
 uniform vec3 origin, faces;
@@ -28,8 +32,22 @@ flat out uint id;
 out vec3 rgb;
 out vec2 box;
 
+/** Height of the ground between the four relief cells round a place. */
+float lift(vec2 at) {
+  if (!onRelief) return 0.;
+  ivec2 last = textureSize(relief, 0) - 1;
+  vec2 cell = clamp((at - reliefFrame.xy) * reliefFrame.zw, vec2(0.), vec2(last));
+  ivec2 a = ivec2(cell), b = min(a + 1, last);
+  vec2 t = cell - vec2(a);
+  return mix(
+    mix(texelFetch(relief, a, 0).r, texelFetch(relief, ivec2(b.x, a.y), 0).r, t.x),
+    mix(texelFetch(relief, ivec2(a.x, b.y), 0).r, texelFetch(relief, b, 0).r, t.x), t.y);
+}
+
 void main() {
   vec3 p = position - origin;
+  vec2 foot = position.xy;
+  vec3 side = faces;
   rgb = color;
   box = vec2(0.);
   id = primitiveId;
@@ -47,15 +65,17 @@ void main() {
     vec4 source = texelFetch(centres, uv, 0);
     if (source.w < 0.) { gl_Position = vec4(2.,2.,2.,1.); return; }
     p = source.xyz - origin;
+    foot = source.xy;
+    if (eye.w > 0.) side = mix(vec3(-1.), vec3(1.), greaterThanEqual(eye.xyz - p - vec3(0., 0., lift(foot)), vec3(0.)));
     rgb = texelFetch(colors, uv, 0).rgb;
     id = 1u + uint(index);
     if (kind == 1 || kind == 6) {
       vec4 localCorner = kind == 1 ? corner : exposedCorners[gl_VertexID % 12];
       float height = source.w > 0. ? source.w : voxelSize;
-      vec3 offset = localCorner.xyz * faces * vec3(voxelSize, voxelSize, height);
+      vec3 offset = localCorner.xyz * side * vec3(voxelSize, voxelSize, height);
       int axis = (gl_VertexID / 4) % 3;
       if (axis < 2 && useWalls) {
-        int edge = 2 * axis + (faces[axis] > 0. ? 1 : 0);
+        int edge = 2 * axis + (side[axis] > 0. ? 1 : 0);
         float cut = texelFetch(walls, uv, 0)[edge];
         offset.z += offset.z < 0. ? max(cut, 0.) : min(cut, 0.);
       }
@@ -63,9 +83,10 @@ void main() {
       rgb *= localCorner.w;
       box = vec2(gl_VertexID & 1,(gl_VertexID >> 1) & 1) - .5;
     } else if (kind == 4) {
-      p.z += source.w * .5 * faces.z;
+      p.z += source.w * .5 * side.z;
     }
   }
+  p.z += lift(foot);
   gl_Position = projection * vec4(p, 1.);
   // Clip w is eye depth relative to the scene centre, or 1 for orthographic views.
   // Never shrink a selection ring on distant returns.
