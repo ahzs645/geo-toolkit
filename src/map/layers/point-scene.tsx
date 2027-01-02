@@ -6,7 +6,7 @@ import { useMap } from '../map-context.js'
 import { captureMapImage } from '../map-capture.js'
 import { registerMapLayerOrder } from '../map-layer-order.js'
 import { mapSize } from '../map-size.js'
-import { projectPoint, type SceneView } from '../../visualizations/scene/camera.js'
+import { boxScale, projectPoint, type SceneView } from '../../visualizations/scene/camera.js'
 import {
   mapPlace,
   mapView,
@@ -15,12 +15,7 @@ import {
   toSceneCamera,
   type ToLngLat,
 } from '../../visualizations/scene/mapView.js'
-import {
-  pointPreviewLimit,
-  scenePainter,
-  type PaintedScene,
-  type SceneRelief,
-} from '../../visualizations/scene/renderer.js'
+import { isDense, scenePainter, type PaintedScene, type SceneRelief } from '../../visualizations/scene/renderer.js'
 import type { PointSceneHandle, SceneCamera } from '../../visualizations/scene/types.js'
 
 export interface MapPointSceneProps extends Omit<
@@ -144,10 +139,7 @@ export function MapPointScene(props: MapPointSceneProps) {
           })
           const scene = { ...props, relief: relief.current }
           painter ??= scenePainter(gl, true)
-          const dense =
-            props.positions.length > 3 * (props.voxelSize ? 4000 : pointPreviewLimit) ||
-            (props.overlayPoints?.positions.length ?? 0) > 3 * pointPreviewLimit
-          painter.render(scene, view.current, moving && dense && !!props.gesturePreview)
+          painter.render(scene, view.current, moving && !!props.gesturePreview && isDense(props))
           for (const { x, y, touch } of picks.splice(0)) {
             const hit = painter.pick(scene, view.current, x, y, touch)
             queueMicrotask(() => now.current.props.onPick?.(hit))
@@ -171,6 +163,16 @@ export function MapPointScene(props: MapPointSceneProps) {
       picks.push({ x: point.x, y: point.y, touch })
       map.triggerRepaint()
     }
+    // What a canvas of its own does with Enter: inspect what is in the middle.
+    const canvas = map.getCanvas()
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || event.altKey || event.ctrlKey || event.metaKey || !now.current.props.onPick) return
+      const { width, height } = mapSize(map)
+      picks.push({ x: width / 2, y: height / 2, touch: false })
+      map.triggerRepaint()
+      event.preventDefault()
+    }
+    canvas.addEventListener('keydown', key)
     const start = () => {
       if (driving.current) return
       window.clearTimeout(settle)
@@ -223,6 +225,7 @@ export function MapPointScene(props: MapPointSceneProps) {
     return () => {
       window.clearTimeout(settle)
       retry.current = () => {}
+      canvas.removeEventListener('keydown', key)
       map.off('sourcedata', changed)
       map.off('zoomend', settled)
       map.off('terrain', settled)
@@ -266,9 +269,13 @@ export function MapPointScene(props: MapPointSceneProps) {
     ref,
     () => ({
       capture: () => (map ? captureMapImage(map) : Promise.reject(Error('The map is not ready.'))),
-      project([x, y, z]) {
+      project([x, y, z], beyond) {
         const lift = relief.current ? reliefAt(relief.current, x, y) : 0
-        return view.current && projectPoint(view.current, [x, y, z + lift])
+        return view.current && projectPoint(view.current, [x, y, z + lift], beyond)
+      },
+      scaleOf([west, south, low, east, north, high]) {
+        const lift = relief.current ? reliefAt(relief.current, (west + east) / 2, (south + north) / 2) : 0
+        return view.current && boxScale(view.current, [west, south, low + lift, east, north, high + lift])
       },
     }),
     [map],

@@ -17,6 +17,12 @@ export interface SceneGeometry {
   pickIndices?: Int32Array
 }
 
+/** One piece of a cloud that loads in pieces. Keep its arrays while it is drawn: each goes to the GPU once. */
+export interface SceneTile extends Pick<SceneGeometry, 'positions' | 'colors'> {
+  /** What onPick reports for the first of its points. The others count on from there. */
+  firstIndex: number
+}
+
 export interface PointSceneProps extends Pick<SceneGeometry, 'positions' | 'colors'> {
   /** [minX, minY, minZ, maxX, maxY, maxZ] for the entire scene, including overlays. */
   bounds: [number, number, number, number, number, number]
@@ -35,6 +41,13 @@ export interface PointSceneProps extends Pick<SceneGeometry, 'positions' | 'colo
   /** Diameter in CSS pixels at the scene centre. If omitted, adapts to density and zoom. */
   pointSize?: number
   shape?: 'circle' | 'square'
+  /**
+   * Let each point grow until it meets the ones around it, so a sparse crown looks solid up close. Where points are
+   * dense they stay small. pointSize is then the least diameter.
+   */
+  fillGaps?: boolean
+  /** More points with the same size, shape and index space, in pieces that come and go with the view. */
+  tiles?: readonly SceneTile[]
   /** A positive edge length in metres switches from point sprites to solid, centred cubes. */
   voxelSize?: number
   /** In voxel mode, optional positive Z lengths per centre. Include bases and tops in the Z bounds. */
@@ -66,6 +79,11 @@ export interface PointSceneProps extends Pick<SceneGeometry, 'positions' | 'colo
 export interface PointSceneHandle {
   /** PNG of the current scene, including its background and selection. */
   capture(): Promise<Blob>
-  /** Scene-relative CSS pixels, or null if outside the view or unavailable. Does not test occlusion. */
-  project(position: [number, number, number]): [number, number] | null
+  /**
+   * Scene-relative CSS pixels, or null if outside the view or unavailable. Does not test occlusion. With `beyond`, a
+   * place past the edges has its pixels too and only one behind the eye has none.
+   */
+  project(position: [number, number, number], beyond?: boolean): [number, number] | null
+  /** CSS pixels per metre at the nearest part of a box, or null while none of it is in view. */
+  scaleOf(box: PointSceneProps['bounds']): number | null
 }

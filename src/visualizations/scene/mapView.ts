@@ -1,5 +1,5 @@
 import { mercator } from '../../map/layers/point-cloud-renderer.js'
-import { sceneView, type SceneView } from './camera.js'
+import { LEAST, sceneView, type SceneView } from './camera.js'
 import type { SceneRelief } from './renderer.js'
 import type { PointSceneProps, SceneCamera } from './types.js'
 
@@ -87,7 +87,8 @@ export function mapView(
     overlayPoints,
     voxelSize,
     pointSize,
-  }: Pick<PointSceneProps, 'bounds' | 'positions' | 'overlayPoints' | 'voxelSize' | 'pointSize'>,
+    fillGaps,
+  }: Pick<PointSceneProps, 'bounds' | 'positions' | 'overlayPoints' | 'voxelSize' | 'pointSize' | 'fillGaps'>,
   place: MapPlace,
   { matrix: m, width, height, fov, base, depthRange }: MapFrame,
 ): SceneView {
@@ -128,7 +129,7 @@ export function mapView(
     viewpoint,
     width,
     height,
-    diameter: pointSize ?? clamp(1.35 * Math.sqrt(footprint / Math.max(1, sprites)), 1.4, 6),
+    diameter: pointSize ?? (fillGaps ? LEAST : clamp(1.35 * Math.sqrt(footprint / Math.max(1, sprites)), LEAST, 6)),
     pixelsPerDepth: 0,
     perspective: {
       focalPixels,

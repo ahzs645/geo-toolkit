@@ -515,7 +515,7 @@ are above the sea. `lift` raises everything, in metres.
 
 `camera` is a `SceneCamera`, so one set of buttons can drive both views: the map goes to each new one and reports its
 own moves through `onCameraChange`. The map's camera cannot go below the ground. `ref` is a `PointSceneHandle`
-(`capture`, `project`), and `onError` tells when the layer cannot be drawn.
+(`capture`, `project`, `scaleOf`), and `onError` tells when the layer cannot be drawn.
 
 ### Survey checks and COPC block indexes
 
@@ -1488,6 +1488,16 @@ export function Samples() {
   as `positions` and the grid size as `voxelSize`. For columns, also supply a
   `Float32Array` of positive `columnHeights` and set each centre Z to
   `base + height / 2`. Include bases and tops in the Z bounds.
+- `fillGaps` lets every point grow until it meets its neighbours, by the density
+  of points around it, up to 36 CSS pixels. Grown points are drawn as balls, and
+  where they overlap each pixel goes to the nearest one, so a sparse crown reads
+  as a solid shape. Real gaps in the cloud can be covered.
+- `tiles` draws more points in pieces, such as the parts of a large file that
+  were read for the current view. Each `SceneTile` has `positions`, `colors` and
+  the `firstIndex` that its picks count from. Keep the identity of a tile's
+  arrays: its buffers stay on the GPU until the array is gone from the list, so
+  adding one piece does not upload the others again. Let the numbers that
+  tiles pick start after every index of the scene's own geometry.
 - `overlayPoints`, `lines` and `triangles` each accept a `SceneGeometry` with
   matching XYZ and RGB buffers. Overlay points stay as points even when the
   primary geometry is cubes or columns. They use the same `pointSize`, `shape`
@@ -1512,7 +1522,11 @@ export function Samples() {
   for a PNG of the canvas, including the background and selection. Host HTML
   controls are separate. Handle a rejected capture if the view is unavailable.
   `project([x, y, z])` gives scene-relative CSS pixels or `null` outside the
-  view or while unavailable. It does not test for occlusion.
+  view or while unavailable. It does not test for occlusion. With a second
+  argument of `true` it also answers for places past the edges, so a line that
+  leaves the view can still be drawn. Only a place behind the eye is then `null`.
+  `scaleOf(box)` gives the CSS pixels per metre at the nearest part of a box, or
+  `null` out of view, to decide which pieces are worth reading.
 
 Run `npm run example` and visit `/scene` to compare the same picked point
 across raw samples, occupied voxels and columns.

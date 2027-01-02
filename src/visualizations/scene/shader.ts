@@ -10,7 +10,7 @@ export function sceneTextureRows(count: number, maxTextureSize: number) {
   return rows
 }
 
-// Kinds: 0 points, 1 instanced boxes, 2 mesh/lines, 3 selection ring, 4 gesture preview, 5 overlay points, 6 exposed voxel faces.
+// Kinds: 0 points, 1 instanced boxes, 2 mesh/lines, 3 selection ring, 4 gesture preview, 5 overlay points, 6 exposed voxel faces, 7 tiles.
 const vertex = `#version 300 es
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 color;
@@ -18,6 +18,14 @@ layout(location=2) in vec4 corner;
 layout(location=3) in uint primitiveId;
 
 uniform highp sampler2D centres, colors, walls, relief;
+uniform highp sampler3D spacing;
+// West, south and bottom edge of the spacing grid, and one over its extents.
+uniform vec3 spacingLow, spacingScale;
+// Diameter in metres where a cell of that grid holds one point, 0 to leave all points the same size. Then pixels per
+// metre and the largest diameter in pixels.
+uniform vec3 grow;
+// One-based id of a tile's first point.
+uniform uint firstId;
 uniform bool useWalls, onRelief;
 // West and south edge of the relief, and its cells per metre.
 uniform vec4 reliefFrame;
@@ -31,6 +39,7 @@ uniform int kind;
 flat out uint id;
 out vec3 rgb;
 out vec2 box;
+flat out float bulge;
 
 /** Height of the ground between the four relief cells round a place. */
 float lift(vec2 at) {
@@ -47,12 +56,15 @@ float lift(vec2 at) {
 void main() {
   vec3 p = position - origin;
   vec2 foot = position.xy;
+  vec3 place = position;
   vec3 side = faces;
   rgb = color;
   box = vec2(0.);
+  bulge = 0.;
   id = primitiveId;
   gl_PointSize = diameter;
-  if (kind != 2 && kind != 5) {
+  if (kind == 7) id = firstId + uint(gl_VertexID);
+  if (kind != 2 && kind != 5 && kind != 7) {
     int index = gl_VertexID;
     if (kind == 1) index = gl_InstanceID * ${batchSize} + gl_VertexID / 12;
     if (kind == 6) index = gl_VertexID / 12;
@@ -65,6 +77,7 @@ void main() {
     vec4 source = texelFetch(centres, uv, 0);
     if (source.w < 0.) { gl_Position = vec4(2.,2.,2.,1.); return; }
     p = source.xyz - origin;
+    place = source.xyz;
     foot = source.xy;
     if (eye.w > 0.) side = mix(vec3(-1.), vec3(1.), greaterThanEqual(eye.xyz - p - vec3(0., 0., lift(foot)), vec3(0.)));
     rgb = texelFetch(colors, uv, 0).rgb;
@@ -92,6 +105,16 @@ void main() {
   // Never shrink a selection ring on distant returns.
   float scale = 1. / max(.25, gl_Position.w);
   gl_PointSize = max(1., diameter * (kind == 3 ? max(1., scale) : scale));
+  if (grow.x > 0. && (kind == 0 || kind == 5 || kind == 7)) {
+    float density = texture(spacing, (place - spacingLow) * spacingScale).r;
+    float pixels = grow.y * scale;
+    gl_PointSize = max(gl_PointSize, min(grow.z, grow.x * pixels * exp2(-10. * density)));
+    // How much deeper its rim lies than its middle, as on a ball. Away from the eye is along w, or z without perspective.
+    vec4 row = vec4(projection[0].w, projection[1].w, projection[2].w, 0.);
+    vec3 deep = vec3(projection[0].z, projection[1].z, projection[2].z);
+    vec3 away = normalize(dot(row, row) > 0. ? row.xyz : deep) * gl_PointSize * .5 / pixels;
+    bulge = .5 * ((gl_Position.z + dot(deep, away)) / (gl_Position.w + dot(row.xyz, away)) - gl_Position.z / gl_Position.w);
+  }
 }`
 
 const fragment = `#version 300 es
@@ -100,19 +123,26 @@ precision highp int;
 
 uniform int kind;
 uniform bool picking, roundPoints;
+// 1 for a filled surface, else 0.
+uniform float behind;
 uniform uint selected;
 flat in uint id;
 in vec3 rgb;
 in vec2 box;
+flat in float bulge;
 out vec4 result;
 
 void main() {
-  if ((kind == 0 || kind == 5) && roundPoints && distance(gl_PointCoord, vec2(.5)) > .5) discard;
+  // Where points that have grown overlap, each pixel goes to the nearest one, so the edge between them is sharp.
+  float rim = bulge > 0. ? 4. * dot(gl_PointCoord - .5, gl_PointCoord - .5) : 0.;
+  // A depth written here may leave out a polygon offset, so a filled surface steps behind its own lines by itself.
+  gl_FragDepth = gl_FragCoord.z + bulge * rim + behind * (fwidth(gl_FragCoord.z) + 2e-7);
+  if ((kind == 0 || kind == 5 || kind == 7) && roundPoints && distance(gl_PointCoord, vec2(.5)) > .5) discard;
   if (picking) {
     result = vec4((uvec4(id) >> uvec4(0, 8, 16, 24)) & uvec4(255u)) / 255.;
     return;
   }
-  vec3 tint = rgb;
+  vec3 tint = rgb * (1. - .25 * rim);
   if (kind == 1 || kind == 6) {
     if (id == selected && max(abs(box.x), abs(box.y)) > .42) tint = vec3(1., .84, .27);
   } else if (kind == 3) {

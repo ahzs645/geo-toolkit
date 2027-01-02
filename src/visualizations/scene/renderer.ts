@@ -2,8 +2,9 @@ import { sceneLighting } from './lighting.js'
 import { coveredWalls } from './walls.js'
 import { voxelSurface } from './surface.js'
 import { batchSize, sceneProgram, sceneTextureRows } from './shader.js'
-import { sceneView, type SceneView } from './camera.js'
-import type { PointSceneProps, SceneGeometry } from './types.js'
+import { pixelsPerMetre, sceneView, type SceneView } from './camera.js'
+import { pointSpacing, type SpacingGrid } from './spacing.js'
+import type { PointSceneProps, SceneGeometry, SceneTile } from './types.js'
 
 const maxPickRadius = 24
 /** At most a 49×49 readback even on high density screens. A zero tolerance preserves raster gaps. */
@@ -38,6 +39,28 @@ const faceIndices = [0, 1, 3, 0, 3, 2]
 const indices = Uint16Array.from({ length: batchSize * 18 }, (_, i) => faceIndices[i % 6] + Math.floor(i / 6) * 4)
 
 export const pointPreviewLimit = 16000
+
+/** A point this many times as wide as its distance to the next covers nearly all of what is behind it. */
+const OVERLAP = 1.7
+/** The widest that a point grows to fill a gap, in CSS pixels. */
+const WIDEST = 36
+/** One in so many points of a tile is drawn during a gesture. A vertex array steps 255 bytes at the most. */
+const TILE_PREVIEW = 21
+
+/** Whether a scene has so many points that only some are drawn during a gesture. */
+export function isDense({
+  positions,
+  voxelSize,
+  overlayPoints,
+  tiles,
+}: Pick<PointSceneProps, 'positions' | 'voxelSize' | 'overlayPoints' | 'tiles'>) {
+  const limit = 3 * pointPreviewLimit
+  return (
+    positions.length > (voxelSize ? 3 * 4000 : limit) ||
+    (overlayPoints?.positions.length ?? 0) > limit ||
+    (tiles?.reduce((sum, tile) => sum + tile.positions.length, 0) ?? 0) > limit
+  )
+}
 
 /** What a painter needs to know of a scene. The camera is in the view. */
 export type PaintedScene = Omit<PointSceneProps, 'camera' | 'onCameraChange' | 'label' | 'fieldOfView'> & {
@@ -155,11 +178,16 @@ export function scenePainter(gl: WebGL2RenderingContext, onMap = false) {
       round: uniform('roundPoints'),
       kind: uniform('kind'),
       picking: uniform('picking'),
+      behind: uniform('behind'),
       selected: uniform('selected'),
       previewStride: uniform('previewStride'),
       eye: uniform('eye'),
       onRelief: uniform('onRelief'),
       reliefFrame: uniform('reliefFrame'),
+      grow: uniform('grow'),
+      spacingLow: uniform('spacingLow'),
+      spacingScale: uniform('spacingScale'),
+      firstId: uniform('firstId'),
     }
     const maxPoint = (gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE) as Float32Array)[1]
     const vao = retain(gl.createVertexArray(), (a) => gl.deleteVertexArray(a))
@@ -191,6 +219,46 @@ export function scenePainter(gl: WebGL2RenderingContext, onMap = false) {
     bindTexture(2, 'walls')
     // The lighting uses units 3 and 4.
     bindTexture(5, 'relief')
+    const density = retain(gl.createTexture(), (t) => gl.deleteTexture(t))
+    const bindDensity = () => {
+      gl.activeTexture(gl.TEXTURE6)
+      gl.bindTexture(gl.TEXTURE_3D, density)
+    }
+    bindDensity()
+    gl.uniform1i(uniform('spacing'), 6)
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R])
+      gl.texParameteri(gl.TEXTURE_3D, side, gl.CLAMP_TO_EDGE)
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, 4, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(4))
+    let measure: ReturnType<typeof pointSpacing> | undefined
+    let lastSpacing: SpacingGrid | undefined
+    const growPoints = (props: PaintedScene, view: SceneView, ratio: number) => {
+      if (!props.fillGaps) {
+        gl.uniform3f(uniforms.grow, 0, 0, 0)
+        measure = undefined
+        return
+      }
+      measure ??= pointSpacing()
+      const sets = [
+        ...(props.voxelSize ? [] : [props.positions]),
+        ...(props.overlayPoints ? [props.overlayPoints.positions] : []),
+        ...(props.tiles ?? []).map((tile) => tile.positions),
+      ]
+      const grid = measure(props.bounds, sets)
+      if (grid !== lastSpacing) {
+        bindDensity()
+        const [width, height, depth] = grid.size
+        // A map leaves this on after an image, and it is not allowed for a texture with depth.
+        const premultiplied = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) as boolean
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+        gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, width, height, depth, 0, gl.RED, gl.UNSIGNED_BYTE, grid.values)
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplied)
+        lastSpacing = grid
+      }
+      gl.uniform3fv(uniforms.spacingLow, grid.low)
+      gl.uniform3fv(uniforms.spacingScale, grid.scale)
+      gl.uniform3f(uniforms.grow, OVERLAP * grid.cell, pixelsPerMetre(view) * ratio, Math.min(maxPoint, WIDEST * ratio))
+    }
     let lastRelief: Float32Array | undefined
     const standOn = (relief: SceneRelief | undefined) => {
       gl.uniform1i(uniforms.onRelief, +!!relief)
@@ -210,6 +278,7 @@ export function scenePainter(gl: WebGL2RenderingContext, onMap = false) {
         gl.activeTexture(gl.TEXTURE0 + unit)
         gl.bindTexture(gl.TEXTURE_2D, texture)
       }
+      bindDensity()
       for (const feature of [gl.BLEND, gl.CULL_FACE, gl.STENCIL_TEST, gl.DITHER]) gl.disable(feature)
       gl.colorMask(true, true, true, true)
       gl.depthMask(true)
@@ -364,6 +433,59 @@ export function scenePainter(gl: WebGL2RenderingContext, onMap = false) {
     let points: ReturnType<typeof geometry> | undefined
     let sampleElements: WebGLBuffer | undefined
     let sampledCount = 0
+    const tileBuffers = new Map<Float32Array, { position: WebGLBuffer; color: WebGLBuffer; colors?: Uint8Array }>()
+    const dropTile = (positions: Float32Array) => {
+      const held = tileBuffers.get(positions)
+      if (!held) return
+      gl.deleteBuffer(held.position)
+      gl.deleteBuffer(held.color)
+      tileBuffers.delete(positions)
+    }
+    cleanup.push(() => [...tileBuffers.keys()].forEach(dropTile))
+    /** Each tile keeps its own buffers for as long as it is drawn. New colours leave the positions alone. */
+    const holdTile = ({ positions, colors }: SceneTile) => {
+      let held = tileBuffers.get(positions)
+      if (!held) {
+        if (positions.length % 3 || positions.length !== colors.length)
+          throw Error('Provide one XYZ and one RGB triplet per point of a tile.')
+        if (!positions.every(Number.isFinite)) throw Error('Scene coordinates must be finite.')
+        const position = gl.createBuffer(),
+          color = gl.createBuffer()
+        if (!position || !color) throw Error('WebGL could not load more of the cloud.')
+        held = { position, color }
+        tileBuffers.set(positions, held)
+        gl.bindBuffer(gl.ARRAY_BUFFER, position)
+        gl.bufferData(gl.ARRAY_BUFFER, positions, gl.STATIC_DRAW)
+      }
+      if (held.colors !== colors) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, held.color)
+        gl.bufferData(gl.ARRAY_BUFFER, colors, gl.STATIC_DRAW)
+        held.colors = colors
+      }
+      return held
+    }
+    const drawTiles = (tiles: readonly SceneTile[], preview: boolean) => {
+      const wanted = new Set(tiles.map((tile) => tile.positions))
+      for (const positions of tileBuffers.keys()) if (!wanted.has(positions)) dropTile(positions)
+      if (!tiles.length) return
+      const step = preview ? TILE_PREVIEW : 1
+      gl.enableVertexAttribArray(0)
+      gl.enableVertexAttribArray(1)
+      gl.uniform1i(uniforms.kind, 7)
+      for (const tile of tiles) {
+        const count = Math.ceil(tile.positions.length / 3 / step)
+        if (!count) continue
+        const { position, color } = holdTile(tile)
+        gl.bindBuffer(gl.ARRAY_BUFFER, position)
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12 * step, 0)
+        gl.bindBuffer(gl.ARRAY_BUFFER, color)
+        gl.vertexAttribPointer(1, 3, gl.UNSIGNED_BYTE, true, 3 * step, 0)
+        gl.uniform1ui(uniforms.firstId, tile.firstIndex + 1)
+        gl.drawArrays(gl.POINTS, 0, count)
+      }
+      gl.disableVertexAttribArray(0)
+      gl.disableVertexAttribArray(1)
+    }
     const drawSurface = (props: PaintedScene, view: SceneView, size: number) => {
       if (surface === undefined) surface = props.columnHeights ? null : voxelSurface(props.positions, size)
       const visible = surface?.(view.matrix, props.bounds)
@@ -408,6 +530,7 @@ export function scenePainter(gl: WebGL2RenderingContext, onMap = false) {
       gl.uniform3fv(uniforms.faces, view.faces)
       gl.uniform4f(uniforms.eye, ...(view.viewpoint ?? [0, 0, 0]), view.viewpoint ? 1 : 0)
       standOn(props.relief)
+      growPoints(props, view, ratio)
       gl.uniform1f(uniforms.voxelSize, voxel)
       gl.uniform1f(uniforms.diameter, diameter)
       gl.uniform1i(uniforms.picking, +picking)
@@ -418,10 +541,9 @@ export function scenePainter(gl: WebGL2RenderingContext, onMap = false) {
       gl.enableVertexAttribArray(1)
       const mesh = triangles(props.triangles)
       if (mesh) {
-        gl.enable(gl.POLYGON_OFFSET_FILL)
-        gl.polygonOffset(1, 1)
+        gl.uniform1f(uniforms.behind, 1)
         gl.drawArrays(gl.TRIANGLES, 0, mesh)
-        gl.disable(gl.POLYGON_OFFSET_FILL)
+        gl.uniform1f(uniforms.behind, 0)
       }
       const segments = lines(props.lines)
       // Exact surface inspection should see the cell below a decorative guide line.
@@ -475,6 +597,13 @@ export function scenePainter(gl: WebGL2RenderingContext, onMap = false) {
           gl.disableVertexAttribArray(1)
         }
         gl.disableVertexAttribArray(3)
+      }
+      if (props.tiles || tileBuffers.size) {
+        gl.uniform1f(
+          uniforms.diameter,
+          preview ? Math.min(maxPoint, Math.max(2 * ratio, Math.min(5 * ratio, diameter * 1.5))) : diameter,
+        )
+        drawTiles(props.tiles ?? [], preview)
       }
       if (valid && !picking) {
         gl.disable(gl.DEPTH_TEST)

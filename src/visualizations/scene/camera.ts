@@ -19,6 +19,8 @@ export interface SceneView {
 }
 
 const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x))
+/** Diameter in CSS pixels of the smallest point that is chosen for a scene. */
+export const LEAST = 1.4
 const clampZoom = (zoom: number) => clamp(zoom, 0.5, 30)
 
 export function sceneView(
@@ -31,9 +33,18 @@ export function sceneView(
     columnHeights,
     pointSize,
     fieldOfView = 0,
+    fillGaps,
   }: Pick<
     PointSceneProps,
-    'camera' | 'bounds' | 'positions' | 'overlayPoints' | 'voxelSize' | 'columnHeights' | 'pointSize' | 'fieldOfView'
+    | 'camera'
+    | 'bounds'
+    | 'positions'
+    | 'overlayPoints'
+    | 'voxelSize'
+    | 'columnHeights'
+    | 'pointSize'
+    | 'fieldOfView'
+    | 'fillGaps'
   >,
   width: number,
   height: number,
@@ -74,7 +85,7 @@ export function sceneView(
   const extra = (overlayPoints?.positions.length ?? 0) / 3
   const sprites = extra && voxelSize ? extra : extra + positions.length / 3
   const spacing = Math.sqrt((width * height) / Math.max(1, sprites))
-  const diameter = pointSize ?? clamp(1.35 * spacing * Math.sqrt(magnification), 1.4, 6)
+  const diameter = pointSize ?? (fillGaps ? LEAST : clamp(1.35 * spacing * Math.sqrt(magnification), LEAST, 6))
   const shortest = Math.min(width, height)
   const margin = Math.min(0.2 * shortest, Math.max(8, 0.05 * shortest, diameter / 2 + 2))
   if (fieldOfView) {
@@ -173,17 +184,44 @@ export function sceneView(
   }
 }
 
-export function projectPoint({ origin, matrix: m, width, height }: SceneView, position: XYZ): [number, number] | null {
+export function projectPoint(
+  { origin, matrix: m, width, height }: SceneView,
+  position: XYZ,
+  beyond = false,
+): [number, number] | null {
   const x = position[0] - origin[0],
     y = position[1] - origin[1],
     z = position[2] - origin[2]
   const axis = (i: number) => m[i] * x + m[i + 4] * y + m[i + 8] * z + m[i + 12]
   const w = axis(3)
-  if (!(w > 0 && Math.abs(axis(2)) <= w)) return null
+  if (!(w > (beyond ? 1e-3 : 0)) || (!beyond && Math.abs(axis(2)) > w)) return null
   const u = axis(0) / w,
     v = axis(1) / w
-  if (!(Math.abs(u) <= 1 && Math.abs(v) <= 1)) return null
+  if (!beyond && !(Math.abs(u) <= 1 && Math.abs(v) <= 1)) return null
   return [((1 + u) * width) / 2, ((1 - v) * height) / 2]
+}
+
+/** CSS pixels per metre in the middle of a scene. */
+export const pixelsPerMetre = ({ matrix: m, width }: SceneView) => (Math.hypot(m[0], m[4], m[8]) * width) / 2
+
+/** CSS pixels per metre at the nearest corner of a box, or null when the whole box is outside the view. */
+export function boxScale(view: SceneView, box: PointSceneProps['bounds']) {
+  const { origin, matrix: m } = view
+  // A box is out of view when all of its corners are past the same side.
+  const outside = [0, 0, 0, 0, 0]
+  let nearest = Infinity
+  for (let corner = 0; corner < 8; corner++) {
+    const at = [0, 1, 2].map((i) => box[i + (corner & (1 << i) ? 3 : 0)] - origin[i])
+    const [x, y, , w] = [0, 1, 2, 3].map((i) => m[i] * at[0] + m[i + 4] * at[1] + m[i + 8] * at[2] + m[i + 12])
+    outside[0] += +(x < -w)
+    outside[1] += +(x > w)
+    outside[2] += +(y < -w)
+    outside[3] += +(y > w)
+    outside[4] += +(w <= 0)
+    nearest = Math.min(nearest, w)
+  }
+  // The eye can be inside the box. Closer than this nothing gets any larger, as in the shader.
+  return outside.includes(8) ? null : pixelsPerMetre(view) / Math.max(0.05, nearest)
 }
 
 export function orbit(camera: SceneCamera, da: number, de: number): SceneCamera {

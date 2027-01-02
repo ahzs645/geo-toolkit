@@ -1,10 +1,10 @@
 import { forwardRef, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
-import { projectPoint, sceneView } from './camera.js'
+import { boxScale, projectPoint, sceneView } from './camera.js'
 import { sceneInteractions } from './interactions.js'
-import { pointPreviewLimit, sceneRenderer } from './renderer.js'
+import { isDense, sceneRenderer } from './renderer.js'
 import type { PointSceneHandle, PointSceneProps } from './types.js'
 
-export type { PointSceneHandle, PointSceneProps, SceneCamera, SceneGeometry } from './types.js'
+export type { PointSceneHandle, PointSceneProps, SceneCamera, SceneGeometry, SceneTile } from './types.js'
 
 const unavailable = 'The 3D view is not ready.'
 const message = (error: unknown) => (error instanceof Error ? error.message : 'Unable to render the 3D view.')
@@ -67,10 +67,7 @@ function attachScene(canvas: HTMLCanvasElement, getProps: () => PointSceneProps,
     () => getProps().camera,
     (next, continuous) => {
       const props = getProps()
-      const dense =
-        props.positions.length > 3 * (props.voxelSize ? 4000 : pointPreviewLimit) ||
-        (props.overlayPoints?.positions.length ?? 0) > 3 * pointPreviewLimit
-      if (continuous && props.gesturePreview && dense) {
+      if (continuous && props.gesturePreview && isDense(props)) {
         cancelSettlement()
         // Allow a preview frame to present before starting the idle delay. On a busy or software
         // GPU, a single frame may take longer than the delay even during uninterrupted input.
@@ -93,16 +90,19 @@ function attachScene(canvas: HTMLCanvasElement, getProps: () => PointSceneProps,
   canvas.addEventListener('webglcontextlost', lost)
   canvas.addEventListener('webglcontextrestored', setup)
   setup()
+  const measured = <T,>(read: (view: ReturnType<typeof sceneView>) => T) => {
+    if (!renderer || !canvas.clientWidth || !canvas.clientHeight) return null
+    try {
+      return read(sceneView(getProps(), canvas.clientWidth, canvas.clientHeight))
+    } catch {
+      return null
+    }
+  }
   return {
     redraw,
-    project(position: [number, number, number]) {
-      if (!renderer || !canvas.clientWidth || !canvas.clientHeight) return null
-      try {
-        return projectPoint(sceneView(getProps(), canvas.clientWidth, canvas.clientHeight), position)
-      } catch {
-        return null
-      }
-    },
+    project: (position: [number, number, number], beyond?: boolean) =>
+      measured((view) => projectPoint(view, position, beyond)),
+    scaleOf: (box: PointSceneProps['bounds']) => measured((view) => boxScale(view, box)),
     async capture() {
       // Redraw and copy synchronously. Keeping the default framebuffer alive between frames wastes memory.
       if (!renderer?.render(getProps())) throw Error(unavailable)
@@ -138,6 +138,11 @@ function attachScene(canvas: HTMLCanvasElement, getProps: () => PointSceneProps,
   }
 }
 
+const sameTiles = (a: PointSceneProps['tiles'], b: PointSceneProps['tiles']) =>
+  a === b ||
+  ((a?.length ?? 0) === (b?.length ?? 0) &&
+    !a?.some((tile, i) => tile.positions !== b![i].positions || tile.colors !== b![i].colors))
+
 // Ignore unrelated host updates, including new callback closures, without retaining stale handlers.
 function needsFrame(a: PointSceneProps, b: PointSceneProps) {
   return (
@@ -159,6 +164,8 @@ function needsFrame(a: PointSceneProps, b: PointSceneProps) {
     a.pointSize !== b.pointSize ||
     a.fieldOfView !== b.fieldOfView ||
     a.shape !== b.shape ||
+    a.fillGaps !== b.fillGaps ||
+    !sameTiles(a.tiles, b.tiles) ||
     a.voxelSize !== b.voxelSize ||
     a.selected !== b.selected ||
     a.bounds.some((v, i) => v !== b.bounds[i]) ||
@@ -194,7 +201,8 @@ export const PointScene = forwardRef<PointSceneHandle, PointSceneProps>(function
     ref,
     () => ({
       capture: () => scene.current?.capture() ?? Promise.reject(Error(unavailable)),
-      project: (position) => scene.current?.project(position) ?? null,
+      project: (position, beyond) => scene.current?.project(position, beyond) ?? null,
+      scaleOf: (box) => scene.current?.scaleOf(box) ?? null,
     }),
     [],
   )
