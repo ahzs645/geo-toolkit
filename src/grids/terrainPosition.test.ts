@@ -54,6 +54,33 @@ describe('Topographic position', () => {
     }
   })
 
+  it('bridges small enclosed gaps for the means without giving the gap a result or tilting a slope', () => {
+    const grid = surface(2, 3)
+    const whole = terrainPositionIndex(grid, 6)
+    grid.values[40] = NaN
+    grid.values[41] = NaN
+    grid.values[50] = NaN
+    const before = Float64Array.from(grid.values)
+    // Three cells are 18 m² of a 113 m² circle.
+    const bridged = terrainPositionIndex(grid, 6, { maxGapShare: 0.17 })
+    expect(grid.values).toEqual(before)
+    for (const [i, value] of bridged.entries()) {
+      if ([40, 41, 50].includes(i) || Number.isNaN(whole[i])) expect(value).toBeNaN()
+      else expect(value).toBeCloseTo(0, 5)
+    }
+    const strict = terrainPositionIndex(grid, 6)
+    expect(terrainPositionIndex(grid, 6, { maxGapShare: 0.1 })).toEqual(strict)
+    expect(strict.filter(Number.isFinite).length).toBeLessThan(bridged.filter(Number.isFinite).length)
+  })
+
+  it('never fills a gap at the edge, which has ground on one side only', () => {
+    const grid = surface()
+    grid.values[4] = NaN
+    expect(terrainPositionIndex(grid, 2, { maxGapShare: 0.5 })).toEqual(terrainPositionIndex(grid, 2))
+    for (const share of [-0.1, 1, NaN])
+      expect(() => terrainPositionIndex(grid, 2, { maxGapShare: share })).toThrow(/gap share/)
+  })
+
   it('applies a separate, inclusive relief threshold and retains missing cells', () => {
     expect([-0.6, -0.5, -0.4, 0, 0.4, 0.5, 0.6, NaN, Infinity].map((v) => classifyTerrainPosition(v, 0.5))).toEqual([
       'hollow',

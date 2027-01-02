@@ -1587,7 +1587,7 @@ in metres.
 
 ### Terrain position and storage
 
-- `terrainPositionIndex(grid, radiusM)` uses the metre spacing of a `DrainageSurface`. Each finite result is the elevation at a cell centre minus the mean of the other centres within a circular neighbourhood. A missing sample, incomplete edge or radius too small for a two-dimensional comparison leaves `NaN`. The result is a row-major `Float64Array`.
+- `terrainPositionIndex(grid, radiusM, { maxGapShare }?)` uses the metre spacing of a `DrainageSurface`. Each finite result is the elevation at a cell centre minus the mean of the other centres within a circular neighbourhood. A missing sample, incomplete edge or radius too small for a two-dimensional comparison leaves `NaN`. `maxGapShare` (default 0) bridges each enclosed gap up to that share of the circle's area from the cells round it, for the means only: one missing cell no longer blanks everything within the radius, and the missing cell itself stays `NaN`. The result is a row-major `Float64Array`.
 - `classifyTerrainPosition(indexM, thresholdM)` assigns `ridge` at or above a positive threshold and `hollow` at or below its negative. Other finite cells are `neutral`. Missing values return `no-data`.
 - `depressionStorage(grid)` returns `depthM`, `coveredCells`, `areaM2`, `volumeM3` and `maxDepthM`. It fills closed depressions to their spill level with no artificial downhill gradient. The grid edges and gaps drain freely. A static volume is sensitive to the surveyed extent, vertical accuracy and grid spacing.
 - `encodeTerrainPng(pixels, width, height)` uses the terrain preview’s browser encoder to turn RGBA samples into a PNG data URL. A caller can compute or classify a grid without a DOM.
