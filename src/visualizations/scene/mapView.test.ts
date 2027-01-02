@@ -112,6 +112,27 @@ test('a scene seen from the side is as large as one seen from above, however low
   expect(wide).toBeGreaterThan(size.width / 4)
 })
 
+test('the middle of a tall scene is in the middle of the map', () => {
+  const tall: typeof bounds = [-30, -20, -120, 30, 20, 80]
+  const tower = mapPlace(tall, toLngLat)
+  for (const elevation of [15, 40, 90]) {
+    const { zoom, pitch, offset } = toMapCamera(
+      { azimuth: 0, elevation, zoom: 1, panX: 0, panY: 0 },
+      { bounds: tall, lift: 120 },
+      tower,
+      size,
+      85,
+    )
+    const away = 1.5 * size.height
+    const scale = 2 ** zoom * 512 * tower.perMetre
+    const [c, s] = [Math.cos(pitch * D), Math.sin(pitch * D)]
+    // The ground under the scene is `south` pixels towards the camera from the middle of the map.
+    const south = (offset[1] * away) / (away * c + offset[1] * s)
+    const height = (tower.middle[2] + 120) * scale
+    expect(((south * c - height * s) * away) / (away - south * s - height * c)).toBeCloseTo(0, 4)
+  }
+})
+
 test('heights between the cells of the ground are weighed', () => {
   const relief = { heights: Float32Array.of(0, 10, 20, 50), columns: 2, rows: 2, box: [0, 0, 10, 10] as const }
   expect(reliefAt(relief, 0, 0)).toBe(0)

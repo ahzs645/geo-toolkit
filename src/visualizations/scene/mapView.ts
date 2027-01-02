@@ -160,7 +160,10 @@ export interface MapCamera {
   /** Where the middle of the scene's ground is, in CSS pixels from the middle of the map. */
   offset: [number, number]
 }
-type Fitted = Pick<PointSceneProps, 'bounds' | 'voxelSize' | 'columnHeights'>
+type Fitted = Pick<PointSceneProps, 'bounds' | 'voxelSize' | 'columnHeights'> & {
+  /** Metres that the whole scene is raised from its ground. */
+  lift?: number
+}
 interface Size {
   width: number
   height: number
@@ -170,11 +173,16 @@ interface Size {
 const CAMERA_HEIGHTS = 1.5
 
 /**
- * Pixels per metre at which a scene fits its view, and how far its middle then stands over its ground on the screen.
- * The map's camera is close enough for the near side of a forest to look larger than its middle, so the scale is for
- * the nearest corner.
+ * Pixels per metre, in the middle of a scene, at which it fits its view. The map's camera is close enough for the near
+ * side of a forest to look larger than its middle, so the scale is for the nearest corner. Seen from its ground the
+ * middle is `up` metres higher on the screen and `near` metres closer to the camera.
  */
-function fitted({ bounds, voxelSize, columnHeights }: Fitted, place: MapPlace, view: SceneCamera, size: Size) {
+function fitted(
+  { bounds, voxelSize, columnHeights, lift = 0 }: Fitted,
+  place: MapPlace,
+  view: SceneCamera,
+  size: Size,
+) {
   const camera = { ...view, zoom: 1, panX: 0, panY: 0 }
   const { matrix } = sceneView(
     { bounds, voxelSize, columnHeights, camera, positions: new Float32Array() },
@@ -183,9 +191,15 @@ function fitted({ bounds, voxelSize, columnHeights }: Fitted, place: MapPlace, v
   )
   const flat = (Math.hypot(matrix[0], matrix[4], matrix[8]) * size.width) / 2
   const [tilt, lean] = [Math.sin(view.elevation * DEGREE), Math.cos(view.elevation * DEGREE)]
-  const nearest = (Math.hypot(bounds[3] - bounds[0], bounds[4] - bounds[1]) / 2) * lean + Math.max(0, bounds[5]) * tilt
+  const nearest =
+    (Math.hypot(bounds[3] - bounds[0], bounds[4] - bounds[1]) / 2) * lean + (bounds[5] - place.middle[2]) * tilt
   const away = CAMERA_HEIGHTS * size.height
-  return { scale: (flat * away) / (away + flat * nearest), rise: place.middle[2] * lean }
+  return {
+    scale: (flat * away) / (away + flat * nearest),
+    up: (place.middle[2] + lift) * lean,
+    near: (place.middle[2] + lift) * tilt,
+    away,
+  }
 }
 
 /**
@@ -208,15 +222,17 @@ export function toMapCamera(
   maxPitch: number,
 ): MapCamera {
   const pitch = clamp(90 - camera.elevation, 0, maxPitch)
-  const { scale, rise } = fitted(scene, place, { ...camera, elevation: 90 - pitch }, size)
+  const { scale, up, near, away } = fitted(scene, place, { ...camera, elevation: 90 - pitch }, size)
   const pixels = scale * camera.zoom
-  const down = camera.panY + rise * pixels
+  // The scale at the ground under the middle, and where that is on the screen.
+  const ground = away / Math.max(away / pixels / 8, away / pixels + near)
+  const down = (camera.panY / pixels + up) * ground
   return {
     center: place.lngLat,
-    zoom: Math.log2((pixels * depthAt(down, pitch, size)) / (WORLD * place.perMetre)),
+    zoom: Math.log2((ground * depthAt(down, pitch, size)) / (WORLD * place.perMetre)),
     bearing: wrapped(camera.azimuth + place.northBearing),
     pitch,
-    offset: [camera.panX, down],
+    offset: [(camera.panX / pixels) * ground, down],
   }
 }
 
@@ -234,13 +250,15 @@ export function toSceneCamera(
     panX: 0,
     panY: 0,
   }
-  const { scale, rise } = fitted(scene, place, camera, size)
-  const pixels = (2 ** zoom * WORLD * place.perMetre) / depthAt(offset[1], pitch, size)
+  const { scale, up, near, away } = fitted(scene, place, camera, size)
+  const ground = (2 ** zoom * WORLD * place.perMetre) / depthAt(offset[1], pitch, size)
+  // A camera inside the scene has no scale in its middle. It counts as an eighth of the way from the ground.
+  const pixels = away / Math.max(away / ground / 8, away / ground - near)
   const pan = (value: number) => (Number.isFinite(value) ? clamp(value, -4000, 4000) : 0)
   return {
     ...camera,
     zoom: clamp(pixels / scale, 0.5, 30),
-    panX: pan(offset[0]),
-    panY: pan(offset[1] - rise * pixels),
+    panX: pan((offset[0] / ground) * pixels),
+    panY: pan((offset[1] / ground - up) * pixels),
   }
 }
